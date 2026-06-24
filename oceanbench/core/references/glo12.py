@@ -7,6 +7,7 @@ import numpy
 import pandas
 from xarray import Dataset, merge, concat
 import logging
+from oceanbench.core.cloudferro import cloudferro_public_url, zarr_open_kwargs
 from oceanbench.core.dataset_utils import Dimension, chunked_by_field
 from oceanbench.core.resolution import get_dataset_resolution
 import copernicusmarine
@@ -22,14 +23,28 @@ logger = logging.getLogger("copernicusmarine")
 logger.setLevel(level=logging.WARNING)
 
 _GLO12_ANALYSIS_DATASET_CACHE: dict[int, Dataset] = {}
+_CLOUDFERRO_REFERENCE_YEARS = (2023, 2025)
+
+
+def _use_cloudferro_reference(first_day_datetime: numpy.datetime64) -> bool:
+    return pandas.Timestamp(first_day_datetime).year in _CLOUDFERRO_REFERENCE_YEARS
+
+
+def _cloudferro_reference_path(reference_name: str, first_day_datetime: numpy.datetime64) -> str:
+    first_day = pandas.Timestamp(first_day_datetime)
+    return cloudferro_public_url("references", f"{reference_name}_{first_day.year}", f"{first_day.strftime('%Y%m%d')}.zarr")
 
 
 def _glo12_1_4_path(first_day_datetime: numpy.datetime64) -> str:
+    if _use_cloudferro_reference(first_day_datetime):
+        return _cloudferro_reference_path("glo12_quarter_degree", first_day_datetime)
     first_day = datetime.fromisoformat(str(first_day_datetime)).strftime("%Y%m%d")
     return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/glo14/{first_day}.zarr"
 
 
 def _glo12_1_degree_path(first_day_datetime: numpy.datetime64) -> str:
+    if _use_cloudferro_reference(first_day_datetime):
+        return _cloudferro_reference_path("glo12_one_degree", first_day_datetime)
     first_day = datetime.fromisoformat(str(first_day_datetime)).strftime("%Y%m%d")
     return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/glo12_1degree_2024_V2/{first_day}.zarr"
 
