@@ -14,6 +14,8 @@ from xarray import Dataset, open_dataset
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.dataset_utils import Dimension, Variable
+from oceanbench.core.evaluation_year import DEFAULT_EVALUATION_YEAR, validate_evaluation_year
+from oceanbench.core.cloudferro import cloudferro_public_url
 from oceanbench.core.local_stage import (
     local_stage_directory,
     open_or_create_local_stage_dataset,
@@ -33,6 +35,7 @@ OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY = 1
 OBSERVATIONS_STAGE_VERSION = "v5"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
 EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v2.1.0"
+_CLOUDFERRO_OBSERVATION_YEARS = (2023, 2025)
 
 
 class ObservationDataUnavailableError(ValueError):
@@ -100,8 +103,11 @@ def load_mean_dynamic_topography(resolution: str) -> Dataset:
     return dataset[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()]
 
 
-def observation_path(day_datetime: numpy.datetime64) -> str:
+def observation_path(day_datetime: numpy.datetime64, evaluation_year: int = DEFAULT_EVALUATION_YEAR) -> str:
+    resolved_evaluation_year = validate_evaluation_year(evaluation_year)
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
+    if resolved_evaluation_year in _CLOUDFERRO_OBSERVATION_YEARS:
+        return cloudferro_public_url(f"observations{resolved_evaluation_year}", f"{day_string}.zarr")
     return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v2/{day_string}.zarr"
 
 
@@ -245,6 +251,7 @@ def _selected_observations_dataset(
     first_day_timestamps: pandas.DatetimeIndex,
     first_day_datetimes: numpy.ndarray,
     lead_days_count: int,
+    evaluation_year: int = DEFAULT_EVALUATION_YEAR,
 ) -> Dataset:
     time_key = Dimension.TIME.key()
     source_observation_dimension_key = "obs"
@@ -252,7 +259,7 @@ def _selected_observations_dataset(
     first_day_datetime_key = Dimension.FIRST_DAY_DATETIME.key()
 
     observations_dataset = open_remote_multizarr(
-        list(map(observation_path, observation_days)),
+        [observation_path(observation_day, evaluation_year) for observation_day in observation_days],
         decode_cf=False,
         parallel=False,
         concat_dim=source_observation_dimension_key,
