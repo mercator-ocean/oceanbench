@@ -20,6 +20,7 @@ from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
+from oceanbench.core.references.swot_observations import swot_observations
 from oceanbench.core.references.observations import (
     ObservationDataUnavailableError,
     has_increasing_start_dates,
@@ -38,6 +39,12 @@ from oceanbench.core.rmsd import rmsd
 GLOBAL_LAGRANGIAN_PARTICLE_COUNT = 10000
 MINIMUM_LAGRANGIAN_PARTICLE_COUNT = 2000
 MESSAGE_COLUMN = "Message"
+CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "Sea level anomaly"
+SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "High resolution sea level anomaly (SWOT)"
+
+
+def _swot_score_label(class4_score_label: str) -> str:
+    return class4_score_label.replace(CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME, SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME, 1)
 
 
 def _lagrangian_particle_count(
@@ -149,11 +156,38 @@ def class4_rmsd_and_sums_compared_to_observations(
     return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
 
 
+def _rmsd_of_sea_level_anomaly_compared_to_swot_observations(
+    challenger_dataset: xarray.Dataset,
+    region: RegionLike,
+) -> pandas.DataFrame:
+    challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
+    try:
+        swot_observation_dataset = subset_dataset_to_region(swot_observations(challenger_dataset), region)
+    except ObservationDataUnavailableError:
+        return pandas.DataFrame()
+    return class4_rmsd_and_sums(
+        challenger_dataset=challenger_dataset,
+        reference_dataset=swot_observation_dataset,
+        ocean_mask=ocean_mask(),
+        variables=[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID],
+        keep_sums=False,
+    )[0].rename(index=_swot_score_label)
+
+
 def rmsd_of_variables_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0]
+    observation_scores = _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0]
+    scores = [
+        score_table
+        for score_table in (
+            observation_scores,
+            _rmsd_of_sea_level_anomaly_compared_to_swot_observations(challenger_dataset, region),
+        )
+        if not score_table.empty
+    ]
+    return pandas.concat(scores) if scores else pandas.DataFrame()
 
 
 def rmsd_of_variables_compared_to_glorys_reanalysis(
