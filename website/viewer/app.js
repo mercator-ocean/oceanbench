@@ -130,6 +130,7 @@ import {
   matching15mCurrentVariable,
   prettyName,
   obsPrettyName,
+  displayUnits,
   variableEntry,
   variableExists,
   variableLabel,
@@ -219,6 +220,7 @@ async function ensureStore(slug) {
   const manifest = await loadManifest(resolveViewerDataUrl(descriptor.manifest));
   const store = await loadStore(resolveViewerDataUrl(descriptor.store), storeVersion(manifest));
   stores.set(slug, store);
+  for (const entry of Object.values(manifest.variables || {})) entry.units = displayUnits(entry.units);
   manifests.set(slug, manifest);
   return store;
 }
@@ -2257,9 +2259,9 @@ async function updateColumnModeAvailability() {
 function columnVariableFor(panel) {
   const entry = variableEntry(manifestFor(panel.state.dataset), panel.state.variable);
   const standardName = entry && entry.standard_name;
-  if (standardName === "sea_water_salinity") return { name: standardName, unit: entry.units || "", label: "Salinity" };
-  if (standardName === "sea_water_potential_temperature") return { name: standardName, unit: entry.units || "°C", label: "Temperature" };
-  return { name: "sea_water_potential_temperature", unit: "°C", label: "Temperature" };
+  if (standardName === "sea_water_salinity") return { name: standardName, unit: entry.units || "", label: "Practical salinity" };
+  if (standardName === "sea_water_potential_temperature") return { name: standardName, unit: entry.units || "°C", label: "Potential temperature" };
+  return { name: "sea_water_potential_temperature", unit: "°C", label: "Potential temperature" };
 }
 
 function clearColumnProfile() {
@@ -4044,7 +4046,7 @@ function skillSeries(panel) {
     if (depthKeys.length && !depthKeys.includes(row.depth)) continue;
     if (row.challenger !== challenger) continue;
     if (shared.region && row.region && row.region !== shared.region) continue;
-    unit = row.unit || unit;
+    unit = displayUnits(row.unit || unit);
     rowsByVariable.get(row.variable).push(row);
   }
   for (const rows of rowsByVariable.values()) for (const row of rows) starts = Math.max(starts, Number(row.n_starts) || 0);
@@ -4108,7 +4110,7 @@ function renderRailSkill(shown, comparison) {
         );
         continue;
       }
-      unit = skill.unit || unit;
+      unit = displayUnits(skill.unit || unit);
       if (skill.binLabel) binLabels.add(skill.binLabel);
       for (const [variable, rows] of skill.rowsByVariable) {
         if (!rows.length) continue;
@@ -4720,10 +4722,12 @@ async function renderRailPsd(shown, comparison) {
       ? `⚠ ${Math.round(landFraction * 100)}% land: damped by fill; use an open-ocean box. `
       : "";
   const readout = elements["rail-psd-readout"];
-  readout.hidden = !Number.isFinite(scaleKm);
+  readout.hidden = !(Number.isFinite(scaleKm) || referenceLabel);
   readout.textContent = Number.isFinite(scaleKm)
     ? `${forecastLabel} matches ${referenceLabel} for features larger than ${scaleKm} km at lead ${shared.leadDay}.`
-    : "";
+    : referenceLabel
+      ? `${forecastLabel} and ${referenceLabel}: no crossing in this box at lead ${shared.leadDay}.`
+      : "";
   elements["rail-psd-note"].textContent = curves.length
     ? `${landWarning}Box ${box.w.toFixed(1)}° × ${box.h.toFixed(1)}°${oceanLabel} · ${gridLabels.join(" & ")} grid`
     : "Move the box over ocean to compute a spectrum (boxed area is mostly land).";
@@ -4797,7 +4801,12 @@ async function renderPsdLeadSweep(token, sources, boxRange, boxViewport, box, bo
     const rows = [...values.entries()]
       .filter(([, metres]) => Number.isFinite(metres))
       .map(([leadDay, metres]) => ({ lead_day: leadDay, mean: metres / 1000 }));
-    elements["rail-psd-lead"].innerHTML = rows.length
+    // Leads whose ratio never crosses one half are said so, not silently dropped.
+    const noCrossing = [...values.entries()].filter(([, metres]) => !Number.isFinite(metres)).map(([leadDay]) => leadDay);
+    const noCrossingNote = noCrossing.length
+      ? `<p class="rail-caption">${rows.length ? `Lead ${noCrossing.join(", ")}: ` : `Disagreement with ${escapeHtml(referenceLabel)}: `}no crossing in this box.</p>`
+      : "";
+    elements["rail-psd-lead"].innerHTML = (rows.length
       ? leadCurveSVG(new Map([["reference", rows]]), {
           title: `Smallest scale in agreement with ${referenceLabel} by lead day`,
           unit: "km",
@@ -4807,7 +4816,7 @@ async function renderPsdLeadSweep(token, sources, boxRange, boxViewport, box, bo
           labels: new Map([["reference", `vs ${referenceLabel}`]]),
           legend: false,
         }) + `<p class="rail-caption">Smaller means the forecast keeps finer detail in common with ${referenceLabel}.</p>`
-      : "";
+      : "") + noCrossingNote;
     if (rows.length) wireCursorTooltip(elements["rail-psd-lead"]);
   };
   draw();
