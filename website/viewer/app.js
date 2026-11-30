@@ -1819,26 +1819,24 @@ function drawOverlays(panel) {
     return;
   }
   if (shared.overlayMode === OVERLAY_EDDIES) {
-    const index = panel.index;
-    const match = overlayData.eddiesMatch;
-    if (shared.layout === 2 && match) {
-      const own = index === 0 ? match.matched.map((pair) => pair.a) : match.matched.map((pair) => pair.b);
-      const only = index === 0 ? match.onlyA : match.onlyB;
-      for (const offset of copyOffsets) {
-        drawEddyDetections(context, projectOnCopy(offset), own, EDDY_MATCHED_COLOR, { devicePixelRatio: ratio });
-        drawEddyDetections(context, projectOnCopy(offset), only, forecastColor(index), { devicePixelRatio: ratio });
+    // In swipe the host map shows Forecast 1 left of the divider and Forecast 2 right of
+    // it, so each forecast's eddies are drawn on its own side, clipped like the field.
+    if (isSwipeHost(panel) && panels[1]) {
+      const dividerX = panel.swipeX * canvas.width;
+      const sides = [
+        [0, 0, dividerX],
+        [1, dividerX, canvas.width],
+      ];
+      for (const [index, left, right] of sides) {
+        context.save();
+        context.beginPath();
+        context.rect(left, 0, right - left, canvas.height);
+        context.clip();
+        drawEddySide(panel, context, index, copyOffsets, projectOnCopy, ratio, (left + right) / 2);
+        context.restore();
       }
     } else {
-      const census = overlayData.eddiesCensuses[index];
-      if (census) {
-        for (const offset of copyOffsets) {
-          drawEddyDetections(context, projectOnCopy(offset), census.detections, forecastColor(index), {
-            devicePixelRatio: ratio,
-          });
-        }
-      } else if (overlayData.eddiesUnpublished[index]) {
-        drawPanelOverlayNote(panel, context, "No eddy census for this model");
-      }
+      drawEddySide(panel, context, panel.index, copyOffsets, projectOnCopy, ratio);
     }
   } else if (
     shared.overlayMode === OVERLAY_CLASS4 &&
@@ -1940,7 +1938,32 @@ function drawOverlays(panel) {
 // A panel whose dataset publishes nothing for the overlay on screen says so in one quiet line
 // at the top of its map, just under the panel header that floats over the canvas, instead of
 // looking like a load that never finished.
-function drawPanelOverlayNote(panel, context, text) {
+// One forecast's eddies: its matched contours and only-eddies when two censuses were
+// matched, else its own census, else the "no census" note (centred at noteX if given).
+function drawEddySide(panel, context, index, copyOffsets, projectOnCopy, ratio, noteX) {
+  const match = overlayData.eddiesMatch;
+  if (shared.layout === 2 && match) {
+    const own = index === 0 ? match.matched.map((pair) => pair.a) : match.matched.map((pair) => pair.b);
+    const only = index === 0 ? match.onlyA : match.onlyB;
+    for (const offset of copyOffsets) {
+      drawEddyDetections(context, projectOnCopy(offset), own, EDDY_MATCHED_COLOR, { devicePixelRatio: ratio });
+      drawEddyDetections(context, projectOnCopy(offset), only, forecastColor(index), { devicePixelRatio: ratio });
+    }
+    return;
+  }
+  const census = overlayData.eddiesCensuses[index];
+  if (census) {
+    for (const offset of copyOffsets) {
+      drawEddyDetections(context, projectOnCopy(offset), census.detections, forecastColor(index), {
+        devicePixelRatio: ratio,
+      });
+    }
+  } else if (overlayData.eddiesUnpublished[index]) {
+    drawPanelOverlayNote(panel, context, "No eddy census for this model", noteX);
+  }
+}
+
+function drawPanelOverlayNote(panel, context, text, centerX) {
   const ratio = window.devicePixelRatio || 1;
   const canvas = context.canvas;
   const head = panel.container.querySelector(".panel-head");
@@ -1951,7 +1974,7 @@ function drawPanelOverlayNote(panel, context, text) {
   context.textBaseline = "middle";
   const width = context.measureText(text).width + 16 * ratio;
   const height = 22 * ratio;
-  const x = canvas.width / 2;
+  const x = centerX ?? canvas.width / 2;
   const y = (headBottom + 10) * ratio + height / 2;
   context.fillStyle = themeToken("--ob-viewer-canvas-bg", shared.theme === THEME_LIGHT ? "#eef2f6" : "#080b11");
   context.globalAlpha = 0.85;
@@ -2619,6 +2642,8 @@ function onPanelPointerMove(event) {
     const rectangle = panel.els.field.getBoundingClientRect();
     panel.swipeX = Math.min(0.98, Math.max(0.02, ((event.clientX - rectangle.left) * ratio) / panel.els.field.width));
     drawPanel(panel);
+    // Eddies are clipped at the divider, so they follow it.
+    if (shared.overlayMode === OVERLAY_EDDIES) drawOverlays(panel);
   } else if (panel.dragging) {
     if (Math.hypot(event.clientX - panel.dragging.x, event.clientY - panel.dragging.y) > 4) panel.dragging.moved = true;
     const ratio = window.devicePixelRatio || 1;
@@ -3598,6 +3623,11 @@ function renderEddyLegend(legend) {
     const census = censuses[index];
     swatches = legendSwatch(forecastColor(index), `${labelFor(panels[index].state.dataset)} eddies`, census.detections.length, EDDY_COUNT_UNIT);
     caption = `census · lead ${census.leadDay ?? "n/a"}`;
+    // Two forecasts, one census: name the side that has none, as the map notes it there.
+    const missing = shared.layout === 2 ? 1 - index : -1;
+    if (missing >= 0 && (overlayData.eddiesUnpublished || [])[missing]) {
+      caption += ` · no census for ${labelFor(panels[missing].state.dataset)}`;
+    }
   } else {
     const unpublished = (overlayData.eddiesUnpublished || []).slice(0, shared.layout);
     const message = unpublished.length && unpublished.every(Boolean)
