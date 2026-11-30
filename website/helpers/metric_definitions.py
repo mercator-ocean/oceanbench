@@ -44,6 +44,7 @@ def _controlled_metrics(suffix: str) -> dict[str, str]:
         "value": f"smoothing_controlled_rmsd_variables_{suffix}",
         "width": f"smoothing_width_{suffix}",
         "slope": f"smoothing_slope_{suffix}",
+        "activity": f"activity_{suffix}",
     }
 
 
@@ -53,6 +54,7 @@ CONTROLLED_METRICS = {suffix: _controlled_metrics(suffix) for suffix, _ in _CONT
 DIAGNOSTIC_FIELDS = [
     ("width", "smoothing_width_km", "Fitted smoothing width", "km"),
     ("slope", "smoothing_slope", "Fitted anomaly slope", "1"),
+    ("activity", "activity", "Activity (forecast variability \u00f7 observed; 1 = right, below 1 = too smooth)", "1"),
 ]
 
 # Each controlled metric key with its diagnostic metric keys by row field.

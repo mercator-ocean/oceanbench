@@ -21,6 +21,9 @@ from oceanbench.core.smoothing_controlled_rmsd import (
     ROW_DIAGNOSTICS_ATTRIBUTE,
     SIGMAS_KILOMETERS,
     SMOOTHING_MARGIN_KILOMETERS,
+    SMOOTHING_WIDTHS_KILOMETERS,
+    _sufficient_statistics_of_group,
+    activity,
     gaussian_means,
     prepare_climatology_variable,
     region_with_smoothing_margin,
@@ -446,6 +449,38 @@ def test_scoring_a_single_start_is_in_sample() -> None:
     assert score["rmsd"] == pytest.approx(numpy.sqrt((10.0 - 6.4) / 10))
 
 
+def _activity_of(observed_anomalies: numpy.ndarray, forecast_anomalies: numpy.ndarray, offset: float = 0.0) -> float:
+    climatology = numpy.zeros_like(observed_anomalies)
+    smoothed = numpy.full((len(SIGMAS_KILOMETERS), len(observed_anomalies)), numpy.nan)
+    statistics = _sufficient_statistics_of_group(
+        observed_anomalies + offset, forecast_anomalies + offset, climatology, smoothed
+    )
+    return activity(pandas.DataFrame({"width_km": SMOOTHING_WIDTHS_KILOMETERS} | statistics))
+
+
+@pytest.mark.parametrize("factor", [1.0, 0.5, 2.0])
+def test_activity_is_the_centred_amplitude_ratio(factor) -> None:
+    observed = numpy.random.default_rng(3).normal(size=500)
+
+    assert _activity_of(observed, factor * observed) == pytest.approx(factor)
+    assert _activity_of(observed, factor * observed, offset=7.0) == pytest.approx(factor)
+
+
+def test_activity_is_missing_without_the_anomaly_sums() -> None:
+    statistics = _statistics_rows(["2024-01-03"], [5.0, 8.0])
+
+    assert numpy.isnan(activity(statistics))
+
+
+def test_the_anomaly_sums_leave_the_rmsd_unchanged() -> None:
+    statistics = _statistics_rows(["2024-01-03", "2024-01-10"], [8.0, 2.0, 2.0, 8.0])
+    with_sums = statistics.assign(sum_y=3.0, sum_a=-2.0)
+
+    assert score_smoothing_controlled_rmsd(with_sums)["rmsd"].equals(
+        score_smoothing_controlled_rmsd(statistics)["rmsd"]
+    )
+
+
 def test_scores_file_rows_carry_the_fitted_width_and_slope(observations, displaced_anomalies) -> None:
     challenger = _challenger(displaced_anomalies)
     table = _controlled(challenger, observations)
@@ -453,6 +488,7 @@ def test_scores_file_rows_carry_the_fitted_width_and_slope(observations, displac
 
     assert {row["metric"] for row in rows} == {"smoothing_controlled_rmsd_of_variables"}
     assert all(row["smoothing_width_km"] in {0.0, *SIGMAS_KILOMETERS} for row in rows)
+    assert all(row["activity"] is None or row["activity"] > 0 for row in rows)
     scores_document(
         "synthetic",
         "",

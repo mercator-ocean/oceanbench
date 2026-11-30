@@ -70,7 +70,8 @@ def smoothing_controlled_rmsd_of_variables_compared_to_observations(
     -------
     DataFrame
         The DataFrame containing the scores, shaped like the RMSD compared to observations. The fitted smoothing
-        width (km) and slope of each score are in ``attrs["row_diagnostics"]``.
+        width (km), slope and activity (centred forecast over observed anomaly amplitude, unsmoothed) of each score are
+        in ``attrs["row_diagnostics"]``.
     """
 
     return metrics.smoothing_controlled_rmsd_of_variables_compared_to_observations(
@@ -136,7 +137,8 @@ def smoothing_controlled_rmsd_of_variables_compared_to_glorys_reanalysis(
     -------
     DataFrame
         The DataFrame containing the scores, shaped like the RMSD compared to GLORYS reanalysis. The fitted smoothing
-        width (km) and slope of each score are in ``attrs["row_diagnostics"]``.
+        width (km), slope and activity (centred forecast over observed anomaly amplitude, unsmoothed) of each score are
+        in ``attrs["row_diagnostics"]``.
     """
 
     return metrics.smoothing_controlled_rmsd_of_variables_compared_to_glorys_reanalysis(
@@ -278,7 +280,8 @@ def smoothing_controlled_rmsd_of_variables_compared_to_glo12_analysis(
     -------
     DataFrame
         The DataFrame containing the scores, shaped like the RMSD compared to GLO12 analysis. The fitted smoothing
-        width (km) and slope of each score are in ``attrs["row_diagnostics"]``.
+        width (km), slope and activity (centred forecast over observed anomaly amplitude, unsmoothed) of each score are
+        in ``attrs["row_diagnostics"]``.
     """
 
     return metrics.smoothing_controlled_rmsd_of_variables_compared_to_glo12_analysis(
