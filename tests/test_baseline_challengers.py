@@ -54,6 +54,14 @@ def test_the_climatology_opens_the_baseline_forecasts_as_a_baseline(opened_paths
     assert opened_paths[0].endswith("/public/baseline-forecasts/climatology/20240103.zarr")
 
 
+def test_the_glo12_persistence_opens_as_a_baseline(opened_paths) -> None:
+    for persistence in (challenger_datasets.glo12_persistence, challenger_datasets.glo12_persistence_1_degree):
+        dataset = persistence([_START])
+        assert get_challenger_kind(dataset) == "baseline"
+        assert get_challenger_description(dataset) == "GLO12 analysis of the start day held constant for every lead day"
+    assert opened_paths[0].endswith("/persistence/20240103.zarr")
+
+
 def test_the_glorys_challengers_wrap_the_reference_openers_as_references(monkeypatch) -> None:
     templates = []
 
