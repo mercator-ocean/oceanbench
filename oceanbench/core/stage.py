@@ -11,6 +11,7 @@ the entries a later ``oceanbench evaluate --stage-dir`` run finds.
 
 from oceanbench.core.evaluate import read_challenger_python_code, open_challenger_dataset, resolve_evaluation_region
 from oceanbench.core.ocean_mask import ocean_mask
+from oceanbench.core.references.climatology import glorys_monthly_climatology_dataset
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
 from oceanbench.core.references.observations import (
@@ -45,6 +46,7 @@ def stage_challenger_assets(
         pass
     load_mean_dynamic_topography(get_dataset_resolution(challenger_dataset))
     ocean_mask()
+    glorys_monthly_climatology_dataset()
 
 
 def _stage_observations(challenger_dataset) -> None:

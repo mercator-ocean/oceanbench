@@ -9,16 +9,23 @@ import textwrap
 
 import numpy
 import pytest
+import xarray
+import zarr
 
 import oceanbench.cli as cli
 import oceanbench.core.metrics as core_metrics
+import oceanbench.core.references.climatology as climatology
 import oceanbench.core.runtime_configuration as runtime_configuration
 import oceanbench.core.stage as stage
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.resolution import get_dataset_resolution
-from oceanbench.core.runtime_configuration import STAGE_ALL_KEY, current_runtime_configuration
+from oceanbench.core.runtime_configuration import (
+    STAGE_ALL_KEY,
+    current_runtime_configuration,
+    set_runtime_configuration,
+)
 
 CHALLENGER_CODE = """
 import numpy
@@ -39,7 +46,11 @@ challenger_dataset = xarray.Dataset(
 )
 """
 
-REFERENCE_OPENER_NAMES = ["glorys_reanalysis_dataset", "glo12_analysis_dataset", "observations"]
+REFERENCE_OPENER_NAMES = [
+    "glorys_reanalysis_dataset",
+    "glo12_analysis_dataset",
+    "observations",
+]
 START_REFERENCE_OPENER_NAMES = ["observations_by_start"]
 
 
@@ -71,6 +82,11 @@ def _record_asset_openers(monkeypatch, module, opened_assets: set) -> None:
 
         monkeypatch.setattr(module, opener_name, record_start_references)
     monkeypatch.setattr(module, "ocean_mask", lambda: opened_assets.add(("ocean_mask",)))
+    monkeypatch.setattr(
+        module,
+        "glorys_monthly_climatology_dataset",
+        lambda: opened_assets.add(("glorys_monthly_climatology",)),
+    )
 
 
 def _forbid(*_args, **_kwargs):
@@ -115,6 +131,7 @@ def test_stage_command_stages_every_asset_and_computes_nothing(challenger_file, 
         ("observations_by_start", *reference_key),
         ("mean_dynamic_topography", "quarter_degree"),
         ("ocean_mask",),
+        ("glorys_monthly_climatology",),
     }
     assert current_runtime_configuration().resolved_stage_directory() == stage_directory
 
@@ -134,7 +151,6 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
         "rmsd",
         "smoothing_controlled_rmsd_class4_validation",
         "smoothing_controlled_rmsd_gridded",
-        "glorys_monthly_climatology_dataset",
         "deviation_of_lagrangian_trajectories",
         "compute_mixed_layer_depth",
         "compute_geostrophic_currents",
@@ -142,7 +158,11 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     ):
         monkeypatch.setattr(core_metrics, computation, lambda *args, **kwargs: None)
     monkeypatch.setattr(core_metrics, "class4_rmsd_and_matchups", lambda *args, **kwargs: (None, None))
-    monkeypatch.setattr(core_metrics, "class4_rmsd_and_matchups_by_start", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(
+        core_metrics,
+        "class4_rmsd_and_matchups_by_start",
+        lambda *args, **kwargs: (None, None),
+    )
     challenger_namespace: dict = {}
     exec(CHALLENGER_CODE, challenger_namespace)
     metric_functions = [
@@ -191,7 +211,8 @@ def _stage_challenger_from_its_directory(challenger_file, monkeypatch) -> set:
 
 def test_stage_command_runs_the_challenger_file_as_main_like_evaluate(challenger_file, monkeypatch) -> None:
     challenger_file.write_text(
-        'if __name__ == "__main__":\n' + textwrap.indent(CHALLENGER_CODE, "    "), encoding="utf8"
+        'if __name__ == "__main__":\n' + textwrap.indent(CHALLENGER_CODE, "    "),
+        encoding="utf8",
     )
 
     assert ("ocean_mask",) in _stage_challenger_from_its_directory(challenger_file, monkeypatch)
@@ -264,4 +285,45 @@ def test_evaluate_with_an_empty_stage_directory_deletes_nothing_in_the_current_d
 
     assert cli._run_evaluate(args) == 0
 
-    assert sorted(path.name for path in working_directory.iterdir()) == ["challenger.py", "results"]
+    assert sorted(path.name for path in working_directory.iterdir()) == [
+        "challenger.py",
+        "results",
+    ]
+
+
+def test_climatology_is_read_from_the_stage_when_the_references_are_staged(tmp_path, monkeypatch) -> None:
+    source = xarray.Dataset(
+        {
+            "thetao": (
+                ("time", "latitude"),
+                numpy.arange(6, dtype="int16").reshape(3, 2),
+            )
+        },
+        coords={"time": numpy.arange(3), "latitude": [0.0, 1.0]},
+    )
+    source["thetao"].encoding = {
+        "scale_factor": 0.5,
+        "add_offset": 10.0,
+        "dtype": "int16",
+    }
+    source_path = tmp_path / "source.zarr"
+    source.to_zarr(source_path)
+    monkeypatch.setattr(climatology, "GLORYS_MONTHLY_CLIMATOLOGY_URL", str(source_path))
+    monkeypatch.setattr(climatology, "remote_zarr_store", lambda url: zarr.storage.DirectoryStore(url))
+    monkeypatch.setattr(climatology, "copernicusmarine", None)
+    monkeypatch.setattr(climatology, "_GLORYS_MONTHLY_CLIMATOLOGY_DATASET_CACHE", {})
+    previous_configuration = current_runtime_configuration()
+    set_runtime_configuration(
+        runtime_configuration.RuntimeConfiguration(
+            staged_components=("references",), stage_directory=str(tmp_path / "stage")
+        )
+    )
+    try:
+        staged = climatology.glorys_monthly_climatology_dataset()
+        assert climatology.glorys_monthly_climatology_dataset() is staged
+    finally:
+        set_runtime_configuration(previous_configuration)
+
+    assert (tmp_path / "stage" / climatology.GLORYS_MONTHLY_CLIMATOLOGY_STAGE_NAME).exists()
+    assert staged["thetao"].encoding["dtype"] == numpy.dtype("int16")
+    xarray.testing.assert_identical(staged.load(), xarray.open_dataset(source_path, engine="zarr").load())

@@ -33,10 +33,18 @@ from oceanbench.core.classIV_support import (
     reset_class4_observations_cache,
     prepare_class4_model_variable,
 )
-from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
+from oceanbench.core.climate_forecast_standard_names import (
+    rename_dataset_with_standard_names,
+)
 from oceanbench.core.dataset_utils import Dimension, Variable, is_global_longitude_grid
 from oceanbench.core.references.observations import load_mean_dynamic_topography
-from oceanbench.core.regions import GLOBAL_REGION_NAME, BoundingBox, RegionLike, RegionSpec, resolve_region
+from oceanbench.core.regions import (
+    GLOBAL_REGION_NAME,
+    BoundingBox,
+    RegionLike,
+    RegionSpec,
+    resolve_region,
+)
 from oceanbench.core.resolution import get_dataset_resolution
 
 SIGMAS_KILOMETERS = (15.0, 30.0, 45.0, 60.0, 90.0)
@@ -51,6 +59,7 @@ ROW_DIAGNOSTICS_ATTRIBUTE = "row_diagnostics"
 SUFFICIENT_STATISTICS_ATTRIBUTE = "sufficient_statistics"
 
 STATISTICS_COLUMNS = ["count", "sum_yy", "sum_aa", "sum_ya", "sum_y", "sum_a"]
+STATISTICS_KEY_COLUMNS = ["first_day", "lead_day", "depth_bin", "width_km"]
 
 # Grid cells whose smoothed ocean fraction is below this have no Gaussian mean (all land within a few sigma).
 _MINIMUM_OCEAN_FRACTION = 1e-4
@@ -101,7 +110,12 @@ def grid_extent(dataset: xarray.Dataset) -> tuple[float, float, float, float]:
     """Minimum and maximum latitude and longitude of the grid of a dataset with standard dimension names."""
     latitudes = dataset[Dimension.LATITUDE.key()].values
     longitudes = dataset[Dimension.LONGITUDE.key()].values
-    return float(latitudes.min()), float(latitudes.max()), float(longitudes.min()), float(longitudes.max())
+    return (
+        float(latitudes.min()),
+        float(latitudes.max()),
+        float(longitudes.min()),
+        float(longitudes.max()),
+    )
 
 
 def _is_within_extent(observation_group: pandas.DataFrame, extent: tuple[float, float, float, float]) -> numpy.ndarray:
@@ -130,10 +144,120 @@ def _check_uniform_spacing(coordinates: numpy.ndarray, name: str, period: float 
         )
 
 
+def _smoothing_geometry(latitudes: numpy.ndarray, longitudes: numpy.ndarray) -> dict:
+    latitude_count, longitude_count = len(latitudes), len(longitudes)
+    _check_uniform_spacing(latitudes, "latitude")
+    _check_uniform_spacing(longitudes, "longitude", period=360.0)
+    latitude_step_kilometers = abs(float(latitudes[1] - latitudes[0])) * KILOMETERS_PER_DEGREE
+    longitude_step_degrees = abs(float(longitudes[1] - longitudes[0]))
+    row_cosines = numpy.maximum(numpy.cos(numpy.deg2rad(latitudes)), _MINIMUM_LATITUDE_COSINE)
+    largest_sigma = max(SIGMAS_KILOMETERS)
+    latitude_padding = min(
+        int(numpy.ceil(_PADDING_SIGMAS * largest_sigma / latitude_step_kilometers)),
+        latitude_count,
+    )
+    if is_global_longitude_grid(numpy.asarray(longitudes)):
+        longitude_padding = 0
+    else:
+        smallest_step = longitude_step_degrees * KILOMETERS_PER_DEGREE * row_cosines.min()
+        longitude_padding = min(
+            int(numpy.ceil(_PADDING_SIGMAS * largest_sigma / smallest_step)),
+            longitude_count,
+        )
+    return {
+        "latitude_padding": latitude_padding,
+        "longitude_padding": longitude_padding,
+        "latitude_step_kilometers": latitude_step_kilometers,
+        "row_steps_kilometers": numpy.pad(
+            longitude_step_degrees * KILOMETERS_PER_DEGREE * row_cosines,
+            latitude_padding,
+            mode="edge",
+        ),
+        "crop": (
+            Ellipsis,
+            slice(latitude_padding, latitude_padding + latitude_count),
+            slice(longitude_padding, longitude_padding + longitude_count),
+        ),
+    }
+
+
+def _gaussian_smoothed_by_sigma(stacked: numpy.ndarray, geometry: dict):
+    """The zero padded Gaussian smoothing of ``stacked`` over its last two axes, yielded sigma by sigma."""
+    padding = [(0, 0)] * (stacked.ndim - 2) + [
+        (geometry["latitude_padding"],) * 2,
+        (geometry["longitude_padding"],) * 2,
+    ]
+    stacked = numpy.pad(stacked, padding)
+    padded_latitudes, padded_longitudes = stacked.shape[-2:]
+    zonal_spectrum = scipy.fft.rfft(stacked, axis=-1, workers=-1)
+    zonal_frequencies = numpy.fft.rfftfreq(padded_longitudes)
+    meridional_frequencies = numpy.fft.rfftfreq(padded_latitudes)
+    for sigma in SIGMAS_KILOMETERS:
+        zonal = scipy.fft.irfft(
+            zonal_spectrum
+            * _gaussian_transfer(
+                zonal_frequencies[None, :],
+                sigma / geometry["row_steps_kilometers"][:, None],
+            ),
+            n=padded_longitudes,
+            axis=-1,
+            workers=-1,
+        )
+        yield scipy.fft.irfft(
+            scipy.fft.rfft(zonal, axis=-2, workers=-1)
+            * _gaussian_transfer(meridional_frequencies, sigma / geometry["latitude_step_kilometers"])[:, None],
+            n=padded_latitudes,
+            axis=-2,
+            workers=-1,
+        )[geometry["crop"]]
+
+
+def _normalised_means(smoothed_values: numpy.ndarray, weights: numpy.ndarray) -> numpy.ndarray:
+    return numpy.where(
+        weights > _MINIMUM_OCEAN_FRACTION,
+        smoothed_values / numpy.maximum(weights, _MINIMUM_OCEAN_FRACTION),
+        numpy.nan,
+    )
+
+
+class OceanWeightsCache:
+    """
+    The smoothed ocean weights of each land pattern met, so that a pattern seen again (the same level on another lead
+    day or start) is not smoothed again. The key is the exact pattern of finite values of the slice, so a cached
+    weight is the one the slice would get. Past ``maximum_bytes`` nothing more is cached and the fields are smoothed
+    with their weights, as without a cache.
+    """
+
+    def __init__(self, maximum_bytes: int = 2 * 1024**3) -> None:
+        self.maximum_bytes = maximum_bytes
+        self.weights: dict[tuple, numpy.ndarray] = {}
+
+    def _size(self) -> int:
+        return sum(weights.nbytes for weights in self.weights.values())
+
+    def weights_of(self, is_ocean: numpy.ndarray, geometry: dict) -> numpy.ndarray | None:
+        slices = is_ocean.reshape(-1, *is_ocean.shape[-2:])
+        keys = [(slice_mask.shape, numpy.packbits(slice_mask).tobytes()) for slice_mask in slices]
+        missing = list(dict.fromkeys(key for key in keys if key not in self.weights))
+        if missing:
+            slice_bytes = len(SIGMAS_KILOMETERS) * slices[0].size * 8
+            if self._size() + len(missing) * slice_bytes > self.maximum_bytes:
+                return None
+            positions = [keys.index(key) for key in missing]
+            missing_masks = slices[positions].astype(float)
+            smoothed = numpy.stack(list(_gaussian_smoothed_by_sigma(missing_masks, geometry)), axis=1)
+            for key, weights in zip(missing, smoothed):
+                self.weights[key] = weights
+        return numpy.stack([self.weights[key] for key in keys], axis=1).reshape(
+            (len(SIGMAS_KILOMETERS),) + is_ocean.shape
+        )
+
+
 def grid_gaussian_means(
     values: numpy.ndarray,
     latitudes: numpy.ndarray,
     longitudes: numpy.ndarray,
+    weights_cache: OceanWeightsCache | None = None,
 ) -> numpy.ndarray:
     """
     Land aware normalised Gaussian means of a field on its latitude longitude grid, one per SIGMAS_KILOMETERS.
@@ -141,59 +265,22 @@ def grid_gaussian_means(
     ``values`` has the latitude and longitude as its last two axes; non finite values are land. The Gaussian has the
     same standard deviation in km everywhere: a zonal pass with a width in cells that depends on the latitude, then a
     meridional pass, both by the exact Gaussian transfer function in Fourier space. Longitude is periodic on a global
-    grid only; other axes are zero padded, and the ocean weights are smoothed the same way to renormalise.
+    grid only; other axes are zero padded, and the ocean weights are smoothed the same way to renormalise, or taken
+    from ``weights_cache``.
     The result has a leading axis of SIGMAS_KILOMETERS, NaN where no ocean lies within reach.
     """
-    latitude_count, longitude_count = values.shape[-2:]
-    _check_uniform_spacing(latitudes, "latitude")
-    _check_uniform_spacing(longitudes, "longitude", period=360.0)
-    latitude_step_kilometers = abs(float(latitudes[1] - latitudes[0])) * KILOMETERS_PER_DEGREE
-    longitude_step_degrees = abs(float(longitudes[1] - longitudes[0]))
-    row_cosines = numpy.maximum(numpy.cos(numpy.deg2rad(latitudes)), _MINIMUM_LATITUDE_COSINE)
-    largest_sigma = max(SIGMAS_KILOMETERS)
-    latitude_padding = min(int(numpy.ceil(_PADDING_SIGMAS * largest_sigma / latitude_step_kilometers)), latitude_count)
-    if is_global_longitude_grid(numpy.asarray(longitudes)):
-        longitude_padding = 0
-    else:
-        smallest_step = longitude_step_degrees * KILOMETERS_PER_DEGREE * row_cosines.min()
-        longitude_padding = min(int(numpy.ceil(_PADDING_SIGMAS * largest_sigma / smallest_step)), longitude_count)
+    geometry = _smoothing_geometry(latitudes, longitudes)
     is_ocean = numpy.isfinite(values)
-    stacked = numpy.stack([numpy.where(is_ocean, values, 0.0), is_ocean.astype(float)])
-    padding = [(0, 0)] * (stacked.ndim - 2) + [(latitude_padding,) * 2, (longitude_padding,) * 2]
-    stacked = numpy.pad(stacked, padding)
-    padded_latitudes, padded_longitudes = stacked.shape[-2:]
-    row_steps_kilometers = numpy.pad(
-        longitude_step_degrees * KILOMETERS_PER_DEGREE * row_cosines, latitude_padding, mode="edge"
-    )
-    zonal_spectrum = scipy.fft.rfft(stacked, axis=-1, workers=-1)
-    zonal_frequencies = numpy.fft.rfftfreq(padded_longitudes)
-    meridional_frequencies = numpy.fft.rfftfreq(padded_latitudes)
-    crop = (
-        Ellipsis,
-        slice(latitude_padding, latitude_padding + latitude_count),
-        slice(longitude_padding, longitude_padding + longitude_count),
-    )
+    cached_weights = None if weights_cache is None else weights_cache.weights_of(is_ocean, geometry)
     means = numpy.empty((len(SIGMAS_KILOMETERS),) + values.shape)
-    for index, sigma in enumerate(SIGMAS_KILOMETERS):
-        zonal = scipy.fft.irfft(
-            zonal_spectrum * _gaussian_transfer(zonal_frequencies[None, :], sigma / row_steps_kilometers[:, None]),
-            n=padded_longitudes,
-            axis=-1,
-            workers=-1,
-        )
-        smoothed = scipy.fft.irfft(
-            scipy.fft.rfft(zonal, axis=-2, workers=-1)
-            * _gaussian_transfer(meridional_frequencies, sigma / latitude_step_kilometers)[:, None],
-            n=padded_latitudes,
-            axis=-2,
-            workers=-1,
-        )[crop]
-        weights = smoothed[1]
-        means[index] = numpy.where(
-            weights > _MINIMUM_OCEAN_FRACTION,
-            smoothed[0] / numpy.maximum(weights, _MINIMUM_OCEAN_FRACTION),
-            numpy.nan,
-        )
+    if cached_weights is not None:
+        smoothed_by_sigma = _gaussian_smoothed_by_sigma(numpy.where(is_ocean, values, 0.0), geometry)
+        for index, smoothed_values in enumerate(smoothed_by_sigma):
+            means[index] = _normalised_means(smoothed_values, cached_weights[index])
+        return means
+    stacked = numpy.stack([numpy.where(is_ocean, values, 0.0), is_ocean.astype(float)])
+    for index, smoothed in enumerate(_gaussian_smoothed_by_sigma(stacked, geometry)):
+        means[index] = _normalised_means(smoothed[0], smoothed[1])
     return means
 
 
@@ -211,11 +298,13 @@ def _levels_bracketing(field: xarray.DataArray, observation_depths: numpy.ndarra
 def grid_smoothed_fields(
     field: xarray.DataArray,
     observation_depths: numpy.ndarray | None = None,
+    weights_cache: OceanWeightsCache | None = None,
 ) -> list[xarray.DataArray]:
     """
     The Gaussian means of ``field`` on its grid, one field per SIGMAS_KILOMETERS, with the coordinates of ``field``.
 
-    With ``observation_depths``, only the levels bracketing those depths are smoothed and kept.
+    With ``observation_depths``, only the levels bracketing those depths are smoothed and kept. ``weights_cache``
+    keeps the smoothed ocean weights of the land patterns met (see OceanWeightsCache).
     """
     field = _levels_bracketing(field, observation_depths)
     latitude_key, longitude_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()
@@ -227,13 +316,18 @@ def grid_smoothed_fields(
         flat = values.reshape(-1, *values.shape[-2:])
         means = numpy.concatenate(
             [
-                grid_gaussian_means(flat[start : start + _LEVEL_CHUNK_SIZE], latitudes, longitudes)
+                grid_gaussian_means(
+                    flat[start : start + _LEVEL_CHUNK_SIZE],
+                    latitudes,
+                    longitudes,
+                    weights_cache,
+                )
                 for start in range(0, flat.shape[0], _LEVEL_CHUNK_SIZE)
             ],
             axis=1,
         ).reshape((len(SIGMAS_KILOMETERS),) + values.shape)
     else:
-        means = grid_gaussian_means(values, latitudes, longitudes)
+        means = grid_gaussian_means(values, latitudes, longitudes, weights_cache)
     return [field.copy(data=sigma_means) for sigma_means in means]
 
 
@@ -278,7 +372,9 @@ def _mid_month_days(year: int) -> numpy.ndarray:
     return (month_starts[:-1] + (month_starts[1:] - month_starts[:-1]) / 2).values
 
 
-def _monthly_interpolation(times: numpy.ndarray) -> tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]:
+def _monthly_interpolation(
+    times: numpy.ndarray,
+) -> tuple[numpy.ndarray, numpy.ndarray, numpy.ndarray]:
     timestamps = pandas.DatetimeIndex(times)
     lower_months = numpy.empty(len(timestamps), dtype=int)
     upper_months = numpy.empty(len(timestamps), dtype=int)
@@ -358,7 +454,9 @@ def climatology_at_observations(
             )
         needed_indices = numpy.flatnonzero((lower_months == month) | (upper_months == month))
         month_values = _interpolated_model_values_for_observation_group(
-            month_cache[month], observations_dataframe.iloc[needed_indices], climatology_depths
+            month_cache[month],
+            observations_dataframe.iloc[needed_indices],
+            climatology_depths,
         )
         is_lower = lower_months[needed_indices] == month
         is_upper = upper_months[needed_indices] == month
@@ -379,14 +477,21 @@ def ocean_mask_on_model_grid(ocean_mask: xarray.DataArray, model_data: xarray.Da
     Each model cell takes the nearest twelfth of a degree mask cell, at the first mask depth at or below the model
     depth, so it works on any regular challenger grid, not only on subsets of the twelfth of a degree grid.
     """
-    latitude_key, longitude_key, depth_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key(), Dimension.DEPTH.key()
+    latitude_key, longitude_key, depth_key = (
+        Dimension.LATITUDE.key(),
+        Dimension.LONGITUDE.key(),
+        Dimension.DEPTH.key(),
+    )
     sorted_mask = ocean_mask.sortby(depth_key)
     model_depths = model_data[depth_key].values
     depth_indices = _mask_depth_indices(sorted_mask[depth_key].values, model_depths)
     return (
         sorted_mask.isel({depth_key: depth_indices})
         .sel(
-            {latitude_key: model_data[latitude_key].values, longitude_key: model_data[longitude_key].values},
+            {
+                latitude_key: model_data[latitude_key].values,
+                longitude_key: model_data[longitude_key].values,
+            },
             method="nearest",
         )
         .assign_coords(
@@ -402,7 +507,11 @@ def ocean_mask_on_model_grid(ocean_mask: xarray.DataArray, model_data: xarray.Da
 
 def climatology_on_model_grid(climatology_variable: xarray.DataArray, model_data: xarray.DataArray) -> xarray.DataArray:
     """The monthly climatology sorted by month, at the nearest cell and level of the grid of ``model_data``, lazily."""
-    latitude_key, longitude_key, depth_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key(), Dimension.DEPTH.key()
+    latitude_key, longitude_key, depth_key = (
+        Dimension.LATITUDE.key(),
+        Dimension.LONGITUDE.key(),
+        Dimension.DEPTH.key(),
+    )
     time_key = Dimension.TIME.key()
     climatology_variable = _model_data_with_depth_dimension(climatology_variable)
     month_order = numpy.argsort(pandas.DatetimeIndex(climatology_variable[time_key].values).month.values)
@@ -488,6 +597,7 @@ def sufficient_statistics_for_first_day(
     point_value_extent: tuple[float, float, float, float] | None = None,
     climatology_month_cache: dict | None = None,
     load_climatology_month=None,
+    weights_cache: OceanWeightsCache | None = None,
 ) -> pandas.DataFrame:
     """
     Per depth bin, lead day and smoothing width sufficient statistics of one forecast initialization day.
@@ -498,19 +608,19 @@ def sufficient_statistics_for_first_day(
     and smoothed once. Observations whose point value or climatology is missing are not counted, as the plain RMSD
     leaves out observations without a point value.
     With ``point_value_extent`` (minimum and maximum latitude and longitude), observations outside it have no point
-    value, as on a challenger cut to that extent.
+    value, as on a challenger cut to that extent. One lead day of the forecast is held in memory at a time.
     """
     climatology_month_cache = {} if climatology_month_cache is None else climatology_month_cache
     model_depths = model_data[Dimension.DEPTH.key()].values
-    first_day_block = model_data.isel({Dimension.FIRST_DAY_DATETIME.key(): first_day_index}).compute()
-    first_day = first_day_block[Dimension.FIRST_DAY_DATETIME.key()].values
+    first_day_data = model_data.isel({Dimension.FIRST_DAY_DATETIME.key(): first_day_index})
+    first_day = first_day_data[Dimension.FIRST_DAY_DATETIME.key()].values
     records = []
     group_positions = pandas.Series(numpy.arange(len(first_day_group)), index=first_day_group.index)
     smoothed_by_lead_day: dict[object, list[xarray.DataArray]] = {}
     for (lead_day, depth_bin), observation_group in first_day_group.groupby(["lead_day", "depth_bin"], sort=True):
-        time_slice = first_day_block.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]})
         if lead_day not in smoothed_by_lead_day:
             smoothed_by_lead_day.clear()
+            time_slice = first_day_data.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]}).compute()
             climatology_field = _climatology_field_at_date(
                 climatology_on_grid,
                 first_day + numpy.timedelta64(int(lead_day), "D"),
@@ -521,12 +631,14 @@ def sufficient_statistics_for_first_day(
                 model_ocean_mask.transpose(*time_slice.dims).values
             )
             smoothed_by_lead_day[lead_day] = grid_smoothed_fields(
-                anomaly, first_day_group[Dimension.DEPTH.key()].values
+                anomaly, first_day_group[Dimension.DEPTH.key()].values, weights_cache
             )
         point_values = _interpolated_model_values_for_observation_group(time_slice, observation_group, model_depths)
         if point_value_extent is not None:
             point_values = numpy.where(
-                _is_within_extent(observation_group, point_value_extent), point_values, numpy.nan
+                _is_within_extent(observation_group, point_value_extent),
+                point_values,
+                numpy.nan,
             )
         statistics = _sufficient_statistics_of_group(
             observation_group["observation_value"].values,
@@ -572,7 +684,12 @@ def _statistics_columns(statistics: pandas.DataFrame) -> list[str]:
 def _fold_fit(statistics: pandas.DataFrame) -> tuple[float, float]:
     sums = statistics.groupby("width_km")[_statistics_columns(statistics)].sum()
     slopes = numpy.maximum(
-        numpy.where(sums["sum_aa"] > 0, sums["sum_ya"] / sums["sum_aa"].where(sums["sum_aa"] > 0, 1.0), 0.0), 0.0
+        numpy.where(
+            sums["sum_aa"] > 0,
+            sums["sum_ya"] / sums["sum_aa"].where(sums["sum_aa"] > 0, 1.0),
+            0.0,
+        ),
+        0.0,
     )
     errors = sums["sum_yy"] - 2 * slopes * sums["sum_ya"] + slopes**2 * sums["sum_aa"]
     best = int(numpy.argmin(errors.values))
@@ -628,58 +745,157 @@ def score_smoothing_controlled_rmsd(statistics: pandas.DataFrame) -> pandas.Data
         for (depth_bin, lead_day), group in statistics.groupby(["depth_bin", "lead_day"], sort=False)
     ]
     return pandas.DataFrame.from_records(
-        records, columns=["depth_bin", "lead_day", "rmsd", "width_km", "slope", "activity", "cross_fitted"]
+        records,
+        columns=[
+            "depth_bin",
+            "lead_day",
+            "rmsd",
+            "width_km",
+            "slope",
+            "activity",
+            "cross_fitted",
+        ],
     )
 
 
-def _nearest_coordinate_values(source: numpy.ndarray, targets: numpy.ndarray) -> numpy.ndarray:
-    return source[pandas.Index(source).get_indexer(targets, method="nearest")]
+_CLIMATOLOGY_LEVELS_PER_READ = 4
 
 
-def _shared_climatology_month_loader(
-    climatology_variable: xarray.DataArray,
-    point_climatology_variable: xarray.DataArray,
-    model_data: xarray.DataArray,
-    month_cache: dict,
-):
+class _ClimatologyMonths:
     """
-    Month loaders of the point and grid climatology, which read each month of the climatology once.
+    The climatology of one variable at the observations (all starts) and on the model grid, read one month at a
+    time and, within a month, a few levels at a time.
 
-    The month is loaded at the union of the cells the point climatology and the nearest cells the grid climatology
-    read, and both are exact selections of it, so the values are those of loading them separately.
+    A month is read once at the union of the cells the point climatology interpolates from and the nearest cells
+    of the model grid; both are exact selections of it, so the values are those of loading them separately, while
+    only a few levels of the climatology are in memory at once. Reading a month gives the point climatology of all
+    the observations that need it (see climatology_at_observations) and its field on the model grid, kept in
+    ``grid_months`` until dropped.
     """
-    latitude_key, longitude_key, depth_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key(), Dimension.DEPTH.key()
-    time_key = Dimension.TIME.key()
-    keys = (depth_key, latitude_key, longitude_key)
-    source = _model_data_with_depth_dimension(climatology_variable)
-    source = source.isel({time_key: numpy.argsort(pandas.DatetimeIndex(source[time_key].values).month.values)})
-    point_coordinates = {key: point_climatology_variable[key].values for key in keys}
-    model_coordinates = {key: model_data[key].values for key in keys}
-    grid_coordinates = {key: _nearest_coordinate_values(source[key].values, model_coordinates[key]) for key in keys}
-    union_source = source.sel({key: numpy.union1d(point_coordinates[key], grid_coordinates[key]) for key in keys})
 
-    def load_union_month(month: int) -> xarray.DataArray:
-        if month not in month_cache:
-            month_cache[month] = union_source.isel({time_key: month}).compute()
-        return month_cache[month]
+    def __init__(
+        self,
+        climatology_variable: xarray.DataArray,
+        point_climatology_variable: xarray.DataArray,
+        model_data: xarray.DataArray,
+        observations_dataframe: pandas.DataFrame,
+    ):
+        latitude_key, longitude_key, depth_key = (
+            Dimension.LATITUDE.key(),
+            Dimension.LONGITUDE.key(),
+            Dimension.DEPTH.key(),
+        )
+        self._time_key = Dimension.TIME.key()
+        keys = (depth_key, latitude_key, longitude_key)
+        source = _model_data_with_depth_dimension(climatology_variable)
+        source = source.isel(
+            {self._time_key: numpy.argsort(pandas.DatetimeIndex(source[self._time_key].values).month.values)}
+        )
+        self._point_coordinates = {key: point_climatology_variable[key].values for key in keys}
+        self._model_coordinates = {key: model_data[key].values for key in keys}
+        self._grid_coordinates = {
+            key: source[key].values[
+                pandas.Index(source[key].values).get_indexer(self._model_coordinates[key], method="nearest")
+            ]
+            for key in keys
+        }
+        self._union_source = source.sel(
+            {key: numpy.union1d(self._point_coordinates[key], self._grid_coordinates[key]) for key in keys}
+        )
+        # The levels read together: those of one stored depth chunk (a staged copy stores 3 levels per chunk), or
+        # 4 consecutive levels when the levels are stored one per chunk, so that no stored chunk is decoded twice.
+        source_depth_positions = pandas.Index(source[depth_key].values).get_indexer(
+            self._union_source[depth_key].values
+        )
+        depth_chunk = source.chunksizes.get(depth_key, (1,))[0] if source.chunks else 1
+        levels_per_read = depth_chunk if depth_chunk > 1 else _CLIMATOLOGY_LEVELS_PER_READ
+        read_groups = source_depth_positions // levels_per_read
+        self._level_batches = [numpy.flatnonzero(read_groups == group) for group in numpy.unique(read_groups)]
+        self._observations = observations_dataframe
+        self._lower_months, self._upper_months, self._upper_weights = _monthly_interpolation(
+            observations_dataframe[self._time_key].values
+        )
+        self._lower_values = numpy.full(len(observations_dataframe), numpy.nan)
+        self._upper_values = numpy.full_like(self._lower_values, numpy.nan)
+        self._point_months_done: set[int] = set()
+        self.grid_months: dict[int, xarray.DataArray] = {}
 
-    def load_point_month(month: int) -> xarray.DataArray:
-        return load_union_month(month).sel(point_coordinates)
-
-    def load_grid_month(month: int) -> xarray.DataArray:
-        return (
-            load_union_month(month)
-            .sel(grid_coordinates)
-            .assign_coords(model_coordinates)
+    def _read_month(self, month: int) -> None:
+        depth_key = Dimension.DEPTH.key()
+        latitude_key, longitude_key = (
+            Dimension.LATITUDE.key(),
+            Dimension.LONGITUDE.key(),
+        )
+        needed_indices = numpy.flatnonzero((self._lower_months == month) | (self._upper_months == month))
+        observation_group = self._observations.iloc[needed_indices]
+        point_depths = self._point_coordinates[depth_key]
+        grid_depths = self._grid_coordinates[depth_key]
+        union_depths = self._union_source[depth_key].values
+        profiles = numpy.full((len(point_depths), len(needed_indices)), numpy.nan)
+        grid_levels = [None] * len(grid_depths)
+        month_source = self._union_source.isel({self._time_key: month})
+        for batch in self._level_batches:
+            batch_depths = union_depths[batch]
+            block = month_source.isel({depth_key: batch}).compute()
+            point_positions = numpy.flatnonzero(numpy.isin(point_depths, batch_depths))
+            if len(point_positions) and len(needed_indices):
+                point_block = block.sel(
+                    {
+                        depth_key: point_depths[point_positions],
+                        latitude_key: self._point_coordinates[latitude_key],
+                        longitude_key: self._point_coordinates[longitude_key],
+                    }
+                )
+                profiles[point_positions] = _horizontally_interpolated_profiles(point_block, observation_group)
+            for position in numpy.flatnonzero(numpy.isin(grid_depths, batch_depths)):
+                grid_levels[position] = block.sel(
+                    {
+                        depth_key: [grid_depths[position]],
+                        latitude_key: self._grid_coordinates[latitude_key],
+                        longitude_key: self._grid_coordinates[longitude_key],
+                    }
+                )
+            del block
+        if len(needed_indices):
+            month_values = _interpolate_vertically_bracket(profiles, point_depths, observation_group[depth_key].values)
+            is_lower = self._lower_months[needed_indices] == month
+            is_upper = self._upper_months[needed_indices] == month
+            self._lower_values[needed_indices[is_lower]] = month_values[is_lower]
+            self._upper_values[needed_indices[is_upper]] = month_values[is_upper]
+        self._point_months_done.add(month)
+        self.grid_months[month] = (
+            xarray.concat(grid_levels, dim=depth_key)
+            .assign_coords(self._model_coordinates)
             .transpose(depth_key, latitude_key, longitude_key)
-            .drop_vars(time_key, errors="ignore")
+            .drop_vars(self._time_key, errors="ignore")
         )
 
-    return load_point_month, load_grid_month
+    def keep_months(self, months: set[int]) -> None:
+        """Drop the model grid fields of the other months, and read those of ``months`` not read yet."""
+        for cached_month in [month for month in self.grid_months if month not in months]:
+            del self.grid_months[cached_month]
+        for month in sorted(months):
+            if month not in self.grid_months:
+                self._read_month(int(month))
+
+    def grid_month(self, month: int) -> xarray.DataArray:
+        if month not in self.grid_months:
+            self._read_month(month)
+        return self.grid_months[month]
+
+    def point_climatology(self, positions: numpy.ndarray) -> numpy.ndarray:
+        """The point climatology of the observations at ``positions``, once their months are read."""
+        missing = set(self._lower_months[positions].tolist()) | set(self._upper_months[positions].tolist())
+        for month in sorted(missing - self._point_months_done):
+            self._read_month(int(month))
+        lower, upper = self._lower_values[positions], self._upper_values[positions]
+        return lower + self._upper_weights[positions] * (upper - lower)
 
 
 def _months_of_first_day(
-    first_day_group: pandas.DataFrame, first_day: numpy.datetime64, lead_days: numpy.ndarray
+    first_day_group: pandas.DataFrame,
+    first_day: numpy.datetime64,
+    lead_days: numpy.ndarray,
 ) -> set[int]:
     dates = numpy.concatenate(
         [
@@ -697,6 +913,7 @@ def _variable_sufficient_statistics(
     observations_dataframe: pandas.DataFrame,
     ocean_mask: xarray.DataArray,
     point_value_extent: tuple[float, float, float, float] | None = None,
+    is_sea_level: bool = False,
 ) -> pandas.DataFrame:
     observations_dataframe = observations_dataframe.reset_index(drop=True)
     point_climatology_variable = _levels_bracketing(
@@ -705,11 +922,14 @@ def _variable_sufficient_statistics(
     )
     model_data = _model_data_with_depth_dimension(model_variable)
     climatology_on_grid = climatology_on_model_grid(climatology_variable, model_data)
-    union_month_cache: dict = {}
-    load_point_month, load_grid_month = _shared_climatology_month_loader(
-        climatology_variable, point_climatology_variable, model_data, union_month_cache
+    climatology_months = _ClimatologyMonths(
+        climatology_variable,
+        point_climatology_variable,
+        model_data,
+        observations_dataframe,
     )
     model_ocean_mask = ocean_mask_on_model_grid(ocean_mask, model_data).compute()
+    weights_cache = None if is_sea_level else OceanWeightsCache()
     first_days = model_data[Dimension.FIRST_DAY_DATETIME.key()].values
     first_day_to_index = {pandas.Timestamp(first_day): index for index, first_day in enumerate(first_days)}
     lead_days = model_data[Dimension.LEAD_DAY_INDEX.key()].values
@@ -717,12 +937,11 @@ def _variable_sufficient_statistics(
     records = []
     for first_day, first_day_group in observations_dataframe.groupby("first_day", sort=True):
         needed_months = _months_of_first_day(first_day_group, first_day, lead_days)
-        for cached_month in [month for month in union_month_cache if month not in needed_months]:
-            del union_month_cache[cached_month]
+        climatology_months.keep_months(needed_months)
         records.append(
             sufficient_statistics_for_first_day(
                 model_data,
-                climatology_at_observations(point_climatology_variable, first_day_group, {}, load_point_month),
+                climatology_months.point_climatology(first_day_group.index.values),
                 first_day_group,
                 first_day_to_index[pandas.Timestamp(first_day)],
                 lead_day_to_index,
@@ -730,7 +949,8 @@ def _variable_sufficient_statistics(
                 model_ocean_mask,
                 point_value_extent,
                 {},
-                load_grid_month,
+                climatology_months.grid_month,
+                weights_cache,
             ).assign(first_day=pandas.Timestamp(first_day))
         )
     return pandas.concat(records, ignore_index=True)
@@ -820,26 +1040,55 @@ def smoothing_controlled_rmsd_class4_validation(
     climatology = rename_dataset_with_standard_names(climatology_dataset)
     lead_days_count = challenger.sizes[Dimension.LEAD_DAY_INDEX.key()]
     population_layers = class4_population_layers(ocean_mask)
-    tables = {"rmsd": [], "width_km": [], "slope": [], "activity": []}
-    all_statistics = {}
     variable_keys = [variable.key() for variable in variables]
     observations_dataframes = _shared_population_observations(
-        [reference_dataset] if isinstance(reference_dataset, xarray.Dataset) else reference_dataset,
+        ([reference_dataset] if isinstance(reference_dataset, xarray.Dataset) else reference_dataset),
         variable_keys,
         lead_days_count,
         population_layers,
     )
+    all_statistics = {}
     for variable_key in variable_keys:
         observations_dataframe = observations_dataframes[variable_key]
         if observations_dataframe.empty:
             continue
-        statistics = _variable_sufficient_statistics(
-            prepare_class4_model_variable(challenger[variable_key], variable_key),
-            prepare_climatology_variable(climatology[variable_key], variable_key),
-            observations_dataframe,
-            ocean_mask,
-            point_value_extent,
+        all_statistics[variable_key] = canonical_sufficient_statistics(
+            _variable_sufficient_statistics(
+                prepare_class4_model_variable(challenger[variable_key], variable_key),
+                prepare_climatology_variable(climatology[variable_key], variable_key),
+                observations_dataframe,
+                ocean_mask,
+                point_value_extent,
+                is_sea_level=variable_key == Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(),
+            )
         )
+    return class4_validation_table_from_statistics(all_statistics, lead_days_count)
+
+
+def canonical_sufficient_statistics(statistics: pandas.DataFrame) -> pandas.DataFrame:
+    """The per start sufficient statistics in the order the scores sum them: start, lead day, depth bin, width."""
+    if statistics.duplicated(subset=STATISTICS_KEY_COLUMNS).any():
+        raise ValueError("The sufficient statistics hold a start, lead day, depth bin and width twice")
+    return statistics.sort_values(STATISTICS_KEY_COLUMNS, kind="stable").reset_index(drop=True)
+
+
+def class4_validation_table_from_statistics(
+    statistics_by_variable: dict[str, pandas.DataFrame], lead_days_count: int
+) -> pandas.DataFrame:
+    """
+    Smoothing-controlled RMSD table, shaped like the Class IV RMSD table, from the per start sufficient statistics of
+    each variable (as written by write_sufficient_statistics): the scores of one evaluation and of a merge of shards.
+    The folds are the ranks of the pooled sorted starts.
+    """
+    tables: dict[str, list[pandas.DataFrame]] = {
+        "rmsd": [],
+        "width_km": [],
+        "slope": [],
+        "activity": [],
+    }
+    all_statistics = {}
+    for variable_key, statistics in statistics_by_variable.items():
+        statistics = canonical_sufficient_statistics(statistics)
         all_statistics[variable_key] = statistics
         scores = score_smoothing_controlled_rmsd(statistics)
         for value_column, table in tables.items():
@@ -858,3 +1107,51 @@ def smoothing_controlled_rmsd_class4_validation(
     }
     result.attrs[SUFFICIENT_STATISTICS_ATTRIBUTE] = all_statistics
     return result
+
+
+def write_sufficient_statistics(statistics_by_variable: dict[str, pandas.DataFrame], path) -> None:
+    """The per start sufficient statistics of each variable, in their canonical order, in a lossless npz file."""
+    arrays = {"variables": numpy.array(list(statistics_by_variable), dtype=str)}
+    for variable_key, statistics in statistics_by_variable.items():
+        statistics = canonical_sufficient_statistics(statistics)
+        for column in statistics.columns:
+            values = statistics[column].to_numpy()
+            arrays[f"{variable_key}/{column}"] = (
+                values.astype(str)
+                if column == "depth_bin"
+                else (values.astype("datetime64[ns]") if column == "first_day" else values)
+            )
+    with open(path, "wb") as file:
+        numpy.savez(file, **arrays)
+
+
+def read_sufficient_statistics(path) -> dict[str, pandas.DataFrame]:
+    with numpy.load(path, allow_pickle=False) as arrays:
+        return {
+            variable_key: pandas.DataFrame(
+                {name.split("/", 1)[1]: arrays[name] for name in arrays.files if name.startswith(f"{variable_key}/")}
+            )
+            for variable_key in arrays["variables"].tolist()
+        }
+
+
+def merged_sufficient_statistics(
+    statistics_by_shard: list[dict[str, pandas.DataFrame]], variable_keys: list[str]
+) -> dict[str, pandas.DataFrame]:
+    """
+    The sufficient statistics of all the shards, whatever their order: the statistics of each variable are pooled
+    and put in their canonical order, the order of one evaluation of all the starts.
+    """
+    return {
+        variable_key: canonical_sufficient_statistics(
+            pandas.concat(
+                [shard[variable_key] for shard in statistics_by_shard if variable_key in shard],
+                ignore_index=True,
+            )
+        )
+        for variable_key in [
+            *variable_keys,
+            *dict.fromkeys(key for shard in statistics_by_shard for key in shard if key not in variable_keys),
+        ]
+        if any(variable_key in shard for shard in statistics_by_shard)
+    }
