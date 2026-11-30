@@ -32,6 +32,7 @@ from oceanbench.core.rmsd import (
     _variable_ocean_mask,
 )
 from oceanbench.core.smoothing_controlled_rmsd import (
+    ACTIVITY_ROW_FIELD,
     ROW_DIAGNOSTICS_ATTRIBUTE,
     SMOOTHING_SLOPE_ROW_FIELD,
     SMOOTHING_WIDTH_ROW_FIELD,
@@ -108,6 +109,8 @@ def _sufficient_statistics_of_field(
         "sum_yy": numpy.broadcast_to((weights * references**2).sum(axis=spatial_axes), anomalies.shape[:-2]),
         "sum_aa": (weights * anomalies**2).sum(axis=spatial_axes),
         "sum_ya": (weights * references * anomalies).sum(axis=spatial_axes),
+        "sum_y": numpy.broadcast_to((weights * references).sum(axis=spatial_axes), anomalies.shape[:-2]),
+        "sum_a": (weights * anomalies).sum(axis=spatial_axes),
     }
 
 
@@ -203,7 +206,8 @@ def smoothing_controlled_rmsd_gridded(
 
     ``scored_extent`` (minimum and maximum latitude and longitude): when the challenger extends beyond the evaluated
     region so that it can be smoothed there, only the cells within the extent are scored.
-    The fitted width and slope of each cell are in ``table.attrs["row_diagnostics"]`` and the per initialization day
+    The fitted width and slope and the activity of each cell are in ``table.attrs["row_diagnostics"]`` and the per
+    initialization day
     sufficient statistics of each variable in ``table.attrs["sufficient_statistics"]``.
     """
     challenger = _select_variables(_harmonise_dataset(challenger_dataset), variables)
@@ -224,7 +228,7 @@ def smoothing_controlled_rmsd_gridded(
             & (longitudes <= maximum_longitude)
         )
     all_statistics = {}
-    score_arrays: dict[str, dict[str, xarray.DataArray]] = {"rmsd": {}, "width_km": {}, "slope": {}}
+    score_arrays: dict[str, dict[str, xarray.DataArray]] = {"rmsd": {}, "width_km": {}, "slope": {}, "activity": {}}
     for variable in variables:
         variable_key = variable.key()
         statistics = gridded_sufficient_statistics(
@@ -247,6 +251,7 @@ def smoothing_controlled_rmsd_gridded(
     result.attrs[ROW_DIAGNOSTICS_ATTRIBUTE] = {
         SMOOTHING_WIDTH_ROW_FIELD: formatted["width_km"].drop(columns=[MISSING_FRACTION_COLUMN]),
         SMOOTHING_SLOPE_ROW_FIELD: formatted["slope"].drop(columns=[MISSING_FRACTION_COLUMN]),
+        ACTIVITY_ROW_FIELD: formatted["activity"].drop(columns=[MISSING_FRACTION_COLUMN]),
     }
     result.attrs[SUFFICIENT_STATISTICS_ATTRIBUTE] = all_statistics
     return result

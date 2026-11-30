@@ -191,6 +191,13 @@
             "number",
             "null"
           ]
+        },
+        "activity": {
+          "description": "Centred amplitude of the unsmoothed forecast anomaly over that of the observed anomaly, on all forecast initialization days, smoothing-controlled RMSD only. A diagnostic, not a ranked score: 1 is the right amount of variability, below 1 too smooth or weak, above 1 too strong.",
+          "type": [
+            "number",
+            "null"
+          ]
         }
       }
     }

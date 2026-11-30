@@ -52,6 +52,7 @@ def test_reader_gives_the_smoothing_controlled_rmsd_and_its_diagnostics(tmp_path
     width = scores["smoothing_width_observations"].depths[depth].variables[variable]
     assert (width.unit, width.data[lead_day]) == ("km", 30.0)
     assert scores["smoothing_slope_observations"].depths[depth].variables[variable].data[lead_day] == 0.8
+    assert "activity_observations" not in scores
 
 
 def test_reader_gives_the_smoothing_controlled_rmsd_against_a_gridded_reference(tmp_path):
@@ -86,4 +87,5 @@ def test_each_rmsd_section_names_its_smoothing_controlled_metrics():
         "value": "smoothing_controlled_rmsd_variables_glorys",
         "width": "smoothing_width_glorys",
         "slope": "smoothing_slope_glorys",
+        "activity": "activity_glorys",
     }
