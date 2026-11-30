@@ -21,6 +21,16 @@ export OCEANBENCH_JOB_START_SECONDS="$(date +%s)"
 
 log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
 pip_install() { python3 -m pip install --no-cache-dir --progress-bar off "$@"; }
+# A shard job that fails before job_runner.py still tells the merge job (boto3 may be missing before the install).
+on_early_exit() {
+    local status=$?
+    if [ "$status" -ne 0 ]; then
+        log "FAILED before job_runner.py with exit status $status"
+        python3 -c "import boto3" 2>/dev/null || pip_install boto3 >/dev/null 2>&1 || true
+        python3 "$PROCESS_DIRECTORY/edito_job.py" mark-failed-shard "failed before job_runner.py (exit $status)" || true
+    fi
+}
+trap on_early_exit EXIT
 
 if [ -n "${AWS_SESSION_TOKEN+x}" ] && [ -z "$AWS_SESSION_TOKEN" ]; then
     unset AWS_SESSION_TOKEN
@@ -51,4 +61,5 @@ if [ -n "${OCEANBENCH_PY_EDDY_TRACKER_SPEC:-}" ]; then
 fi
 
 cd "$PROCESS_DIRECTORY"
+trap - EXIT
 exec python3 "$PROCESS_DIRECTORY/job_runner.py"

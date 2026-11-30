@@ -1,0 +1,138 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+name: Evaluate on EDITO
+on:
+  workflow_dispatch:
+    inputs:
+      challenger:
+        description: 'Challenger to evaluate. "all" runs every forecast and baseline (not the reference rows at the end of the list).'
+        required: true
+        default: all
+        type: choice
+        options:
+          - all
+          - climatology
+          - climatology_1_degree
+          - glo12
+          - glo12_1_degree
+          - glo12_persistence
+          - glo12_persistence_1_degree
+          - glonet
+          - glonet_1_degree
+          - hclimrep
+          - hclimrep_1_degree
+          - langya
+          - langya_1_degree
+          - wenhai
+          - wenhai_1_degree
+          - xihe
+          - xihe_1_degree
+          - glo12_analysis
+          - glorys
+          - glorys_1_degree
+          - glorys_twelfth_degree
+      scope:
+        description: 'Full year (52 start dates) or quick test (the first 4).'
+        required: true
+        default: full year
+        type: choice
+        options:
+          - full year
+          - quick test
+      shards:
+        description: 'Jobs per challenger. "auto" gives 4 to the 1/12 degree challengers and 1 to the others.'
+        required: false
+        default: auto
+        type: choice
+        options:
+          - auto
+          - '1'
+          - '2'
+          - '3'
+          - '4'
+          - '6'
+      action:
+        description: 'launch the jobs; report gathers the comparisons with main of an output prefix; cleanup deletes the services of an output prefix that succeeded.'
+        required: false
+        default: launch
+        type: choice
+        options:
+          - launch
+          - report
+          - cleanup
+      output_prefix:
+        description: 'Output prefix in oceanbench-bucket, under dev/. Empty on launch gives dev/benchmark/edito-button/<branch>/<run number>. Required by report and cleanup.'
+        required: false
+        default: ''
+        type: string
+      job_prefix:
+        description: 'Prefix of the EDITO service names.'
+        required: false
+        default: ob-
+        type: string
+      max_cpu:
+        description: 'At most this many CPUs in total (each job takes 7.2), also capped by the free project quota.'
+        required: false
+        default: '100'
+        type: string
+      max_runtime_hours:
+        description: 'A job stops after this many hours; the merge waits for the shards as long, then merges.'
+        required: false
+        default: '12'
+        type: string
+      eddy_tracker_spec:
+        description: 'pip spec of py-eddy-tracker for the eddy census of the fine grids. Empty skips the census.'
+        required: false
+        default: git+https://github.com/Murkyy/py-eddy-tracker@3753962e9553f0fb0fd47219afadd1a019bff30a
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: evaluate-on-edito-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  evaluate-on-edito:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Install boto3
+        run: python3 -m pip install --quiet boto3
+      - name: Run
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+          ACTION: ${{ inputs.action }}
+          CHALLENGER: ${{ inputs.challenger }}
+          SCOPE: ${{ inputs.scope }}
+          SHARDS: ${{ inputs.shards }}
+          JOB_PREFIX: ${{ inputs.job_prefix }}
+          OUTPUT_PREFIX: ${{ inputs.output_prefix }}
+          MAX_CPU: ${{ inputs.max_cpu }}
+          MAX_RUNTIME_HOURS: ${{ inputs.max_runtime_hours }}
+          EDDY_TRACKER_SPEC: ${{ inputs.eddy_tracker_spec }}
+          BRANCH: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          case "$ACTION" in
+            cleanup)
+              python3 edito/process/launch.py cleanup --output-prefix "$OUTPUT_PREFIX" ;;
+            report)
+              python3 edito/process/launch.py report --output-prefix "$OUTPUT_PREFIX" ;;
+            *)
+              if [ "$SCOPE" = "quick test" ]; then launch_scope=quick; else launch_scope=year; fi
+              python3 edito/process/launch.py --job-prefix "$JOB_PREFIX" launch \
+                --challengers "$CHALLENGER" --shards "$SHARDS" --scope "$launch_scope" \
+                --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER}" --run-id "$RUN_NUMBER" \
+                --max-cpu "$MAX_CPU" --max-runtime-hours "$MAX_RUNTIME_HOURS" --eddy-tracker-spec "$EDDY_TRACKER_SPEC" \
+                --repository "$REPOSITORY" --branch "$BRANCH" ;;
+          esac

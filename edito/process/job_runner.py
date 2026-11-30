@@ -10,11 +10,14 @@ prints a summary. Never log the environment: it holds credentials.
 
 import argparse
 import datetime
+import json
 import os
 import shutil
 import subprocess
 import sys
+import threading
 import time
+import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field
@@ -37,6 +40,7 @@ STAGE_NAMES = {
     "eddy-merge": "merge eddy census",
     "mld-store": "build reference mixed layer depth store",
 }
+MAIN_REPORTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/evaluation-reports"
 MLD_STORE_CODE = (
     "import logging, sys; from oceanbench.core import mixed_layer_depth_store;"
     " logging.basicConfig(level=logging.INFO); mixed_layer_depth_store.build(open(sys.argv[1]).read())"
@@ -74,6 +78,9 @@ class JobSettings:
     py_eddy_tracker_spec: str = ""
     mixed_layer_depth_store: str = ""
     ignored_output_bucket: str = ""
+    wait_for_shards_hours: float = 0.0
+    max_runtime_hours: float = 0.0
+    compare_with_main: bool = False
 
 
 def _boolean(environment: dict, name: str, default: bool) -> bool:
@@ -113,6 +120,9 @@ def settings_from_environment(environment: dict) -> JobSettings:
         memory_alert_gigabytes=float(environment.get("MEMORY_ALERT_GB") or 20),
         py_eddy_tracker_spec=environment.get("OCEANBENCH_PY_EDDY_TRACKER_SPEC", "").strip(),
         mixed_layer_depth_store=environment.get("OCEANBENCH_MLD_STORE", "").strip(),
+        wait_for_shards_hours=float(environment.get("WAIT_FOR_SHARDS_HOURS") or 0),
+        max_runtime_hours=float(environment.get("MAX_RUNTIME_HOURS") or 0),
+        compare_with_main=_boolean(environment, "COMPARE_WITH_MAIN", False),
     )
 
 
@@ -146,6 +156,14 @@ def validate(settings: JobSettings, environment: dict) -> None:
             f"MODE=mld-store builds the global store, not REGION={settings.region}",
         )
     _require(not settings.viewer_only or settings.viewer, "VIEWER_ONLY=true needs VIEWER=true")
+    _require(
+        not settings.wait_for_shards_hours or settings.mode in ("merge", "eddy-merge"),
+        "WAIT_FOR_SHARDS_HOURS is only for MODE=merge or MODE=eddy-merge",
+    )
+    _require(
+        not settings.compare_with_main or (settings.mode in ("evaluate", "merge") and not settings.viewer_only),
+        "COMPARE_WITH_MAIN=true needs MODE=evaluate or MODE=merge and a scores file",
+    )
     if settings.output_bucket:
         _require(bool(settings.output_prefix), "OUTPUT_PREFIX is not set: the job never writes at the root of a bucket")
         _require(
@@ -287,7 +305,8 @@ def upload_sources(settings: JobSettings, paths: JobPaths) -> list[Path]:
     """What the mode uploads under ``OUTPUT_PREFIX``; nothing for ``mld-store``, which writes its own store."""
     if not settings.output_bucket or settings.mode == "mld-store":
         return []
-    scores = (
+    comparison = [paths.run / edito_job.COMPARISON_FILE_NAME] if settings.compare_with_main else []
+    scores = comparison + (
         [] if settings.viewer_only or settings.mode.startswith("eddy") else [paths.run / scores_file_name(settings)]
     )
     shard = [paths.merge_inputs, paths.memory_csv, paths.step_markers] if settings.mode == "shard" else []
@@ -324,15 +343,34 @@ def child_environment(environment: dict, settings: JobSettings) -> dict:
     }
 
 
-def run_with_timestamps(command: list[str], directory: Path, environment: dict) -> None:
-    """Run a command, each line of its output prefixed with the UTC time; raise on a non-zero exit."""
+def run_with_timestamps(
+    command: list[str], directory: Path, environment: dict, timeout_seconds: float | None = None
+) -> None:
+    """Run a command, each line of its output prefixed with the UTC time; raise on a non-zero exit, and kill it after
+    ``timeout_seconds`` when given."""
     process = subprocess.Popen(
         command, cwd=directory, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
     )
-    for line in process.stdout:
-        print(f"[{datetime.datetime.now(datetime.timezone.utc):%H:%M:%S}] {line.rstrip(chr(10))}", flush=True)
-    if process.wait() != 0:
-        raise subprocess.CalledProcessError(process.returncode, command[:2])
+    timed_out = threading.Event()
+
+    def _stop() -> None:
+        timed_out.set()
+        process.kill()
+
+    watchdog = threading.Timer(max(timeout_seconds, 0), _stop) if timeout_seconds is not None else None
+    if watchdog:
+        watchdog.start()
+    try:
+        for line in process.stdout:
+            print(f"[{datetime.datetime.now(datetime.timezone.utc):%H:%M:%S}] {line.rstrip(chr(10))}", flush=True)
+        returncode = process.wait()
+    finally:
+        if watchdog:
+            watchdog.cancel()
+    if timed_out.is_set():
+        raise TimeoutError(f"{' '.join(command[:2])} stopped after MAX_RUNTIME_HOURS")
+    if returncode != 0:
+        raise subprocess.CalledProcessError(returncode, command[:2])
 
 
 def _free_disk(path: Path) -> str:
@@ -346,6 +384,7 @@ class StageClock:
     monitor: memory_monitor.MemoryMonitor
     disk_path: Path
     current: str = "setup"
+    job_start: float = field(default_factory=time.time)
     durations: list[tuple[str, int]] = field(default_factory=list)
 
     @contextmanager
@@ -452,6 +491,36 @@ def _fetch_shards(settings: JobSettings, paths: JobPaths) -> list[Path]:
     return directories
 
 
+def _main_scores_url(settings: JobSettings) -> tuple[str, str]:
+    """The published scores file of the same challenger and region in the default version of main, and its label."""
+    with urllib.request.urlopen(f"{MAIN_REPORTS_URL}/index.json", timeout=60) as response:
+        version = json.load(response)["default"]
+    return f"{MAIN_REPORTS_URL}/{version}/{scores_file_name(settings)}", f"published scores of version {version}"
+
+
+def compare_with_main(settings: JobSettings, paths: JobPaths) -> None:
+    """Write and log the comparison of the scores with those published by main; a missing main file is noted."""
+    ours = json.loads((paths.run / scores_file_name(settings)).read_text())
+    try:
+        url, label = _main_scores_url(settings)
+        with urllib.request.urlopen(url, timeout=120) as response:
+            lines = edito_job.comparison_lines(ours, json.load(response), f"{label} ({url})")
+    except (OSError, ValueError, KeyError) as error:
+        lines = [f"### {challenger_name(settings)} compared with main", "", f"No published scores of main: {error}"]
+    text = "\n".join(lines) + "\n"
+    (paths.run / edito_job.COMPARISON_FILE_NAME).write_text(text)
+    print("BEGIN COMPARISON WITH MAIN\n" + text + "END COMPARISON WITH MAIN", flush=True)
+
+
+def _remaining_seconds(settings: JobSettings, job_start: float) -> float | None:
+    return settings.max_runtime_hours * 3600 - (time.time() - job_start) if settings.max_runtime_hours else None
+
+
+def _mark_shard(settings: JobSettings, name: str, message: str = "") -> None:
+    if settings.mode == "shard" and settings.output_bucket:
+        edito_job.put_marker(settings.output_bucket, settings.output_prefix, name, message)
+
+
 def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environment: dict) -> None:
     if settings.output_bucket and settings.mode != "mld-store":
         prefix = f"{settings.output_prefix}/viewer" if settings.viewer_only else settings.output_prefix
@@ -467,6 +536,9 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
         log(f"challenger file: {challenger_file}")
         print("\n".join(f"    {line}" for line in challenger_file.read_text().splitlines()), flush=True)
     shard_directories = []
+    if settings.wait_for_shards_hours:
+        with clock.stage("wait for shards"):
+            edito_job.wait_shards(settings.output_bucket, list(settings.shard_prefixes), settings.wait_for_shards_hours)
     if settings.mode in ("merge", "eddy-merge"):
         with clock.stage("fetch shards"):
             shard_directories = _fetch_shards(settings, paths)
@@ -483,7 +555,15 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
     command = main_command(settings, paths, challenger_file, shard_directories)
     with clock.stage(STAGE_NAMES[settings.mode]):
         log(f"command: {' '.join(command)}")
-        run_with_timestamps(command, paths.run, child_environment(environment, settings))
+        run_with_timestamps(
+            command,
+            paths.run,
+            child_environment(environment, settings),
+            _remaining_seconds(settings, float(environment.get("OCEANBENCH_JOB_START_SECONDS") or clock.job_start)),
+        )
+    if settings.compare_with_main:
+        with clock.stage("compare with main"):
+            compare_with_main(settings, paths)
     sources = upload_sources(settings, paths)
     if sources:
         with clock.stage("upload results"):
@@ -493,6 +573,17 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
                 )
             )
             log(f"results in s3://{settings.output_bucket}/{settings.output_prefix}/")
+    _mark_shard(settings, edito_job.DONE_MARKER)
+
+
+def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException) -> None:
+    """Tell the waiting merge job; not when the destination check refused, since the prefix belongs to another run."""
+    if stage == "check S3 destination":
+        return
+    try:
+        _mark_shard(settings, edito_job.FAILED_MARKER, f"failed in stage {stage}: {type(error).__name__}")
+    except Exception as marker_error:
+        log(f"could not write the failed marker: {type(marker_error).__name__}")
 
 
 def main(environment: dict = os.environ, print_line: Callable[[str], None] = print) -> int:
@@ -503,7 +594,9 @@ def main(environment: dict = os.environ, print_line: Callable[[str], None] = pri
         directory.mkdir(parents=True, exist_ok=True)
     alert_bytes = int(settings.memory_alert_gigabytes * 1e9)
     with memory_monitor.MemoryMonitor(paths.memory_csv, log, alert_bytes) as monitor:
-        clock = StageClock(monitor, paths.work, durations=[("install", round(time.time() - job_start))])
+        clock = StageClock(
+            monitor, paths.work, job_start=job_start, durations=[("install", round(time.time() - job_start))]
+        )
         try:
             _log_resources(paths.work)
             validate(settings, environment)
@@ -512,6 +605,7 @@ def main(environment: dict = os.environ, print_line: Callable[[str], None] = pri
             _run_job(settings, paths, clock, environment)
         except (Exception, SystemExit) as error:
             log(f"FAILED in stage '{clock.current}' after {round(time.time() - job_start)} s: {error}")
+            _mark_failed_shard(settings, clock.current, error)
             if paths.step_markers.is_file():
                 print_line(f"step markers (also in {paths.step_markers}):")
                 print_line(paths.step_markers.read_text().rstrip("\n"))

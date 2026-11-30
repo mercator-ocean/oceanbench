@@ -331,3 +331,54 @@ def test_read_ahead_raises_the_producer_error():
 )
 def test_summary_names_the_start_dates_of_the_job(environment, label):
     assert job_runner._start_dates_label(_settings(**environment)) == label
+
+
+def test_run_with_timestamps_stops_a_command_after_its_time(tmp_path):
+    with pytest.raises(TimeoutError):
+        job_runner.run_with_timestamps(["sleep", "30"], tmp_path, {"PATH": "/usr/bin:/bin"}, timeout_seconds=0.2)
+
+
+@pytest.mark.parametrize(
+    "environment",
+    [{"WAIT_FOR_SHARDS_HOURS": "1"}, {"COMPARE_WITH_MAIN": "true", "MODE": "shard"}],
+)
+def test_button_inputs_are_refused_in_other_modes(environment):
+    with pytest.raises(job_runner.JobInputError):
+        job_runner.validate(_settings(**environment), {})
+
+
+def test_the_comparison_with_main_is_uploaded():
+    bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run", "COMPARE_WITH_MAIN": "true"}
+    sources = job_runner.upload_sources(_settings(**bucket), PATHS)
+    assert sources[0] == PATHS.run / edito_job.COMPARISON_FILE_NAME
+
+
+@pytest.mark.parametrize(
+    "start_count, shard_count, sizes",
+    [(52, 4, [14, 14, 12, 12]), (4, 2, [2, 2]), (5, 2, [4, 1]), (3, 4, [2, 1]), (52, 1, [52])],
+)
+def test_shards_hold_pairs_of_start_dates(start_count, shard_count, sizes):
+    assert edito_job.shard_sizes(start_count, shard_count) == sizes
+
+
+def test_comparison_with_main_matches_rows_and_averages_lead_days():
+    def row(lead_day, value, metric="rmsd"):
+        return {
+            "metric": metric,
+            "reference": "glorys",
+            "variable": "thetao",
+            "depth": 0,
+            "lead_day": lead_day,
+            "value": value,
+        }
+
+    ours = {
+        "challenger": "glo12",
+        "region": {"id": "global", "display_name": "Global"},
+        "rows": [row(1, 1.0), row(2, 3.0), row(1, 5.0, "bias")],
+    }
+    main = {"rows": [row(1, 2.0), row(2, 2.0), row(3, 9.0)]}
+    lines = edito_job.comparison_lines(ours, main, "published 0.6.0")
+    assert lines[0] == "### glo12 (Global) compared with main"
+    assert "2 rows in both files, 1 only in this branch, 1 only in main" in lines[2]
+    assert lines[-1] == "| rmsd | glorys | thetao | 0 | 2 | 2 | +0.00% |"

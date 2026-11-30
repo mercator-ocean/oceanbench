@@ -20,6 +20,9 @@ from urllib.request import urlopen
 LAST_FILE_NAMES = {"datasets.json", "insights.json", "scores-summary.json", "index.json", "eddies.json"}
 ZARR_METADATA_FILE_NAMES = {".zmetadata", ".zarray", ".zattrs", ".zgroup", "zarr.json"}
 UPLOAD_THREADS = 16
+DONE_MARKER = "_SHARD_DONE"
+FAILED_MARKER = "_SHARD_FAILED"
+COMPARISON_FILE_NAME = "comparison-with-main.md"
 
 
 def _s3_client():
@@ -215,6 +218,104 @@ def print_scores(arguments: argparse.Namespace) -> None:
     print("END SCORES MEAN TABLE")
 
 
+def shard_sizes(start_count: int, shard_count: int) -> list[int]:
+    """Start dates of each shard, largest first: every shard but the last holds an even number of start dates (the
+    geostrophic currents are computed by pairs, see shards.py), for example 14, 14, 12 and 12 for 52 in 4 shards."""
+    pair_count = (start_count + 1) // 2
+    used_shard_count = max(1, min(shard_count, pair_count))
+    pairs = [
+        pair_count // used_shard_count + (index < pair_count % used_shard_count) for index in range(used_shard_count)
+    ]
+    sizes = [2 * pairs_of_shard for pairs_of_shard in pairs]
+    return sizes[:-1] + [sizes[-1] - (sum(sizes) - start_count)]
+
+
+def put_marker(bucket: str, prefix: str, name: str, message: str = "") -> None:
+    """Write a small JSON object at ``prefix/name``: the merge job waits for these markers of the shard jobs."""
+    body = json.dumps({"status": name, "message": message}) + "\n"
+    key = f"{_normalized_prefix(prefix)}/{name}"
+    _s3_client().put_object(Bucket=bucket, Key=key, Body=body.encode(), ContentType="application/json")
+    print(f"Marker s3://{bucket}/{key} written", flush=True)
+
+
+def _key_exists(client, bucket: str, key: str) -> bool:
+    return bool(client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1).get("KeyCount"))
+
+
+def wait_shards(bucket: str, prefixes: list[str], hours: float, interval_seconds: float = 120.0) -> None:
+    """Wait until every shard prefix holds the done marker; raise at the first failed marker or after ``hours``."""
+    import time
+
+    client = _s3_client()
+    normalized = [_normalized_prefix(prefix) for prefix in prefixes]
+    deadline = time.time() + hours * 3600
+    while True:
+        failed = [prefix for prefix in normalized if _key_exists(client, bucket, f"{prefix}/{FAILED_MARKER}")]
+        if failed:
+            raise RuntimeError(f"shards failed, no merge: {', '.join(failed)}")
+        pending = [prefix for prefix in normalized if not _key_exists(client, bucket, f"{prefix}/{DONE_MARKER}")]
+        if not pending:
+            print(f"All {len(normalized)} shards are done", flush=True)
+            return
+        if time.time() > deadline:
+            raise TimeoutError(f"shards still not done after {hours} h: {', '.join(pending)}")
+        print(f"Waiting for {len(pending)} of {len(normalized)} shards: {', '.join(pending)}", flush=True)
+        time.sleep(interval_seconds)
+
+
+def _comparison_key(row: dict) -> tuple:
+    return tuple(str(row.get(name)) for name in ("metric", "reference", "variable", "depth", "lead_day"))
+
+
+def _finite_values(scores: dict) -> dict[tuple, float]:
+    return {
+        _comparison_key(row): float(row["value"])
+        for row in scores.get("rows", [])
+        if isinstance(row.get("value"), (int, float)) and math.isfinite(row["value"])
+    }
+
+
+def _region_name(scores: dict) -> str:
+    region = scores.get("region", "global")
+    return str(region.get("display_name") or region.get("id")) if isinstance(region, dict) else str(region)
+
+
+def comparison_lines(ours: dict, main: dict, main_label: str) -> list[str]:
+    """Markdown table of the mean over lead days of every metric, reference, variable and depth found in both scores
+    files (rows matched on these and the lead day), with the relative difference to main."""
+    our_values, main_values = _finite_values(ours), _finite_values(main)
+    common = sorted(set(our_values) & set(main_values))
+    groups: dict[tuple, list[tuple]] = {}
+    for key in common:
+        groups.setdefault(key[:4], []).append(key)
+    lines = [
+        f"### {ours.get('challenger', '?')} ({_region_name(ours)}) compared with main",
+        "",
+        f"Main: {main_label}. {len(common)} rows in both files, {len(our_values) - len(common)} only in this branch,"
+        f" {len(main_values) - len(common)} only in main. Means over the lead days.",
+        "",
+        "| Metric | Reference | Variable | Depth | Branch | Main | Relative difference |",
+        "|---|---|---|---|---|---|---|",
+    ]
+    for group, keys in groups.items():
+        our_mean = sum(our_values[key] for key in keys) / len(keys)
+        main_mean = sum(main_values[key] for key in keys) / len(keys)
+        relative = (our_mean - main_mean) / abs(main_mean) if main_mean else float("nan")
+        lines.append(f"| {' | '.join(group)} | {our_mean:.6g} | {main_mean:.6g} | {relative:+.2%} |")
+    return lines
+
+
+def mark_failed_shard(arguments: argparse.Namespace) -> None:
+    """Write the failed marker of a shard job that stopped before job_runner.py, so the merge job stops waiting."""
+    bucket, prefix = os.environ.get("OUTPUT_BUCKET", ""), os.environ.get("OUTPUT_PREFIX", "")
+    if os.environ.get("MODE") != "shard" or not bucket or not prefix:
+        return
+    try:
+        put_marker(bucket, prefix, FAILED_MARKER, arguments.message)
+    except Exception as error:
+        print(f"could not write the failed marker: {type(error).__name__}", file=sys.stderr)
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="edito_job")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -241,6 +342,9 @@ def _parser() -> argparse.ArgumentParser:
     shard.add_argument("prefix")
     shard.add_argument("destination")
     shard.set_defaults(function=download_shard)
+    failed = commands.add_parser("mark-failed-shard")
+    failed.add_argument("message")
+    failed.set_defaults(function=mark_failed_shard)
     cpu = commands.add_parser("cpu-limit")
     cpu.set_defaults(function=cpu_limit)
     scores = commands.add_parser("print-scores")

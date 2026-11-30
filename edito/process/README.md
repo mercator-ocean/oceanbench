@@ -57,6 +57,9 @@ Only `CHALLENGER` is required; leave the others out to use their default.
 | `MODE` | `shard` | `evaluate` (default), `shard`, `merge`, `eddy`, `eddy-merge` or `mld-store`, see "Year in several jobs". `mld-store` computes the global reference mixed layer depths of the challenger start dates and writes them to `OCEANBENCH_MLD_STORE` (`s3://bucket/prefix`); it uploads nothing under `OUTPUT_PREFIX` and takes no `REGION` but `global` |
 | `SHARD_PREFIXES` | `dev/x/glonet/shard-1,dev/x/glonet/shard-2` | With `MODE=merge` or `MODE=eddy-merge`: the `OUTPUT_PREFIX` of each shard job in `OUTPUT_BUCKET`, in start date order |
 | `OCEANBENCH_PY_EDDY_TRACKER_SPEC` | `git+https://github.com/Murkyy/py-eddy-tracker@3753962e9553f0fb0fd47219afadd1a019bff30a` | A pip installable py-eddy-tracker, for the eddy census of grids finer than 0.3 degree. The example is a fork of the upstream master for numpy 2 and matplotlib 3.10 (Polygon3 builds from source with the gcc of the environment). The job fails if it does not import; without it the eddy census is skipped, with a log line saying so |
+| `WAIT_FOR_SHARDS_HOURS` | `12` | With `MODE=merge` or `MODE=eddy-merge`: first wait up to this many hours until every shard of `SHARD_PREFIXES` holds its `_SHARD_DONE` marker; stop at a `_SHARD_FAILED` marker. A shard job with upload writes one of these markers when it ends |
+| `MAX_RUNTIME_HOURS` | `12` | Stop the computing command when the job has run this many hours |
+| `COMPARE_WITH_MAIN` | `false` | With `MODE=evaluate` or `MODE=merge`: compare the scores with the scores of the same challenger and region published by main (default version of `public/evaluation-reports/index.json`), log the table and upload it as `comparison-with-main.md` |
 
 The other `OCEANBENCH_*` variables of OceanBench (for example `OCEANBENCH_EDDY_CENSUS_MAX_WORKERS`, `OCEANBENCH_STAGE_MAX_WORKERS`, `OCEANBENCH_REMOTE_RETRIES`) can be given as inputs too.
 By default the number of eddy census workers is set by OceanBench from the memory left to the job.
@@ -123,6 +126,17 @@ To get the file back from a saved log:
 ```bash
 sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64 -d | gunzip > scores.json
 ```
+
+## Evaluate on EDITO button
+
+The GitHub workflow "Evaluate on EDITO" (Actions tab, "Run workflow", choose the branch) launches these jobs for anyone with write access to the repository.
+Inputs: the challenger (`all` runs every forecast and baseline, the reference rows at the end of the list run only one by one), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`: 4 for the 1/12 degree challengers, 1 for the others).
+For each challenger, `launch.py` starts the shard jobs and a merge job at once; the merge waits for the shard markers, merges, and compares the scores with main.
+A challenger in one shard runs as one `MODE=evaluate` job with the same comparison.
+The results go to `s3://oceanbench-bucket/dev/benchmark/edito-button/<branch>/<run number>/<challenger>/merged/` (scores file, `viewer/`, `comparison-with-main.md`); the workflow never writes outside `dev/` and refuses a prefix that already holds objects.
+The workflow returns once every job container has started. A pod on a node that the cluster just added can die in its git clone: such a job is launched again under the name `<name>-r1`, up to 3 tries, and the workflow fails if it still does not start (its name is in the run log; EDITO removes a finished job service by itself, so read its events within the hour); a shard that fails writes `_SHARD_FAILED`, which stops the merge.
+When they are done, run it again with action `report` and the same output prefix: the comparisons with main appear in the run summary.
+EDITO usually removes finished job services by itself; action `cleanup` with the same output prefix deletes any left that succeeded and keeps the failed ones.
 
 ## Size
 
