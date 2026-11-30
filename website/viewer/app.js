@@ -484,16 +484,19 @@ function buildPanel(index) {
 }
 
 function refreshPanelControls(panel) {
-  // Three groups: references (GLORYS, GLO12 analysis), forecasts (kind "model") and
-  // baselines (kind "baseline": climatology and GLO12 persistence).
-  const datasetGroup = (entry) =>
-    isReferenceDataset(entry.slug) ? "Reference" : entry.kind === "baseline" ? "Baselines" : "Forecasts";
-  const datasetOption = (entry) => ({ value: entry.slug, label: entry.label, group: datasetGroup(entry) });
+  // References (GLORYS, GLO12 analysis) are listed apart from the forecasts; the GLO12
+  // forecasts, climatology and persistence are all forecasts here.
+  const datasetOption = (entry) => ({
+    value: entry.slug,
+    label: entry.label,
+    group: isReferenceDataset(entry.slug) ? "Reference" : "Forecasts",
+  });
   populateSelect(
     panel.els.dataset,
-    ["Reference", "Forecasts", "Baselines"]
-      .flatMap((group) => datasetCatalog.filter((entry) => datasetGroup(entry) === group))
-      .map(datasetOption),
+    [
+      ...datasetCatalog.filter((entry) => isReferenceDataset(entry.slug)),
+      ...datasetCatalog.filter((entry) => !isReferenceDataset(entry.slug)),
+    ].map(datasetOption),
     panel.state.dataset,
   );
   const manifest = manifestFor(panel.state.dataset);

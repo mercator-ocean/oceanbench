@@ -180,19 +180,14 @@ def _langya_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/langya/v2/{start_datetime_string}.zarr"
 
 
-_PERSISTENCE_DESCRIPTION = "GLO12 analysis of the start day held constant for every lead day"
-
-
 def glo12_persistence(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    dataset = _open_multizarr_forecasts_as_challenger_dataset(
+    return _open_multizarr_forecasts_as_challenger_dataset(
         _glo12_persistence_dataset_path, first_day_datetimes=first_day_datetimes
     )
-    return with_challenger_kind(dataset, "baseline", _PERSISTENCE_DESCRIPTION)
 
 
 def glo12_persistence_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    dataset = interpolate_1_degree(glo12_persistence(first_day_datetimes))
-    return with_challenger_kind(dataset, "baseline", _PERSISTENCE_DESCRIPTION)
+    return interpolate_1_degree(glo12_persistence(first_day_datetimes))
 
 
 def _glo12_persistence_dataset_path(start_datetime: datetime) -> str:
