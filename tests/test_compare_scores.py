@@ -67,3 +67,12 @@ def test_reports_missing_rows_and_header_changes() -> None:
 
     assert differences[0].startswith("lead_days_count:")
     assert differences[1] == f"missing row {tuple(removed_row[field] for field in compare_scores.ROW_KEY_FIELDS)}"
+
+
+def test_tolerates_float_noise_in_the_smoothing_diagnostics_but_not_in_the_width() -> None:
+    reference = _scores_with_first_row(smoothing_width_km=30.0, smoothing_slope=0.9227123389263787, activity=0.6)
+    noisy = _scores_with_first_row(smoothing_width_km=30.0, smoothing_slope=0.9227123389263788, activity=0.6 + 1e-15)
+    other_width = _scores_with_first_row(smoothing_width_km=30.000001, smoothing_slope=0.9227123389263787, activity=0.6)
+
+    assert compare_scores.scores_differences(reference, noisy) == []
+    assert compare_scores.scores_differences(reference, other_width) != []

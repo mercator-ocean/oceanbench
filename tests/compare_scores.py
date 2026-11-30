@@ -12,7 +12,9 @@ SCORES_ABSOLUTE_TOLERANCE = 1e-6
 
 COMPARED_HEADER_FIELDS = ["challenger", "region", "lead_days_count"]
 ROW_KEY_FIELDS = ["metric", "reference", "variable", "depth", "lead_day"]
-TOLERATED_ROW_FIELDS = {"value", "missing_fraction"}
+# The fitted slope and the activity carry float noise like the value; the smoothing width is a discrete choice
+# among candidate widths, so it stays compared exactly.
+TOLERATED_ROW_FIELDS = {"value", "missing_fraction", "smoothing_slope", "activity"}
 
 
 def _numbers_are_within_tolerance(first_number: float | None, second_number: float | None) -> bool:

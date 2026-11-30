@@ -83,6 +83,10 @@ def test_a_converted_report_notebook_is_a_valid_scores_file() -> None:
 
 def test_a_converted_report_notebook_has_the_scores_of_the_sample_scores_file() -> None:
     sample_scores = json.loads(SAMPLE_SCORES_FILE.read_text(encoding="utf-8"))
+    # The report notebook fixture predates the smoothing-controlled RMSD, so its rows are left out.
+    sample_scores["rows"] = [
+        row for row in sample_scores["rows"] if row["metric"] != "smoothing_controlled_rmsd_of_variables"
+    ]
 
     assert _lead_day_values(_document_from_fixture()) == _lead_day_values(sample_scores)
 
