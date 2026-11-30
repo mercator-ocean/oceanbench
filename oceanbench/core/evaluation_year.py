@@ -7,7 +7,7 @@ from datetime import datetime
 from oceanbench.core.datetime_utils import generate_dates
 
 DEFAULT_EVALUATION_YEAR = 2024
-SUPPORTED_EVALUATION_YEARS = (2023, 2024, 2025)
+SUPPORTED_EVALUATION_YEARS = (2024, 2025)
 
 
 def validate_evaluation_year(evaluation_year: int | str) -> int:

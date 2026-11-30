@@ -231,7 +231,7 @@ def glonet_1_degree(
     return challenger_datasets.glonet_1_degree(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def langya(
+def langyaV2(
     first_day_datetimes: list[datetime] | None = None,
     evaluation_year: int | str | None = None,
 ) -> xarray.Dataset:
@@ -251,10 +251,10 @@ def langya(
         The Dataset containing LangYa forecasts.
     """
 
-    return challenger_datasets.langya(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
+    return challenger_datasets.langyaV2(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def langya_1_degree(
+def langyaV2_1_degree(
     first_day_datetimes: list[datetime] | None = None,
     evaluation_year: int | str | None = None,
 ) -> xarray.Dataset:
@@ -274,7 +274,9 @@ def langya_1_degree(
         The Dataset containing LangYa forecasts interpolated to 1 degree resolution.
     """
 
-    return challenger_datasets.langya_1_degree(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
+    return challenger_datasets.langyaV2_1_degree(
+        first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year
+    )
 
 
 def xihe(

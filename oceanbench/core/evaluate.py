@@ -4,6 +4,8 @@
 
 from contextlib import contextmanager
 from dataclasses import replace
+import os
+import sys
 from os import environ
 from pathlib import PurePosixPath
 
@@ -11,11 +13,14 @@ from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.evaluation_timings import format_evaluation_timings
 from oceanbench.core.evaluation_year import validate_evaluation_year
 from oceanbench.core.python2jupyter import generate_evaluation_notebook_file
-from oceanbench.core.regions import RegionLike, resolve_region
+from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
 from oceanbench.core.runtime_configuration import (
     RuntimeConfiguration,
     runtime_configuration_from_environment,
 )
+from urllib.request import urlopen
+
+import xarray
 from papermill import execute_notebook
 
 
@@ -54,6 +59,39 @@ def _resolve_region_input(region: RegionLike) -> RegionLike:
         None,
         OceanbenchEnvironmentVariable.OCEANBENCH_REGION,
     )
+
+
+def resolve_evaluation_region(region: RegionLike) -> RegionSpec:
+    return resolve_region(_resolve_region_input(region))
+
+
+def read_challenger_python_code(
+    challenger_python_code_uri_or_local_path: str,
+) -> str:
+    try:
+        with open(challenger_python_code_uri_or_local_path, "r", encoding="utf8") as file:
+            return file.read()
+    except Exception:
+        with urlopen(challenger_python_code_uri_or_local_path) as response:
+            return response.read().decode("utf-8")
+
+
+def _add_current_directory_to_python_path() -> None:
+    if "" in sys.path:
+        return
+    for index, path in enumerate(sys.path):
+        if os.path.basename(path) in {"site-packages", "dist-packages"}:
+            break
+    else:
+        index = 0
+    sys.path.insert(index, "")
+
+
+def open_challenger_dataset(challenger_python_code: str) -> xarray.Dataset:
+    _add_current_directory_to_python_path()
+    challenger_namespace: dict = {"__name__": "__main__"}
+    exec(challenger_python_code, challenger_namespace)
+    return challenger_namespace["challenger_dataset"]
 
 
 def _derive_output_notebook_file_name(
@@ -124,13 +162,13 @@ def evaluate_challenger(
     region : str, RegionSpec, or None, optional
         The OceanBench region to evaluate on. This can be an official region id such as ``global`` or ``ibi``, or a custom ``oceanbench.regions.RegionSpec`` value.
     evaluation_year : int or str, optional
-        The OceanBench evaluation year. Supported values are 2023, 2024 and 2025.
+        The OceanBench evaluation year. Supported values are 2024 and 2025.
     """  # noqa
     resolved_challenger_python_code_uri_or_local_path = _parse_input_mandatory(
         challenger_python_code_uri_or_local_path,
         OceanbenchEnvironmentVariable.OCEANBENCH_CHALLENGER_PYTHON_CODE_URI_OR_LOCAL_PATH,
     )
-    resolved_region = resolve_region(_resolve_region_input(region))
+    resolved_region = resolve_evaluation_region(region)
     resolved_output_bucket = _parse_input_non_manadatory(
         output_bucket,
         OceanbenchEnvironmentVariable.OCEANBENCH_OUTPUT_BUCKET,
