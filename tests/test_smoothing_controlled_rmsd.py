@@ -691,3 +691,23 @@ def test_observations_are_those_of_the_class4_rmsd_with_the_last_start_date(
     )
 
     assert last_start_dates == [last_start_date]
+
+
+def test_the_cached_ocean_weights_give_the_gaussian_means_bit_for_bit() -> None:
+    latitudes, longitudes = _grid(1 / 12)
+    generator = numpy.random.default_rng(7)
+    values = generator.normal(0.0, 1.0, (3, 2, len(latitudes), len(longitudes)))
+    values[:, :, 10:40, 20:70] = numpy.nan
+    values[:, 1, 100:130, 5:30] = numpy.nan
+    cache = smoothing_controlled_rmsd.OceanWeightsCache()
+    uncached = smoothing_controlled_rmsd.grid_gaussian_means(values, latitudes, longitudes)
+    first = smoothing_controlled_rmsd.grid_gaussian_means(values, latitudes, longitudes, weights_cache=cache)
+    second = smoothing_controlled_rmsd.grid_gaussian_means(values, latitudes, longitudes, weights_cache=cache)
+    assert numpy.array_equal(first, uncached, equal_nan=True)
+    assert numpy.array_equal(second, uncached, equal_nan=True)
+    full = smoothing_controlled_rmsd.OceanWeightsCache(maximum_bytes=0)
+    assert numpy.array_equal(
+        smoothing_controlled_rmsd.grid_gaussian_means(values, latitudes, longitudes, weights_cache=full),
+        uncached,
+        equal_nan=True,
+    )
