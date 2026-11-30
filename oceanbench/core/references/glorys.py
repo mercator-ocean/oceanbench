@@ -30,7 +30,7 @@ BENCHMARK_FIRST_DAY = "2024-01-01"
 BENCHMARK_LAST_DAY = "2024-12-31"
 
 _GLORYS_REANALYSIS_DATASET_CACHE: dict[int, Dataset] = {}
-_CLOUDFERRO_REFERENCE_YEARS = (2023, 2025)
+_CLOUDFERRO_REFERENCE_YEARS = (2025,)
 
 
 def _use_cloudferro_reference(first_day_datetime: numpy.datetime64) -> bool:
