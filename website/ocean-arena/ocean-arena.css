@@ -63,7 +63,7 @@ SPDX-License-Identifier: EUPL-1.2
 .ocean-arena-leaderboard .share { font-variant-numeric: tabular-nums; }
 .ocean-arena-leaderboard .bar { grid-column: 1 / -1; height: 6px; border-radius: 3px; background: rgba(255,255,255,0.08); overflow: hidden; }
 .ocean-arena-leaderboard .bar div { height: 100%; transition: width 0.8s cubic-bezier(.2,.8,.2,1); }
-.ocean-arena-leaderboard li:first-child .name::after { content: "👑"; }
+.ocean-arena-leaderboard li:first-child .name::after { content: ""; }
 .ocean-arena-leaderboard small { display: block; margin-top: 14px; color: var(--muted); font-size: 0.7rem; }
 
 .ocean-arena-tooltip {

@@ -25,12 +25,12 @@ const OceanArenaCommon = (() => {
       ${_pillGroupHtml("depth", "Depth")}
     </aside>
     <aside class="ocean-arena-leaderboard">
-      <h2>Ocean conquered</h2>
+      <h2>Global Ocean</h2>
       <ol></ol>
-      <small>Fake scores — preview only</small>
+      <small>preview only</small>
     </aside>
     <div class="ocean-arena-tooltip"></div>
-    <nav class="ocean-arena-links">${alternativeLinkHtml}<a href="#all-scores">Detailed scores ↓</a></nav>`;
+    <nav class="ocean-arena-links"><a href="#all-scores">Detailed scores ↓</a></nav>`;
 
   const _oceanCells = (land) =>
     h3.getRes0Cells()
