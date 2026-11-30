@@ -19,10 +19,6 @@ const OceanArenaCommon = (() => {
 
   const arenaHtml = (alternativeLinkHtml) => `
     <div class="ocean-arena-globe"></div>
-    <header class="ocean-arena-header">
-      <h1>Ocean<span>Bench</span> Arena</h1>
-      <p>Who forecasts the ocean best? Each hexagon goes to the winning system.</p>
-    </header>
     <aside class="ocean-arena-controls">
       ${_pillGroupHtml("variable", "Variable")}
       ${_pillGroupHtml("horizon", "Lead time")}
