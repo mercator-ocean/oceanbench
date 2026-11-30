@@ -7,12 +7,22 @@ import sys
 from datetime import date
 
 import numpy
+import pandas
 import pytest
+import xarray
 
 import oceanbench.core.metrics as core_metrics
 from oceanbench.core import evaluate, sharding
+from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.regions import resolve_region
-from oceanbench.core.scores import score_rows
+from oceanbench.core.scores import SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME, score_rows
+from oceanbench.core.smoothing_controlled_rmsd import (
+    SUFFICIENT_STATISTICS_ATTRIBUTE,
+    class4_validation_table_from_statistics,
+    merged_sufficient_statistics,
+    read_sufficient_statistics,
+    write_sufficient_statistics,
+)
 from oceanbench.core.start_date_selection import StartDateSelection, start_date_selection
 from oceanbench.core import lagrangian_trajectory
 from tests import synthetic_class4, synthetic_sharding
@@ -148,3 +158,89 @@ def test_the_start_dates_are_selected_from_the_environment(monkeypatch) -> None:
         evaluate._start_date_selection_from_environment()
     monkeypatch.delenv("OCEANBENCH_START_DATES")
     assert evaluate._start_date_selection_from_environment().count == 2
+
+
+def _synthetic_climatology() -> xarray.Dataset:
+    challenger = synthetic_sharding.challenger_dataset()
+    months = pandas.date_range("2004-01-01", periods=12, freq="MS").values
+    return xarray.Dataset(
+        {
+            variable.key(): (
+                [Dimension.TIME.key(), Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
+                numpy.broadcast_to(
+                    challenger[variable.key()].isel(first_day_datetime=0, lead_day_index=0).values,
+                    (len(months),) + challenger[variable.key()].shape[2:],
+                ).copy(),
+            )
+            for variable in synthetic_class4.VARIABLES
+        },
+        coords={
+            Dimension.TIME.key(): months,
+            Dimension.DEPTH.key(): synthetic_sharding.DEPTHS,
+            Dimension.LATITUDE.key(): synthetic_sharding.LATITUDES,
+            Dimension.LONGITUDE.key(): synthetic_sharding.LONGITUDES,
+        },
+    )
+
+
+def test_shards_of_odd_sizes_merge_in_any_order_into_the_smoothing_controlled_scores_of_one_evaluation(
+    synthetic_references, monkeypatch, tmp_path
+) -> None:
+    metric_function_names = [SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME]
+    monkeypatch.setattr(evaluate, "METRIC_FUNCTION_NAMES", metric_function_names)
+    monkeypatch.setattr(sharding, "METRIC_FUNCTION_NAMES", metric_function_names)
+    monkeypatch.setattr(core_metrics, "glorys_monthly_climatology_dataset", _synthetic_climatology)
+    validation = core_metrics.smoothing_controlled_rmsd_class4_validation
+    monkeypatch.setattr(
+        core_metrics,
+        "smoothing_controlled_rmsd_class4_validation",
+        lambda **arguments: validation(**(arguments | {"variables": synthetic_class4.VARIABLES})),
+    )
+    region = resolve_region("global")
+    all_dates = ["2023-01-04", "2023-01-11", "2023-01-18"]
+    challenger = evaluate.open_challenger_dataset(_CHALLENGER_CODE, start_date_selection(",".join(all_dates)))
+    unsplit = evaluate.evaluate_metrics(challenger, region, {})
+    unsplit_table = unsplit.tables[SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME]
+    unsplit_rows = score_rows(SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME, unsplit_table)
+    assert unsplit_rows
+
+    statistics = unsplit_table.attrs[SUFFICIENT_STATISTICS_ATTRIBUTE]
+    standalone = class4_validation_table_from_statistics(statistics, synthetic_sharding.LEAD_DAYS_COUNT)
+    assert score_rows(SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME, standalone) == unsplit_rows
+    write_sufficient_statistics(statistics, tmp_path / "statistics.npz")
+    read_back = read_sufficient_statistics(tmp_path / "statistics.npz")
+    for variable_key, variable_statistics in statistics.items():
+        pandas.testing.assert_frame_equal(read_back[variable_key], variable_statistics, check_dtype=False)
+
+    shard_directories = []
+    for shard_dates in (["2023-01-04", "2023-01-11"], ["2023-01-18"]):
+        directory = tmp_path / shard_dates[0]
+        sharding.evaluate_shard(
+            _CHALLENGER_CODE,
+            "synthetic",
+            region,
+            directory,
+            start_date_selection(",".join(shard_dates)),
+            last_start_date=date(2023, 1, 18),
+        )
+        shard_directories.append(directory)
+    shuffled = merged_sufficient_statistics(
+        [
+            read_sufficient_statistics(directory / sharding.MERGE_INPUTS_DIRECTORY / sharding.SMOOTHING_STATISTICS_FILE)
+            for directory in reversed(shard_directories)
+        ],
+        [variable.key() for variable in synthetic_class4.VARIABLES],
+    )
+    shuffled_table = class4_validation_table_from_statistics(shuffled, synthetic_sharding.LEAD_DAYS_COUNT)
+    assert score_rows(SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME, shuffled_table) == unsplit_rows
+
+    merged_file = sharding.merge(
+        _CHALLENGER_CODE,
+        "synthetic",
+        region,
+        shard_directories,
+        tmp_path / "merged",
+        start_date_selection(",".join(all_dates)),
+    )
+    merged_rows = json.loads(merged_file.read_text())["rows"]
+    assert [row for row in merged_rows if row["metric"] == unsplit_rows[0]["metric"]] == unsplit_rows

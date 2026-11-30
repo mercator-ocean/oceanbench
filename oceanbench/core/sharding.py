@@ -40,7 +40,7 @@ from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
-from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums
+from oceanbench.core.metrics import CLASS4_VARIABLES, MESSAGE_COLUMN, Class4StartSums
 from oceanbench.core.regions import RegionDoesNotOverlapError, RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
@@ -50,10 +50,18 @@ from oceanbench.core.scores import (
     LAGRANGIAN_METRIC_FUNCTION_NAMES,
     METRIC_FUNCTION_NAMES,
     SCORES_SCHEMA_VERSION,
+    SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME,
     score_rows,
     scores_document,
     scores_file_name,
     write_scores_file,
+)
+from oceanbench.core.smoothing_controlled_rmsd import (
+    SUFFICIENT_STATISTICS_ATTRIBUTE,
+    class4_validation_table_from_statistics,
+    merged_sufficient_statistics,
+    read_sufficient_statistics,
+    write_sufficient_statistics,
 )
 from oceanbench.core.start_date_selection import StartDateSelection
 from oceanbench.core.version import __version__
@@ -64,6 +72,7 @@ GRIDDED_DIRECTORY = "gridded-start-scores"
 LAGRANGIAN_FILE = "lagrangian-deviations.json"
 CLASS4_LAST_START_DATE_FILE = "class4-last-start-date.json"
 CLASS4_SUMS_FILE = "class4-sums.json"
+SMOOTHING_STATISTICS_FILE = "smoothing-controlled-statistics.npz"
 
 
 def _start_dates(dataset: xarray.Dataset) -> list[str]:
@@ -206,6 +215,11 @@ def _write_merge_inputs(
         },
         merge_inputs_directory / LAGRANGIAN_FILE,
     )
+    smoothing_table = results.tables.get(SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME)
+    if smoothing_table is not None and SUFFICIENT_STATISTICS_ATTRIBUTE in smoothing_table.attrs:
+        write_sufficient_statistics(
+            smoothing_table.attrs[SUFFICIENT_STATISTICS_ATTRIBUTE], merge_inputs_directory / SMOOTHING_STATISTICS_FILE
+        )
 
 
 def evaluate_shard(
@@ -269,6 +283,7 @@ class _Shard:
     lagrangian: dict
     class4_last_start_date: str
     class4_sums: Class4StartSums | None
+    smoothing_statistics: dict[str, pandas.DataFrame] | None
 
 
 def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _Shard:
@@ -286,6 +301,11 @@ def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _S
         lagrangian=_read_json(merge_inputs / LAGRANGIAN_FILE),
         class4_last_start_date=_read_json(merge_inputs / CLASS4_LAST_START_DATE_FILE),
         class4_sums=_read_class4_sums(merge_inputs / CLASS4_SUMS_FILE),
+        smoothing_statistics=(
+            read_sufficient_statistics(merge_inputs / SMOOTHING_STATISTICS_FILE)
+            if (merge_inputs / SMOOTHING_STATISTICS_FILE).exists()
+            else None
+        ),
     )
 
 
@@ -460,6 +480,21 @@ def _class4_rows(sums: pandas.DataFrame | None, shards: list[_Shard], lead_days_
     return [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
 
 
+def _smoothing_controlled_rows(shards: list[_Shard], lead_days_count: int) -> list[dict]:
+    if any(shard.smoothing_statistics is None for shard in shards):
+        raise ValueError(
+            f"{SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME}: a shard has no {SMOOTHING_STATISTICS_FILE} to merge"
+        )
+    table = class4_validation_table_from_statistics(
+        merged_sufficient_statistics(
+            [shard.smoothing_statistics for shard in shards],
+            [variable.key() for variable in CLASS4_VARIABLES],
+        ),
+        lead_days_count,
+    )
+    return [] if table.empty else score_rows(SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME, table)
+
+
 def _merged_timings(shards: list[_Shard]) -> dict[str, float]:
     timings: dict[str, float] = {}
     for shard in shards:
@@ -477,6 +512,10 @@ def _merged_rows(shards: list[_Shard], start_tables: dict, class4_sums, lead_day
             rows += _class4_rows(class4_sums, shards, lead_days_count)
         elif name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
             rows += _lagrangian_rows(name, shards, lead_days_count)
+        elif name == SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME and any(
+            f"{row['metric']}_compared_to_{row['reference']}" == name for row in shards[0].document["rows"]
+        ):
+            rows += _smoothing_controlled_rows(shards, lead_days_count)
         elif any(f"{row['metric']}_compared_to_{row['reference']}" == name for row in shards[0].document["rows"]):
             raise ValueError(f"{name}: the shards hold scores of this metric, but the merge does not know it")
     return rows

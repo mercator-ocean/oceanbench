@@ -38,6 +38,7 @@ from oceanbench.core.smoothing_controlled_rmsd import (
     SMOOTHING_WIDTH_ROW_FIELD,
     SMOOTHING_WIDTHS_KILOMETERS,
     SUFFICIENT_STATISTICS_ATTRIBUTE,
+    OceanWeightsCache,
     _monthly_interpolation,
     grid_smoothed_fields,
     score_smoothing_controlled_rmsd,
@@ -87,6 +88,7 @@ def _sufficient_statistics_of_field(
     reference_anomaly: numpy.ndarray,
     area_weights: numpy.ndarray,
     template: xarray.DataArray,
+    weights_cache: OceanWeightsCache | None = None,
 ) -> dict[str, numpy.ndarray]:
     """
     Weighted sums over the grid, shape (widths,) + leading axes of the field.
@@ -95,7 +97,12 @@ def _sufficient_statistics_of_field(
     within reach, as in the Class IV version.
     """
     smoothed = numpy.stack(
-        [smoothed_field.values for smoothed_field in grid_smoothed_fields(template.copy(data=forecast_anomaly))]
+        [
+            smoothed_field.values
+            for smoothed_field in grid_smoothed_fields(
+                template.copy(data=forecast_anomaly), weights_cache=weights_cache
+            )
+        ]
     )
     anomalies = numpy.concatenate([forecast_anomaly[None], smoothed])
     anomalies = numpy.where(numpy.isfinite(anomalies), anomalies, forecast_anomaly[None])
@@ -138,6 +145,7 @@ def gridded_sufficient_statistics(
     climatology_variable: xarray.DataArray,
     ocean_mask: xarray.DataArray,
     scored_cells: numpy.ndarray | None = None,
+    weights_cache: OceanWeightsCache | None = None,
 ) -> pandas.DataFrame:
     """
     Per initialization day, depth, lead day and smoothing width weighted sums of one variable.
@@ -145,7 +153,8 @@ def gridded_sufficient_statistics(
     All inputs are on the challenger grid, the challenger and reference with the first day, lead day, (depth),
     latitude and longitude dimensions of the harmonised plain RMSD datasets. One lead day of one initialization day is
     held in memory at a time. ``scored_cells`` (latitude, longitude booleans) restricts the scored cells, the
-    smoothing still sees the whole challenger.
+    smoothing still sees the whole challenger. ``weights_cache`` keeps the smoothed ocean weights of the land
+    patterns met (see OceanWeightsCache).
     """
     latitude_key, longitude_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()
     first_day_key, lead_day_key = Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()
@@ -174,7 +183,9 @@ def gridded_sufficient_statistics(
             reference_anomaly = numpy.where(
                 is_ocean, _ordered_spatial_values(reference_variable.sel(selection).compute()) - climatology, numpy.nan
             )
-            statistics = _sufficient_statistics_of_field(forecast_anomaly, reference_anomaly, area_weights, template)
+            statistics = _sufficient_statistics_of_field(
+                forecast_anomaly, reference_anomaly, area_weights, template, weights_cache
+            )
             if not has_depth:
                 statistics = {name: values[:, None] for name, values in statistics.items()}
             records.append(_statistics_records(statistics, depth_labels, pandas.Timestamp(first_day), int(lead_day)))
@@ -237,6 +248,7 @@ def smoothing_controlled_rmsd_gridded(
             climatology[variable_key],
             _variable_ocean_mask(challenger_ocean_mask, challenger, variable_key),
             scored_cells,
+            None if variable == Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID else OceanWeightsCache(),
         )
         all_statistics[variable_key] = statistics
         scores = score_smoothing_controlled_rmsd(statistics)
