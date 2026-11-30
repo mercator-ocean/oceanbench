@@ -132,6 +132,9 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     _record_asset_openers(monkeypatch, core_metrics, metric_assets)
     for computation in (
         "rmsd",
+        "smoothing_controlled_rmsd_class4_validation",
+        "smoothing_controlled_rmsd_gridded",
+        "glorys_monthly_climatology_dataset",
         "deviation_of_lagrangian_trajectories",
         "compute_mixed_layer_depth",
         "compute_geostrophic_currents",
@@ -150,7 +153,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     for metric_function in metric_functions:
         metric_function(challenger_namespace["challenger_dataset"])
 
-    assert len(metric_functions) == 10
+    assert len(metric_functions) == 12
     assert metric_assets == staged_assets
 
 
