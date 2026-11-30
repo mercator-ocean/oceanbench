@@ -15,10 +15,19 @@ from helpers.scores_file_reader import get_all_model_scores_from_scores_file  # 
 SCORES_FILE_PATH = REPOSITORY_DIRECTORY / "assets" / "glonet_sample.global.scores.json"
 
 
+def _scores_file_without_controlled_rows() -> dict:
+    """The sample scores file without its smoothing-controlled rows, which each test adds back as it needs them."""
+    scores_file = json.loads(SCORES_FILE_PATH.read_text(encoding="utf-8"))
+    scores_file["rows"] = [
+        row for row in scores_file["rows"] if row["metric"] != "smoothing_controlled_rmsd_of_variables"
+    ]
+    return scores_file
+
+
 def test_reader_gives_a_score_for_each_metric_of_the_scores_file():
     scores = get_all_model_scores_from_scores_file(str(SCORES_FILE_PATH), "glonet_sample")
 
-    assert len(scores) == 9
+    assert len(scores) == 13
     assert scores["rmsd_variables_glorys"].depths["Surface"].variables["temperature"].unit
 
 
@@ -34,7 +43,7 @@ def test_reader_gives_an_empty_score_for_a_metric_without_rows(tmp_path):
 
 
 def test_reader_gives_the_smoothing_controlled_rmsd_and_its_diagnostics(tmp_path):
-    scores_file = json.loads(SCORES_FILE_PATH.read_text(encoding="utf-8"))
+    scores_file = _scores_file_without_controlled_rows()
     observation_rows = [row for row in scores_file["rows"] if row["reference"] == "observations"]
     scores_file["rows"] += [
         row | {"metric": "smoothing_controlled_rmsd_of_variables", "smoothing_width_km": 30.0, "smoothing_slope": 0.8}
@@ -56,7 +65,7 @@ def test_reader_gives_the_smoothing_controlled_rmsd_and_its_diagnostics(tmp_path
 
 
 def test_reader_gives_the_smoothing_controlled_rmsd_against_a_gridded_reference(tmp_path):
-    scores_file = json.loads(SCORES_FILE_PATH.read_text(encoding="utf-8"))
+    scores_file = _scores_file_without_controlled_rows()
     glorys_rows = [
         row
         for row in scores_file["rows"]
