@@ -3,11 +3,13 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 from collections.abc import Iterable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 
 import numpy
 import pandas
 import xarray
 
+from oceanbench.core import runtime_configuration
 from oceanbench.core.classIV_support import (
     class4_observations_in_shared_population,
     class4_population_layers,
@@ -72,14 +74,13 @@ def _convert_forecast_ssh_to_sla(
     return prepare_class4_model_variable(model_variable, variable_key, mean_sea_surface_height_shift)
 
 
-def _matched_observations(
+def _observations_in_shared_population(
     observations: xarray.Dataset,
     standard_variable_key: str,
     lead_days_count: int,
     population_layers,
-    model_variable,
 ) -> pandas.DataFrame | None:
-    """The observations of the shared population with the challenger value at them, ``None`` without any."""
+    """The observations of the shared population, ``None`` without any."""
     observations_dataframe = _create_observations_dataframe(
         observations,
         standard_variable_key,
@@ -94,11 +95,74 @@ def _matched_observations(
     )
     if observations_dataframe.empty:
         return None
+    return observations_dataframe
+
+
+def _with_model_values(observations_dataframe: pandas.DataFrame | None, model_variable) -> pandas.DataFrame | None:
+    if observations_dataframe is None:
+        return None
     observations_dataframe["model_value"] = _interpolate_model_to_observations(
         model_variable(),
         observations_dataframe,
     )
     return observations_dataframe
+
+
+def _matched_observations(
+    observations: xarray.Dataset,
+    standard_variable_key: str,
+    lead_days_count: int,
+    population_layers,
+    model_variable,
+) -> pandas.DataFrame | None:
+    """The observations of the shared population with the challenger value at them, ``None`` without any."""
+    return _with_model_values(
+        _observations_in_shared_population(observations, standard_variable_key, lead_days_count, population_layers),
+        model_variable,
+    )
+
+
+def _class4_observations_ahead() -> int:
+    """
+    Number of observation tables prepared ahead of the interpolation
+    (OCEANBENCH_CLASS4_OBSERVATIONS_AHEAD, default 1).
+    """
+    return runtime_configuration.class4_observations_ahead()
+
+
+def _observations_by_start_and_variable(
+    start_observations_datasets: Iterable[xarray.Dataset],
+    variable_keys: list[str],
+    lead_days_count: int,
+    population_layers,
+) -> Iterator[tuple[str, pandas.DataFrame | None]]:
+    for start_observations in start_observations_datasets:
+        # Without this, the prepared observations of every start date would stay in the cache.
+        reset_class4_observations_cache()
+        for variable_key in variable_keys:
+            yield variable_key, _observations_in_shared_population(
+                start_observations, variable_key, lead_days_count, population_layers
+            )
+
+
+def _read_ahead(items: Iterator, ahead_count: int) -> Iterator:
+    """The items in order, the next ``ahead_count`` ones produced by one background thread meanwhile."""
+    if ahead_count == 0:
+        yield from items
+        return
+    end_of_items = object()
+    producer = ThreadPoolExecutor(max_workers=1)
+    try:
+        pending = [producer.submit(next, items, end_of_items) for _ in range(ahead_count)]
+        while True:
+            item = pending.pop(0).result()
+            if item is end_of_items:
+                return
+            pending.append(producer.submit(next, items, end_of_items))
+            yield item
+    finally:
+        # On an error or an early stop, the queued reads are dropped instead of run.
+        producer.shutdown(wait=True, cancel_futures=True)
 
 
 def _model_variables(challenger_dataset: xarray.Dataset, variable_keys: list[str]) -> dict:
@@ -147,15 +211,17 @@ def _class4_by_start(
     model_variables: dict,
 ) -> tuple[list[pandas.DataFrame], Class4Matchups]:
     matchups = Class4Matchups.on_disk(variable_keys)
-    for start_observations in start_observations_datasets:
-        reset_class4_observations_cache()
-        for variable_key in variable_keys:
-            observations_dataframe = _matched_observations(
-                start_observations, variable_key, lead_days_count, population_layers, model_variables[variable_key]
-            )
-            if observations_dataframe is not None:
-                observations_dataframe["variable"] = variable_key
-                matchups.add(variable_key, observations_dataframe[CLASS4_MATCHUP_COLUMNS])
+    # The observation table of the next variable (or start date) is prepared while the challenger is
+    # interpolated at the current one.
+    prepared_observations = _observations_by_start_and_variable(
+        start_observations_datasets, variable_keys, lead_days_count, population_layers
+    )
+    for variable_key, observations_dataframe in _read_ahead(prepared_observations, _class4_observations_ahead()):
+        observations_dataframe = _with_model_values(observations_dataframe, model_variables[variable_key])
+        if observations_dataframe is not None:
+            observations_dataframe["variable"] = variable_key
+            matchups.add(variable_key, observations_dataframe[CLASS4_MATCHUP_COLUMNS])
+        del observations_dataframe
     reset_class4_observations_cache()
     tables = [_rmsd_table_from_parts(matchups, variable_key) for variable_key in matchups.variables()]
     return [table for table in tables if not table.empty], matchups

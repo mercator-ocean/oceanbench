@@ -1,0 +1,333 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+import argparse
+import subprocess
+import sys
+import threading
+from pathlib import Path
+
+import pytest
+
+from oceanbench.core.runtime_configuration import parse_boolean, parse_integer
+
+PROCESS_DIRECTORY = Path(__file__).resolve().parents[1] / "edito" / "process"
+sys.path.insert(0, str(PROCESS_DIRECTORY))
+
+import edito_job  # noqa: E402
+import job_runner  # noqa: E402
+import memory_monitor  # noqa: E402
+
+S3_ENVIRONMENT = {"AWS_S3_ENDPOINT": "s3.example.org", "AWS_ACCESS_KEY_ID": "key"}
+
+
+@pytest.mark.parametrize(
+    "text, expected", [("TRUE", True), (" yes ", True), ("On", True), ("0", False), ("off", False)]
+)
+def test_booleans_are_case_insensitive(text, expected):
+    assert parse_boolean("NAME", text, not expected) is expected
+
+
+@pytest.mark.parametrize("text, default", [(None, True), ("", False), ("  ", True)])
+def test_blank_booleans_take_the_default(text, default):
+    assert parse_boolean("NAME", text, default) is default
+
+
+def test_unknown_booleans_are_refused():
+    with pytest.raises(ValueError, match="NAME must be one of"):
+        parse_boolean("NAME", "maybe", False)
+
+
+def test_integers_are_validated():
+    assert parse_integer("NAME", " 3 ", 1) == 3
+    assert parse_integer("NAME", "", 7) == 7
+    with pytest.raises(ValueError):
+        parse_integer("NAME", "three", 1)
+    with pytest.raises(ValueError):
+        parse_integer("NAME", "0", 1, minimum=1)
+
+
+def _settings(**environment):
+    return job_runner.settings_from_environment({"CHALLENGER": "glonet", **environment})
+
+
+def test_settings_defaults_match_the_job_form():
+    settings = _settings()
+    assert (settings.mode, settings.viewer, settings.viewer_only, settings.overwrite) == (
+        "evaluate",
+        True,
+        False,
+        False,
+    )
+    assert settings.print_scores is None and settings.work_directory == Path("/tmp/oceanbench-job")
+
+
+def test_upload_false_ignores_the_bucket():
+    settings = _settings(OUTPUT_BUCKET="bucket", UPLOAD="False")
+    assert settings.output_bucket == "" and settings.ignored_output_bucket == "bucket"
+
+
+def test_shard_prefixes_are_trimmed():
+    assert _settings(SHARD_PREFIXES=" a , ,b ").shard_prefixes == ("a", "b")
+
+
+def test_garbage_booleans_are_refused():
+    with pytest.raises(ValueError, match="VIEWER must be one of"):
+        _settings(VIEWER="sure")
+
+
+@pytest.mark.parametrize(
+    "environment, message",
+    [
+        ({"CHALLENGER": ""}, "CHALLENGER is not set"),
+        ({"START_DATES": "2024-01-03", "START_COUNT": "2"}, "not both"),
+        ({"MODE": "other"}, "MODE is one of"),
+        ({"MODE": "shard", "LAST_START_DATE": "x"}, "LAGRANGIAN_SEEDING_START_DATE"),
+        ({"MODE": "shard", "VIEWER": "false"}, "needs VIEWER=true"),
+        ({"MODE": "merge", "SHARD_PREFIXES": "a"}, "needs the upload"),
+        ({"MODE": "eddy-merge"}, "needs SHARD_PREFIXES"),
+        ({"MODE": "eddy", "VIEWER_ONLY": "true"}, "does not take VIEWER_ONLY"),
+        ({"MODE": "mld-store"}, "needs OCEANBENCH_MLD_STORE"),
+        ({"MODE": "mld-store", "OCEANBENCH_MLD_STORE": "s3://b", "REGION": "arctic"}, "global store"),
+        ({"VIEWER": "false", "VIEWER_ONLY": "true"}, "VIEWER_ONLY=true needs VIEWER=true"),
+        ({"OUTPUT_BUCKET": "bucket"}, "OUTPUT_PREFIX is not set"),
+    ],
+)
+def test_inconsistent_inputs_are_refused(environment, message):
+    with pytest.raises(job_runner.JobInputError, match=message):
+        job_runner.validate(_settings(**environment), S3_ENVIRONMENT)
+
+
+def test_a_bucket_without_s3_variables_is_refused():
+    settings = _settings(OUTPUT_BUCKET="bucket", OUTPUT_PREFIX="dev/run")
+    job_runner.validate(settings, S3_ENVIRONMENT)
+    with pytest.raises(job_runner.JobInputError, match="S3 variables"):
+        job_runner.validate(settings, {})
+
+
+def test_global_mld_store_is_accepted():
+    job_runner.validate(_settings(MODE="mld-store", OCEANBENCH_MLD_STORE="s3://b", REGION="Global"), {})
+
+
+PATHS = job_runner.JobPaths(Path("/work"))
+CHALLENGER_FILE = Path("/work/challenger/glonet.py")
+
+
+def _command(**environment):
+    return job_runner.main_command(_settings(**environment), PATHS, CHALLENGER_FILE, [Path("/s/1"), Path("/s/2")])
+
+
+def test_evaluate_dispatch():
+    assert _command(REGION="arctic")[:5] == ["oceanbench", "evaluate", str(CHALLENGER_FILE), "--max-workers", "1"]
+    assert _command(REGION="arctic")[5:] == ["--region", "arctic", "--viewer-artifacts-dir", "/work/viewer"]
+    assert "--viewer-artifacts-dir" not in _command(VIEWER="false")
+    assert _command(VIEWER_ONLY="true")[-3:] == [
+        "--viewer-only",
+        "--scores-file",
+        "/work/run/glonet.global.scores.json",
+    ]
+
+
+@pytest.mark.parametrize(
+    "mode, subcommand",
+    [("shard", "evaluate-shard"), ("merge", "merge"), ("eddy", "eddy-census"), ("eddy-merge", "eddy-merge")],
+)
+def test_shard_modes_dispatch_to_the_shards_helper(mode, subcommand):
+    command = _command(MODE=mode, LAGRANGIAN_SEEDING_START_DATE="a", LAST_START_DATE="b")
+    assert command[1:4] == [str(job_runner.SHARDS_HELPER), subcommand, str(CHALLENGER_FILE)]
+    assert ("/s/1" in command) == mode.endswith("merge")
+    assert "--step-markers" in command if mode == "shard" else "--step-markers" not in command
+
+
+def test_mld_store_dispatch():
+    command = _command(MODE="mld-store")
+    assert command[1] == "-c" and "mixed_layer_depth_store.build" in command[2] and command[3] == str(CHALLENGER_FILE)
+
+
+def test_run_name_and_region_name_the_scores_file():
+    assert job_runner.scores_file_name(_settings(CHALLENGER="https://x/y/model.py", REGION="arctic")) == (
+        "model.arctic.scores.json"
+    )
+    assert job_runner.scores_file_name(_settings(RUN_NAME="run")) == "run.global.scores.json"
+
+
+def test_upload_sources_per_mode():
+    bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run"}
+    assert job_runner.upload_sources(_settings(), PATHS) == []
+    assert job_runner.upload_sources(_settings(**bucket, MODE="mld-store"), PATHS) == []
+    shard = job_runner.upload_sources(_settings(**bucket, MODE="shard"), PATHS)
+    assert shard[1:] == [PATHS.merge_inputs, PATHS.memory_csv, PATHS.step_markers, PATHS.viewer]
+    assert job_runner.upload_sources(_settings(**bucket, MODE="eddy"), PATHS) == [PATHS.viewer]
+
+
+@pytest.mark.parametrize(
+    "environment, printed",
+    [({}, True), ({"OUTPUT_BUCKET": "b"}, False), ({"OUTPUT_BUCKET": "b", "PRINT_SCORES": "yes"}, True)]
+    + [({"PRINT_SCORES": "false"}, False), ({"VIEWER_ONLY": "true", "PRINT_SCORES": "true"}, False)],
+)
+def test_scores_are_printed_without_upload_or_on_request(environment, printed):
+    assert job_runner.should_print_scores(_settings(**environment)) is printed
+
+
+def test_child_environment_drops_the_output_variables():
+    child = job_runner.child_environment({"OCEANBENCH_OUTPUT_BUCKET": "b", "KEEP": "1"}, _settings(START_COUNT="3"))
+    assert "OCEANBENCH_OUTPUT_BUCKET" not in child and child["KEEP"] == "1"
+    assert (child["OCEANBENCH_START_COUNT"], child["OCEANBENCH_START_DATES"]) == ("3", "")
+
+
+def test_run_with_timestamps_keeps_a_last_line_without_newline(capsys, tmp_path):
+    job_runner.run_with_timestamps(["printf", "first\\nlast"], tmp_path, {"PATH": "/usr/bin:/bin"})
+    assert [line.split("] ", 1)[1] for line in capsys.readouterr().out.splitlines()] == ["first", "last"]
+
+
+def test_run_with_timestamps_raises_on_failure(tmp_path):
+    with pytest.raises(subprocess.CalledProcessError):
+        job_runner.run_with_timestamps(["false"], tmp_path, {"PATH": "/usr/bin:/bin"})
+
+
+def test_repository_commit_reads_a_worktree():
+    commit = job_runner.repository_commit()
+    assert commit != "unknown" and len(commit) == 40
+    assert job_runner.repository_commit(Path("/")) == "unknown"
+
+
+def test_memory_sample_reads_cgroup_v2_files(tmp_path):
+    (tmp_path / "memory.current").write_text("300\n")
+    (tmp_path / "memory.stat").write_text("anon 200\nfile 100\n")
+    (tmp_path / "memory.events").write_text("low 0\nhigh 1\nmax 2\noom 3\noom_kill 4\n")
+    (tmp_path / "memory.peak").write_text("400\n")
+    sample = memory_monitor.read_sample(tmp_path)
+    assert (sample.usage_bytes, sample.anonymous_bytes, sample.events) == (300, 200, (1, 2, 3, 4))
+    assert memory_monitor.kernel_peak_bytes(tmp_path) == 400
+
+
+def test_memory_sample_reads_cgroup_v1_files(tmp_path):
+    (tmp_path / "memory").mkdir()
+    (tmp_path / "memory" / "memory.usage_in_bytes").write_text("30")
+    (tmp_path / "memory" / "memory.stat").write_text("rss 10\ntotal_rss 20\n")
+    sample = memory_monitor.read_sample(tmp_path)
+    assert (sample.usage_bytes, sample.anonymous_bytes, sample.events) == (30, 20, (-1, -1, -1, -1))
+    assert memory_monitor.kernel_peak_bytes(tmp_path) is None
+
+
+def _fake_reads(values):
+    samples = iter(
+        memory_monitor.MemorySample(index, usage, anonymous, (0, 0, 0, 0))
+        for index, (usage, anonymous) in enumerate(values)
+    )
+    return lambda: next(samples)
+
+
+def test_memory_monitor_keeps_stage_and_job_peaks(tmp_path):
+    lines = []
+    monitor = memory_monitor.MemoryMonitor(
+        tmp_path / "memory.csv", lines.append, alert_bytes=50, read=_fake_reads([(10, 5), (90, 60), (20, 8)])
+    )
+    (tmp_path / "memory.csv").write_text(memory_monitor.CSV_HEADER)
+    monitor.sample()
+    monitor.sample()
+    monitor.start_stage()
+    monitor.sample()
+    assert monitor.stage_peak() == memory_monitor.MemoryPeak(20, 8)
+    assert monitor.job_peak() == memory_monitor.MemoryPeak(90, 60)
+    assert len((tmp_path / "memory.csv").read_text().splitlines()) == 4
+    assert sum("[memory high]" in line for line in lines) == 1
+    assert sum(line.startswith("[memory]") for line in lines) == 1
+
+
+def test_memory_monitor_thread_stops_and_never_prints_the_csv(tmp_path, capsys):
+    lines = []
+    with memory_monitor.MemoryMonitor(
+        tmp_path / "memory.csv",
+        lines.append,
+        10**12,
+        read=lambda: memory_monitor.MemorySample(1, 2, 3, (0, 0, 0, 0)),
+        sample_seconds=0.01,
+    ):
+        pass
+    assert not any(thread.name == "memory-monitor" for thread in threading.enumerate())
+    assert "epoch," not in capsys.readouterr().out and "epoch," not in "".join(lines)
+
+
+def test_memory_summary_line():
+    line = memory_monitor.summary_line(memory_monitor.MemoryPeak(3_000_000_000, 2_000_000_000), None)
+    assert line == "peak memory: anonymous (RSS) 2.00 GB, with page cache 3.00 GB, cgroup peak not exposed"
+    assert memory_monitor.summary_line(memory_monitor.MemoryPeak(), 5 * 10**9).endswith("cgroup peak 5.00 GB")
+
+
+def test_upload_sends_eddies_and_indexes_last(monkeypatch, tmp_path):
+    viewer = tmp_path / "viewer"
+    for relative in [
+        "insights/glonet/global/eddies.json",
+        "insights/glonet/global/eddies-start-0.json",
+        "data/field.zarr/0.0",
+        "data/field.zarr/.zarray",
+        "datasets.json",
+        "index.json",
+        "readme.txt",
+    ]:
+        (viewer / relative).parent.mkdir(parents=True, exist_ok=True)
+        (viewer / relative).write_text("{}")
+    uploaded = []
+    monkeypatch.setattr(edito_job, "_s3_client", lambda: None)
+    monkeypatch.setattr(edito_job, "_upload_one", lambda client, bucket, path, key: uploaded.append(key))
+    edito_job.upload(argparse.Namespace(bucket="bucket", prefix="dev/run", sources=[str(viewer)]))
+    position = {key.removeprefix("dev/run/viewer/"): index for index, key in enumerate(uploaded)}
+    assert position["data/field.zarr/0.0"] < position["data/field.zarr/.zarray"]
+    assert position["data/field.zarr/.zarray"] < position["insights/glonet/global/eddies-start-0.json"]
+    assert position["insights/glonet/global/eddies-start-0.json"] < position["readme.txt"]
+    last = {"insights/glonet/global/eddies.json", "datasets.json", "index.json"}
+    assert {key for key, index in position.items() if index >= len(uploaded) - 3} == last
+
+
+def test_main_reports_invalid_inputs_without_running(tmp_path, monkeypatch, capsys):
+    monkeypatch.setattr(
+        job_runner.memory_monitor, "read_sample", lambda *a: memory_monitor.MemorySample(0, 0, 0, (0, 0, 0, 0))
+    )
+    status = job_runner.main({"WORK_DIR": str(tmp_path), "CHALLENGER": "", "MEMORY_ALERT_GB": "1"}, print_line=print)
+    assert status == 1
+    assert "FAILED in stage 'setup'" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("ahead_count", [0, 1, 2, 5])
+def test_read_ahead_keeps_the_order(ahead_count):
+    from oceanbench.core.classIV import _read_ahead
+
+    assert list(_read_ahead(iter(range(4)), ahead_count)) == [0, 1, 2, 3]
+    assert list(_read_ahead(iter([]), ahead_count)) == []
+
+
+def test_read_ahead_drops_queued_reads_on_an_early_stop():
+    from oceanbench.core.classIV import _read_ahead
+
+    produced = []
+
+    def items():
+        for index in range(100):
+            produced.append(index)
+            yield index
+
+    reader = _read_ahead(items(), 2)
+    assert next(reader) == 0
+    reader.close()
+    assert len(produced) <= 4
+
+
+def test_read_ahead_raises_the_producer_error():
+    from oceanbench.core.classIV import _read_ahead
+
+    def items():
+        yield 0
+        raise RuntimeError("read failed")
+
+    with pytest.raises(RuntimeError, match="read failed"):
+        list(_read_ahead(items(), 1))
+
+
+@pytest.mark.parametrize(
+    "environment, label",
+    [({}, "all"), ({"START_COUNT": "4"}, "first 4"), ({"START_DATES": "2024-01-03"}, "2024-01-03")],
+)
+def test_summary_names_the_start_dates_of_the_job(environment, label):
+    assert job_runner._start_dates_label(_settings(**environment)) == label

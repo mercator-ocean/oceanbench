@@ -33,6 +33,16 @@ class Class4Matchups:
         return _DiskClass4Matchups(variable_order)
 
     @staticmethod
+    def from_files(
+        files: dict[tuple[str, int, pandas.Timestamp], Path], variable_order: list[str] | None = None
+    ) -> "Class4Matchups":
+        """
+        Match-ups already written, one Arrow file per variable, lead day and start date, as ``on_disk`` writes them:
+        the files are read where they are, never copied.
+        """
+        return _DiskClass4Matchups.from_files(files, variable_order)
+
+    @staticmethod
     def in_memory(matchups: pandas.DataFrame) -> "Class4Matchups":
         return _MemoryClass4Matchups(matchups)
 
@@ -117,14 +127,35 @@ def _remove_directory(path: str) -> None:
 
 
 class _DiskClass4Matchups(Class4Matchups):
-    def __init__(self, variable_order: list[str] | None) -> None:
+    def __init__(self, variable_order: list[str] | None, temporary_directory: bool = True) -> None:
         super().__init__(variable_order)
-        self._directory = Path(tempfile.mkdtemp(prefix="oceanbench-class4-matchups-"))
-        self._remove = weakref.finalize(self, _remove_directory, str(self._directory))
+        if temporary_directory:
+            self._directory = Path(tempfile.mkdtemp(prefix="oceanbench-class4-matchups-"))
+            self._remove = weakref.finalize(self, _remove_directory, str(self._directory))
         self._files: dict[tuple[str, int, pandas.Timestamp], Path] = {}
         self._empty: pandas.DataFrame = pandas.DataFrame()
         self._in_memory: dict[str, _MemoryClass4Matchups] = {}
         self._last_first_days: dict[str, pandas.Timestamp] = {}
+
+    @staticmethod
+    def from_files(
+        files: dict[tuple[str, int, pandas.Timestamp], Path], variable_order: list[str] | None
+    ) -> "_DiskClass4Matchups":
+        matchups = _DiskClass4Matchups(variable_order, temporary_directory=False)
+        order = variable_order or []
+        keys = sorted(
+            files,
+            key=lambda key: (order.index(key[0]) if key[0] in order else len(order), key[0], key[2], key[1]),
+        )
+        for variable, lead_day, first_day in keys:
+            path = files[(variable, lead_day, first_day)]
+            if not matchups._variables:
+                matchups._empty = _feather().read_table(path).schema.empty_table().to_pandas()
+            matchups._count(
+                variable, _feather().read_feather(path, columns=["first_day", "observation_value", "model_value"])
+            )
+            matchups._files[(variable, int(lead_day), pandas.Timestamp(first_day))] = Path(path)
+        return matchups
 
     def add(self, variable: str, rows: pandas.DataFrame) -> None:
         """

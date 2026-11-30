@@ -11,7 +11,9 @@ shows the same population as the scores file. Pooled RMSD values come from
 geography and the confidence intervals have no official counterpart and are computed here.
 """
 
+from collections.abc import Callable
 from dataclasses import dataclass
+import datetime
 import hashlib
 import json
 import logging
@@ -25,11 +27,12 @@ import pyarrow.compute
 import pyarrow.parquet
 import xarray
 
+from oceanbench.core import runtime_configuration
 from oceanbench.core import eddy_census
 from oceanbench.core.classIV_support import compute_class4_rmsd_table
 from oceanbench.core.classIV_matchups import Class4Matchups, class4_matchups
 from oceanbench.core.dataset_source import get_challenger_description, get_challenger_kind
-from oceanbench.core.dataset_utils import DEPTH_BIN_DISPLAY_ORDER, Dimension, Variable
+from oceanbench.core.dataset_utils import DEPTH_BIN_DISPLAY_ORDER, Dimension, Variable, chunked_by_field
 from oceanbench.core.regions import GLOBAL_REGION_NAME, RegionSpec, padded_region, subset_dataset_to_region
 from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.version import __version__
@@ -835,6 +838,17 @@ def _write_json(document: dict, path: Path) -> None:
     path.write_text(json.dumps(document), encoding="utf-8")
 
 
+def _stage_marker(stage: str) -> None:
+    # A UTC timestamp to line the viewer stages up with a memory timeline, when OCEANBENCH_STAGE_MARKERS is set.
+    if not runtime_configuration.stage_markers_enabled():
+        return
+    print(
+        f"[viewer stage] {datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ} {stage}",
+        file=sys.stderr,
+        flush=True,
+    )
+
+
 def write_viewer_artifacts(
     directory: Path,
     dataset_slug: str,
@@ -842,6 +856,8 @@ def write_viewer_artifacts(
     region: RegionSpec,
     matchups: pandas.DataFrame | Class4Matchups | None,
     rows_by_start: pandas.DataFrame | None,
+    open_map_dataset: Callable[[], xarray.Dataset] | None = None,
+    eddy_census_writer: Callable | None = None,
 ) -> ViewerArtifacts:
     """
     Write the viewer files of one challenger and region under ``directory``.
@@ -850,7 +866,12 @@ def write_viewer_artifacts(
     ``<slug>.zarr``, ``<slug>.viewer-manifest.json`` and ``<slug>.columns.zarr``. The insights are
     written under ``insights/<slug>/<region>/``; the year files need a super-observation grid, so
     they are written for the official regions only.
+
+    ``open_map_dataset`` opens the challenger for the maps, called only when the maps are written; by default the
+    challenger is chunked by field. ``eddy_census_writer`` replaces ``write_region_eddy_census``, for instance to
+    copy the census of evaluations on some of the start dates instead of detecting the eddies again.
     """
+    _stage_marker(f"viewer artifacts {region.id} start")
     insights_directory = directory / "insights" / dataset_slug / region.id
     insights_directory.mkdir(parents=True, exist_ok=True)
     insights: dict[str, str | None] = {
@@ -883,18 +904,25 @@ def write_viewer_artifacts(
             insights["year_error_geography"] = YEAR_ERROR_GEOGRAPHY_FILENAME
             insights["year_rmsd_by_start"] = YEAR_RMSD_BY_START_FILENAME
 
-    insights["eddies"] = write_region_eddy_census(insights_directory, dataset_slug, challenger_dataset, region)
+    _stage_marker(f"eddy census {region.id} start")
+    insights["eddies"] = (eddy_census_writer or write_region_eddy_census)(
+        insights_directory, dataset_slug, challenger_dataset, region
+    )
+    _stage_marker(f"eddy census {region.id} end")
 
     has_maps = region.id == GLOBAL_REGION_NAME
     if has_maps:
+        _stage_marker("viewer maps start")
         year = pandas.Timestamp(challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values[0]).year
+        # The maps read the challenger one field at a time, which keeps the map graphs small.
+        map_dataset = chunked_by_field(challenger_dataset) if open_map_dataset is None else open_map_dataset()
         build_column_store(
-            challenger_dataset,
+            map_dataset,
             output_path=str(directory / f"{dataset_slug}{COLUMN_STORE_SUFFIX}"),
             dataset_slug=dataset_slug,
             year=year,
         )
-        layers, specs = viewer_layers(challenger_dataset)
+        layers, specs = viewer_layers(map_dataset)
         build_pyramid(
             layers,
             specs,
@@ -905,6 +933,7 @@ def write_viewer_artifacts(
             kind=get_challenger_kind(challenger_dataset),
             description=get_challenger_description(challenger_dataset),
         )
+        _stage_marker("viewer maps end")
     return ViewerArtifacts(
         insights={
             key: None if file_name is None else f"./data/insights/{dataset_slug}/{region.id}/{file_name}"

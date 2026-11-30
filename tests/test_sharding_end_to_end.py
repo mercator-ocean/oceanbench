@@ -1,0 +1,136 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+import json
+import sys
+from datetime import date
+
+import numpy
+import pytest
+
+import oceanbench.core.metrics as core_metrics
+from oceanbench.core import evaluate, sharding
+from oceanbench.core.regions import resolve_region
+from oceanbench.core.scores import score_rows
+from oceanbench.core.start_date_selection import start_date_selection
+from oceanbench.core import lagrangian_trajectory
+from tests import synthetic_class4, synthetic_sharding
+
+_METRIC_FUNCTION_NAMES = [
+    "rmsd_of_variables_compared_to_glorys_reanalysis",
+    "rmsd_of_variables_compared_to_observations",
+    "deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis",
+]
+_CHALLENGER_CODE = """
+from tests import synthetic_sharding
+
+challenger_dataset = synthetic_sharding.challenger_dataset()
+"""
+
+
+@pytest.fixture
+def synthetic_references(monkeypatch, tmp_path):
+    monkeypatch.setattr(sys, "path", list(sys.path))
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setattr(evaluate, "METRIC_FUNCTION_NAMES", _METRIC_FUNCTION_NAMES)
+    monkeypatch.setattr(sharding, "METRIC_FUNCTION_NAMES", _METRIC_FUNCTION_NAMES)
+    monkeypatch.setattr(core_metrics, "glorys_reanalysis_dataset", synthetic_sharding.reference_dataset)
+    monkeypatch.setattr(core_metrics, "observations_by_start", synthetic_sharding.observations_by_start)
+    monkeypatch.setattr(core_metrics, "CLASS4_VARIABLES", synthetic_class4.VARIABLES)
+    monkeypatch.setattr(sharding, "CLASS4_VARIABLES", synthetic_class4.VARIABLES)
+    monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_class4.ocean_mask)
+
+
+def _rows_by_metric(rows: list[dict]) -> dict:
+    return {
+        name: [row for row in rows if f"{row['metric']}_compared_to_{row['reference']}" == name]
+        for name in _METRIC_FUNCTION_NAMES
+    }
+
+
+def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references, tmp_path) -> None:
+    region = resolve_region("global")
+    challenger = evaluate.open_challenger_dataset(_CHALLENGER_CODE, start_date_selection())
+    unsplit = evaluate.evaluate_metrics(challenger, region, {})
+    unsplit_rows = [row for name, table in unsplit.tables.items() for row in score_rows(name, table)]
+
+    shard_directories = []
+    for shard_dates in (["2023-01-04", "2023-01-11"], ["2023-01-18", "2023-01-25"]):
+        directory = tmp_path / shard_dates[0]
+        sharding.evaluate_shard(
+            _CHALLENGER_CODE,
+            "synthetic",
+            region,
+            directory,
+            start_date_selection(",".join(shard_dates)),
+            seeding_start_date=date(2023, 1, 4),
+            last_start_date=date(2023, 1, 25),
+        )
+        shard_directories.append(directory)
+    merged_file = sharding.merge(
+        _CHALLENGER_CODE, "synthetic", region, shard_directories, tmp_path / "merged", None, start_date_selection()
+    )
+    merged_rows = json.loads(merged_file.read_text())["rows"]
+
+    unsplit_by_metric = _rows_by_metric(unsplit_rows)
+    merged_by_metric = _rows_by_metric(merged_rows)
+    for name in _METRIC_FUNCTION_NAMES:
+        assert unsplit_by_metric[name], name
+        assert merged_by_metric[name] == unsplit_by_metric[name], name
+
+
+def test_a_shard_seeding_on_its_own_first_start_date_is_refused(synthetic_references, tmp_path) -> None:
+    region = resolve_region("global")
+    shard_directories = []
+    for shard_dates in (["2023-01-04", "2023-01-11"], ["2023-01-18", "2023-01-25"]):
+        directory = tmp_path / shard_dates[0]
+        sharding.evaluate_shard(
+            _CHALLENGER_CODE,
+            "synthetic",
+            region,
+            directory,
+            start_date_selection(",".join(shard_dates)),
+            last_start_date=date(2023, 1, 25),
+        )
+        shard_directories.append(directory)
+    with pytest.raises(ValueError, match="seeded the particles on"):
+        sharding.merge(
+            _CHALLENGER_CODE, "synthetic", region, shard_directories, tmp_path / "merged", None, start_date_selection()
+        )
+
+
+def test_the_seeding_mask_of_the_first_start_date_seeds_the_particles_of_one_evaluation(synthetic_references) -> None:
+    challenger = synthetic_sharding.challenger_dataset()
+    reference = synthetic_sharding.reference_dataset(challenger)
+    seeding_mask = lagrangian_trajectory.seeding_surface_ocean_mask(challenger.isel(first_day_datetime=[0]))
+    _, unseeded = lagrangian_trajectory.deviation_of_lagrangian_trajectories(
+        challenger, reference, particle_count=50, keep_start_deviations=True
+    )
+    _, seeded = lagrangian_trajectory.deviation_of_lagrangian_trajectories(
+        challenger, reference, particle_count=50, surface_ocean_mask=seeding_mask, keep_start_deviations=True
+    )
+    assert seeded.particles_sha256 == unseeded.particles_sha256
+    assert all(numpy.array_equal(a, b, equal_nan=True) for a, b in zip(seeded.by_start, unseeded.by_start))
+
+
+def test_a_shard_reading_the_observations_up_to_its_own_last_start_date_is_refused(
+    synthetic_references, tmp_path
+) -> None:
+    region = resolve_region("global")
+    shard_directories = []
+    for shard_dates in (["2023-01-04", "2023-01-11"], ["2023-01-18", "2023-01-25"]):
+        directory = tmp_path / shard_dates[0]
+        sharding.evaluate_shard(
+            _CHALLENGER_CODE,
+            "synthetic",
+            region,
+            directory,
+            start_date_selection(",".join(shard_dates)),
+            seeding_start_date=date(2023, 1, 4),
+        )
+        shard_directories.append(directory)
+    with pytest.raises(ValueError, match="Class IV observations up to"):
+        sharding.merge(
+            _CHALLENGER_CODE, "synthetic", region, shard_directories, tmp_path / "merged", None, start_date_selection()
+        )

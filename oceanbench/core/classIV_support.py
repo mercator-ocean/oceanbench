@@ -2,12 +2,14 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+from concurrent.futures import ThreadPoolExecutor
 from typing import NamedTuple
 
 import numpy
 import pandas
 import xarray
 
+from oceanbench.core import runtime_configuration
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_source import GLORYS_SEA_SURFACE_HEIGHT_DATUM, SEA_SURFACE_HEIGHT_DATUM_ATTRIBUTE
 from oceanbench.core.dataset_utils import (
@@ -68,36 +70,6 @@ def _assign_temperature_depth_bins(depth_values: numpy.ndarray) -> numpy.ndarray
     return bin_assignments
 
 
-def _interpolated_observation_record_at_target_depth(
-    group_key,
-    group: pandas.DataFrame,
-    group_keys: list[str],
-    depth_key: str,
-    target_depth: float,
-) -> dict[str, object] | None:
-    depths = group[depth_key].to_numpy()
-    values = group["observation_value"].to_numpy()
-    below_depths = depths[depths <= target_depth]
-    above_depths = depths[depths >= target_depth]
-    if below_depths.size == 0 or above_depths.size == 0:
-        return None
-    below_depth = below_depths.max()
-    above_depth = above_depths.min()
-    below_value = values[depths == below_depth].mean()
-    above_value = values[depths == above_depth].mean()
-    interpolated_value = (
-        below_value
-        if numpy.isclose(below_depth, above_depth)
-        else below_value + ((target_depth - below_depth) / (above_depth - below_depth)) * (above_value - below_value)
-    )
-    normalized_group_key = group_key if isinstance(group_key, tuple) else (group_key,)
-    return {
-        **dict(zip(group_keys, normalized_group_key)),
-        "observation_value": interpolated_value,
-        depth_key: target_depth,
-    }
-
-
 def _interpolate_observations_to_target_depth(
     observations_dataframe: pandas.DataFrame,
     target_depth: float,
@@ -122,19 +94,46 @@ def _interpolate_observations_to_target_depth(
         "lead_day",
     ]
 
-    records = [
-        record
-        for record in (
-            _interpolated_observation_record_at_target_depth(group_key, group, group_keys, depth_key, target_depth)
-            for group_key, group in filtered_observations_dataframe.groupby(group_keys, sort=False)
-        )
-        if record is not None
-    ]
-
-    if not records:
+    group_numbers = filtered_observations_dataframe.groupby(group_keys, sort=False).ngroup().to_numpy()
+    in_group = group_numbers >= 0
+    rows = filtered_observations_dataframe.loc[in_group]
+    group_numbers = group_numbers[in_group].astype(numpy.int64)
+    if rows.empty:
         return pandas.DataFrame(columns=target_columns)
-    result = pandas.DataFrame.from_records(records)
+    groups_count = int(group_numbers.max()) + 1
+    depths = rows[depth_key].to_numpy(dtype=float)
+    values = rows["observation_value"].to_numpy(dtype=float)
+    below_depth = numpy.full(groups_count, -numpy.inf)
+    numpy.maximum.at(below_depth, group_numbers[depths <= target_depth], depths[depths <= target_depth])
+    above_depth = numpy.full(groups_count, numpy.inf)
+    numpy.minimum.at(above_depth, group_numbers[depths >= target_depth], depths[depths >= target_depth])
+    bracketed = numpy.isfinite(below_depth) & numpy.isfinite(above_depth)
+    below_value = _group_mean_at_depth(group_numbers, depths, values, below_depth, groups_count)
+    above_value = _group_mean_at_depth(group_numbers, depths, values, above_depth, groups_count)
+    with numpy.errstate(divide="ignore", invalid="ignore"):
+        interpolated_value = numpy.where(
+            numpy.isclose(below_depth, above_depth),
+            below_value,
+            below_value + ((target_depth - below_depth) / (above_depth - below_depth)) * (above_value - below_value),
+        )
+    first_rows = numpy.unique(group_numbers, return_index=True)[1]
+    kept_groups = numpy.flatnonzero(bracketed)
+    if kept_groups.size == 0:
+        return pandas.DataFrame(columns=target_columns)
+    result = rows.iloc[first_rows[kept_groups]][group_keys].reset_index(drop=True)
+    result["observation_value"] = interpolated_value[kept_groups]
+    result[depth_key] = target_depth
     return result[target_columns]
+
+
+def _group_mean_at_depth(group_numbers, depths, values, group_depths, groups_count) -> numpy.ndarray:
+    """Per group, the mean of the values at the depth ``group_depths`` of the group, summed in row order."""
+    at_depth = depths == group_depths[group_numbers]
+    sums = numpy.zeros(groups_count)
+    numpy.add.at(sums, group_numbers[at_depth], values[at_depth])
+    counts = numpy.bincount(group_numbers[at_depth], minlength=groups_count)
+    with numpy.errstate(divide="ignore", invalid="ignore"):
+        return sums / counts
 
 
 def reset_class4_observations_cache() -> None:
@@ -364,12 +363,18 @@ def _linearly_interpolated_profiles(
     latitudes: numpy.ndarray,
     longitudes: numpy.ndarray,
 ) -> numpy.ndarray:
+    # interp sorts the grid by its coordinates first, a copy of the whole field; an increasing grid is already sorted.
+    is_sorted = all(
+        data.indexes[coordinate_name].is_monotonic_increasing
+        for coordinate_name in (Dimension.LATITUDE.key(), Dimension.LONGITUDE.key())
+    )
     interpolated_profiles = data.interp(
         {
             Dimension.LATITUDE.key(): xarray.DataArray(latitudes, dims="observation"),
             Dimension.LONGITUDE.key(): xarray.DataArray(longitudes, dims="observation"),
         },
         method="linear",
+        assume_sorted=is_sorted,
     )
     return interpolated_profiles.compute().values
 
@@ -425,6 +430,11 @@ def _interpolated_model_values_for_observation_group(
     )
 
 
+def _class4_prefetch_depth() -> int:
+    """Number of challenger time slices read ahead of the interpolation (OCEANBENCH_CLASS4_PREFETCH, default 2)."""
+    return runtime_configuration.class4_prefetch_depth()
+
+
 def _assign_model_values_for_first_day(
     model_values: numpy.ndarray,
     model_data: xarray.DataArray,
@@ -438,22 +448,45 @@ def _assign_model_values_for_first_day(
         if current_runtime_configuration().class4_fast_interpolation
         else None
     )
-    for lead_day, observation_group in first_day_group.groupby("lead_day", sort=False):
-        time_slice = (
-            first_day_block.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]})
-            if first_day_block is not None
-            else model_data.isel(
-                {
-                    Dimension.FIRST_DAY_DATETIME.key(): first_day_index,
-                    Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day],
-                }
-            ).compute()
-        )
+    lead_day_groups = list(first_day_group.groupby("lead_day", sort=False))
+
+    def time_slice_of(lead_day) -> xarray.DataArray:
+        if first_day_block is not None:
+            return first_day_block.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]})
+        return model_data.isel(
+            {
+                Dimension.FIRST_DAY_DATETIME.key(): first_day_index,
+                Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day],
+            }
+        ).compute()
+
+    # The next lead days are read while the observations of this one are interpolated: at most
+    # CLASS4_PREFETCH_DEPTH + 1 time slices are held, and CLASS4_PREFETCH_DEPTH reads run at a time.
+    # Without a read to overlap (the block is in memory, or a single lead day), no thread is started.
+    def assign(time_slice: xarray.DataArray, observation_group: pandas.DataFrame) -> None:
         model_values[observation_group.index.values] = _interpolated_model_values_for_observation_group(
             time_slice,
             observation_group,
             model_depths,
         )
+
+    if first_day_block is not None or len(lead_day_groups) <= 1:
+        for lead_day, observation_group in lead_day_groups:
+            assign(time_slice_of(lead_day), observation_group)
+        return
+    prefetch_depth = _class4_prefetch_depth()
+    reader = ThreadPoolExecutor(max_workers=prefetch_depth)
+    try:
+        pending = [reader.submit(time_slice_of, lead_day) for lead_day, _ in lead_day_groups[:prefetch_depth]]
+        for group_index, (_, observation_group) in enumerate(lead_day_groups):
+            time_slice = pending.pop(0).result()
+            if group_index + prefetch_depth < len(lead_day_groups):
+                pending.append(reader.submit(time_slice_of, lead_day_groups[group_index + prefetch_depth][0]))
+            assign(time_slice, observation_group)
+            del time_slice
+    finally:
+        # On an error, the queued reads are dropped instead of run.
+        reader.shutdown(wait=True, cancel_futures=True)
 
 
 def _model_data_down_to_observed_depths(

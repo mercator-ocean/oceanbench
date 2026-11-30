@@ -380,10 +380,10 @@ def test_rmsd_keeps_the_table_of_each_start_date_from_the_same_computation() -> 
         "ocean_mask": _surface_mask(dry_latitudes=[60.0]),
     }
 
-    table, start_tables = rmsd(challenger_dataset=challenger_dataset, keep_start_tables=True, **arguments)
+    table, start_scores = rmsd(challenger_dataset=challenger_dataset, keep_start_tables=True, **arguments)
 
     pandas.testing.assert_frame_equal(table, rmsd(challenger_dataset=challenger_dataset, **arguments))
-    for start_table, start_dataset in zip(start_tables, [first_start, second_start], strict=True):
+    for start_table, start_dataset in zip(start_scores.tables, [first_start, second_start], strict=True):
         single_start_arguments = arguments | {"reference_dataset": xarray.zeros_like(start_dataset)}
         pandas.testing.assert_series_equal(
             start_table["Lead day 1"], rmsd(challenger_dataset=start_dataset, **single_start_arguments)["Lead day 1"]

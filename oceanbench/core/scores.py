@@ -44,6 +44,10 @@ GRIDDED_METRIC_FUNCTION_NAMES = [
     name for name in METRIC_FUNCTION_NAMES if name.startswith("rmsd_of_") and name != CLASS4_METRIC_FUNCTION_NAME
 ]
 
+LAGRANGIAN_METRIC_FUNCTION_NAMES = [
+    name for name in METRIC_FUNCTION_NAMES if name.startswith("deviation_of_lagrangian")
+]
+
 _LABEL_PATTERN = re.compile(r"^(.*?) \(([^)]*)\) \[([^\]]*)\]\{([^}]+)\}$")
 _LEAD_DAY_PATTERN = re.compile(r"^Lead day (\d+)$")
 _ROW_COLUMN_FIELDS = {

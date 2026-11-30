@@ -56,7 +56,7 @@ def _asset_key(opener_name: str, challenger_dataset) -> tuple:
 def _record_asset_openers(monkeypatch, module, opened_assets: set) -> None:
     for opener_name in REFERENCE_OPENER_NAMES:
 
-        def record_reference(challenger_dataset, opener_name=opener_name):
+        def record_reference(challenger_dataset, *other_arguments, opener_name=opener_name):
             assert current_runtime_configuration().staged_components == (STAGE_ALL_KEY,)
             opened_assets.add(_asset_key(opener_name, challenger_dataset))
             return challenger_dataset
@@ -64,7 +64,7 @@ def _record_asset_openers(monkeypatch, module, opened_assets: set) -> None:
         monkeypatch.setattr(module, opener_name, record_reference)
     for opener_name in START_REFERENCE_OPENER_NAMES:
 
-        def record_start_references(challenger_dataset, opener_name=opener_name):
+        def record_start_references(challenger_dataset, *other_arguments, opener_name=opener_name):
             assert current_runtime_configuration().staged_components == (STAGE_ALL_KEY,)
             opened_assets.add(_asset_key(opener_name, challenger_dataset))
             return iter([])

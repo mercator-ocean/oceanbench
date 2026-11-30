@@ -3,6 +3,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 from collections.abc import Callable, Iterator
+from datetime import date
+
 
 import pandas
 import xarray
@@ -14,6 +16,7 @@ from oceanbench.core.lagrangian_trajectory import (
     deviation_of_lagrangian_trajectories,
     lagrangian_particle_count_for_region,
 )
+from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
@@ -23,8 +26,14 @@ from oceanbench.core.references.observations import (
     observations,
     observations_by_start,
 )
-from oceanbench.core.regions import GLOBAL_REGION_NAME, RegionDoesNotOverlapError, RegionLike, subset_dataset_to_region
-from oceanbench.core.rmsd import rmsd, rmsd_together
+from oceanbench.core.regions import (
+    GLOBAL_REGION_NAME,
+    RegionDoesNotOverlapError,
+    RegionLike,
+    resolve_region,
+    subset_dataset_to_region,
+)
+from oceanbench.core.rmsd import rmsd
 
 GLOBAL_LAGRANGIAN_PARTICLE_COUNT = 10000
 MINIMUM_LAGRANGIAN_PARTICLE_COUNT = 2000
@@ -34,12 +43,31 @@ MESSAGE_COLUMN = "Message"
 def _lagrangian_particle_count(
     global_challenger_dataset: xarray.Dataset,
     regional_challenger_dataset: xarray.Dataset,
+    surface_ocean_mask: xarray.DataArray | None,
 ) -> int:
     return lagrangian_particle_count_for_region(
         global_challenger_dataset,
         regional_challenger_dataset,
         global_particle_count=GLOBAL_LAGRANGIAN_PARTICLE_COUNT,
         minimum_particle_count=MINIMUM_LAGRANGIAN_PARTICLE_COUNT,
+        surface_ocean_mask=surface_ocean_mask,
+    )
+
+
+def _lagrangian_deviation(
+    challenger_dataset: xarray.Dataset,
+    region: RegionLike,
+    reference_dataset_of: Callable[[xarray.Dataset], xarray.Dataset],
+    keep_start_deviations: bool,
+    surface_ocean_mask: xarray.DataArray | None,
+):
+    regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
+    return deviation_of_lagrangian_trajectories(
+        challenger_dataset=regional_challenger_dataset,
+        reference_dataset=subset_dataset_to_region(reference_dataset_of(regional_challenger_dataset), region),
+        particle_count=_lagrangian_particle_count(challenger_dataset, regional_challenger_dataset, surface_ocean_mask),
+        surface_ocean_mask=surface_ocean_mask,
+        keep_start_deviations=keep_start_deviations,
     )
 
 
@@ -74,13 +102,14 @@ def _class4_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike,
     keep_matchups: bool,
+    last_start_date: date | None = None,
 ) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
     challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     by_start = has_increasing_start_dates(challenger_dataset)
     try:
         if by_start:
             start_observations_datasets = _start_observations_in_region(
-                observations_by_start(challenger_dataset), region
+                observations_by_start(challenger_dataset, last_start_date), region
             )
         else:
             observation_dataset = subset_dataset_to_region(observations(challenger_dataset), region)
@@ -106,8 +135,16 @@ def _class4_compared_to_observations(
 def class4_rmsd_and_matchups_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
+    last_start_date: date | None = None,
 ) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_matchups=True)
+    """
+    The Class IV scores and match-ups. ``last_start_date``, the last start date of the whole evaluation when the
+    challenger holds a part of its start dates, keeps the observations of each start date the ones of the whole
+    evaluation.
+    """
+    return _class4_compared_to_observations(
+        challenger_dataset, region, keep_matchups=True, last_start_date=last_start_date
+    )
 
 
 def rmsd_of_variables_compared_to_observations(
@@ -153,12 +190,11 @@ def rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis(
 def deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
-) -> pandas.DataFrame:
-    regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
-    return deviation_of_lagrangian_trajectories(
-        challenger_dataset=regional_challenger_dataset,
-        reference_dataset=subset_dataset_to_region(glorys_reanalysis_dataset(regional_challenger_dataset), region),
-        particle_count=_lagrangian_particle_count(challenger_dataset, regional_challenger_dataset),
+    keep_start_deviations: bool = False,
+    surface_ocean_mask: xarray.DataArray | None = None,
+):
+    return _lagrangian_deviation(
+        challenger_dataset, region, glorys_reanalysis_dataset, keep_start_deviations, surface_ocean_mask
     )
 
 
@@ -196,12 +232,11 @@ def rmsd_of_geostrophic_currents_compared_to_glo12_analysis(
 def deviation_of_lagrangian_trajectories_compared_to_glo12_analysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
-) -> pandas.DataFrame:
-    regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
-    return deviation_of_lagrangian_trajectories(
-        challenger_dataset=regional_challenger_dataset,
-        reference_dataset=subset_dataset_to_region(glo12_analysis_dataset(regional_challenger_dataset), region),
-        particle_count=_lagrangian_particle_count(challenger_dataset, regional_challenger_dataset),
+    keep_start_deviations: bool = False,
+    surface_ocean_mask: xarray.DataArray | None = None,
+):
+    return _lagrangian_deviation(
+        challenger_dataset, region, glo12_analysis_dataset, keep_start_deviations, surface_ocean_mask
     )
 
 
@@ -233,11 +268,16 @@ def _mld_rmsd_arguments(
     region: RegionLike,
     reference_dataset_of: Callable[[xarray.Dataset], xarray.Dataset],
 ) -> dict:
-    challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
+    region_key = (resolve_region(region).id,)
+    regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     return dict(
-        challenger_dataset=compute_mixed_layer_depth(challenger_dataset),
-        reference_dataset=compute_mixed_layer_depth(
-            subset_dataset_to_region(reference_dataset_of(challenger_dataset), region)
+        challenger_dataset=mixed_layer_depth_cache.challenger_mixed_layer_depth(
+            region_key, regional_challenger_dataset, compute_mixed_layer_depth
+        ),
+        reference_dataset=mixed_layer_depth_cache.reference_mixed_layer_depth(
+            region_key + (reference_dataset_of.__name__,),
+            subset_dataset_to_region(reference_dataset_of(regional_challenger_dataset), region),
+            compute_mixed_layer_depth,
         ),
         variables=[Variable.MIXED_LAYER_DEPTH],
         ocean_mask=ocean_mask(),
@@ -261,36 +301,3 @@ def _geo_rmsd_arguments(
         ],
         ocean_mask=ocean_mask(),
     )
-
-
-_GRIDDED_RMSD_ARGUMENTS = {
-    "rmsd_of_variables_compared_to_glorys_reanalysis": (_variables_rmsd_arguments, glorys_reanalysis_dataset),
-    "rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis": (_mld_rmsd_arguments, glorys_reanalysis_dataset),
-    "rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis": (_geo_rmsd_arguments, glorys_reanalysis_dataset),
-    "rmsd_of_variables_compared_to_glo12_analysis": (_variables_rmsd_arguments, glo12_analysis_dataset),
-    "rmsd_of_mixed_layer_depth_compared_to_glo12_analysis": (_mld_rmsd_arguments, glo12_analysis_dataset),
-    "rmsd_of_geostrophic_currents_compared_to_glo12_analysis": (_geo_rmsd_arguments, glo12_analysis_dataset),
-}
-
-
-def _gridded_rmsd_metrics_together(
-    metric_function_names: list[str],
-    challenger_dataset: xarray.Dataset,
-    region: RegionLike = GLOBAL_REGION_NAME,
-    keep_start_tables: bool = False,
-) -> dict[str, pandas.DataFrame | tuple[pandas.DataFrame, list[pandas.DataFrame]]]:
-    """
-    The result of each of these gridded RMSD metric functions, computed in one pass so that the challenger,
-    and what is derived from it such as its mixed layer depth, is read and computed once for all of them.
-    Each result is the one of the metric function called alone.
-    """
-    results = rmsd_together(
-        [
-            {
-                **_GRIDDED_RMSD_ARGUMENTS[name][0](challenger_dataset, region, _GRIDDED_RMSD_ARGUMENTS[name][1]),
-                "keep_start_tables": keep_start_tables,
-            }
-            for name in metric_function_names
-        ]
-    )
-    return dict(zip(metric_function_names, results))

@@ -65,12 +65,13 @@ def _challenger(
     path_pattern: str,
     one_degree_variant: OneDegreeVariant = OneDegreeVariant.AVAILABLE,
     sample_first_day: str = "20240103",
+    description: str | None = None,
 ) -> CatalogEntry:
     return CatalogEntry(
         identifier=f"challenger-{identifier.replace('_', '-')}",
         collection=Collection.CHALLENGERS,
         title=title,
-        description=f"{title} weekly forecasts of 10 lead days, one store per first forecast day.",
+        description=description or f"{title} weekly forecasts of 10 lead days, one store per first forecast day.",
         library_functions=(
             f"oceanbench.datasets.challenger.{identifier}",
             *(
