@@ -883,6 +883,10 @@ body.quarto-dark .display-toggle-btn.active {
   margin-left: auto;
 }
 
+.display-toggle.rmsd-toggle {
+  margin-left: 0;
+}
+
 .display-toggle-btn {
   padding: 0.2rem 0.5rem;
   border: 1px solid var(--ob-border);
