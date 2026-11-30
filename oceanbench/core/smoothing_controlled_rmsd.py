@@ -19,6 +19,8 @@ import xarray
 
 from oceanbench.core.classIV_support import (
     _bracketing_level_indices,
+    _horizontally_interpolated_profiles,
+    _interpolate_vertically_bracket,
     _interpolated_model_values_for_observation_group,
     _mean_dynamic_topography_on_challenger_grid,
     _model_data_with_depth_dimension,
@@ -41,10 +43,11 @@ KILOMETERS_PER_DEGREE = 111.195
 GLORYS_MEAN_SEA_SURFACE_HEIGHT_SHIFT = -0.0646
 SMOOTHING_WIDTH_ROW_FIELD = "smoothing_width_km"
 SMOOTHING_SLOPE_ROW_FIELD = "smoothing_slope"
+ACTIVITY_ROW_FIELD = "activity"
 ROW_DIAGNOSTICS_ATTRIBUTE = "row_diagnostics"
 SUFFICIENT_STATISTICS_ATTRIBUTE = "sufficient_statistics"
 
-STATISTICS_COLUMNS = ["count", "sum_yy", "sum_aa", "sum_ya"]
+STATISTICS_COLUMNS = ["count", "sum_yy", "sum_aa", "sum_ya", "sum_y", "sum_a"]
 
 # Grid cells whose smoothed ocean fraction is below this have no Gaussian mean (all land within a few sigma).
 _MINIMUM_OCEAN_FRACTION = 1e-4
@@ -235,12 +238,22 @@ def _gaussian_means_from_smoothed_fields(
     smoothed_fields: list[xarray.DataArray],
     observation_group: pandas.DataFrame,
 ) -> numpy.ndarray:
+    widths_key = "__smoothing_width__"
+    stacked = xarray.concat(smoothed_fields, dim=widths_key)
+    return _interpolated_model_values_for_widths(stacked, observation_group, stacked[Dimension.DEPTH.key()].values)
+
+
+def _interpolated_model_values_for_widths(
+    stacked: xarray.DataArray,
+    observation_group: pandas.DataFrame,
+    model_depths: numpy.ndarray,
+) -> numpy.ndarray:
+    profiles = _horizontally_interpolated_profiles(stacked, observation_group)
+    observation_depths = observation_group[Dimension.DEPTH.key()].values
     return numpy.stack(
         [
-            _interpolated_model_values_for_observation_group(
-                smoothed_field, observation_group, smoothed_field[Dimension.DEPTH.key()].values
-            )
-            for smoothed_field in smoothed_fields
+            _interpolate_vertically_bracket(width_profiles, model_depths, observation_depths)
+            for width_profiles in profiles
         ]
     )
 
@@ -311,13 +324,15 @@ def climatology_at_observations(
     climatology_variable: xarray.DataArray,
     observations_dataframe: pandas.DataFrame,
     month_cache: dict | None = None,
+    load_month=None,
 ) -> numpy.ndarray:
     """
     Monthly climatology point value at each observation, linear in time between mid months.
 
     The climatology has one time step per calendar month. ``month_cache`` keeps each month's field across calls on
     the same climatology variable; months these observations do not need are dropped from it, so with
-    initialization days in order it holds two or three months at most.
+    initialization days in order it holds two or three months at most. ``load_month`` (month index to field), when
+    given, replaces the loading of a month from ``climatology_variable``.
     """
     time_key = Dimension.TIME.key()
     month_cache = {} if month_cache is None else month_cache
@@ -333,7 +348,11 @@ def climatology_at_observations(
         del month_cache[cached_month]
     for month in needed_months:
         if month not in month_cache:
-            month_cache[month] = climatology_variable.isel({time_key: int(month)}).compute()
+            month_cache[month] = (
+                climatology_variable.isel({time_key: int(month)}).compute()
+                if load_month is None
+                else load_month(int(month))
+            )
         needed_indices = numpy.flatnonzero((lower_months == month) | (upper_months == month))
         month_values = _interpolated_model_values_for_observation_group(
             month_cache[month], observations_dataframe.iloc[needed_indices], climatology_depths
@@ -397,6 +416,7 @@ def _climatology_field_at_date(
     climatology_on_grid: xarray.DataArray,
     date: numpy.datetime64,
     month_cache: dict,
+    load_month=None,
 ) -> xarray.DataArray:
     lower_months, upper_months, upper_weights = _monthly_interpolation(numpy.array([date]))
     needed_months = {int(lower_months[0]), int(upper_months[0])}
@@ -407,6 +427,8 @@ def _climatology_field_at_date(
             climatology_on_grid.isel({Dimension.TIME.key(): month})
             .drop_vars(Dimension.TIME.key(), errors="ignore")
             .compute()
+            if load_month is None
+            else load_month(month)
         )
     lower, upper = month_cache[int(lower_months[0])], month_cache[int(upper_months[0])]
     return lower + float(upper_weights[0]) * (upper - lower)
@@ -447,6 +469,8 @@ def _sufficient_statistics_of_group(
         "sum_yy": numpy.full(len(SMOOTHING_WIDTHS_KILOMETERS), numpy.sum(observation_anomalies**2)),
         "sum_aa": numpy.sum(forecast_anomalies**2, axis=1),
         "sum_ya": forecast_anomalies @ observation_anomalies,
+        "sum_y": numpy.full(len(SMOOTHING_WIDTHS_KILOMETERS), numpy.sum(observation_anomalies)),
+        "sum_a": numpy.sum(forecast_anomalies, axis=1),
     }
 
 
@@ -460,6 +484,7 @@ def sufficient_statistics_for_first_day(
     model_ocean_mask: xarray.DataArray,
     point_value_extent: tuple[float, float, float, float] | None = None,
     climatology_month_cache: dict | None = None,
+    load_climatology_month=None,
 ) -> pandas.DataFrame:
     """
     Per depth bin, lead day and smoothing width sufficient statistics of one forecast initialization day.
@@ -484,7 +509,10 @@ def sufficient_statistics_for_first_day(
         if lead_day not in smoothed_by_lead_day:
             smoothed_by_lead_day.clear()
             climatology_field = _climatology_field_at_date(
-                climatology_on_grid, first_day + numpy.timedelta64(int(lead_day), "D"), climatology_month_cache
+                climatology_on_grid,
+                first_day + numpy.timedelta64(int(lead_day), "D"),
+                climatology_month_cache,
+                load_climatology_month,
             )
             anomaly = (time_slice - climatology_field.transpose(*time_slice.dims).values).where(
                 model_ocean_mask.transpose(*time_slice.dims).values
@@ -517,8 +545,29 @@ def sufficient_statistics_for_first_day(
     return pandas.concat(records, ignore_index=True)
 
 
+def activity(statistics: pandas.DataFrame) -> float:
+    """
+    Centred amplitude ratio of the unsmoothed forecast anomaly to the observed anomaly, over all starts.
+
+    One means the right amount of variability, below one too smooth or too weak, above one too strong. NaN without
+    the sums of the anomalies (statistics written before they were stored) or without observed variability.
+    """
+    if not {"sum_y", "sum_a"}.issubset(statistics.columns):
+        return numpy.nan
+    sums = statistics.loc[statistics["width_km"] == 0.0, STATISTICS_COLUMNS].sum()
+    if sums["count"] <= 0:
+        return numpy.nan
+    forecast_variance = sums["sum_aa"] - sums["sum_a"] ** 2 / sums["count"]
+    observed_variance = sums["sum_yy"] - sums["sum_y"] ** 2 / sums["count"]
+    return float(numpy.sqrt(max(forecast_variance, 0.0) / observed_variance)) if observed_variance > 0 else numpy.nan
+
+
+def _statistics_columns(statistics: pandas.DataFrame) -> list[str]:
+    return [column for column in STATISTICS_COLUMNS if column in statistics.columns]
+
+
 def _fold_fit(statistics: pandas.DataFrame) -> tuple[float, float]:
-    sums = statistics.groupby("width_km")[STATISTICS_COLUMNS].sum()
+    sums = statistics.groupby("width_km")[_statistics_columns(statistics)].sum()
     slopes = numpy.maximum(
         numpy.where(sums["sum_aa"] > 0, sums["sum_ya"] / sums["sum_aa"].where(sums["sum_aa"] > 0, 1.0), 0.0), 0.0
     )
@@ -529,7 +578,7 @@ def _fold_fit(statistics: pandas.DataFrame) -> tuple[float, float]:
 
 def sum_of_squared_errors(statistics: pandas.DataFrame, width_km: float, slope: float) -> float:
     """Sum over starts of the squared error of ``slope`` times the forecast anomaly smoothed at ``width_km``."""
-    sums = statistics.loc[statistics["width_km"] == width_km, STATISTICS_COLUMNS].sum()
+    sums = statistics.loc[statistics["width_km"] == width_km, _statistics_columns(statistics)].sum()
     return float(sums["sum_yy"] - 2 * slope * sums["sum_ya"] + slope**2 * sums["sum_aa"])
 
 
@@ -553,6 +602,7 @@ def _score_group(statistics: pandas.DataFrame, folds: dict[object, int]) -> dict
         "rmsd": numpy.sqrt(max(error, 0.0) / count) if count > 0 else numpy.nan,
         "width_km": width_km if count > 0 else numpy.nan,
         "slope": slope if count > 0 else numpy.nan,
+        "activity": activity(statistics),
         "cross_fitted": bool(has_both_folds),
     }
 
@@ -562,10 +612,12 @@ def score_smoothing_controlled_rmsd(statistics: pandas.DataFrame) -> pandas.Data
     Cross fitted smoothing-controlled RMSD from per start sufficient statistics.
 
     ``statistics`` has one row per ``first_day``, ``depth_bin``, ``lead_day`` and ``width_km`` with the columns
-    ``count``, ``sum_yy``, ``sum_aa`` and ``sum_ya``. Start dates are sorted and split into odd and even ranks; the
+    ``count``, ``sum_yy``, ``sum_aa``, ``sum_ya``, ``sum_y`` and ``sum_a``. Start dates are sorted and split into odd
+    and even ranks; the
     width and slope fitted on one fold score the other. The slope is kept at zero or above, so a forecast of the wrong
     sign is scored as no anomaly at all. A depth bin and lead day seen on one fold only is fitted
-    and scored in sample (``cross_fitted`` is false). ``width_km`` and ``slope`` are fitted on all starts.
+    and scored in sample (``cross_fitted`` is false). ``width_km`` and ``slope`` are fitted on all starts,
+    and ``activity`` is the centred amplitude ratio of the unsmoothed anomalies (see activity).
     """
     folds = _first_day_folds(statistics["first_day"].values)
     records = [
@@ -573,8 +625,67 @@ def score_smoothing_controlled_rmsd(statistics: pandas.DataFrame) -> pandas.Data
         for (depth_bin, lead_day), group in statistics.groupby(["depth_bin", "lead_day"], sort=False)
     ]
     return pandas.DataFrame.from_records(
-        records, columns=["depth_bin", "lead_day", "rmsd", "width_km", "slope", "cross_fitted"]
+        records, columns=["depth_bin", "lead_day", "rmsd", "width_km", "slope", "activity", "cross_fitted"]
     )
+
+
+def _nearest_coordinate_values(source: numpy.ndarray, targets: numpy.ndarray) -> numpy.ndarray:
+    return source[pandas.Index(source).get_indexer(targets, method="nearest")]
+
+
+def _shared_climatology_month_loader(
+    climatology_variable: xarray.DataArray,
+    point_climatology_variable: xarray.DataArray,
+    model_data: xarray.DataArray,
+    month_cache: dict,
+):
+    """
+    Month loaders of the point and grid climatology, which read each month of the climatology once.
+
+    The month is loaded at the union of the cells the point climatology and the nearest cells the grid climatology
+    read, and both are exact selections of it, so the values are those of loading them separately.
+    """
+    latitude_key, longitude_key, depth_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key(), Dimension.DEPTH.key()
+    time_key = Dimension.TIME.key()
+    keys = (depth_key, latitude_key, longitude_key)
+    source = _model_data_with_depth_dimension(climatology_variable)
+    source = source.isel({time_key: numpy.argsort(pandas.DatetimeIndex(source[time_key].values).month.values)})
+    point_coordinates = {key: point_climatology_variable[key].values for key in keys}
+    model_coordinates = {key: model_data[key].values for key in keys}
+    grid_coordinates = {key: _nearest_coordinate_values(source[key].values, model_coordinates[key]) for key in keys}
+    union_source = source.sel({key: numpy.union1d(point_coordinates[key], grid_coordinates[key]) for key in keys})
+
+    def load_union_month(month: int) -> xarray.DataArray:
+        if month not in month_cache:
+            month_cache[month] = union_source.isel({time_key: month}).compute()
+        return month_cache[month]
+
+    def load_point_month(month: int) -> xarray.DataArray:
+        return load_union_month(month).sel(point_coordinates)
+
+    def load_grid_month(month: int) -> xarray.DataArray:
+        return (
+            load_union_month(month)
+            .sel(grid_coordinates)
+            .assign_coords(model_coordinates)
+            .transpose(depth_key, latitude_key, longitude_key)
+            .drop_vars(time_key, errors="ignore")
+        )
+
+    return load_point_month, load_grid_month
+
+
+def _months_of_first_day(
+    first_day_group: pandas.DataFrame, first_day: numpy.datetime64, lead_days: numpy.ndarray
+) -> set[int]:
+    dates = numpy.concatenate(
+        [
+            first_day_group[Dimension.TIME.key()].values.astype("datetime64[ns]"),
+            numpy.datetime64(first_day, "ns") + lead_days.astype(int).astype("timedelta64[D]"),
+        ]
+    )
+    lower_months, upper_months, _ = _monthly_interpolation(dates)
+    return set(numpy.concatenate([lower_months, upper_months]).tolist())
 
 
 def _variable_sufficient_statistics(
@@ -589,33 +700,37 @@ def _variable_sufficient_statistics(
         _model_data_with_depth_dimension(_climatology_near_observations(climatology_variable, observations_dataframe)),
         observations_dataframe[Dimension.DEPTH.key()].values,
     )
-    point_month_cache: dict = {}
-    grid_month_cache: dict = {}
     model_data = _model_data_with_depth_dimension(model_variable)
     climatology_on_grid = climatology_on_model_grid(climatology_variable, model_data)
+    union_month_cache: dict = {}
+    load_point_month, load_grid_month = _shared_climatology_month_loader(
+        climatology_variable, point_climatology_variable, model_data, union_month_cache
+    )
     model_ocean_mask = ocean_mask_on_model_grid(ocean_mask, model_data).compute()
     first_days = model_data[Dimension.FIRST_DAY_DATETIME.key()].values
     first_day_to_index = {pandas.Timestamp(first_day): index for index, first_day in enumerate(first_days)}
-    lead_day_to_index = {
-        lead_day: index for index, lead_day in enumerate(model_data[Dimension.LEAD_DAY_INDEX.key()].values)
-    }
-    return pandas.concat(
-        [
+    lead_days = model_data[Dimension.LEAD_DAY_INDEX.key()].values
+    lead_day_to_index = {lead_day: index for index, lead_day in enumerate(lead_days)}
+    records = []
+    for first_day, first_day_group in observations_dataframe.groupby("first_day", sort=True):
+        needed_months = _months_of_first_day(first_day_group, first_day, lead_days)
+        for cached_month in [month for month in union_month_cache if month not in needed_months]:
+            del union_month_cache[cached_month]
+        records.append(
             sufficient_statistics_for_first_day(
                 model_data,
-                climatology_at_observations(point_climatology_variable, first_day_group, point_month_cache),
+                climatology_at_observations(point_climatology_variable, first_day_group, {}, load_point_month),
                 first_day_group,
                 first_day_to_index[pandas.Timestamp(first_day)],
                 lead_day_to_index,
                 climatology_on_grid,
                 model_ocean_mask,
                 point_value_extent,
-                grid_month_cache,
+                {},
+                load_grid_month,
             ).assign(first_day=pandas.Timestamp(first_day))
-            for first_day, first_day_group in observations_dataframe.groupby("first_day", sort=True)
-        ],
-        ignore_index=True,
-    )
+        )
+    return pandas.concat(records, ignore_index=True)
 
 
 def _class4_table_from_scores(
@@ -657,14 +772,15 @@ def smoothing_controlled_rmsd_class4_validation(
     evaluated region so that it can be smoothed there, observations outside the extent of the challenger cut to the
     region have no point value, so the observations scored are those of the Class IV RMSD.
 
-    The fitted width and slope of each cell are in ``table.attrs["row_diagnostics"]``, two tables of the same shape,
+    The fitted width and slope and the activity of each cell are in ``table.attrs["row_diagnostics"]``, three tables
+    of the same shape,
     and the per initialization day sufficient statistics of each variable in ``table.attrs["sufficient_statistics"]``.
     """
     challenger = rename_dataset_with_standard_names(challenger_dataset)
     climatology = rename_dataset_with_standard_names(climatology_dataset)
     lead_days_count = challenger.sizes[Dimension.LEAD_DAY_INDEX.key()]
     population_layers = class4_population_layers(ocean_mask)
-    tables = {"rmsd": [], "width_km": [], "slope": []}
+    tables = {"rmsd": [], "width_km": [], "slope": [], "activity": []}
     all_statistics = {}
     for variable in variables:
         variable_key = variable.key()
@@ -700,6 +816,7 @@ def smoothing_controlled_rmsd_class4_validation(
     result.attrs[ROW_DIAGNOSTICS_ATTRIBUTE] = {
         SMOOTHING_WIDTH_ROW_FIELD: formatted["width_km"].drop(columns=result.columns[-2:]),
         SMOOTHING_SLOPE_ROW_FIELD: formatted["slope"].drop(columns=result.columns[-2:]),
+        ACTIVITY_ROW_FIELD: formatted["activity"].drop(columns=result.columns[-2:]),
     }
     result.attrs[SUFFICIENT_STATISTICS_ATTRIBUTE] = all_statistics
     return result

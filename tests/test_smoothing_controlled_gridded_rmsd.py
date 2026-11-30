@@ -13,6 +13,7 @@ from oceanbench.core.ocean_mask import OCEAN_MASK_DEPTHS
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN, rmsd
 from oceanbench.core.smoothing_controlled_gridded_rmsd import smoothing_controlled_rmsd_gridded
 from oceanbench.core.smoothing_controlled_rmsd import (
+    ACTIVITY_ROW_FIELD,
     KILOMETERS_PER_DEGREE,
     ROW_DIAGNOSTICS_ATTRIBUTE,
     SMOOTHING_WIDTH_ROW_FIELD,
@@ -175,6 +176,13 @@ def test_forcing_no_smoothing_and_unit_slope_reproduces_the_gridded_rmsd(referen
     assert list(table.index) == list(plain.index)
     assert list(table.columns) == list(plain.columns)
     numpy.testing.assert_allclose(table[MISSING_FRACTION_COLUMN], plain[MISSING_FRACTION_COLUMN])
+
+
+@pytest.mark.parametrize("factor", [1.0, 0.5])
+def test_the_activity_is_the_amplitude_ratio_to_the_reference_anomaly(reference, factor) -> None:
+    table = _controlled(_dataset(factor * _anomalies(0.0)), reference)
+    activities = table.attrs[ROW_DIAGNOSTICS_ATTRIBUTE][ACTIVITY_ROW_FIELD].values.astype(float)
+    numpy.testing.assert_allclose(activities, factor, rtol=1e-9)
 
 
 @pytest.mark.parametrize("factor", [0.3, 2.5])
