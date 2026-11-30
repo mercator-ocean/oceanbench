@@ -4,8 +4,8 @@
 
 # Open GLORYS 1 degree reanalysis as a reference challenger with xarray
 import xarray
-import oceanbench
+from oceanbench.core import challenger_datasets
 
-challenger_dataset: xarray.Dataset = oceanbench.datasets.challenger.glorys_1_degree()
+challenger_dataset: xarray.Dataset = challenger_datasets.glorys_1_degree()
 
 challenger_dataset
