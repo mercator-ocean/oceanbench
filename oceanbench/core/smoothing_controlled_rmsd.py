@@ -12,6 +12,8 @@ the common ocean mask as land; the rescaling factor is kept at zero or above. It
 a forecast that stays close to its start state.
 """
 
+from collections.abc import Iterable
+
 import numpy
 import pandas
 import scipy.fft
@@ -28,6 +30,7 @@ from oceanbench.core.classIV_support import (
     class4_population_layers,
     create_class4_observations_dataframe,
     format_class4_results,
+    reset_class4_observations_cache,
     prepare_class4_model_variable,
 )
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
@@ -757,9 +760,43 @@ def _class4_table_from_scores(
     )
 
 
+def _shared_population_observations(
+    reference_datasets: Iterable[xarray.Dataset],
+    variable_keys: list[str],
+    lead_days_count: int,
+    population_layers,
+) -> dict[str, pandas.DataFrame]:
+    """The observations of each variable in the shared Class IV population, the reference datasets read once."""
+    parts = {variable_key: [] for variable_key in variable_keys}
+    for reference_dataset in reference_datasets:
+        # The cache is keyed on the id of the dataset, which Python reuses once an earlier dataset is freed.
+        reset_class4_observations_cache()
+        for variable_key in variable_keys:
+            observations_dataframe = create_class4_observations_dataframe(
+                reference_dataset, variable_key, variable_key, lead_days_count
+            )
+            if observations_dataframe.empty:
+                continue
+            observations_dataframe = class4_observations_in_shared_population(
+                observations_dataframe.dropna(subset=["observation_value"]),
+                population_layers,
+            )
+            if not observations_dataframe.empty:
+                parts[variable_key].append(observations_dataframe)
+    reset_class4_observations_cache()
+    return {
+        variable_key: (
+            pandas.concat(variable_parts, ignore_index=True)
+            if len(variable_parts) > 1
+            else variable_parts[0] if variable_parts else pandas.DataFrame()
+        )
+        for variable_key, variable_parts in parts.items()
+    }
+
+
 def smoothing_controlled_rmsd_class4_validation(
     challenger_dataset: xarray.Dataset,
-    reference_dataset: xarray.Dataset,
+    reference_dataset: xarray.Dataset | Iterable[xarray.Dataset],
     ocean_mask: xarray.DataArray,
     variables: list[Variable],
     climatology_dataset: xarray.Dataset,
@@ -767,6 +804,9 @@ def smoothing_controlled_rmsd_class4_validation(
 ) -> pandas.DataFrame:
     """
     Smoothing-controlled RMSD table, shaped like the Class IV RMSD table.
+
+    ``reference_dataset`` is the observations, or the observations of each start date in turn, as the Class IV
+    RMSD gets them, so that both score the same observations.
 
     ``point_value_extent`` (minimum and maximum latitude and longitude): when the challenger extends beyond the
     evaluated region so that it can be smoothed there, observations outside the extent of the challenger cut to the
@@ -782,17 +822,15 @@ def smoothing_controlled_rmsd_class4_validation(
     population_layers = class4_population_layers(ocean_mask)
     tables = {"rmsd": [], "width_km": [], "slope": [], "activity": []}
     all_statistics = {}
-    for variable in variables:
-        variable_key = variable.key()
-        observations_dataframe = create_class4_observations_dataframe(
-            reference_dataset, variable_key, variable_key, lead_days_count
-        )
-        if observations_dataframe.empty:
-            continue
-        observations_dataframe = class4_observations_in_shared_population(
-            observations_dataframe.dropna(subset=["observation_value"]),
-            population_layers,
-        )
+    variable_keys = [variable.key() for variable in variables]
+    observations_dataframes = _shared_population_observations(
+        [reference_dataset] if isinstance(reference_dataset, xarray.Dataset) else reference_dataset,
+        variable_keys,
+        lead_days_count,
+        population_layers,
+    )
+    for variable_key in variable_keys:
+        observations_dataframe = observations_dataframes[variable_key]
         if observations_dataframe.empty:
             continue
         statistics = _variable_sufficient_statistics(
