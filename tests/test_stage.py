@@ -153,7 +153,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     for metric_function in metric_functions:
         metric_function(challenger_namespace["challenger_dataset"])
 
-    assert len(metric_functions) == 12
+    assert len(metric_functions) == 13
     assert metric_assets == staged_assets
 
 

@@ -170,10 +170,17 @@ def smoothing_controlled_rmsd_of_variables_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     climatology_dataset: xarray.Dataset | None = None,
+    last_start_date: date | None = None,
 ) -> pandas.DataFrame:
     regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     try:
-        observation_dataset = subset_dataset_to_region(observations(regional_challenger_dataset), region)
+        # The observations of the Class IV RMSD, start date by start date when the start dates increase.
+        if has_increasing_start_dates(regional_challenger_dataset):
+            observation_dataset = _start_observations_in_region(
+                observations_by_start(regional_challenger_dataset, last_start_date), region
+            )
+        else:
+            observation_dataset = subset_dataset_to_region(observations(regional_challenger_dataset), region)
     except ObservationDataUnavailableError as error:
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]})
     # The challenger is smoothed with a margin around the region; point values stay those of the region cut.
