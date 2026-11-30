@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import datetime
+
 import numpy
 import pandas
 import pytest
@@ -537,9 +539,16 @@ def _temperature_only(function):
 
 def _regional_controlled(monkeypatch, challenger, observations, region) -> pandas.DataFrame:
     monkeypatch.setattr(core_metrics, "observations", lambda dataset: observations)
+    monkeypatch.setattr(
+        core_metrics, "observations_by_start", lambda dataset, last_start_date=None: iter([observations])
+    )
+    monkeypatch.setattr(core_metrics, "CLASS4_VARIABLES", [Variable.SEA_WATER_POTENTIAL_TEMPERATURE])
     monkeypatch.setattr(core_metrics, "ocean_mask", _ocean_mask)
-    for name in ("smoothing_controlled_rmsd_class4_validation", "rmsd_class4_validation"):
-        monkeypatch.setattr(core_metrics, name, _temperature_only(getattr(core_metrics, name)))
+    monkeypatch.setattr(
+        core_metrics,
+        "smoothing_controlled_rmsd_class4_validation",
+        _temperature_only(core_metrics.smoothing_controlled_rmsd_class4_validation),
+    )
     return core_metrics.smoothing_controlled_rmsd_of_variables_compared_to_observations(
         challenger, region=region, climatology_dataset=_climatology()
     )
@@ -659,3 +668,28 @@ def test_a_longitude_grid_across_the_date_line_is_uniform() -> None:
     )
 
     numpy.testing.assert_allclose(means, 1.0, rtol=1e-9)
+
+
+def test_observations_are_those_of_the_class4_rmsd_with_the_last_start_date(
+    monkeypatch, observations, displaced_anomalies
+) -> None:
+    challenger = _challenger(displaced_anomalies)
+    last_start_dates = []
+
+    def by_start(dataset, last_start_date=None):
+        last_start_dates.append(last_start_date)
+        return iter([observations])
+
+    monkeypatch.setattr(core_metrics, "observations_by_start", by_start)
+    monkeypatch.setattr(core_metrics, "ocean_mask", _ocean_mask)
+    monkeypatch.setattr(
+        core_metrics,
+        "smoothing_controlled_rmsd_class4_validation",
+        _temperature_only(core_metrics.smoothing_controlled_rmsd_class4_validation),
+    )
+    last_start_date = datetime.date(2030, 1, 1)
+    core_metrics.smoothing_controlled_rmsd_of_variables_compared_to_observations(
+        challenger, climatology_dataset=_climatology(), last_start_date=last_start_date
+    )
+
+    assert last_start_dates == [last_start_date]

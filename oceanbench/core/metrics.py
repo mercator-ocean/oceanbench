@@ -206,16 +206,25 @@ def smoothing_controlled_rmsd_of_variables_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     climatology_dataset: xarray.Dataset | None = None,
+    last_start_date: date | None = None,
 ) -> pandas.DataFrame:
     regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
+    start_observations = None
     try:
-        observation_dataset = subset_dataset_to_region(observations(regional_challenger_dataset), region)
+        # The observations of the Class IV RMSD, start date by start date when the start dates increase.
+        if has_increasing_start_dates(regional_challenger_dataset):
+            start_observations = _StartObservationsInRegion(
+                observations_by_start(regional_challenger_dataset, last_start_date), region
+            )
+            observation_dataset = start_observations
+        else:
+            observation_dataset = subset_dataset_to_region(observations(regional_challenger_dataset), region)
     except ObservationDataUnavailableError as error:
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]})
     # The challenger is smoothed with a margin around the region; point values stay those of the region cut.
     smoothing_challenger_dataset = subset_dataset_to_region(challenger_dataset, region_with_smoothing_margin(region))
     is_cut = dict(smoothing_challenger_dataset.sizes) != dict(regional_challenger_dataset.sizes)
-    return smoothing_controlled_rmsd_class4_validation(
+    table = smoothing_controlled_rmsd_class4_validation(
         challenger_dataset=smoothing_challenger_dataset,
         reference_dataset=observation_dataset,
         ocean_mask=ocean_mask(),
@@ -233,6 +242,9 @@ def smoothing_controlled_rmsd_of_variables_compared_to_observations(
             grid_extent(rename_dataset_with_standard_names(regional_challenger_dataset)) if is_cut else None
         ),
     )
+    if start_observations is not None:
+        start_observations.raise_if_none_overlaps()
+    return table
 
 
 def _smoothing_controlled_rmsd_compared_to_gridded_reference(
