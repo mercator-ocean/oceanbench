@@ -493,7 +493,8 @@ def _launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
                 "limits": {"cpu": JOB_CPU, "memory": JOB_MEMORY},
             },
         },
-        "processInputs": [{"name": key, "value": value} for key, value in inputs.items()],
+        # JOB_NAME lets a shard tell the heartbeat of its own earlier attempt from that of another job.
+        "processInputs": [{"name": key, "value": value} for key, value in {**inputs, "JOB_NAME": name}.items()],
         "s3": {
             "enabled": True,
             "accessKeyId": os.environ["AWS_ACCESS_KEY_ID"],

@@ -205,12 +205,27 @@ def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bo
         print(f"Marker s3://{bucket}/{key} written", flush=True)
 
 
-def clear_shard_output(bucket: str, prefix: str) -> None:
+def _attempt(name: str) -> tuple[str, int]:
+    """The shard job name without its relaunch suffix, and the relaunch number (0 for the first attempt)."""
+    match = re.fullmatch(r"(.+)-r([0-9]+)", name)
+    return (match.group(1), int(match.group(2))) if match else (name, 0)
+
+
+def _earlier_attempt(writer: str, job_name: str) -> bool:
+    """True when ``writer`` is an earlier attempt of the shard job ``job_name`` (same base name, lower -rN)."""
+    if not writer or not job_name:
+        return False
+    (writer_base, writer_number), (base, number) = _attempt(writer), _attempt(job_name)
+    return writer_base == base and writer_number < number
+
+
+def clear_shard_output(bucket: str, prefix: str, job_name: str = "") -> None:
     """Delete everything a previous attempt left under the shard ``prefix`` (its markers and any partial output): a
     rerun with OVERWRITE starts from an empty shard, so no file of the failed attempt can reach the merge.
 
     It deletes only a dev shard folder (``dev/.../shards/shard-<n>``), never a finished shard, and never one whose
-    heartbeat shows another job writing it now."""
+    heartbeat shows another job writing it now. A recent heartbeat of an earlier attempt of the same shard does not
+    block: a relaunch happens only once that attempt is confirmed failed and its service deleted."""
     prefix = _normalized_prefix(prefix)
     if ".." in prefix.split("/") or "" in prefix.split("/") or not re.fullmatch(r"dev/.+/shards/shard-[0-9]+", prefix):
         sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: only a dev/.../shards/shard-<n> folder is cleared")
@@ -219,7 +234,15 @@ def clear_shard_output(bucket: str, prefix: str) -> None:
         sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: this shard is already done")
     heartbeat = _last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
     if heartbeat is not None and time.time() - heartbeat < 2 * HEARTBEAT_MINUTES * 60:
-        sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: another job wrote its heartbeat a few minutes ago")
+        body = client.get_object(Bucket=bucket, Key=f"{prefix}/{HEARTBEAT_MARKER}")["Body"].read()
+        try:
+            writer = str(json.loads(body or b"{}").get("message", ""))
+        except (json.JSONDecodeError, AttributeError):
+            writer = ""
+        if _earlier_attempt(writer, job_name):
+            print(f"Ignoring the recent heartbeat of {writer}, an earlier attempt of this shard")
+        else:
+            sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: another job wrote its heartbeat a few minutes ago")
     keys = [
         entry["Key"]
         for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix + "/")

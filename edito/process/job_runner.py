@@ -70,6 +70,7 @@ class JobSettings:
     run_name: str = ""
     output_bucket: str = ""
     output_prefix: str = ""
+    job_name: str = ""
     overwrite: bool = False
     print_scores: bool | None = None
     work_directory: Path = Path("/tmp/oceanbench-job")
@@ -109,6 +110,7 @@ def settings_from_environment(environment: dict) -> JobSettings:
         output_bucket=bucket if upload else "",
         ignored_output_bucket="" if upload else bucket,
         output_prefix=environment.get("OUTPUT_PREFIX", "").strip().strip("/"),
+        job_name=environment.get("JOB_NAME", "").strip(),
         overwrite=_boolean(environment, "OVERWRITE", False),
         print_scores=(
             None
@@ -511,7 +513,11 @@ def _heartbeat(settings: JobSettings) -> Iterator[None]:
         while True:
             try:
                 edito_job.put_marker(
-                    settings.output_bucket, settings.output_prefix, edito_job.HEARTBEAT_MARKER, quiet=True
+                    settings.output_bucket,
+                    settings.output_prefix,
+                    edito_job.HEARTBEAT_MARKER,
+                    settings.job_name,
+                    quiet=True,
                 )
             except Exception as error:
                 log(f"could not write the heartbeat: {type(error).__name__}")
@@ -535,7 +541,7 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
         commits = edito_job.shard_commits(edito_job._s3_client(), settings.output_bucket, list(settings.shard_prefixes))
         _require(len(set(commits.values())) <= 1, f"the shards were built from different commits: {commits}")
     if settings.mode == "shard" and settings.output_bucket:
-        edito_job.clear_shard_output(settings.output_bucket, settings.output_prefix)
+        edito_job.clear_shard_output(settings.output_bucket, settings.output_prefix, settings.job_name)
     with _heartbeat(settings):
         _compute_and_upload(settings, paths, clock, environment)
     _mark_shard(settings, edito_job.DONE_MARKER, settings.commit)

@@ -916,3 +916,39 @@ def test_resume_leaves_a_shard_that_finished_since_the_listing(monkeypatch):
 def test_launch_refuses_a_prefix_that_holds_a_previous_run():
     s3 = _StubS3({f"dev/t/glo12/{launch.SERVICES_FILE_NAME}": b"{}"})
     assert launch._claim(s3, "dev/t/glo12", "2") is False
+
+
+@pytest.mark.parametrize(
+    "writer, job_name, cleared",
+    [
+        ("ob-glo12-1-s2", "ob-glo12-1-s2-r1", True),
+        ("ob-glo12-1-s2-r1", "ob-glo12-1-s2-r2", True),
+        ("ob-glo12-1-s3", "ob-glo12-1-s2-r1", False),
+        ("ob-glo12-1-s2-r2", "ob-glo12-1-s2-r1", False),
+        ("ob-glo12-1-s2", "ob-glo12-1-s2", False),
+        ("ob-glo12-1-s2", "", False),
+    ],
+)
+def test_only_an_earlier_attempt_of_the_same_shard_has_its_heartbeat_ignored(monkeypatch, writer, job_name, cleared):
+    import edito_job
+
+    key = "dev/t/glo12/shards/shard-2/_SHARD_HEARTBEAT"
+    body = json.dumps({"status": "_SHARD_HEARTBEAT", "message": writer}).encode()
+    s3 = _StubS3({key: body}, times={key: launch.time.time() - 60})
+    monkeypatch.setattr(edito_job, "_s3_client", lambda: s3)
+    if cleared:
+        edito_job.clear_shard_output("bucket", "dev/t/glo12/shards/shard-2", job_name)
+        assert key not in s3.objects
+    else:
+        with pytest.raises(SystemExit, match="Refusing"):
+            edito_job.clear_shard_output("bucket", "dev/t/glo12/shards/shard-2", job_name)
+        assert key in s3.objects
+
+
+def test_every_job_is_told_its_own_name(monkeypatch):
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_ENDPOINT", "COPERNICUSMARINE_SERVICE_USERNAME"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "x")
+    body = launch._launch_body("ob-a-r1", {"MODE": "shard"}, "https://x/repo.git", "b")
+    inputs = {item["name"]: item["value"] for item in body["options"]["processInputs"]}
+    assert inputs == {"MODE": "shard", "JOB_NAME": "ob-a-r1"}
