@@ -678,9 +678,15 @@ export async function readColumn(store, { variable, startIndex, latIndex, lonInd
 }
 
 /** Warm the chunk cache for a layer without decoding, used for lead-day prefetch. */
-export function prefetchLayer(store, { variable, level, startIndex, leadIndex }) {
+export function prefetchLayer(store, { variable, level, startIndex, leadIndex, signal }) {
+  if (!store || (signal && signal.aborted)) return;
   const path = `level/${level}/${variable}`;
-  const { zarray } = arrayMetadata(store, path);
+  let zarray;
+  try {
+    ({ zarray } = arrayMetadata(store, path));
+  } catch {
+    return; // a derived channel (current speed) or absent array has nothing to warm
+  }
   const [, , latitudeSize, longitudeSize] = zarray.shape;
   const [, , latitudeChunk, longitudeChunk] = zarray.chunks;
   const codecId = compressorId(zarray);
@@ -688,7 +694,20 @@ export function prefetchLayer(store, { variable, level, startIndex, leadIndex })
   const longitudeTiles = Math.ceil(longitudeSize / longitudeChunk);
   for (let ty = 0; ty < latitudeTiles; ty += 1) {
     for (let tx = 0; tx < longitudeTiles; tx += 1) {
-      fetchChunk(store, path, `${startIndex}.${leadIndex}.${ty}.${tx}`, codecId).catch(() => {});
+      fetchChunk(store, path, `${startIndex}.${leadIndex}.${ty}.${tx}`, codecId, signal).catch(() => {});
     }
+  }
+}
+
+/**
+ * Cancel every download of a store that no longer has a reader: called when the store is
+ * dropped after a dataset switch, so a superseded dataset stops pulling tiles nobody draws.
+ */
+export function cancelPendingChunks(store) {
+  if (!store || !store.chunkCache) return;
+  for (const [key, entry] of store.chunkCache) {
+    if (entry.decoded) continue;
+    entry.controller.abort();
+    store.chunkCache.delete(key);
   }
 }
