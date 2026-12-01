@@ -41,16 +41,17 @@ on:
         default: auto
         type: string
       action:
-        description: 'launch the jobs; report gathers the comparisons with main of an output prefix; cleanup deletes the services of an output prefix that succeeded.'
+        description: 'launch the jobs; report gathers the comparisons with main of an output prefix and lists dead shards; resume launches again the jobs of an output prefix with no marker and no live service; cleanup deletes the services of an output prefix that succeeded.'
         required: false
         default: launch
         type: choice
         options:
           - launch
           - report
+          - resume
           - cleanup
       output_prefix:
-        description: 'Output prefix in oceanbench-bucket, under dev/. Empty on launch gives dev/benchmark/edito-button/<branch>/<run number>-<attempt>. Required by report and cleanup.'
+        description: 'Output prefix in oceanbench-bucket, under dev/. Empty on launch gives dev/benchmark/edito-button/<branch>/<run number>-<attempt>. Required by report, resume and cleanup.'
         required: false
         default: ''
         type: string
@@ -101,6 +102,8 @@ jobs:
               python3 edito/process/launch.py cleanup --output-prefix "$OUTPUT_PREFIX" ;;
             report)
               python3 edito/process/launch.py report --output-prefix "$OUTPUT_PREFIX" ;;
+            resume)
+              python3 edito/process/launch.py resume --output-prefix "$OUTPUT_PREFIX" ;;
             *)
               if [ "$SCOPE" = "quick test" ]; then launch_scope=quick; else launch_scope=year; fi
               python3 edito/process/launch.py --job-prefix "$JOB_PREFIX" launch \

@@ -138,7 +138,11 @@ A launch that Onyxia itself refuses for the quota is recorded in `_services.json
 Neither case has been tested live on EDITO yet.
 
 On a node that the cluster just added, DNS does not work for the first minutes, so the `clone-user-repository` init container fails with `fatal: unable to access 'https://github.com/mercator-ocean/oceanbench.git/': Could not resolve host: github.com` (exit 128) and the Job dies (the chart sets `backoffLimit: 0`). An immediate relaunch lands on the same node and fails the same way, so `launch.py` waits `--relaunch-wait-minutes` (3) before each relaunch, up to `--max-relaunches` (4), with all checks and waits within `--max-start-minutes` (45). Each dispatch of the workflow, and each re-run of it, has its own output prefix. `launch.py` skips a prefix that already holds files, and before launching it writes a `_LAUNCH_CLAIM` object there with a conditional put (`If-None-Match: *`), so of two launches racing on the same prefix only one starts jobs.
-When they are done, run it again with action `report` and the same output prefix: the comparisons with main appear in the run summary.
+When they are done, run it again with action `report` and the same output prefix: the comparisons with main appear in the run summary, with the failed shards, the failed merges and the dead shards (no marker, and a heartbeat older than 30 minutes or none 3 hours after the launch).
+
+The chart gives no retry: its Job has `backoffLimit: 0` and `restartPolicy: Never` (generic 1.2.1 and 1.3.1 alike), and its `clone-user-repository` init container runs one `git clone` with no retry.
+Action `resume` with the same output prefix launches again every job of `_services.json` that has no `_SHARD_DONE` (or success object), no `_SHARD_FAILED` and no live service (one that exists, did not fail, and is queued or, for a shard, still beats or is within 3 hours of its launch), with its original inputs and `OVERWRITE=true`, under the name `<name>-r<N>` recorded in `_services.json`; it deletes nothing.
+An evaluate job writes no failed marker, so `resume` launches it again once its service is gone; a failed merge (`_MERGE_FAILED`) is rerun by hand with a `MODE=merge` job.
 EDITO usually removes finished job services by itself; action `cleanup` with the same output prefix deletes any left that succeeded and keeps the failed ones.
 
 ## Size

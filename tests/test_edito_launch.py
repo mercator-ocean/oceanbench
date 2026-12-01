@@ -156,12 +156,16 @@ def test_a_job_that_dies_on_a_new_node_is_relaunched_after_a_wait(monkeypatch):
 class _StubS3:
     """An in-memory bucket with the calls launch.py makes."""
 
-    def __init__(self, objects=None):
+    def __init__(self, objects=None, times=None):
         self.objects = dict(objects or {})
+        self.times = dict(times or {})
 
     def list_objects_v2(self, Bucket, Prefix, MaxKeys=1000):
+        import datetime
+
         keys = sorted(key for key in self.objects if key.startswith(Prefix))[:MaxKeys]
-        return {"KeyCount": len(keys), "Contents": [{"Key": key} for key in keys]}
+        stamp = lambda key: datetime.datetime.fromtimestamp(self.times.get(key, 0.0), datetime.timezone.utc)  # noqa
+        return {"KeyCount": len(keys), "Contents": [{"Key": key, "LastModified": stamp(key)} for key in keys]}
 
     def get_paginator(self, _name):
         stub = self
@@ -381,3 +385,73 @@ def test_a_job_still_pending_is_reported_as_not_started(monkeypatch):
 
 def test_quota_memory_units():
     assert launch._gibibytes("512Gi") == 512 and launch._gibibytes("1024Mi") == 1
+
+
+def _resume_bucket(now):
+    """A glo12 quick test in 2 shards launched 4 h ago: shard 1 done, shard 2 killed without a marker."""
+    entry = _plan(challengers="glo12", shards="2", scope="quick")[0]
+    s3 = _StubS3()
+    launch._write_manifest(s3, entry, _launch_arguments(repository="https://x/repo.git", branch="feature"))
+    manifest_key = f"{entry['prefix']}/_services.json"
+    shard_1, shard_2 = (job["inputs"]["OUTPUT_PREFIX"] for job in entry["jobs"])
+    s3.objects.update({f"{shard_1}/_SHARD_DONE": b"{}", f"{shard_2}/_SHARD_HEARTBEAT": b"{}"})
+    s3.times.update({manifest_key: now - 4 * 3600, f"{shard_2}/_SHARD_HEARTBEAT": now - 2 * 3600})
+    return entry, s3, manifest_key
+
+
+def _resume(monkeypatch, s3, services=(), events=()):
+    put = []
+    edito = _StubEdito(services=services)
+    edito.events = lambda seconds: list(events)
+    monkeypatch.setattr(launch, "Edito", lambda *_: edito)
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "_put_job", lambda _e, job, arguments: put.append((job, arguments.branch)))
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a: [])
+    launch.resume(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r", events_seconds="0"))
+    return put
+
+
+def test_resume_relaunches_a_dead_shard_with_its_inputs_and_a_new_name(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    ((job, branch),) = _resume(monkeypatch, s3, services=[entry["jobs"][1]["name"]])
+    original = entry["jobs"][1]
+    assert job["name"] == original["name"] + "-r1" and branch == "feature"
+    assert job["inputs"] == {**original["inputs"], "OVERWRITE": "true"}
+    (_, resumed) = launch.read_manifest(s3, manifest_key)["jobs"]
+    assert resumed["name"] == job["name"] and resumed["dead_names"] == [original["name"]]
+
+
+def test_resume_leaves_alone_done_failed_queued_and_beating_jobs(monkeypatch):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    name, prefix = entry["jobs"][1]["name"], entry["jobs"][1]["inputs"]["OUTPUT_PREFIX"]
+    queued = _event(name, "FailedCreate", "exceeded quota: q")
+    assert _resume(monkeypatch, s3, services=[name], events=[queued]) == []
+    s3.times[f"{prefix}/_SHARD_HEARTBEAT"] = now - 60
+    assert _resume(monkeypatch, s3, services=[name]) == []
+    s3.objects[f"{prefix}/_SHARD_FAILED"] = b"{}"
+    assert _resume(monkeypatch, s3) == []
+
+
+def test_resume_takes_the_next_retry_number(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    _resume(monkeypatch, s3)
+    s3.times[manifest_key] = now - 4 * 3600
+    ((job, _),) = _resume(monkeypatch, s3)
+    assert job["name"].endswith("-r2")
+    assert len(launch.read_manifest(s3, manifest_key)["jobs"][1]["dead_names"]) == 2
+
+
+def test_report_lists_dead_shards_and_suggests_resume(monkeypatch, tmp_path):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    with pytest.raises(SystemExit):
+        launch.report(argparse.Namespace(output_prefix="dev/benchmark/test"))
+    text = summary.read_text()
+    assert entry["jobs"][1]["name"] in text and "last heartbeat 120 min ago" in text and "resume" in text
+    assert entry["jobs"][0]["name"] not in text

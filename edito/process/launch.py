@@ -9,8 +9,10 @@ those of its siblings: the last one to finish wins the merge claim, merges the s
 those published by main, in the same job. A challenger in one shard runs as one ``MODE=evaluate`` job. Nothing has to
 wait on the GitHub side: this script launches the jobs and returns.
 
-``report`` gathers the comparisons with main of an output prefix; ``cleanup`` deletes the services of an output prefix
-that succeeded, and keeps the failed ones so their logs stay visible.
+``report`` gathers the comparisons with main of an output prefix and lists the dead shards; ``resume`` launches again
+every job of an output prefix that has no done marker, no failed marker and no live service (the chart's Job has
+``backoffLimit: 0``, so Kubernetes never retries one); ``cleanup`` deletes the services of an output prefix that
+succeeded, and keeps the failed ones so their logs stay visible.
 
 Environment: ``EDITO_OFFLINE_TOKEN`` (EDITO account of project-oceanbench), ``AWS_ACCESS_KEY_ID``,
 ``AWS_SECRET_ACCESS_KEY``, ``AWS_S3_ENDPOINT``, ``AWS_DEFAULT_REGION`` (of the bucket: the jobs write with these),
@@ -30,7 +32,15 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from edito_job import COMPARISON_FILE_NAME, DONE_MARKER, FAILED_MARKER, MERGE_FAILED, shard_sizes  # noqa: E402
+from edito_job import (  # noqa: E402
+    COMPARISON_FILE_NAME,
+    DONE_MARKER,
+    FAILED_MARKER,
+    MERGE_FAILED,
+    _last_modified,
+    dead_shard_reason,
+    shard_sizes,
+)
 
 AUTH_URL = "https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-connect/token"
 API_URL = "https://datalab.dive.edito.eu/api"
@@ -573,8 +583,7 @@ def job_state(events: list[dict], name: str) -> str:
     ):
         return "started"
     if any(
-        event.get("reason") == "FailedCreate" and "exceeded quota" in str(event.get("message", ""))
-        for event in own
+        event.get("reason") == "FailedCreate" and "exceeded quota" in str(event.get("message", "")) for event in own
     ):
         return "queued"
     return "pending"
@@ -707,9 +716,124 @@ def report(arguments: argparse.Namespace) -> None:
     )
     if failed:
         header += "Failed shards: " + ", ".join(f"`{key}`" for key in failed) + "\n\n"
+    merge_failed = _keys_ending(client, base, "/" + MERGE_FAILED)
+    if merge_failed:
+        header += (
+            "Failed merges (rerun with a `MODE=merge` job by hand): "
+            + ", ".join(f"`{key}`" for key in merge_failed)
+            + "\n\n"
+        )
+    dead = dead_jobs(client, base, time.time())
+    if dead:
+        header += (
+            "Dead shards, without a marker and no longer beating: "
+            + ", ".join(f"`{name}` ({reason})" for name, reason in dead)
+            + f". Run action `resume` with output prefix `{base}` to launch them again.\n\n"
+        )
     _write_summary(header + "\n".join(sections))
     if not keys:
         sys.exit("No comparison yet: the jobs are still running or failed (see their logs on EDITO)")
+
+
+def _keys_ending(client, base: str, suffix: str) -> list[str]:
+    return sorted(
+        entry["Key"]
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=base + "/")
+        for entry in page.get("Contents", [])
+        if entry["Key"].endswith(suffix)
+    )
+
+
+def _manifests(client, base: str) -> list[tuple[str, dict, float]]:
+    """Each manifest key under ``base``, its content and its time (the last launch or resume of its jobs)."""
+    return [
+        (key, read_manifest(client, key), _last_modified(client, BUCKET, key) or 0.0)
+        for key in _keys_ending(client, base, "/" + SERVICES_FILE_NAME)
+    ]
+
+
+def _job_ended(client, job: dict) -> bool:
+    """A done or failed marker (a shard), or the success object (any job)."""
+    if _object_exists(client, job["success_key"]):
+        return True
+    prefix = job.get("inputs", {}).get("OUTPUT_PREFIX", "")
+    return bool(prefix) and job["inputs"].get("MODE") == "shard" and _object_exists(client, f"{prefix}/{FAILED_MARKER}")
+
+
+def dead_jobs(client, base: str, now: float) -> list[tuple[str, str]]:
+    """The shards of the manifests under ``base`` with no marker whose heartbeat stopped, or that never beat."""
+    dead = []
+    for _key, manifest, launched_at in _manifests(client, base):
+        for job in manifest["jobs"]:
+            inputs = job.get("inputs", {})
+            if inputs.get("MODE") != "shard" or _job_ended(client, job):
+                continue
+            reason = dead_shard_reason(client, BUCKET, inputs["OUTPUT_PREFIX"], now, launched_at)
+            if reason:
+                dead.append((job["name"], reason))
+    return dead
+
+
+def _is_live(client, job: dict, state: str, exists: bool, now: float, launched_at: float) -> bool:
+    """A job whose service exists and did not fail: queued, or (a shard) with a fresh heartbeat or still within the
+    time a shard has to write its first one; a job with no heartbeat (an evaluate job) counts on its service alone."""
+    if not exists or state == "failed":
+        return False
+    if state == "queued" or job["inputs"].get("MODE") != "shard":
+        return True
+    return not dead_shard_reason(client, BUCKET, job["inputs"]["OUTPUT_PREFIX"], now, launched_at)
+
+
+def _next_retry_name(job: dict) -> str:
+    attempts = [
+        int(match.group(1))
+        for name in [*job["dead_names"], job["name"]]
+        for match in [re.search(r"-r([0-9]+)$", name)]
+        if match
+    ]
+    return _retry_name(job["name"], max(attempts, default=0) + 1)
+
+
+def resume(arguments: argparse.Namespace) -> None:
+    """Launch again every job of the output prefix with no done marker, no failed marker and no live service, with
+    its original inputs and OVERWRITE=true, under a new name recorded in the manifest. Nothing is deleted."""
+    base = _dev_prefix(arguments.output_prefix)
+    client = _s3_client()
+    edito = Edito(arguments.project, arguments.region)
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
+        _mask(os.environ.get(name, ""))
+    existing = {service.get("id") for service in edito.services()}
+    events = edito.events(seconds=float(arguments.events_seconds))
+    now = time.time()
+    relaunched = []
+    for key, manifest, launched_at in _manifests(client, base):
+        if manifest["version"] != 2:
+            print(f"{key}: written before resume existed (no job inputs), relaunch by hand")
+            continue
+        arguments.repository, arguments.branch = manifest["repository"], manifest["branch"]
+        changed = False
+        for job in manifest["jobs"]:
+            if _job_ended(client, job):
+                continue
+            state = job_state(events, job["name"])
+            if _is_live(client, job, state, job["name"] in existing, now, launched_at):
+                print(f"{job['name']}: still live ({STATE_LABELS.get(state, state)}), left alone")
+                continue
+            new_name = _next_retry_name(job)
+            relaunch = {"name": new_name, "inputs": {**job["inputs"], "OVERWRITE": "true"}}
+            _put_job(edito, relaunch, arguments)
+            job["dead_names"] = [*job["dead_names"], job["name"]]
+            job["name"], job["inputs"] = new_name, relaunch["inputs"]
+            job["state"] = relaunch.get("state", "")
+            changed = True
+            if job["state"] != QUOTA_REFUSED:
+                relaunched.append(job)
+        if changed:
+            client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(manifest, indent=2).encode())
+    failures = _start_with_retries(edito, relaunched, arguments) if relaunched else []
+    print(f"{len(relaunched)} job(s) launched again under {base}/")
+    if failures:
+        sys.exit("Jobs that did not start:\n" + "\n".join(failures))
 
 
 def cleanup(arguments: argparse.Namespace) -> None:
@@ -739,6 +863,13 @@ def cleanup(arguments: argparse.Namespace) -> None:
                     print(f"kept service {name}: running or failed, no s3://{BUCKET}/{job['success_key']}")
 
 
+def _start_arguments(command: argparse.ArgumentParser) -> None:
+    command.add_argument("--verify-minutes", default="20", help="how long to watch that the jobs start")
+    command.add_argument("--relaunch-wait-minutes", default="3", help="wait before relaunching a job that died")
+    command.add_argument("--max-relaunches", default="4", help="relaunches of a job that died before its process")
+    command.add_argument("--max-start-minutes", default="45", help="bound on all start checks and waits together")
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="launch")
     parser.add_argument("--project", default="project-oceanbench")
@@ -755,10 +886,11 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--max-runtime-hours", default="12")
         command.add_argument("--repository", default="https://github.com/mercator-ocean/oceanbench.git")
         command.add_argument("--branch", default="main")
-        command.add_argument("--verify-minutes", default="20", help="how long to watch that the jobs start")
-        command.add_argument("--relaunch-wait-minutes", default="3", help="wait before relaunching a job that died")
-        command.add_argument("--max-relaunches", default="4", help="relaunches of a job that died before its process")
-        command.add_argument("--max-start-minutes", default="45", help="bound on all start checks and waits together")
+        _start_arguments(command)
+    command = commands.add_parser("resume")
+    command.add_argument("--output-prefix", required=True)
+    command.add_argument("--events-seconds", default="30", help="how long to read the events that tell live jobs")
+    _start_arguments(command)
     for name in ("report", "cleanup"):
         commands.add_parser(name).add_argument("--output-prefix", required=True)
     return parser
@@ -772,6 +904,8 @@ def main() -> None:
         launch(arguments)
     elif arguments.command == "report":
         report(arguments)
+    elif arguments.command == "resume":
+        resume(arguments)
     else:
         cleanup(arguments)
 

@@ -493,7 +493,12 @@ def test_a_failed_sibling_means_no_merge(monkeypatch, tmp_path):
 
 def test_the_merge_inputs_are_those_of_a_merge_job(tmp_path):
     merge = job_runner.merge_settings(_shard(2, tmp_path))
-    assert (merge.mode, merge.output_prefix, merge.start_dates, merge.compare_with_main) == ("merge", "p/merged", "", True)
+    assert (merge.mode, merge.output_prefix, merge.start_dates, merge.compare_with_main) == (
+        "merge",
+        "p/merged",
+        "",
+        True,
+    )
     assert merge.work_directory == tmp_path / "shard-2" / "merge"
     job_runner.validate(merge, SHARD_ENVIRONMENT)
     assert job_runner.upload_sources(merge, job_runner.JobPaths(merge.work_directory))[0].name == (
