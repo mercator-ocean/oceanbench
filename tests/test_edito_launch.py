@@ -603,3 +603,13 @@ def test_friendly_name_names_the_launcher():
     assert launch.friendly_name("ob-glonet-3-1-s2", "Murkyy") == "ob-glonet-3-1-s2 by Murkyy"
     assert launch.friendly_name("ob-glonet-3-1-s2", "a b<script>") == "ob-glonet-3-1-s2 by abscript"
     assert launch.friendly_name("ob-glonet-3-1-s2", "") == "ob-glonet-3-1-s2"
+
+
+def test_a_region_reaches_every_job_and_gets_its_own_prefix():
+    for region, folder in (("global", "dev/benchmark/test/glonet"), ("ibi", "dev/benchmark/test/ibi/glonet")):
+        planned = launch.plan(_launch_arguments(challengers="glonet", evaluation_region=region))
+        assert planned[0]["prefix"] == folder
+        jobs = planned[0]["jobs"]
+        assert len(jobs) > 1 and all(job["inputs"]["REGION"] == region for job in jobs)
+        assert all(job["inputs"]["OUTPUT_PREFIX"].startswith(folder + "/shards/") for job in jobs)
+        assert jobs[0]["inputs"]["MERGE_OUTPUT_PREFIX"] == folder + "/merged"

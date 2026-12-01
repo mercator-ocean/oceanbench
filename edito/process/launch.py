@@ -389,9 +389,11 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
                 f"{challenger} in {len(sizes)} shard(s) needs about {hours:.0f} h per job, over"
                 f" max_runtime_hours={arguments.max_runtime_hours}: choose more shards (auto gives {auto_count})"
             )
-        prefix = f"{base}/{challenger}"
+        region = getattr(arguments, "evaluation_region", "global")
+        prefix = f"{base}/{challenger}" if region == "global" else f"{base}/{region}/{challenger}"
         common = {
             "CHALLENGER": challenger,
+            "REGION": region,
             "OUTPUT_BUCKET": BUCKET,
             "MAX_RUNTIME_HOURS": arguments.max_runtime_hours,
             "OCEANBENCH_MLD_STORE": MLD_STORE,
@@ -1034,6 +1036,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--challengers", required=True)
         command.add_argument("--shards", default="auto")
         command.add_argument("--scope", choices=("year", "quick"), default="year")
+        command.add_argument("--evaluation-region", choices=("global", "ibi"), default="global")
         command.add_argument("--output-prefix", required=True)
         command.add_argument("--run-id", required=True)
         command.add_argument("--max-runtime-hours", default="12")

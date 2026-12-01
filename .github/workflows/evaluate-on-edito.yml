@@ -40,6 +40,14 @@ on:
         required: false
         default: auto
         type: string
+      region:
+        description: 'Region the challengers are scored on; outside global, the outputs go under <output prefix>/<region>/.'
+        required: false
+        default: global
+        type: choice
+        options:
+          - global
+          - ibi
       action:
         description: 'launch the jobs; report gathers the comparisons with main of an output prefix and lists dead shards; resume launches again the jobs of an output prefix with no marker and no live service; cleanup deletes the services of an output prefix that succeeded.'
         required: false
@@ -88,6 +96,7 @@ jobs:
           ACTION: ${{ inputs.action }}
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
+          REGION: ${{ inputs.region }}
           SHARDS: ${{ inputs.shards }}
           JOB_PREFIX: ${{ inputs.job_prefix }}
           OUTPUT_PREFIX: ${{ inputs.output_prefix }}
@@ -109,6 +118,7 @@ jobs:
               if [ "$SCOPE" = "quick test" ]; then launch_scope=quick; else launch_scope=year; fi
               python3 edito/process/launch.py --job-prefix "$JOB_PREFIX" launch \
                 --challengers "$CHALLENGER" --shards "$SHARDS" --scope "$launch_scope" \
+                --evaluation-region "${REGION:-global}" \
                 --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" \
                 --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
                 --max-runtime-hours "$MAX_RUNTIME_HOURS" \
