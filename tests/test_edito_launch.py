@@ -50,7 +50,7 @@ def test_all_leaves_out_the_reference_rows():
 def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
     (entry,) = _plan()
     shards = entry["jobs"]
-    assert [job["starts"] for job in shards] == [14, 14, 12, 12]
+    assert [job["starts"] for job in shards] == [4] * 13
     assert {job["inputs"]["MODE"] for job in shards} == {"shard"}
     assert ",".join(job["inputs"]["START_DATES"] for job in shards) == ",".join(launch.START_DATES)
     assert {job["inputs"]["LAGRANGIAN_SEEDING_START_DATE"] for job in shards} == {"2024-01-03"}
@@ -61,6 +61,36 @@ def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
         assert inputs["MERGE_OUTPUT_PREFIX"] == f"{entry['prefix']}/merged"
         assert inputs["COMPARE_WITH_MAIN"] == "true" and "MERGE_START_COUNT" not in inputs
         assert "WAIT_FOR_SHARDS_HOURS" not in inputs and inputs["MAX_RUNTIME_HOURS"] == "12"
+
+
+@pytest.mark.parametrize(
+    "challenger, sizes",
+    [
+        ("glo12", [4] * 13),
+        ("wenhai", [6] * 8 + [4]),
+        ("xihe", [6] * 8 + [4]),
+        ("langya", [8] * 5 + [6, 6]),
+        ("glonet", [14, 14, 12, 12]),
+        ("hclimrep", [14, 14, 12, 12]),
+        ("glo12_1_degree", [26, 26]),
+    ],
+)
+def test_auto_shards_last_about_an_hour(challenger, sizes):
+    (entry,) = _plan(challengers=challenger)
+    assert [len(job["inputs"]["START_DATES"].split(",")) for job in entry["jobs"]] == sizes
+    assert all(size % 2 == 0 for size in sizes[:-1])
+    assert max(sizes) * launch.minutes_per_start(challenger) <= 70
+
+
+def test_an_explicit_shard_count_overrides_auto():
+    (entry,) = _plan(challengers="glonet", shards="2")
+    assert [job["starts"] for job in entry["jobs"]] == [26, 26]
+
+
+def test_a_quick_test_is_one_job_with_auto_shards():
+    for challenger in ("glo12", "glonet", "wenhai"):
+        (entry,) = _plan(challengers=challenger, scope="quick")
+        assert [job["inputs"]["MODE"] for job in entry["jobs"]] == ["evaluate"]
 
 
 def test_a_quick_test_takes_the_first_four_start_dates():

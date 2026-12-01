@@ -125,7 +125,7 @@ sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64
 ## Evaluate on EDITO button
 
 The GitHub workflow "Evaluate on EDITO" (Actions tab, "Run workflow", choose the branch) launches these jobs for anyone with write access to the repository.
-Inputs: the challenger (`glonet` by default; `all` launches every challenger that fits in the free CPU and memory of the project and lists the others in the run summary), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`: 4 for the 1/12 degree challengers, 1 for the others).
+Inputs: the challenger (`glonet` by default; `all` launches every challenger that fits in the free CPU and memory of the project and lists the others in the run summary), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`, see "Size", or a number of jobs per challenger).
 For each challenger, `launch.py` starts the shard jobs; the last one to finish merges them and compares the scores with main.
 A challenger in one shard runs as one `MODE=evaluate` job with the same comparison.
 The results go to `s3://oceanbench-bucket/dev/benchmark/edito-button/<branch>/<run number>-<run attempt>/<challenger>/merged/` (scores file, `comparison-with-main.md`); the workflow never writes outside `dev/` and refuses a prefix that already holds objects.
@@ -139,3 +139,18 @@ EDITO usually removes finished job services by itself; action `cleanup` with the
 
 GLONET (1/4 degree), two starts, 7.2 CPUs and 28 GB: 8 minutes in all (environment and install 1 minute, evaluation 6.5 minutes, upload 8 seconds), peak memory 5.7 GB.
 A full year (52 starts) of a 1/12 degree model is about 18 hours in one job.
+
+`shards=auto` cuts a challenger into shards of about one hour of evaluation, a whole number of start date pairs each, from the minutes per start date of `MINUTES_PER_START` in `launch.py`.
+These come from the step markers of the clean shard test, 2 starts per shard on 7.2 CPUs: glo12 1983 s and 1664 s (about 16 min per start), glonet 477 s and 438 s (about 4 min); wenhai, xihe and langya are scaled from glo12 by their CI run times, hclimrep is taken as glonet and every 1 degree challenger as 2 min.
+The fixed setup of a job (pod start, clone and install) is 2 to 3 minutes, about 5% of a shard.
+
+| Challenger | min per start | Shards for 52 starts | Start dates per shard | Evaluation per shard |
+|---|---|---|---|---|
+| glo12, glo12_persistence | 16 | 13 | 4 | about 64 min |
+| wenhai | 11.4 | 9 | 6 (last 4) | about 68 min |
+| xihe | 9.5 | 9 | 6 (last 4) | about 57 min |
+| langya | 8 | 7 | 8 (last two 6) | about 64 min |
+| glonet, hclimrep | 4 | 4 | 14, 14, 12, 12 | about 56 min |
+| every `*_1_degree` | 2 | 2 | 26, 26 | about 52 min |
+
+A quick test (4 starts) is one job for every challenger. An explicit number of shards still works; `launch.py` refuses one whose largest shard would pass `max_runtime_hours`.

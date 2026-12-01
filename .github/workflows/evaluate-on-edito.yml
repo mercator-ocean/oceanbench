@@ -36,17 +36,10 @@ on:
           - full year
           - quick test
       shards:
-        description: 'Jobs per challenger. "auto" gives 4 to the 1/12 degree challengers and 1 to the others.'
+        description: 'Jobs per challenger: "auto" (shards of about 1 h, table in edito/process/README.md) or a number.'
         required: false
         default: auto
-        type: choice
-        options:
-          - auto
-          - '1'
-          - '2'
-          - '3'
-          - '4'
-          - '6'
+        type: string
       action:
         description: 'launch the jobs; report gathers the comparisons with main of an output prefix; cleanup deletes the services of an output prefix that succeeded.'
         required: false

@@ -102,12 +102,24 @@ START_DATES = tuple(
     )
 )
 QUICK_TEST_START_COUNT = 4
-TWELFTH_DEGREE_SHARDS = 4
-OTHER_SHARDS = 1
 MAX_SERVICE_NAME_LENGTH = 50
 MAX_JOB_PREFIX_LENGTH = 12
-# One 1/12 degree start date takes about 18 h / 52 in one job (README, Size).
-TWELFTH_DEGREE_HOURS_PER_START = 18 / 52
+# Minutes of evaluation per start date in one 7.2 CPU job. Measured from the step markers of the clean shard test:
+# about 16 min for glo12 at 1/12 degree (1983 s and 1664 s for 2 starts), about 4 min for glonet at 1/4 degree
+# (477 s and 438 s). wenhai, xihe and langya are scaled from glo12 by their CI run times; hclimrep is taken as
+# glonet; every 1 degree challenger as 2 min.
+MINUTES_PER_START = {
+    "glo12": 16.0,
+    "glo12_persistence": 16.0,
+    "wenhai": 11.4,
+    "xihe": 9.5,
+    "langya": 8.0,
+    "glonet": 4.0,
+    "hclimrep": 4.0,
+}
+ONE_DEGREE_MINUTES_PER_START = 2.0
+# auto: shards of about this many minutes of evaluation, so the 2 to 3 min of fixed setup stay near 5%.
+TARGET_SHARD_MINUTES = 60.0
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 
 
@@ -240,8 +252,17 @@ def _service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) ->
     return f"{job_prefix}{stem[:room].strip('-')}-{suffix}"
 
 
-def is_twelfth_degree(challenger: str) -> bool:
-    return not challenger.endswith("_1_degree") and "glo12" in challenger
+def minutes_per_start(challenger: str) -> float:
+    if challenger.endswith("_1_degree"):
+        return ONE_DEGREE_MINUTES_PER_START
+    return MINUTES_PER_START.get(challenger, MINUTES_PER_START["glo12"])
+
+
+def auto_shard_count(challenger: str, start_count: int) -> int:
+    """Shards of about TARGET_SHARD_MINUTES: a whole number of start date pairs per shard (shard_sizes)."""
+    pairs_per_shard = max(1, round(TARGET_SHARD_MINUTES / (2 * minutes_per_start(challenger))))
+    pair_count = (start_count + 1) // 2
+    return max(1, -(-pair_count // pairs_per_shard))
 
 
 def available_challengers() -> list[str]:
@@ -288,20 +309,18 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
     name_prefix = job_prefix(arguments.job_prefix)
     challengers = []
     for challenger in _challengers(arguments.challengers):
-        shard_count = (
-            int(arguments.shards)
-            if arguments.shards.strip() not in ("", "auto")
-            else (TWELFTH_DEGREE_SHARDS if is_twelfth_degree(challenger) else OTHER_SHARDS)
-        )
+        auto_count = auto_shard_count(challenger, len(start_dates))
+        text = arguments.shards.strip()
+        if text not in ("", "auto") and not (text.isdigit() and int(text) > 0):
+            sys.exit(f"shards is auto or a positive number, not {arguments.shards!r}")
+        shard_count = int(text) if text not in ("", "auto") else auto_count
         sizes = shard_sizes(len(start_dates), shard_count)
-        if is_twelfth_degree(challenger):
-            hours = max(sizes) * TWELFTH_DEGREE_HOURS_PER_START
-            if hours > float(arguments.max_runtime_hours):
-                sys.exit(
-                    f"{challenger} in {len(sizes)} shard(s) needs about {hours:.0f} h per job, over"
-                    f" max_runtime_hours={arguments.max_runtime_hours}: choose more shards (auto gives"
-                    f" {TWELFTH_DEGREE_SHARDS})"
-                )
+        hours = max(sizes) * minutes_per_start(challenger) / 60
+        if hours > float(arguments.max_runtime_hours):
+            sys.exit(
+                f"{challenger} in {len(sizes)} shard(s) needs about {hours:.0f} h per job, over"
+                f" max_runtime_hours={arguments.max_runtime_hours}: choose more shards (auto gives {auto_count})"
+            )
         prefix = f"{base}/{challenger}"
         common = {
             "CHALLENGER": challenger,
