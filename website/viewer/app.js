@@ -192,8 +192,6 @@ function ensureScoresSummary() {
   if (!scoresSummaryPromise) {
     scoresSummaryPromise = loadScoresSummary(insightIndex).then((rows) => {
       scoresSummaryFailed = rows === null;
-      // Not memoised on failure: the next rail update (or Retry) fetches again.
-      if (scoresSummaryFailed) scoresSummaryPromise = null;
       scoresSummary = rows || [];
       return scoresSummary;
     });
@@ -443,6 +441,7 @@ function buildPanel(index) {
       <div class="panel-readout" role="status"></div>
       <div class="panel-ghost-cursor" aria-hidden="true" hidden></div>
       <div class="panel-loading" hidden>Loading dataset…</div>
+      <div class="panel-link-error" role="alert" hidden></div>
       <div class="panel-swipe-hint" hidden></div>
       <div class="panel-swipe-handle" aria-hidden="true" hidden>↔</div>
     </div>`;
@@ -463,6 +462,7 @@ function buildPanel(index) {
       readout: container.querySelector(".panel-readout"),
       ghostCursor: container.querySelector(".panel-ghost-cursor"),
       loading: container.querySelector(".panel-loading"),
+      linkError: container.querySelector(".panel-link-error"),
       swipeHint: container.querySelector(".panel-swipe-hint"),
       swipeHandle: container.querySelector(".panel-swipe-handle"),
     },
@@ -528,6 +528,7 @@ function wirePanel(panel) {
     panel.els.dataset.addEventListener("change", async (event) => {
     clearTrajectories();
     panel.state.dataset = event.target.value;
+    clearPanelLinkError(panel);
     setPanelLoading(panel, true);
     releaseUnusedStores();
     try {
@@ -579,6 +580,7 @@ function wirePanel(panel) {
   panel.els.variable.addEventListener("change", async (event) => {
     // Trajectories are advected from u/v, not from the displayed variable, so they stay.
     panel.state.variable = event.target.value;
+    if (panel.linkErrorKind === "variable") clearPanelLinkError(panel);
     setActivePanel(panel.index);
     refreshPanelControls(panel);
     // Panel 2's locked picker mirrors this panel's variable in difference mode and
@@ -729,6 +731,7 @@ async function renderPanel(panel) {
   // previous render's in-flight chunk fetches before starting this one.
   if (panel.renderAbort) panel.renderAbort.abort();
   panel.renderAbort = new AbortController();
+  if (showPanelLinkError(panel)) return;
   setPanelLoading(panel, true);
   try {
     const slug = panel.state.dataset;
@@ -736,6 +739,22 @@ async function renderPanel(panel) {
     // The dataset changed while the store loaded: a newer render owns this panel.
     if (token !== panel.renderToken || panel.state.dataset !== slug) return;
     const manifest = manifestFor(slug);
+    // A variable named by the link is honoured (case aside) or refused, never swapped.
+    if (panel.requestedVariable) {
+      const requested = panel.requestedVariable;
+      panel.requestedVariable = null;
+      const caseMatch = Object.keys(manifest.variables || {}).find((key) => key.toLowerCase() === requested.toLowerCase());
+      if (variableExists(manifest, requested)) panel.state.variable = requested;
+      else if (caseMatch) panel.state.variable = caseMatch;
+      else {
+        setPanelLinkError(panel, "variable", `Unknown variable "${requested}" for ${labelFor(slug)} in the link. Pick a variable in the Forecast ${panel.index + 1} menu.`);
+        refreshPanelControls(panel);
+        setPanelLoading(panel, false);
+        showPanelLinkError(panel);
+        if (isDiffView() && panel.index === 1) await renderPanel(panels[0]);
+        return;
+      }
+    }
     if (!variableExists(manifest, panel.state.variable)) {
       const wanted = String(panel.state.variable || "").toLowerCase();
       const caseMatch = Object.keys(manifest.variables || {}).find((key) => key.toLowerCase() === wanted);
@@ -1545,10 +1564,9 @@ let overlayData = {
 };
 let redrawAllPanelsFrame = 0;
 // The lead day a shared link asked for, until the horizon of the loaded forecast is known,
-// and the one line that says so when the two differ. Panel renders clear the status line as
-// they finish, so the note is written once the first frame is up rather than before it.
+// and the error shown in place of the maps when the link's lead day cannot be shown.
 let requestedLeadDay = null;
-let leadClampNote = "";
+let leadLinkError = "";
 // Which forecast limits the shared lead range when the visible forecasts reach different
 // horizons. It is what the status line shows while nothing else needs saying.
 let leadRangeNote = "";
@@ -4249,7 +4267,7 @@ function renderRailSkill(shown, comparison) {
       const key = scoreProductKey(panel.state.dataset);
       if (!skill) {
         if (scoresSummaryFailed) {
-          notes.push(`${labelFor(panel.state.dataset)}: scores could not be loaded (network), use Retry`);
+          notes.push(`${labelFor(panel.state.dataset)}: scores could not be loaded (network)`);
           continue;
         }
         if (observations && isSurfaceCurrentVariable(panel.state.variable)) {
@@ -5388,10 +5406,9 @@ function updateSharedTimeControls() {
   const requested = requestedLeadDay;
   requestedLeadDay = null;
   shared.leadDay = Math.min(Math.max(shared.leadDay, minimumLead), maximumLead);
-  leadClampNote =
-    requested != null && requested !== shared.leadDay
-      ? `Lead ${requested} out of range (${minimumLead}-${maximumLead}); showing ${shared.leadDay}.`
-      : "";
+  if (requested != null && requested !== shared.leadDay) {
+    leadLinkError = `Lead day ${requested} in the link is out of range (${minimumLead} to ${maximumLead}). Pick a lead day with the slider.`;
+  }
   leadRangeNote = range.limiting ? `${shortLabelFor(range.limiting)}: leads ${minimumLead}-${maximumLead}` : "";
   elements["lead-day"].min = String(minimumLead);
   elements["lead-day"].max = String(maximumLead);
@@ -6054,6 +6071,7 @@ function wireGlobalControls() {
     // the user took the slider; the pause-on-interaction listener has already stopped
     // the timer fighting them for the same value.
     shared.leadDay = Number(event.target.value);
+    leadLinkError = "";
     elements["lead-value"].textContent = `Lead day ${shared.leadDay}`;
     scheduleLeadRender();
     scheduleClass4Reload();
@@ -6489,6 +6507,8 @@ function encodePanel(panel) {
 
 function writeHash() {
   updateStateChip();
+  // While a link part is refused, the address bar keeps the link as it was given.
+  if (leadLinkError || panels.some((panel) => panel && panel.linkError)) return;
   const parameters = new URLSearchParams();
   parameters.set("layout", String(shared.layout));
   const startDate = sharedStartDate();
@@ -6563,12 +6583,19 @@ function readHash() {
   const startParameter = parameters.get("s");
   if (startParameter && /^\d{4}-\d{2}-\d{2}$/.test(startParameter)) pendingStartDate = startParameter;
   else shared.startIndex = number("s", shared.startIndex);
-  // Lead days are whole days: l=2.5 used to request a 0.NaN chunk key.
-  shared.leadDay = Math.round(number("l", shared.leadDay));
-  // A shared link can name a lead this forecast does not reach. The slider is clamped to the
-  // horizon either way; remember what was asked for so the clamp can be said out loud instead
-  // of silently showing a different lead than the link promised.
-  requestedLeadDay = parameters.has("l") ? shared.leadDay : null;
+  // A lead day in the link must be a whole day within the horizon; anything else is refused
+  // with a message in place of the maps (the range is checked once the horizon is known).
+  requestedLeadDay = null;
+  leadLinkError = "";
+  if (parameters.has("l")) {
+    const raw = parameters.get("l");
+    if (/^\d+$/.test(raw)) {
+      shared.leadDay = Number(raw);
+      requestedLeadDay = shared.leadDay;
+    } else {
+      leadLinkError = `Lead day "${raw}" in the link is not a whole number of days. Pick a lead day with the slider.`;
+    }
+  }
   view.zoom = number("z", view.zoom);
   view.centerNX = number("cx", view.centerNX);
   view.centerNY = number("cy", view.centerNY);
@@ -6621,20 +6648,51 @@ function showScoreLinkNote() {
   elements["score-link-note"].hidden = false;
 }
 
-// Notes on link parts that could not be honoured, shown once the panels have rendered.
-const linkNotes = [];
+// ---- link errors ---------------------------------------------------------------
+// The viewer shows what a link asked for or says it cannot: an unknown model, variable or
+// lead day replaces the map with a message and a pointer to the control that fixes it.
 
-// After the first render: a variable named by the link but absent from the dataset was
-// replaced by renderPanel's fallback; name that swap, then forget the request.
-function collectLinkVariableNotes() {
-  for (const panel of panels.slice(0, shared.layout)) {
-    if (!panel || !panel.requestedVariable) continue;
-    const requested = panel.requestedVariable;
-    panel.requestedVariable = null;
-    if (requested === panel.state.variable) continue;
-    if (requested.toLowerCase() === String(panel.state.variable).toLowerCase()) continue;
-    linkNotes.push(`Unknown variable "${requested}" for ${labelFor(panel.state.dataset)} in the link, showing ${prettyName(panel.state.variable)} instead`);
+function setPanelLinkError(panel, kind, message) {
+  panel.linkErrorKind = kind;
+  panel.linkError = message;
+}
+
+function clearPanelLinkError(panel) {
+  panel.linkErrorKind = "";
+  panel.linkError = "";
+  panel.requestedVariable = null;
+}
+
+// The error this panel shows: the shared lead day's, its own, or (difference view) the
+// partner forecast's, since the difference needs both.
+function panelLinkError(panel) {
+  if (leadLinkError) return leadLinkError;
+  if (panel.linkError) return panel.linkError;
+  if (isDiffHost(panel) && panels[1] && panels[1].linkError) return panels[1].linkError;
+  return "";
+}
+
+// Shows or hides the panel's link error; true when one is shown (and no map is drawn).
+function showPanelLinkError(panel) {
+  const message = panelLinkError(panel);
+  panel.container.classList.toggle("link-error", Boolean(message));
+  panel.els.linkError.textContent = message;
+  panel.els.linkError.hidden = !message;
+  if (!message) return false;
+  setPanelLoading(panel, false);
+  // The picker names no model or variable until the reader chooses one.
+  const select = { model: panel.els.dataset, variable: panel.els.variable }[panel.linkErrorKind];
+  if (select && !select.querySelector("option[data-link-error]")) {
+    const option = document.createElement("option");
+    option.value = "";
+    option.disabled = true;
+    option.dataset.linkError = "1";
+    option.textContent = panel.linkErrorKind === "model" ? "Pick a model" : "Pick a variable";
+    select.prepend(option);
+    select.value = "";
   }
+  setPanelError(panel, message);
+  return true;
 }
 
 function applyPanelHash(parameters) {
@@ -6651,9 +6709,11 @@ function applyPanelHash(parameters) {
     // dataset (a retired challenger, a typo) keeps the panel's default; either way the hash
     // written right after names the dataset shown instead of the one that failed.
     const resolved = resolveDatasetSlug(dataset);
-    // Say so out loud instead of silently showing another model than the link named.
-    if (dataset && !resolved) linkNotes.push(`Unknown model "${dataset}" in the link, showing ${labelFor(panels[i].state.dataset)} instead`);
-    if (variable) panels[i].requestedVariable = variable;
+    // An unknown model is refused out loud; the panel keeps its default only to fill the
+    // pickers, and draws no map until the reader picks a model.
+    clearPanelLinkError(panels[i]);
+    if (dataset && !resolved) setPanelLinkError(panels[i], "model", `Unknown model "${dataset}" in the link. Pick a model in the Forecast ${i + 1} menu.`);
+    else if (variable && !migratedCurrents) panels[i].requestedVariable = variable;
     Object.assign(panels[i].state, {
       dataset: resolved || panels[i].state.dataset,
       variable: migratedCurrents ? CURRENTS_VARIABLE_SURFACE : variable || panels[i].state.variable,
@@ -6668,53 +6728,18 @@ function setStatus(message, isError = false) {
   elements.status.textContent = message;
   elements.status.classList.toggle("error", isError);
   elements.status.hidden = !message;
-  // A failure is most often a dropped connection: offer to try again in place.
-  if (isError && message) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.className = "status-retry";
-    button.textContent = "Retry";
-    button.addEventListener("click", retryAfterFailure);
-    elements.status.prepend(button, " "); // first, so a long message cannot clip it
-  }
 }
-
-// Re-run what failed: the catalog (a reload, nothing was built yet) or the panels and the
-// rail. Failed chunk, manifest and summary requests are never cached, so this refetches.
-let retryInFlight = false;
-async function retryAfterFailure() {
-  if (!datasetCatalog.length) {
-    location.reload();
-    return;
-  }
-  if (retryInFlight) return;
-  retryInFlight = true;
-  try {
-    setStatus("Retrying…");
-    await renderAllPanels();
-    await updateContextRail();
-  } finally {
-    retryInFlight = false;
-  }
-}
-
-function panelsInError() {
-  return panels.slice(0, shared.layout).some((panel) => panel && panel.renderError);
-}
-
-// Coming back online repairs what the drop broke, without the reader having to click.
-window.addEventListener("online", () => {
-  if (!datasetCatalog.length || panelsInError() || scoresSummaryFailed) retryAfterFailure();
-});
 
 // Each panel owns its render error. A panel that renders fine clears only its own, so the
 // status line keeps naming a failure in the other panel.
 function setPanelError(panel, message) {
   panel.renderError = message;
   const failing = panels.slice(0, shared.layout).filter((candidate) => candidate && candidate.renderError);
-  const text = failing
-    .map((candidate) => (shared.layout > 1 ? `Forecast ${candidate.index + 1}: ${candidate.renderError}` : candidate.renderError))
-    .join(" ");
+  // One message shared by every failing panel (a bad lead day in the link) is said once.
+  const sameMessage = failing.length > 1 && failing.every((candidate) => candidate.renderError === failing[0].renderError);
+  const text = sameMessage
+    ? failing[0].renderError
+    : failing.map((candidate) => (shared.layout > 1 ? `Forecast ${candidate.index + 1}: ${candidate.renderError}` : candidate.renderError)).join(" ");
   setStatus(text, failing.length > 0);
 }
 
@@ -6821,18 +6846,9 @@ async function main() {
   setStatus("Loading catalog…");
   const datasetsUrl = resolveViewerDataUrl(DATASETS_PATH);
   try {
-    // A flaky link gets three tries (1 s, then 2 s apart) before the page gives up.
-    for (let attempt = 0; ; attempt += 1) {
-      try {
-        const response = await fetch(datasetsUrl, { cache: "no-cache" });
-        if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        datasetCatalog = (await response.json()).datasets;
-        break;
-      } catch (error) {
-        if (attempt >= 2) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
-      }
-    }
+    const response = await fetch(datasetsUrl, { cache: "no-cache" });
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    datasetCatalog = (await response.json()).datasets;
   } catch (error) {
     // Name the resource that failed and what it means, rather than surfacing a raw
     // exception string the reader cannot act on.
@@ -6936,9 +6952,6 @@ async function main() {
     if (renderLevelsStale()) await renderAllPanels();
     else if (view.zoom !== before[0] || view.centerNY !== before[1]) redrawAllPanels();
   }
-  collectLinkVariableNotes();
-  const bootNotes = [...linkNotes, leadClampNote].filter(Boolean);
-  if (bootNotes.length) setStatus(bootNotes.join(". "));
   showScoreLinkNote();
   // A link that turns the spectrum on without carrying a box (psdOn=1 and no psd=) opened on
   // an empty spectrum card and no rectangle on the map until something else nudged the rail.
