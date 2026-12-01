@@ -27,7 +27,7 @@
 //      data-layout / data-display are a contract with styles/: the CSS hides and
 //      relays out on those values, so writing a new mode name means updating both.
 
-import { loadStore, loadManifest, readLayer, readLayerWindow, readCoordinate, readRootCoordinate, readColumn, prefetchLayer, isLayerCached } from "./modules/zarr.js";
+import { loadStore, loadManifest, readLayer, readLayerWindow, readCoordinate, readRootCoordinate, readColumn, prefetchLayer, isLayerCached, cancelPendingChunks } from "./modules/zarr.js";
 import { DIVERGING } from "./vendor/cmocean/colormaps.js";
 import {
   fieldToImageData,
@@ -187,11 +187,15 @@ let scoresSummary = [];
 // so it stays off the boot path: the map paints first and the rail pulls it in on its
 // first update. Memoised, so later rail updates cost nothing.
 let scoresSummaryPromise = null;
+let scoresSummaryFailed = false;
 function ensureScoresSummary() {
   if (!scoresSummaryPromise) {
     scoresSummaryPromise = loadScoresSummary(insightIndex).then((rows) => {
-      scoresSummary = rows;
-      return rows;
+      scoresSummaryFailed = rows === null;
+      // Not memoised on failure: the next rail update (or Retry) fetches again.
+      if (scoresSummaryFailed) scoresSummaryPromise = null;
+      scoresSummary = rows || [];
+      return scoresSummary;
     });
   }
   return scoresSummaryPromise;
@@ -233,6 +237,7 @@ function releaseUnusedStores() {
   const inUse = new Set(panels.filter(Boolean).map((panel) => panel.state.dataset));
   for (const slug of [...stores.keys()]) {
     if (inUse.has(slug)) continue;
+    cancelPendingChunks(stores.get(slug));
     stores.delete(slug);
     columnStores.delete(slug);
     for (const key of [...coordinatesByLevel.keys()]) {
@@ -254,7 +259,8 @@ function storeVersion(manifest) {
 async function loadCoordinates(slug, level) {
   const key = `${slug}/${level}`;
   if (coordinatesByLevel.has(key)) return coordinatesByLevel.get(key);
-  const store = stores.get(slug);
+  // The store may have been released by a dataset switch during an earlier await.
+  const store = stores.get(slug) || (await ensureStore(slug));
   const [latitudes, longitudes] = await Promise.all([
     readCoordinate(store, level, "latitude"),
     readCoordinate(store, level, "longitude"),
@@ -312,6 +318,9 @@ function resolutionDegrees(resolution) {
 function resolveDatasetSlug(slug) {
   if (!slug) return null;
   if (datasetCatalog.some((entry) => entry.slug === slug)) return slug;
+  // Hand-typed links often differ only in case (GLO12, Glonet).
+  const caseMatch = datasetCatalog.find((entry) => entry.slug.toLowerCase() === slug.toLowerCase());
+  if (caseMatch) return caseMatch.slug;
   if (!/_(one|1)_degree$/.test(slug)) return null;
   const normalise = (model) => model.replace(/[^a-z0-9]+/g, "_");
   const model = normalise(datasetIdentity({ slug }).model);
@@ -522,8 +531,11 @@ function wirePanel(panel) {
     setPanelLoading(panel, true);
     releaseUnusedStores();
     try {
-      await ensureStore(panel.state.dataset);
-      const manifest = manifestFor(panel.state.dataset);
+      const slug = panel.state.dataset;
+      await ensureStore(slug);
+      // A faster switch on the same panel supersedes this one; its handler does the work.
+      if (panel.state.dataset !== slug) return;
+      const manifest = manifestFor(slug);
       // Preserve the current selection across a dataset switch: variables are keyed by
       // standard name + depth, so the same channel (incl. derived currents) carries over
       // when the new dataset has it. Only fall back, with a brief note, when it does not.
@@ -585,6 +597,11 @@ function wirePanel(panel) {
   const field = panel.els.field;
   field.addEventListener("pointerdown", (event) => beginPanelDrag(panel, event));
   field.addEventListener("wheel", (event) => onPanelWheel(panel, event), { passive: false });
+  // Keyboard access: the map takes focus; arrows pan, + and - zoom about the centre.
+  field.tabIndex = 0;
+  field.setAttribute("role", "application");
+  field.setAttribute("aria-label", `Forecast ${panel.index + 1} map: arrow keys pan, plus and minus zoom`);
+  field.addEventListener("keydown", (event) => onPanelKey(panel, event));
   field.addEventListener("mouseleave", () => {
     lastHoverPoint = null;
     panel.els.readout.textContent = "";
@@ -714,9 +731,16 @@ async function renderPanel(panel) {
   panel.renderAbort = new AbortController();
   setPanelLoading(panel, true);
   try {
-    await ensureStore(panel.state.dataset);
-    const manifest = manifestFor(panel.state.dataset);
-    if (!variableExists(manifest, panel.state.variable)) panel.state.variable = fallbackVariable(manifest);
+    const slug = panel.state.dataset;
+    await ensureStore(slug);
+    // The dataset changed while the store loaded: a newer render owns this panel.
+    if (token !== panel.renderToken || panel.state.dataset !== slug) return;
+    const manifest = manifestFor(slug);
+    if (!variableExists(manifest, panel.state.variable)) {
+      const wanted = String(panel.state.variable || "").toLowerCase();
+      const caseMatch = Object.keys(manifest.variables || {}).find((key) => key.toLowerCase() === wanted);
+      panel.state.variable = caseMatch || fallbackVariable(manifest);
+    }
     // A panel can be shown before its manifest is cached (e.g. switching to 2 forecasts
     // warms only the initially visible panels). refreshPanelControls only fills the
     // variable select when the manifest is present, so re-run it here, now that the
@@ -758,7 +782,8 @@ async function renderPanel(panel) {
     setPanelError(panel, "");
   } catch (error) {
     if (error && error.name === "AbortError") return;
-    if (token === panel.renderToken) setPanelError(panel, String(error.message || error));
+    if (token !== panel.renderToken) return; // a superseded render's failure is not news
+    setPanelError(panel, String(error.message || error));
     console.error(error);
   } finally {
     if (token === panel.renderToken) setPanelLoading(panel, false);
@@ -790,7 +815,7 @@ async function readAlignedField(panel, sourceSlug, variable, level, start, leadI
     leadIndex = storeLeadIndex(sourceManifest, shared.leadDay);
   }
   const signal = panel.renderAbort ? panel.renderAbort.signal : undefined;
-  const layer = await readLayer(stores.get(sourceSlug), { variable, level, startIndex: start, leadIndex, signal });
+  const layer = await readLayer(await ensureStore(sourceSlug), { variable, level, startIndex: start, leadIndex, signal });
   const coordinates = await loadCoordinates(sourceSlug, level);
   if (!targetLat) return { field: layer, latitudes: coordinates.latitudes, longitudes: coordinates.longitudes };
   const aligned = alignOntoGrid(layer, coordinates.latitudes, coordinates.longitudes, targetLat, targetLon);
@@ -832,7 +857,7 @@ async function readStatisticsLayer(slug, variable, leadDay, target = null) {
   await ensureStore(slug);
   const manifest = manifestFor(slug);
   const level = statisticsLevel(manifest).level;
-  const layer = await readLayer(stores.get(slug), {
+  const layer = await readLayer(await ensureStore(slug), {
     variable,
     level,
     startIndex: storeStartIndex(manifest),
@@ -1231,7 +1256,7 @@ async function yearLandMask(panel, latitudes, longitudes) {
       if (!variableExists(manifest, variable)) return null;
       const levels = [...manifest.levels].sort((a, b) => a.cell_size_deg - b.cell_size_deg);
       const coarsest = levels[levels.length - 1].level;
-      const layer = await readLayer(stores.get(slug), { variable, level: coarsest, startIndex: 0, leadIndex: 0 });
+      const layer = await readLayer(await ensureStore(slug), { variable, level: coarsest, startIndex: 0, leadIndex: 0 });
       const coordinates = await loadCoordinates(slug, coarsest);
       const resampled = resampleOntoGrid(layer, coordinates.latitudes, coordinates.longitudes, latitudes, longitudes);
       const mask = new Uint8Array(resampled.data.length);
@@ -1249,6 +1274,15 @@ async function yearLandMask(panel, latitudes, longitudes) {
 function prefetchNeighbours(panel, level, start, leadIndex) {
   const manifest = manifestFor(panel.state.dataset);
   if (!manifest || !manifest.lead_days) return;
+  // Neighbour leads stay warm across lead scrubs (that is their point), but a switch of
+  // dataset or variable makes them worthless: abort the old warm-up then.
+  const prefetchKey = `${panel.state.dataset}|${panel.state.variable}|${start}`;
+  if (panel.prefetchKey !== prefetchKey) {
+    if (panel.prefetchAbort) panel.prefetchAbort.abort();
+    panel.prefetchAbort = new AbortController();
+    panel.prefetchKey = prefetchKey;
+  }
+  const signal = panel.prefetchAbort.signal;
   // The panel statistics read their own fixed level, so warm it beside the drawn one.
   const levels = new Set([level, statisticsLevel(manifest).level]);
   for (const delta of [1, -1]) {
@@ -1257,10 +1291,10 @@ function prefetchNeighbours(panel, level, start, leadIndex) {
     for (const prefetchLevel of levels) {
       if (isCurrentsVariable(panel.state.variable)) {
         const variables = currentDepthVariables(panel);
-        prefetchLayer(stores.get(panel.state.dataset), { variable: variables.u, level: prefetchLevel, startIndex: start, leadIndex: storeLeadIndex(manifest, lead) });
-        prefetchLayer(stores.get(panel.state.dataset), { variable: variables.v, level: prefetchLevel, startIndex: start, leadIndex: storeLeadIndex(manifest, lead) });
+        prefetchLayer(stores.get(panel.state.dataset), { variable: variables.u, level: prefetchLevel, startIndex: start, leadIndex: storeLeadIndex(manifest, lead), signal });
+        prefetchLayer(stores.get(panel.state.dataset), { variable: variables.v, level: prefetchLevel, startIndex: start, leadIndex: storeLeadIndex(manifest, lead), signal });
       } else {
-        prefetchLayer(stores.get(panel.state.dataset), { variable: panel.state.variable, level: prefetchLevel, startIndex: start, leadIndex: storeLeadIndex(manifest, lead) });
+        prefetchLayer(stores.get(panel.state.dataset), { variable: panel.state.variable, level: prefetchLevel, startIndex: start, leadIndex: storeLeadIndex(manifest, lead), signal });
       }
     }
   }
@@ -2695,6 +2729,31 @@ function pointerLonLat(panel, event) {
 let wheelFrame = 0;
 let pendingWheel = null;
 
+function onPanelKey(panel, event) {
+  if (event.altKey || event.ctrlKey || event.metaKey) return;
+  const pan = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[event.key];
+  const zoom = { "+": -1, "=": -1, "-": 1, _: 1 }[event.key];
+  if (!pan && !zoom) return;
+  event.preventDefault();
+  if (pan) {
+    // A tenth of the visible width or height per press.
+    const projection = projectionFor(panel);
+    const ratio = window.devicePixelRatio || 1;
+    const step = 0.1 * ratio;
+    view.centerNX += (pan[0] * step * panel.els.field.clientWidth) / projection.displayWidth;
+    view.centerNY += (pan[1] * step * panel.els.field.clientHeight) / projection.displayHeight;
+    if (shared.region === REGION_GLOBAL) view.centerNX = ((view.centerNX % 1) + 1) % 1;
+    clampView();
+    scheduleRedrawAllPanels();
+    scheduleHashWrite();
+    scheduleRailUpdate();
+    return;
+  }
+  const rectangle = panel.els.field.getBoundingClientRect();
+  const centre = { clientX: rectangle.left + rectangle.width / 2, clientY: rectangle.top + rectangle.height / 2 };
+  applyWheelZoom(panel, centre, zoom * 200);
+}
+
 function onPanelWheel(panel, event) {
   event.preventDefault();
   if (pendingWheel && pendingWheel.panel === panel) {
@@ -2711,6 +2770,10 @@ function onPanelWheel(panel, event) {
     if (pending) applyWheelZoom(pending.panel, pending.event, pending.deltaY);
   });
 }
+
+const WHEEL_RERENDER_DELAY_MS = 200;
+let wheelRerenderTimer = 0;
+let wheelRerenderPending = false;
 
 function applyWheelZoom(panel, event, deltaY) {
   const projection = projectionFor(panel);
@@ -2737,13 +2800,21 @@ function applyWheelZoom(panel, event, deltaY) {
     const manifest = manifests.get(candidate.state.dataset);
     return manifest && previousLevels[index] !== selectRenderLevel(manifest);
   });
-  if (needsRerender) {
-    renderAllPanels().then(() => {
-      redrawOverlaysAll();
-      updateContextRail();
-    });
-  } else {
-    scheduleRedrawAllPanels();
+  // A wheel burst crosses several pyramid levels; reading and colouring each one on the
+  // main thread froze the page for seconds. Stretch the drawn field now and load the new
+  // level once the wheel has rested, so a burst pays for one level, not every one.
+  scheduleRedrawAllPanels();
+  if (needsRerender) wheelRerenderPending = true;
+  if (wheelRerenderPending) {
+    clearTimeout(wheelRerenderTimer);
+    wheelRerenderTimer = setTimeout(() => {
+      wheelRerenderPending = false;
+      if (!renderLevelsStale()) return;
+      renderAllPanels().then(() => {
+        redrawOverlaysAll();
+        updateContextRail();
+      });
+    }, WHEEL_RERENDER_DELAY_MS);
   }
   scheduleHashWrite();
   scheduleRailUpdate();
@@ -3776,6 +3847,7 @@ async function renderRailDepthProfile(shown, comparison) {
   const note = elements["rail-depth-profile-note"];
   if (!section || !slot) return;
   const lines = [];
+  let temperatureTopBin = false;
   let unit = "";
   let lead = null;
   // Lead-independent RMSE bound (max over every lead and depth bin of the shown
@@ -3803,12 +3875,12 @@ async function renderRailDepthProfile(shown, comparison) {
     lines.push({
       label: comparison ? labelFor(panel.state.dataset).replace(/\s*\(.*\)\s*$/, "") : "RMSE vs depth",
       color: forecastColor(panel.index),
-      // Temperature's "0-5m" bin holds obs from 1 to 5 m (its own "surface" bin takes the top metre).
-      bins:
-        entry.standard_name === "sea_water_potential_temperature"
-          ? profile.bins.map((bin) => (bin.label === "0-5m" ? { ...bin, label: "1-5m" } : bin))
-          : profile.bins,
+      // Bins keep the Scores page labels, so the same layer reads the same on both pages.
+      bins: profile.bins,
     });
+    if (entry.standard_name === "sea_water_potential_temperature" && profile.bins.some((bin) => bin.label === "0-5m")) {
+      temperatureTopBin = true;
+    }
   }
   if (!lines.length) {
     section.hidden = true;
@@ -3828,6 +3900,8 @@ async function renderRailDepthProfile(shown, comparison) {
       period && !notApplied
         ? `Lead ${lead ?? shared.leadDay}, match-ups of the ${periodStarts} start dates in ${period.label}.`
         : `Lead ${lead ?? shared.leadDay}, ${matchupPopulation(shown)}.${periodNotAppliedSuffix()}`;
+    // Temperature's "0-5m" bin holds obs from 1 to 5 m: its own "surface" bin takes the top metre.
+    if (temperatureTopBin) note.textContent += " Temperature 0-5m holds obs from 1 to 5 m; the top metre is the surface bin.";
   }
   wireCursorTooltip(slot);
 }
@@ -4124,6 +4198,10 @@ function renderRailSkill(shown, comparison) {
       const skill = skillSeries(panel);
       const key = scoreProductKey(panel.state.dataset);
       if (!skill) {
+        if (scoresSummaryFailed) {
+          notes.push(`${labelFor(panel.state.dataset)}: scores could not be loaded (network), use Retry`);
+          continue;
+        }
         if (observations && isSurfaceCurrentVariable(panel.state.variable)) {
           notes.push(`${labelFor(panel.state.dataset)}: drifters are at 15 m only (switch above)`);
           continue;
@@ -6413,7 +6491,8 @@ function readHash() {
   const startParameter = parameters.get("s");
   if (startParameter && /^\d{4}-\d{2}-\d{2}$/.test(startParameter)) pendingStartDate = startParameter;
   else shared.startIndex = number("s", shared.startIndex);
-  shared.leadDay = number("l", shared.leadDay);
+  // Lead days are whole days: l=2.5 used to request a 0.NaN chunk key.
+  shared.leadDay = Math.round(number("l", shared.leadDay));
   // A shared link can name a lead this forecast does not reach. The slider is clamped to the
   // horizon either way; remember what was asked for so the clamp can be said out loud instead
   // of silently showing a different lead than the link promised.
@@ -6455,6 +6534,22 @@ function readHash() {
   return parameters;
 }
 
+// Notes on link parts that could not be honoured, shown once the panels have rendered.
+const linkNotes = [];
+
+// After the first render: a variable named by the link but absent from the dataset was
+// replaced by renderPanel's fallback; name that swap, then forget the request.
+function collectLinkVariableNotes() {
+  for (const panel of panels.slice(0, shared.layout)) {
+    if (!panel || !panel.requestedVariable) continue;
+    const requested = panel.requestedVariable;
+    panel.requestedVariable = null;
+    if (requested === panel.state.variable) continue;
+    if (requested.toLowerCase() === String(panel.state.variable).toLowerCase()) continue;
+    linkNotes.push(`Unknown variable "${requested}" for ${labelFor(panel.state.dataset)} in the link, showing ${prettyName(panel.state.variable)} instead`);
+  }
+}
+
 function applyPanelHash(parameters) {
   for (let i = 0; i < shared.layout; i += 1) {
     const encoded = parameters.get(`p${i}`);
@@ -6469,6 +6564,9 @@ function applyPanelHash(parameters) {
     // dataset (a retired challenger, a typo) keeps the panel's default; either way the hash
     // written right after names the dataset shown instead of the one that failed.
     const resolved = resolveDatasetSlug(dataset);
+    // Say so out loud instead of silently showing another model than the link named.
+    if (dataset && !resolved) linkNotes.push(`Unknown model "${dataset}" in the link, showing ${labelFor(panels[i].state.dataset)} instead`);
+    if (variable) panels[i].requestedVariable = variable;
     Object.assign(panels[i].state, {
       dataset: resolved || panels[i].state.dataset,
       variable: migratedCurrents ? CURRENTS_VARIABLE_SURFACE : variable || panels[i].state.variable,
@@ -6483,7 +6581,44 @@ function setStatus(message, isError = false) {
   elements.status.textContent = message;
   elements.status.classList.toggle("error", isError);
   elements.status.hidden = !message;
+  // A failure is most often a dropped connection: offer to try again in place.
+  if (isError && message) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "status-retry";
+    button.textContent = "Retry";
+    button.addEventListener("click", retryAfterFailure);
+    elements.status.prepend(button, " "); // first, so a long message cannot clip it
+  }
 }
+
+// Re-run what failed: the catalog (a reload, nothing was built yet) or the panels and the
+// rail. Failed chunk, manifest and summary requests are never cached, so this refetches.
+let retryInFlight = false;
+async function retryAfterFailure() {
+  if (!datasetCatalog.length) {
+    location.reload();
+    return;
+  }
+  if (retryInFlight) return;
+  retryInFlight = true;
+  try {
+    setStatus("Retrying…");
+    await renderAllPanels();
+    await updateContextRail();
+  } finally {
+    retryInFlight = false;
+  }
+}
+
+function panelsInError() {
+  return panels.slice(0, shared.layout).some((panel) => panel && panel.renderError);
+}
+
+// Coming back online repairs what the drop broke, without the reader having to click.
+window.addEventListener("online", () => {
+  if (!datasetCatalog.length || panelsInError() || scoresSummaryFailed) retryAfterFailure();
+});
 
 // Each panel owns its render error. A panel that renders fine clears only its own, so the
 // status line keeps naming a failure in the other panel.
@@ -6595,9 +6730,18 @@ async function main() {
   setStatus("Loading catalog…");
   const datasetsUrl = resolveViewerDataUrl(DATASETS_PATH);
   try {
-    const response = await fetch(datasetsUrl, { cache: "no-cache" });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    datasetCatalog = (await response.json()).datasets;
+    // A flaky link gets three tries (1 s, then 2 s apart) before the page gives up.
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const response = await fetch(datasetsUrl, { cache: "no-cache" });
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        datasetCatalog = (await response.json()).datasets;
+        break;
+      } catch (error) {
+        if (attempt >= 2) throw error;
+        await new Promise((resolve) => setTimeout(resolve, 1000 * 2 ** attempt));
+      }
+    }
   } catch (error) {
     // Name the resource that failed and what it means, rather than surfacing a raw
     // exception string the reader cannot act on.
@@ -6701,7 +6845,9 @@ async function main() {
     if (renderLevelsStale()) await renderAllPanels();
     else if (view.zoom !== before[0] || view.centerNY !== before[1]) redrawAllPanels();
   }
-  if (leadClampNote) setStatus(leadClampNote);
+  collectLinkVariableNotes();
+  const bootNotes = [...linkNotes, leadClampNote].filter(Boolean);
+  if (bootNotes.length) setStatus(bootNotes.join(". "));
   // A link that turns the spectrum on without carrying a box (psdOn=1 and no psd=) opened on
   // an empty spectrum card and no rectangle on the map until something else nudged the rail.
   // The box is part of what "on" means, so it exists from the first frame. The panels have
