@@ -367,3 +367,69 @@ def test_comparison_with_main_matches_rows_and_averages_lead_days():
     assert lines[0] == "### glo12 (Global) compared with main"
     assert "2 rows in both files, 1 only in this branch, 1 only in main" in lines[2]
     assert lines[-1] == "| rmsd | glorys | thetao | 0 | 2 | 2 | +0.00% |"
+
+
+class _MarkerBucket:
+    def __init__(self):
+        self.objects = {}
+
+    def list_objects_v2(self, Bucket, Prefix, MaxKeys=1000):
+        keys = sorted(key for key in self.objects if key.startswith(Prefix))[:MaxKeys]
+        return {"KeyCount": len(keys), "Contents": [{"Key": k, "LastModified": self.objects[k]} for k in keys]}
+
+
+class _Clock:
+    def __init__(self):
+        self.seconds = 1_000_000.0
+
+    def now(self):
+        return self.seconds
+
+    def sleep(self, seconds):
+        self.seconds += seconds
+
+
+def _at(seconds):
+    import datetime as _datetime
+
+    return _datetime.datetime.fromtimestamp(seconds, tz=_datetime.timezone.utc)
+
+
+def test_wait_shards_times_out():
+    bucket, clock = _MarkerBucket(), _Clock()
+    bucket.objects["p/s1/_SHARD_DONE"] = _at(clock.seconds)
+
+    def beating_sleep(seconds):
+        clock.sleep(seconds)
+        bucket.objects["p/s2/_SHARD_HEARTBEAT"] = _at(clock.seconds)
+
+    with pytest.raises(TimeoutError, match="p/s2"):
+        edito_job.wait_shards("b", ["p/s1", "p/s2"], 1, 600, client=bucket, clock=(clock.now, beating_sleep))
+    assert clock.seconds > 1_000_000 + 3600
+
+
+def test_wait_shards_stops_at_a_stale_heartbeat():
+    bucket, clock = _MarkerBucket(), _Clock()
+    bucket.objects["p/s1/_SHARD_HEARTBEAT"] = _at(clock.seconds)
+    with pytest.raises(RuntimeError, match="last heartbeat"):
+        edito_job.wait_shards("b", ["p/s1"], 12, 600, client=bucket, clock=(clock.now, clock.sleep))
+    assert clock.seconds - 1_000_000 <= (edito_job.STALE_HEARTBEAT_MINUTES + 10) * 60
+
+
+def test_wait_shards_stops_without_any_heartbeat():
+    bucket, clock = _MarkerBucket(), _Clock()
+    with pytest.raises(RuntimeError, match="no heartbeat"):
+        edito_job.wait_shards("b", ["p/s1"], 12, 600, client=bucket, clock=(clock.now, clock.sleep))
+
+
+def test_a_marker_key_is_matched_exactly():
+    bucket = _MarkerBucket()
+    bucket.objects["p/s1/_SHARD_DONE.tmp"] = _at(0)
+    assert not edito_job._key_exists(bucket, "b", "p/s1/_SHARD_DONE")
+
+
+def test_a_quick_test_comparison_says_it_is_not_comparable():
+    row = {"metric": "rmsd", "reference": "glorys", "variable": "t", "depth": "0", "lead_day": 1, "value": 1.0}
+    lines = edito_job.comparison_lines({"rows": [row]}, {"rows": [row]}, "main", "the first 4 start dates")
+    assert any("Not comparable" in line for line in lines)
+    assert not any("Not comparable" in line for line in edito_job.comparison_lines({"rows": []}, {"rows": []}, "m"))

@@ -430,13 +430,20 @@ def _main_scores_url(settings: JobSettings) -> tuple[str, str]:
     return f"{MAIN_REPORTS_URL}/{version}/{scores_file_name(settings)}", f"published scores of version {version}"
 
 
+def _partial_label(settings: JobSettings) -> str:
+    """The start dates of a run that scores part of the year (quick test), empty for a full year."""
+    if settings.start_dates:
+        return f"{len(settings.start_dates.split(','))} start dates"
+    return f"the first {settings.start_count} start dates" if settings.start_count else ""
+
+
 def compare_with_main(settings: JobSettings, paths: JobPaths) -> None:
     """Write and log the comparison of the scores with those published by main; a missing main file is noted."""
     ours = json.loads((paths.run / scores_file_name(settings)).read_text())
     try:
         url, label = _main_scores_url(settings)
         with urllib.request.urlopen(url, timeout=120) as response:
-            lines = edito_job.comparison_lines(ours, json.load(response), f"{label} ({url})")
+            lines = edito_job.comparison_lines(ours, json.load(response), f"{label} ({url})", _partial_label(settings))
     except (OSError, ValueError, KeyError) as error:
         lines = [f"### {challenger_name(settings)} compared with main", "", f"No published scores of main: {error}"]
     text = "\n".join(lines) + "\n"
@@ -453,6 +460,35 @@ def _mark_shard(settings: JobSettings, name: str, message: str = "") -> None:
         edito_job.put_marker(settings.output_bucket, settings.output_prefix, name, message)
 
 
+@contextmanager
+def _heartbeat(settings: JobSettings) -> Iterator[None]:
+    """While a shard job runs, rewrite its heartbeat marker every few minutes: the merge job takes a shard whose
+    heartbeat stopped for a dead one (killed before it could write the failed marker)."""
+    if settings.mode != "shard" or not settings.output_bucket:
+        yield
+        return
+    stop = threading.Event()
+
+    def beat() -> None:
+        while True:
+            try:
+                edito_job.put_marker(
+                    settings.output_bucket, settings.output_prefix, edito_job.HEARTBEAT_MARKER, quiet=True
+                )
+            except Exception as error:
+                log(f"could not write the heartbeat: {type(error).__name__}")
+            if stop.wait(edito_job.HEARTBEAT_MINUTES * 60):
+                return
+
+    thread = threading.Thread(target=beat, name="shard-heartbeat", daemon=True)
+    thread.start()
+    try:
+        yield
+    finally:
+        stop.set()
+        thread.join(timeout=30)
+
+
 def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environment: dict) -> None:
     if settings.output_bucket and settings.mode != "mld-store":
         with clock.stage("check S3 destination"):
@@ -461,6 +497,12 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
                     bucket=settings.output_bucket, prefix=settings.output_prefix, overwrite=settings.overwrite
                 )
             )
+    with _heartbeat(settings):
+        _compute_and_upload(settings, paths, clock, environment)
+    _mark_shard(settings, edito_job.DONE_MARKER)
+
+
+def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageClock, environment: dict) -> None:
     challenger_file = paths.challenger_directory / f"{challenger_name(settings)}.py"
     with clock.stage("prepare challenger"):
         edito_job.write_challenger(
@@ -496,7 +538,6 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
                 )
             )
             log(f"results in s3://{settings.output_bucket}/{settings.output_prefix}/")
-    _mark_shard(settings, edito_job.DONE_MARKER)
 
 
 def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException) -> None:
