@@ -7,9 +7,9 @@ on:
   workflow_dispatch:
     inputs:
       challenger:
-        description: 'Challenger to evaluate. "all" runs every challenger.'
+        description: 'Challenger to evaluate. "all" launches every challenger that fits in max_cpu and the free quota (about 6 of 14) and lists the others as not launched.'
         required: true
-        default: all
+        default: glonet
         type: choice
         options:
           - all
@@ -57,12 +57,12 @@ on:
           - report
           - cleanup
       output_prefix:
-        description: 'Output prefix in oceanbench-bucket, under dev/. Empty on launch gives dev/benchmark/edito-button/<branch>/<run number>. Required by report and cleanup.'
+        description: 'Output prefix in oceanbench-bucket, under dev/. Empty on launch gives dev/benchmark/edito-button/<branch>/<run number>-<attempt>. Required by report and cleanup.'
         required: false
         default: ''
         type: string
       job_prefix:
-        description: 'Prefix of the EDITO service names.'
+        description: 'Prefix of the EDITO service names: at most 12 lowercase letters, digits and dashes.'
         required: false
         default: ob-
         type: string
@@ -107,6 +107,7 @@ jobs:
           BRANCH: ${{ github.ref_name }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
           RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           case "$ACTION" in
             cleanup)
@@ -117,7 +118,8 @@ jobs:
               if [ "$SCOPE" = "quick test" ]; then launch_scope=quick; else launch_scope=year; fi
               python3 edito/process/launch.py --job-prefix "$JOB_PREFIX" launch \
                 --challengers "$CHALLENGER" --shards "$SHARDS" --scope "$launch_scope" \
-                --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER}" --run-id "$RUN_NUMBER" \
+                --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" \
+                --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
                 --max-cpu "$MAX_CPU" --max-runtime-hours "$MAX_RUNTIME_HOURS" \
                 --repository "$REPOSITORY" --branch "$BRANCH" ;;
           esac
