@@ -6,10 +6,7 @@
 This module exposes the challenger datasets evaluated in the benchmark.
 """
 
-import numpy
 import xarray
-from contextlib import contextmanager
-from contextvars import ContextVar
 from datetime import datetime, timedelta
 from collections.abc import Callable
 
@@ -25,28 +22,6 @@ from oceanbench.core.remote_http import (
 from oceanbench.core.runtime_configuration import current_runtime_configuration
 from oceanbench.core.weekly_stage import maybe_stage_weekly_dataset
 from oceanbench.core.interpolate import interpolate_1_degree
-from oceanbench.core.dataset_source import (
-    with_challenger_kind,
-    with_challenger_own_reference,
-    with_glorys_sea_surface_height_datum,
-)
-from oceanbench.core.dataset_utils import Dimension
-from oceanbench.core.references import glo12 as glo12_references
-from oceanbench.core.references import glorys as glorys_references
-
-# Chunks of the multizarr challenger opens. Unset, they open as before; the viewer maps set FIELD_CHUNKS.
-_multizarr_open_chunks: ContextVar[dict | None] = ContextVar("multizarr_open_chunks", default=None)
-
-
-@contextmanager
-def field_chunked_challenger_open():
-    """Open the multizarr challengers one horizontal field per chunk, for building the viewer maps only."""
-    token = _multizarr_open_chunks.set(FIELD_CHUNKS)
-    try:
-        yield
-    finally:
-        _multizarr_open_chunks.reset(token)
-
 
 _CLOUDFERRO_ML_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs"
 _CLOUDFERRO_BASELINE_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/baseline-forecasts"
@@ -235,96 +210,6 @@ def _hclimrep_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/hclimrep/{start_datetime_string}.zarr"
 
 
-# Years from helper_scripts/baseline_generation/compute_glorys_climatology.py (commit 39495ac).
-_CLIMATOLOGY_DESCRIPTION = "Daily climatology derived from GLORYS, years 1993 to 2019"
-_GLORYS_DESCRIPTION = (
-    "Reanalysis; assimilates the SLA, SST and T/S profiles scored here; values are analysis residuals, "
-    "not forecast skill; lead is nominal (valid date)."
-)
-_GLO12_ANALYSIS_DESCRIPTION = (
-    "Analysis of the GLO12 system; assimilates SLA, SST and T/S profiles like the ones scored here; values are "
-    "analysis residuals, not forecast skill; lead is nominal (valid date)."
-)
-
-
-def _as_climatology(dataset: xarray.Dataset) -> xarray.Dataset:
-    return with_glorys_sea_surface_height_datum(with_challenger_kind(dataset, "baseline", _CLIMATOLOGY_DESCRIPTION))
-
-
-def climatology(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return _as_climatology(
-        _open_multizarr_forecasts_as_challenger_dataset(
-            _climatology_dataset_path, first_day_datetimes=first_day_datetimes
-        )
-    )
-
-
-def climatology_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return _as_climatology(interpolate_1_degree(climatology(first_day_datetimes)))
-
-
-def _climatology_dataset_path(start_datetime: datetime) -> str:
-    start_datetime_string = start_datetime.strftime("%Y%m%d")
-    return f"{_CLOUDFERRO_BASELINE_FORECASTS_URL}/climatology/{start_datetime_string}.zarr"
-
-
-def _forecast_shaped_template(first_day_datetimes: list[datetime]) -> xarray.Dataset:
-    # The GLORYS reference openers take their start dates and lead day count from a challenger.
-    return xarray.Dataset(
-        coords={
-            "first_day_datetime": numpy.array(first_day_datetimes, dtype="datetime64[ns]"),
-            "lead_day_index": numpy.arange(LEAD_DAYS_COUNT),
-        }
-    )
-
-
-_GLORYS_DIMENSION_NAMES = {"lat": "latitude", "lon": "longitude"}
-
-
-def _as_glorys(dataset: xarray.Dataset) -> xarray.Dataset:
-    return with_glorys_sea_surface_height_datum(
-        with_challenger_own_reference(
-            with_challenger_kind(dataset, "reference", _GLORYS_DESCRIPTION), "glorys_reanalysis"
-        )
-    )
-
-
-def glorys(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    template = _forecast_shaped_template(_resolved_first_day_datetimes(first_day_datetimes))
-    dataset = glorys_references._glorys_reanalysis_dataset_1_4(template)
-    # The quarter-degree GLORYS files name their horizontal dimensions lat and lon, the challengers latitude and
-    # longitude.
-    return _as_glorys(
-        dataset.rename({name: standard for name, standard in _GLORYS_DIMENSION_NAMES.items() if name in dataset.dims})
-    )
-
-
-def glorys_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    template = _forecast_shaped_template(_resolved_first_day_datetimes(first_day_datetimes))
-    return _as_glorys(glorys_references._glorys_reanalysis_dataset_1_degree(template))
-
-
-def _twelfth_degree_template(first_day_datetimes: list[datetime]) -> xarray.Dataset:
-    # The twelfth-degree reference openers also take their depths from a challenger: the GLO12 forecast ones.
-    depths = _open_glo12_forecast_week(first_day_datetimes[0])[Dimension.DEPTH.key()].values
-    return _forecast_shaped_template(first_day_datetimes).assign_coords({Dimension.DEPTH.key(): depths})
-
-
-def glorys_twelfth_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    template = _twelfth_degree_template(_resolved_first_day_datetimes(first_day_datetimes))
-    return _as_glorys(glorys_references._glorys_reanalysis_dataset_1_12(template))
-
-
-def glo12_analysis(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    template = _twelfth_degree_template(_resolved_first_day_datetimes(first_day_datetimes))
-    return with_challenger_own_reference(
-        with_challenger_kind(
-            glo12_references._glo12_analysis_dataset_1_12(template), "reference", _GLO12_ANALYSIS_DESCRIPTION
-        ),
-        "glo12_analysis",
-    )
-
-
 def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> str:
     return forecast_zarr_path_from_start_datetime.__name__.removeprefix("_").replace("_dataset_path", "")
 
@@ -352,7 +237,7 @@ def _opened_challenger_week_dataset(
 ) -> xarray.Dataset:
     return open_remote_zarr(
         forecast_zarr_path_from_start_datetime(first_day_datetime),
-        chunks=_multizarr_open_chunks.get() or "auto",
+        chunks="auto",
     )
 
 
@@ -370,7 +255,6 @@ def _remote_multizarr_forecasts_as_challenger_dataset(
         combine="nested",
         concat_dim="first_day_datetime",
         parallel=False,
-        **({"chunks": chunks} if (chunks := _multizarr_open_chunks.get()) else {}),
     ).assign({"first_day_datetime": first_day_datetimes})
     return challenger_dataset
 

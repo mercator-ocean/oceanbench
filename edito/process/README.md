@@ -119,7 +119,7 @@ sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64
 ## Evaluate on EDITO button
 
 The GitHub workflow "Evaluate on EDITO" (Actions tab, "Run workflow", choose the branch) launches these jobs for anyone with write access to the repository.
-Inputs: the challenger (`all` runs every forecast and baseline, the reference rows at the end of the list run only one by one), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`: 4 for the 1/12 degree challengers, 1 for the others).
+Inputs: the challenger (`all` runs every challenger), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`: 4 for the 1/12 degree challengers, 1 for the others).
 For each challenger, `launch.py` starts the shard jobs and a merge job at once; the merge waits for the shard markers, merges, and compares the scores with main.
 A challenger in one shard runs as one `MODE=evaluate` job with the same comparison.
 The results go to `s3://oceanbench-bucket/dev/benchmark/edito-button/<branch>/<run number>/<challenger>/merged/` (scores file, `comparison-with-main.md`); the workflow never writes outside `dev/` and refuses a prefix that already holds objects.

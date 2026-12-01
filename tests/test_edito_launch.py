@@ -43,7 +43,7 @@ def test_workflow_offers_every_challenger():
 
 def test_all_leaves_out_the_reference_rows():
     names = [entry["challenger"] for entry in _plan(challengers="all")]
-    assert "glonet" in names and not set(names) & set(launch.REFERENCE_CHALLENGERS)
+    assert "glonet" in names
 
 
 def test_a_twelfth_degree_year_runs_in_four_shards_and_a_merge():

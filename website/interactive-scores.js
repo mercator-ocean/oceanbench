@@ -255,8 +255,7 @@ function buildChallengerNotesHtml(challengerNames) {
 }
 
 function isReferenceBaseline(name) {
-  // Baselines (climatology, persistence) and references (GLORYS reanalysis) are not forecasts.
-  return challengerCategories[name] === "baseline" || challengerCategories[name] === "reference";
+  return challengerCategories[name] === "baseline";
 }
 
 // Reference baselines sit after the models in the Baseline select, and their

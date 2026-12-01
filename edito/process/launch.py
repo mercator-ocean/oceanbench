@@ -100,7 +100,6 @@ START_DATES = tuple(
     )
 )
 QUICK_TEST_START_COUNT = 4
-REFERENCE_CHALLENGERS = ("glo12_analysis", "glorys", "glorys_1_degree", "glorys_twelfth_degree")
 TWELFTH_DEGREE_SHARDS = 4
 OTHER_SHARDS = 1
 MAX_SERVICE_NAME_LENGTH = 50
@@ -209,21 +208,18 @@ def _service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) ->
 
 
 def is_twelfth_degree(challenger: str) -> bool:
-    return not challenger.endswith("_1_degree") and ("glo12" in challenger or "twelfth" in challenger)
+    return not challenger.endswith("_1_degree") and "glo12" in challenger
 
 
 def available_challengers() -> list[str]:
-    """The challenger files, forecasts first then the reference rows, which "all" leaves out."""
-    names = sorted(path.stem for path in (REPOSITORY_DIRECTORY / "challenger_datasets").glob("*.py"))
-    return [name for name in names if name not in REFERENCE_CHALLENGERS] + [
-        name for name in names if name in REFERENCE_CHALLENGERS
-    ]
+    """The challenger files."""
+    return sorted(path.stem for path in (REPOSITORY_DIRECTORY / "challenger_datasets").glob("*.py"))
 
 
 def _challengers(text: str) -> list[str]:
     available = available_challengers()
     if text.strip() == "all":
-        return [name for name in available if name not in REFERENCE_CHALLENGERS]
+        return available
     names = [name.strip().removesuffix(".py") for name in text.split(",") if name.strip()]
     unknown = [name for name in names if name not in available]
     if unknown or not names:

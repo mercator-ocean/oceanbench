@@ -7,14 +7,12 @@ on:
   workflow_dispatch:
     inputs:
       challenger:
-        description: 'Challenger to evaluate. "all" runs every forecast and baseline (not the reference rows at the end of the list).'
+        description: 'Challenger to evaluate. "all" runs every challenger.'
         required: true
         default: all
         type: choice
         options:
           - all
-          - climatology
-          - climatology_1_degree
           - glo12
           - glo12_1_degree
           - glo12_persistence
@@ -29,10 +27,6 @@ on:
           - wenhai_1_degree
           - xihe
           - xihe_1_degree
-          - glo12_analysis
-          - glorys
-          - glorys_1_degree
-          - glorys_twelfth_degree
       scope:
         description: 'Full year (52 start dates) or quick test (the first 4).'
         required: true
