@@ -8,7 +8,7 @@ scores of one evaluation of all the start dates.
 
 ``evaluate_shard`` scores the start dates of one shard and writes, next to its scores file, what the merge needs:
 the gridded score tables of each start date, the Lagrangian deviations of each start date and the Class IV
-match-ups.
+sums of each start date.
 
 ``merge`` writes the scores file of all the start dates, as one evaluation would:
 
@@ -19,13 +19,12 @@ match-ups.
 - Lagrangian deviation: the mean over the start dates of the deviation of each start date. One evaluation seeds the
   particles on the first start date of all the start dates, so every shard is given that start date
   (``seeding_start_date``) and seeds the same particles; the merge checks the seeding start date and the particles;
-- Class IV: pooled again from the match-ups of all the start dates, read from the files of the shards. One
+- Class IV: the root of the mean of the sums of squared differences of all the start dates, read from the shards. One
   evaluation reads the observations up to the forecast of its last start date, so every shard is given that start
   date (``last_start_date``) and its start dates get the observations they get in one evaluation; the merge checks
   it.
 """
 
-import hashlib
 import json
 import logging
 import time
@@ -216,12 +215,6 @@ def read_class4_sums(path: Path) -> pandas.DataFrame | None:
     sums = pandas.DataFrame(document["rows"], columns=document["columns"])
     sums["first_day"] = pandas.to_datetime(sums["first_day"])
     return sums.astype({"sum_of_squares": float, "scored": int, "count": int, "missing": int})
-
-
-def _particles_sha256(latitudes: numpy.ndarray, longitudes: numpy.ndarray) -> str:
-    digest = hashlib.sha256(numpy.ascontiguousarray(latitudes).tobytes())
-    digest.update(numpy.ascontiguousarray(longitudes).tobytes())
-    return digest.hexdigest()
 
 
 def _lagrangian_seeding_mask(challenger_python_code: str, seeding_start_date: date) -> xarray.DataArray:
@@ -454,8 +447,6 @@ def _gridded_rows(metric_function_name: str, shard_start_scores: list[rmsd.Gridd
     if MISSING_FRACTION_COLUMN in first.columns:
         column = _missing_fraction_column(metric_function_name, shard_start_scores)
         mean_table[MISSING_FRACTION_COLUMN] = column
-        for table in start_tables:
-            table[MISSING_FRACTION_COLUMN] = column
     return score_rows(metric_function_name, mean_table)
 
 
@@ -507,7 +498,10 @@ def merged_class4_sums(shards: list[_Shard]) -> pandas.DataFrame | None:
 
 def _class4_rows(sums: pandas.DataFrame | None, shards: list[_Shard], lead_days_count: int) -> list[dict]:
     if sums is None or sums.empty:
-        return [row for row in shards[0].document["rows"] if row["reference"] == "observations"]
+        rows = [row for row in shards[0].document["rows"] if row["reference"] == "observations"]
+        if any(isinstance(row.get("value"), (int, float)) for row in rows):
+            raise ValueError("The shards hold Class IV scores but no Class IV sums: they cannot be merged")
+        return rows
     table = class4_table_from_sums(sums, lead_days_count)
     return [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
 

@@ -204,8 +204,8 @@ def _timed_step(timings: dict[str, float], step: str, function: Callable):
 class MetricResults:
     """
     The score table of each metric function, and what a merge of evaluations on some of the start dates
-    needs: the gridded scores of each start date, the Class IV match-ups and the Lagrangian deviations of each start
-    date, each only when asked for.
+    needs: the gridded scores of each start date, the Class IV sums of each start date and the Lagrangian
+    deviations of each start date, each only when asked for.
     """
 
     tables: dict[str, pandas.DataFrame]
@@ -285,7 +285,7 @@ def evaluate_metrics(
 ) -> MetricResults:
     """
     Every metric function of ``METRIC_FUNCTION_NAMES`` on the challenger, each timed in ``timings`` and logged as a
-    step. ``keep_start_scores`` keeps the gridded scores of each start date and the Class IV match-ups,
+    step. ``keep_start_scores`` keeps the gridded scores and the Class IV sums of each start date,
     ``keep_lagrangian_start_deviations`` the Lagrangian deviations of each start date, the particles seeded on
     ``lagrangian_seeding_mask`` when given; with ``keep_start_scores``, the Class IV observations stop after the
     forecast of ``class4_last_start_date`` when given (the last start date of the whole evaluation).

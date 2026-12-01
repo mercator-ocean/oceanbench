@@ -83,6 +83,7 @@ CLASS4_VARIABLES = [
 def _start_observations_in_region(
     start_observations_datasets: Iterator[xarray.Dataset],
     region: RegionLike,
+    raise_if_none_overlaps: bool = True,
 ) -> Iterator[xarray.Dataset]:
     overlap_error = None
     overlaps = False
@@ -94,7 +95,7 @@ def _start_observations_in_region(
             continue
         overlaps = True
         yield start_observations_in_region
-    if not overlaps and overlap_error is not None:
+    if raise_if_none_overlaps and not overlaps and overlap_error is not None:
         raise overlap_error
 
 
@@ -109,7 +110,10 @@ def _class4_compared_to_observations(
     try:
         if by_start:
             start_observations_datasets = _start_observations_in_region(
-                observations_by_start(challenger_dataset, last_start_date), region
+                observations_by_start(challenger_dataset, last_start_date),
+                region,
+                # A shard whose start dates have no observations in the region adds no sums.
+                raise_if_none_overlaps=last_start_date is None,
             )
         else:
             observation_dataset = subset_dataset_to_region(observations(challenger_dataset), region)

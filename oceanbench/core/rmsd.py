@@ -456,7 +456,7 @@ def rmsd(
     variables: list[Variable],
     ocean_mask: xarray.DataArray,
     keep_start_tables: bool = False,
-) -> pandas.DataFrame | tuple[pandas.DataFrame, list[pandas.DataFrame]]:
+) -> pandas.DataFrame | tuple[pandas.DataFrame, GriddedStartScores]:
     """
     Area-weighted gridded RMSD over the ocean cells of the OceanBench ocean mask.
 
@@ -466,8 +466,8 @@ def rmsd(
     area-weighted share.
 
     The score is the mean over start dates of the RMSD of each start date. With ``keep_start_tables``,
-    the table of each start date is also returned, in start date order, from the same computation.
-    Their Missing fraction column is the one of all start dates.
+    the ``GriddedStartScores`` of the same computation are also returned: the table of each start date, in start
+    date order, whose Missing fraction column is the one of all start dates, and what a merge needs.
     """
     return rmsd_together(
         [

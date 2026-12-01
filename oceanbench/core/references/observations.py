@@ -330,7 +330,7 @@ def observations_by_start(
     last_observation_day = _last_forecast_day(first_day_datetimes.values.max(), lead_days_count)
     if last_start_date is not None:
         whole_last_observation_day = _last_forecast_day(numpy.datetime64(last_start_date), lead_days_count)
-        if whole_last_observation_day < last_observation_day:
+        if whole_last_observation_day.normalize() < last_observation_day.normalize():
             raise ValueError(f"The last start date {last_start_date} is before start dates of the challenger")
         last_observation_day = whole_last_observation_day
     return (
