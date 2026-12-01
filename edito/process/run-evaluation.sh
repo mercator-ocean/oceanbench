@@ -36,14 +36,21 @@ trap on_early_exit EXIT
 # script as it is in that commit. job_runner.py refuses to run when the checkout did not reach COMMIT.
 if [ -n "${COMMIT:-}" ] && [ -z "${OCEANBENCH_COMMIT_CHECKED_OUT:-}" ]; then
     git_in_repository() { git -c "safe.directory=$REPOSITORY_DIRECTORY" -C "$REPOSITORY_DIRECTORY" "$@"; }
+    entry_directory="$PROCESS_DIRECTORY"
     if [ "$(git_in_repository rev-parse HEAD)" != "$COMMIT" ]; then
-        log "the branch moved since the launch: checking out $COMMIT"
-        git_in_repository fetch --quiet origin "$COMMIT" || git_in_repository fetch --quiet --unshallow origin || true
-        git_in_repository checkout --quiet --detach "$COMMIT"
+        # The clone belongs to root and the job user cannot write it: fetch the commit into the work directory.
+        log "the branch moved since the launch: fetching $COMMIT into $WORK_DIRECTORY/code"
+        code_directory="$WORK_DIRECTORY/code"
+        rm -rf "$code_directory"
+        mkdir -p "$code_directory"
+        git -C "$code_directory" init --quiet
+        git -C "$code_directory" fetch --quiet --depth 1 "$(git_in_repository remote get-url origin)" "$COMMIT"
+        git -C "$code_directory" checkout --quiet --detach FETCH_HEAD
+        entry_directory="$code_directory/edito/process"
     fi
     export OCEANBENCH_COMMIT_CHECKED_OUT=1
     trap - EXIT
-    exec bash "$PROCESS_DIRECTORY/run-evaluation.sh" "$@"
+    exec bash "$entry_directory/run-evaluation.sh" "$@"
 fi
 
 if [ -n "${AWS_SESSION_TOKEN+x}" ] && [ -z "$AWS_SESSION_TOKEN" ]; then
