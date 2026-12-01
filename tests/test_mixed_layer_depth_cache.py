@@ -206,3 +206,27 @@ def test_reference_with_all_lead_days_in_one_chunk_goes_through_the_cache(spill_
         assert mixed_layer_depth_cache._active_cache.get().has("reference", ("global", "glorys"))
         assert first[MLD].chunks == _mld_dataset(values, chunks)[MLD].chunks
         numpy.testing.assert_array_equal(first[MLD].values, values)
+
+
+def test_the_stored_code_hash_matches_the_mixed_layer_depth_code():
+    """The hash the store writes is that of mixed_layer_depth.py when the store was filled, before the version lines
+    were added. A change to the algorithm must bump ALGORITHM_VERSION and record the new hash."""
+    import hashlib
+    from pathlib import Path
+
+    from oceanbench.core import mixed_layer_depth
+
+    version_lines = (
+        "# Increment when the mixed layer depth values change, so that the stored reference fields are recomputed.\n"
+        f"ALGORITHM_VERSION = {mixed_layer_depth.ALGORITHM_VERSION}\n"
+    )
+    source = Path(mixed_layer_depth.__file__).read_text()
+    assert version_lines in source
+    hashed = source.replace(version_lines, "").encode()
+    hashed += f"MAXIMUM_MIXED_LAYER_DEPTH={mixed_layer_depth.MAXIMUM_MIXED_LAYER_DEPTH}".encode()
+    code_hash = hashlib.sha256(hashed).hexdigest()[:12]
+    expected = mixed_layer_depth_store.ALGORITHM_CODE_HASHES[mixed_layer_depth.ALGORITHM_VERSION]
+    assert code_hash == expected, (
+        "oceanbench/core/mixed_layer_depth.py changed: if the values change, increment ALGORITHM_VERSION, recompute"
+        " the reference store and add its hash to ALGORITHM_CODE_HASHES; otherwise update the hash of this version"
+    )
