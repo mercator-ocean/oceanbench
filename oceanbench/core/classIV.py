@@ -20,20 +20,10 @@ from oceanbench.core.classIV_support import (
     prepare_class4_model_variable,
     reset_class4_observations_cache,
 )
-from oceanbench.core.classIV_matchups import Class4Matchups
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import Dimension, Variable
 
-CLASS4_MATCHUP_COLUMNS = [
-    "variable",
-    "depth_bin",
-    "lead_day",
-    "first_day",
-    Dimension.LATITUDE.key(),
-    Dimension.LONGITUDE.key(),
-    "observation_value",
-    "model_value",
-]
+CLASS4_SUM_COLUMNS = ["variable", "first_day", "depth_bin", "lead_day", "sum_of_squares", "scored", "count", "missing"]
 
 
 def _create_observations_dataframe(
@@ -186,27 +176,63 @@ def _start_observation_slices(observations: xarray.Dataset) -> list[slice] | Non
     return [slice(begin, end) for begin, end in zip(edges[:-1], edges[1:])]
 
 
-def _rmsd_table_from_parts(matchups: Class4Matchups, variable_key: str) -> pandas.DataFrame:
-    # A (depth bin, lead day) group lies in one lead day part, with its rows in the order of the table.
-    tables = [
-        _compute_rmsd_table(matchups.part(variable_key, lead_day), variable_key)
-        for lead_day in matchups.lead_days(variable_key)
-    ]
-    return (
-        pandas.concat(tables, ignore_index=True)
-        .sort_values(["depth_bin", "lead_day"], kind="stable")
-        .reset_index(drop=True)
+def class4_start_sums(observations_dataframe: pandas.DataFrame, variable_key: str) -> pandas.DataFrame:
+    """
+    The sums the Class IV RMSD of ``variable_key`` is computed from, by start date, depth bin and lead day: the
+    sum of the squared differences, the number of observations with a challenger value (``scored``), the number
+    of observations (``count``) and the number of them without a challenger value (``missing``).
+    """
+    eligible = observations_dataframe.dropna(subset=["observation_value"])
+    sums = (
+        eligible.assign(
+            sum_of_squares=(eligible["model_value"] - eligible["observation_value"]) ** 2,
+            scored=eligible["model_value"].notna(),
+            missing=eligible["model_value"].isna(),
+        )
+        .groupby(["first_day", "depth_bin", "lead_day"], as_index=False)
+        .agg(
+            sum_of_squares=("sum_of_squares", "sum"),
+            scored=("scored", "sum"),
+            count=("sum_of_squares", "size"),
+            missing=("missing", "sum"),
+        )
+    )
+    sums["variable"] = variable_key
+    return sums[CLASS4_SUM_COLUMNS]
+
+
+def class4_table_from_sums(sums: pandas.DataFrame, lead_days_count: int) -> pandas.DataFrame:
+    """
+    The Class IV RMSD table of the start dates of ``sums``, summed in start date order, so that the sums of the
+    start dates give the same table whether they come from one evaluation or from several, each on some of them.
+    """
+    if sums.empty:
+        return pandas.DataFrame()
+    totals = (
+        sums.sort_values("first_day", kind="stable")
+        .groupby(["variable", "depth_bin", "lead_day"], as_index=False, sort=True)[
+            ["sum_of_squares", "scored", "count", "missing"]
+        ]
+        .sum()
+    )
+    scored = totals["scored"].to_numpy(dtype=float)
+    with numpy.errstate(divide="ignore", invalid="ignore"):
+        totals["rmsd"] = numpy.where(scored > 0, numpy.sqrt(totals["sum_of_squares"].to_numpy() / scored), numpy.nan)
+    totals["count"] = totals["count"].astype(int)
+    totals["missing"] = totals["missing"].astype(int)
+    return format_class4_results(
+        totals[["variable", "depth_bin", "lead_day", "rmsd", "count", "missing"]], lead_days_count
     )
 
 
-def _class4_by_start(
+def _class4_sums_by_start(
     start_observations_datasets: Iterable[xarray.Dataset],
     variable_keys: list[str],
     lead_days_count: int,
     population_layers,
     model_variables: dict,
-) -> tuple[list[pandas.DataFrame], Class4Matchups]:
-    matchups = Class4Matchups.on_disk(variable_keys)
+) -> pandas.DataFrame:
+    sums = []
     # The observation table of the next variable (or start date) is prepared while the challenger is
     # interpolated at the current one.
     prepared_observations = _observations_by_start_and_variable(
@@ -215,12 +241,10 @@ def _class4_by_start(
     for variable_key, observations_dataframe in _read_ahead(prepared_observations, _class4_observations_ahead()):
         observations_dataframe = _with_model_values(observations_dataframe, model_variables[variable_key])
         if observations_dataframe is not None:
-            observations_dataframe["variable"] = variable_key
-            matchups.add(variable_key, observations_dataframe[CLASS4_MATCHUP_COLUMNS])
+            sums.append(class4_start_sums(observations_dataframe, variable_key))
         del observations_dataframe
     reset_class4_observations_cache()
-    tables = [_rmsd_table_from_parts(matchups, variable_key) for variable_key in matchups.variables()]
-    return [table for table in tables if not table.empty], matchups
+    return pandas.concat(sums, ignore_index=True) if sums else pandas.DataFrame(columns=CLASS4_SUM_COLUMNS)
 
 
 def _start_slices_observations(observations: xarray.Dataset, start_slices: list[slice]) -> Iterator[xarray.Dataset]:
@@ -234,9 +258,7 @@ def _class4_by_variable(
     lead_days_count: int,
     population_layers,
     model_variables: dict,
-    keep_matchups: bool,
-) -> tuple[list[pandas.DataFrame], Class4Matchups | None]:
-    matchups = Class4Matchups.on_disk(variable_keys) if keep_matchups else None
+) -> list[pandas.DataFrame]:
     tables = []
     for variable_key in variable_keys:
         observations_dataframe = _matched_observations(
@@ -247,81 +269,70 @@ def _class4_by_variable(
         variable_results = _compute_rmsd_table(observations_dataframe, variable_key)
         if not variable_results.empty:
             tables.append(variable_results)
-        if keep_matchups:
-            observations_dataframe["variable"] = variable_key
-            matchups.add(variable_key, observations_dataframe[CLASS4_MATCHUP_COLUMNS])
-    return tables, matchups
+    return tables
 
 
-def class4_rmsd_and_matchups(
+def class4_rmsd_and_sums(
     challenger_dataset: xarray.Dataset,
     reference_dataset: xarray.Dataset,
     ocean_mask: xarray.DataArray,
     variables: list[Variable],
-    keep_matchups: bool,
-) -> tuple[pandas.DataFrame, Class4Matchups | None]:
+    keep_sums: bool,
+) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
     """
-    The Class IV RMSD table and, when ``keep_matchups`` is set, the match-ups it is computed from.
+    The Class IV RMSD table and, when ``keep_sums`` is set, the sums by start date it is computed from
+    (``class4_start_sums``).
 
-    The table is reduced one variable at a time, so only one variable's observations are held unless the
-    match-ups are kept. Kept match-ups are computed one start date at a time when the observations are sorted
-    by start date, and written to a temporary directory as they are, so that the memory does not grow with the
-    number of start dates; the table is then reduced from them, a lead day at a time.
-    The match-ups have one row per observation of the shared Class IV population, with the
-    challenger value interpolated at it. Their columns are ``variable``, ``depth_bin``, ``lead_day`` (starting
-    at 0), ``first_day``, ``latitude``, ``longitude``, ``observation_value`` and ``model_value``.
-    ``model_value`` is missing where the challenger has no value.
+    The table is reduced one variable at a time, so only one variable's observations are held. Kept sums are
+    computed one start date at a time when the observations are sorted by start date, so that the memory does not
+    grow with the number of start dates; the table is then computed from them (``class4_table_from_sums``).
     """
     reset_class4_observations_cache()
     lead_days_count = rename_dataset_with_standard_names(challenger_dataset).sizes[Dimension.LEAD_DAY_INDEX.key()]
     population_layers = class4_population_layers(ocean_mask)
     variable_keys = [variable.key() for variable in variables]
     model_variables = _model_variables(challenger_dataset, variable_keys)
-    start_slices = _start_observation_slices(reference_dataset) if keep_matchups else None
-    if start_slices is not None:
-        all_results, matchups = _class4_by_start(
-            _start_slices_observations(reference_dataset, start_slices),
+    if keep_sums:
+        start_slices = _start_observation_slices(reference_dataset)
+        sums = _class4_sums_by_start(
+            _start_slices_observations(reference_dataset, start_slices) if start_slices else [reference_dataset],
             variable_keys,
             lead_days_count,
             population_layers,
             model_variables,
         )
-    else:
-        all_results, matchups = _class4_by_variable(
-            reference_dataset, variable_keys, lead_days_count, population_layers, model_variables, keep_matchups
-        )
+        return class4_table_from_sums(sums, lead_days_count), sums
+    all_results = _class4_by_variable(
+        reference_dataset, variable_keys, lead_days_count, population_layers, model_variables
+    )
     if not all_results:
-        return pandas.DataFrame(), matchups
-    final_dataframe = pandas.concat(all_results, ignore_index=True)
-    return format_class4_results(final_dataframe, lead_days_count), matchups
+        return pandas.DataFrame(), None
+    return format_class4_results(pandas.concat(all_results, ignore_index=True), lead_days_count), None
 
 
-def class4_rmsd_and_matchups_by_start(
+def class4_rmsd_and_sums_by_start(
     challenger_dataset: xarray.Dataset,
     start_reference_datasets: Iterable[xarray.Dataset],
     ocean_mask: xarray.DataArray,
     variables: list[Variable],
-    keep_matchups: bool,
-) -> tuple[pandas.DataFrame, Class4Matchups | None]:
+    keep_sums: bool,
+) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
     """
-    ``class4_rmsd_and_matchups`` with the observations given one start date at a time, in increasing start date
+    ``class4_rmsd_and_sums`` with the observations given one start date at a time, in increasing start date
     order, each opened only when it is used, so that the observations of every start date are never held at once.
-    The table and match-ups are those of ``class4_rmsd_and_matchups`` on the observations of all the start dates.
+    The table is computed from the sums by start date, which are returned when ``keep_sums`` is set.
     """
     reset_class4_observations_cache()
     lead_days_count = rename_dataset_with_standard_names(challenger_dataset).sizes[Dimension.LEAD_DAY_INDEX.key()]
     variable_keys = [variable.key() for variable in variables]
-    all_results, matchups = _class4_by_start(
+    sums = _class4_sums_by_start(
         start_reference_datasets,
         variable_keys,
         lead_days_count,
         class4_population_layers(ocean_mask),
         _model_variables(challenger_dataset, variable_keys),
     )
-    kept_matchups = matchups if keep_matchups else None
-    if not all_results:
-        return pandas.DataFrame(), kept_matchups
-    return format_class4_results(pandas.concat(all_results, ignore_index=True), lead_days_count), kept_matchups
+    return class4_table_from_sums(sums, lead_days_count), (sums if keep_sums else None)
 
 
 def rmsd_class4_validation(
@@ -330,7 +341,5 @@ def rmsd_class4_validation(
     ocean_mask: xarray.DataArray,
     variables: list[Variable],
 ) -> pandas.DataFrame:
-    table, _ = class4_rmsd_and_matchups(
-        challenger_dataset, reference_dataset, ocean_mask, variables, keep_matchups=False
-    )
+    table, _ = class4_rmsd_and_sums(challenger_dataset, reference_dataset, ocean_mask, variables, keep_sums=False)
     return table

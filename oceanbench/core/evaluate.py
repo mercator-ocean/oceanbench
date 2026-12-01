@@ -210,7 +210,7 @@ class MetricResults:
 
     tables: dict[str, pandas.DataFrame]
     gridded_start_scores: dict
-    matchups: object
+    class4_sums: object
     lagrangian_start_deviations: dict
 
 
@@ -224,7 +224,7 @@ def _metric_result(
     class4_last_start_date: date | None,
 ):
     if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
-        return core_metrics.class4_rmsd_and_matchups_compared_to_observations(
+        return core_metrics.class4_rmsd_and_sums_compared_to_observations(
             challenger_dataset, region, last_start_date=class4_last_start_date
         )
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
@@ -307,7 +307,7 @@ def evaluate_metrics(
             for name, (_, kept) in results.items()
             if name in GRIDDED_METRIC_FUNCTION_NAMES and kept is not None
         },
-        matchups=results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1],
+        class4_sums=results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1],
         lagrangian_start_deviations={
             name: kept
             for name, (_, kept) in results.items()

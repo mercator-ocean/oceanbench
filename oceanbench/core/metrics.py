@@ -9,7 +9,7 @@ from datetime import date
 import pandas
 import xarray
 
-from oceanbench.core.classIV import class4_rmsd_and_matchups, class4_rmsd_and_matchups_by_start
+from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
 from oceanbench.core.dataset_utils import Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
 from oceanbench.core.lagrangian_trajectory import (
@@ -101,7 +101,7 @@ def _start_observations_in_region(
 def _class4_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike,
-    keep_matchups: bool,
+    keep_sums: bool,
     last_start_date: date | None = None,
 ) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
     challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
@@ -116,42 +116,40 @@ def _class4_compared_to_observations(
     except ObservationDataUnavailableError as error:
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
     if by_start:
-        return class4_rmsd_and_matchups_by_start(
+        return class4_rmsd_and_sums_by_start(
             challenger_dataset=challenger_dataset,
             start_reference_datasets=start_observations_datasets,
             ocean_mask=ocean_mask(),
             variables=CLASS4_VARIABLES,
-            keep_matchups=keep_matchups,
+            keep_sums=keep_sums,
         )
-    return class4_rmsd_and_matchups(
+    return class4_rmsd_and_sums(
         challenger_dataset=challenger_dataset,
         reference_dataset=observation_dataset,
         ocean_mask=ocean_mask(),
         variables=CLASS4_VARIABLES,
-        keep_matchups=keep_matchups,
+        keep_sums=keep_sums,
     )
 
 
-def class4_rmsd_and_matchups_compared_to_observations(
+def class4_rmsd_and_sums_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     last_start_date: date | None = None,
 ) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
     """
-    The Class IV scores and match-ups. ``last_start_date``, the last start date of the whole evaluation when the
-    challenger holds a part of its start dates, keeps the observations of each start date the ones of the whole
-    evaluation.
+    The Class IV scores and the sums by start date they are computed from. ``last_start_date``, the last start
+    date of the whole evaluation when the challenger holds a part of its start dates, keeps the observations of
+    each start date the ones of the whole evaluation.
     """
-    return _class4_compared_to_observations(
-        challenger_dataset, region, keep_matchups=True, last_start_date=last_start_date
-    )
+    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
 
 
 def rmsd_of_variables_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_matchups=False)[0]
+    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0]
 
 
 def rmsd_of_variables_compared_to_glorys_reanalysis(

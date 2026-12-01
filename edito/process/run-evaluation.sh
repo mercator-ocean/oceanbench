@@ -46,7 +46,7 @@ done
 export NUMBA_CACHE_DIR="${NUMBA_CACHE_DIR:-$WORK_DIRECTORY/numba-cache}"
 
 log "OceanBench EDITO process job, python $(python3 -c 'import platform; print(platform.python_version())'): installing"
-pip_install "${REPOSITORY_DIRECTORY}[viewer]"
+pip_install "${REPOSITORY_DIRECTORY}"
 
 cd "$PROCESS_DIRECTORY"
 trap - EXIT

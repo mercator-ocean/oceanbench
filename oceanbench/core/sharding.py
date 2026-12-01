@@ -39,14 +39,12 @@ import pandas
 import xarray
 
 from oceanbench.core import evaluate, lagrangian_trajectory, rmsd
-from oceanbench.core.classIV import _rmsd_table_from_parts
-from oceanbench.core.classIV_matchups import Class4Matchups
-from oceanbench.core.classIV_support import format_class4_results
+from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import LAGRANGIAN_ROW_LABEL, mean_weekly_lagrangian_deviations
 from oceanbench.core.lead_day_utils import lead_day_labels
-from oceanbench.core.metrics import CLASS4_VARIABLES, MESSAGE_COLUMN
+from oceanbench.core.metrics import MESSAGE_COLUMN
 from oceanbench.core.regions import RegionSpec
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
@@ -68,8 +66,7 @@ START_DATES_FILE = "start-dates.json"
 GRIDDED_DIRECTORY = "gridded-start-scores"
 LAGRANGIAN_FILE = "lagrangian-deviations.json"
 CLASS4_LAST_START_DATE_FILE = "class4-last-start-date.json"
-MATCHUPS_DIRECTORY = "class4-matchups"
-MATCHUPS_INDEX_FILE = "index.json"
+CLASS4_SUMS_FILE = "class4-sums.json"
 
 
 def start_dates(dataset: xarray.Dataset) -> list[str]:
@@ -138,10 +135,30 @@ class StepMarkers(logging.Handler):
 # ---------------------------------------------------------------- shard
 
 
+def _table_document(table: pandas.DataFrame) -> dict:
+    """A score table as JSON, its values exact: a float is written with the digits that read it back unchanged."""
+    flat = table.reset_index()
+    return {
+        "columns": [str(column) for column in flat.columns],
+        "dtypes": [str(dtype) for dtype in flat.dtypes],
+        "values": [flat[column].tolist() for column in flat.columns],
+    }
+
+
+def _table_from_document(document: dict, index_names: list) -> pandas.DataFrame:
+    table = pandas.DataFrame(
+        {
+            column: pandas.Series(values, dtype=dtype)
+            for column, dtype, values in zip(document["columns"], document["dtypes"], document["values"])
+        }
+    )
+    return table.set_index(list(table.columns[: len(index_names)])).rename_axis(index_names)
+
+
 def write_gridded_start_scores(scores: rmsd.GriddedStartScores, directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     for number, table in enumerate(scores.tables):
-        table.reset_index().to_feather(directory / f"{number}.arrow")
+        _write_json(_table_document(table), directory / f"{number}.json")
     scores.missing_fraction_by_forecast.to_netcdf(directory / "missing-fraction-by-forecast.nc")
     _write_json(
         {
@@ -162,9 +179,7 @@ def read_gridded_start_scores(directory: Path) -> rmsd.GriddedStartScores:
     layout = _read_json(directory / "layout.json")
     return rmsd.GriddedStartScores(
         tables=tuple(
-            pandas.read_feather(directory / f"{number}.arrow")
-            .set_index(layout["index_columns"])
-            .rename_axis(layout["index_names"])
+            _table_from_document(_read_json(directory / f"{number}.json"), layout["index_names"])
             for number in range(layout["table_count"])
         ),
         missing_fraction_by_forecast=xarray.load_dataset(directory / "missing-fraction-by-forecast.nc"),
@@ -177,28 +192,30 @@ def read_gridded_start_scores(directory: Path) -> rmsd.GriddedStartScores:
     )
 
 
-def _matchup_parts(matchups: Class4Matchups) -> list[tuple[str, pandas.Timestamp, int, pandas.DataFrame]]:
-    return [
-        (variable, first_day, int(lead_day), part)
-        for variable in matchups.variables()
-        for first_day in matchups.first_days()
-        for lead_day in matchups.lead_days(variable)
-        for part in [matchups.part(variable, lead_day, first_day)]
-        if len(part)
-    ]
+def write_class4_sums(sums: pandas.DataFrame | None, path: Path) -> None:
+    _write_json(
+        (
+            None
+            if sums is None
+            else {
+                "columns": CLASS4_SUM_COLUMNS,
+                "rows": [
+                    [*row[:1], pandas.Timestamp(row[1]).date().isoformat(), *row[2:]]
+                    for row in sums[CLASS4_SUM_COLUMNS].itertuples(index=False, name=None)
+                ],
+            }
+        ),
+        path,
+    )
 
 
-def write_matchups(matchups: Class4Matchups | None, directory: Path) -> None:
-    import pyarrow.feather
-
-    directory.mkdir(parents=True, exist_ok=True)
-    parts = []
-    for variable, first_day, lead_day, part in _matchup_parts(matchups) if matchups is not None else []:
-        file_name = f"{variable}.{first_day.date().isoformat()}.{lead_day}.arrow"
-        pyarrow.feather.write_feather(part.reset_index(drop=True), directory / file_name, compression="zstd")
-        parts.append({"variable": variable, "first_day": first_day.date().isoformat(), "lead_day": lead_day})
-        parts[-1]["file"] = file_name
-    _write_json({"has_matchups": matchups is not None, "parts": parts}, directory / MATCHUPS_INDEX_FILE)
+def read_class4_sums(path: Path) -> pandas.DataFrame | None:
+    document = _read_json(path)
+    if document is None:
+        return None
+    sums = pandas.DataFrame(document["rows"], columns=document["columns"])
+    sums["first_day"] = pandas.to_datetime(sums["first_day"])
+    return sums.astype({"sum_of_squares": float, "scored": int, "count": int, "missing": int})
 
 
 def _particles_sha256(latitudes: numpy.ndarray, longitudes: numpy.ndarray) -> str:
@@ -241,7 +258,7 @@ def write_merge_inputs(
     )
     for name, scores in results.gridded_start_scores.items():
         write_gridded_start_scores(scores, merge_inputs_directory / GRIDDED_DIRECTORY / name)
-    write_matchups(results.matchups, merge_inputs_directory / MATCHUPS_DIRECTORY)
+    write_class4_sums(results.class4_sums, merge_inputs_directory / CLASS4_SUMS_FILE)
     _write_json(
         {
             name: _lagrangian_record(deviations, seeding_start_date)
@@ -314,7 +331,7 @@ class _Shard:
     start_tables: dict[str, rmsd.GriddedStartScores]
     lagrangian: dict
     class4_last_start_date: str
-    matchups_index: dict
+    class4_sums: pandas.DataFrame | None
 
     @property
     def merge_inputs(self) -> Path:
@@ -335,7 +352,7 @@ def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _S
         ),
         lagrangian=_read_json(merge_inputs / LAGRANGIAN_FILE),
         class4_last_start_date=_read_json(merge_inputs / CLASS4_LAST_START_DATE_FILE),
-        matchups_index=_read_json(merge_inputs / MATCHUPS_DIRECTORY / MATCHUPS_INDEX_FILE),
+        class4_sums=read_class4_sums(merge_inputs / CLASS4_SUMS_FILE),
     )
 
 
@@ -469,9 +486,9 @@ def _lagrangian_rows(metric_function_name: str, shards: list[_Shard], lead_days_
     return score_rows(metric_function_name, table.T)
 
 
-def merged_matchups(shards: list[_Shard]) -> Class4Matchups | None:
-    """The match-ups of all the shards, read from their files."""
-    if not any(shard.matchups_index["has_matchups"] for shard in shards):
+def merged_class4_sums(shards: list[_Shard]) -> pandas.DataFrame | None:
+    """The Class IV sums by start date of all the shards, in start date order."""
+    if all(shard.class4_sums is None for shard in shards):
         return None
     last_start_date = shards[-1].start_dates[-1]
     observation_last_start_dates = {shard.class4_last_start_date for shard in shards}
@@ -480,26 +497,19 @@ def merged_matchups(shards: list[_Shard]) -> Class4Matchups | None:
             f"The shards read the Class IV observations up to the start dates {sorted(observation_last_start_dates)}, "
             f"not up to the last start date {last_start_date}"
         )
-    files: dict[tuple[str, int, pandas.Timestamp], Path] = {}
-    for shard in shards:
-        for part in shard.matchups_index["parts"]:
-            key = (part["variable"], int(part["lead_day"]), pandas.Timestamp(part["first_day"]))
-            if key in files:
-                raise ValueError(f"Two shards hold the match-ups of {key}")
-            files[key] = shard.merge_inputs / MATCHUPS_DIRECTORY / part["file"]
-    return Class4Matchups.from_files(files, [variable.key() for variable in CLASS4_VARIABLES])
+    if any(shard.class4_sums is None for shard in shards):
+        raise ValueError("Some shards hold no Class IV sums")
+    sums = pandas.concat([shard.class4_sums for shard in shards], ignore_index=True)
+    if sums.duplicated(["variable", "first_day", "depth_bin", "lead_day"]).any():
+        raise ValueError("Two shards hold the Class IV sums of the same start date")
+    return sums
 
 
-def _class4_rows(matchups: Class4Matchups | None, shards: list[_Shard], lead_days_count: int) -> list[dict]:
-    if matchups is None or not len(matchups):
+def _class4_rows(sums: pandas.DataFrame | None, shards: list[_Shard], lead_days_count: int) -> list[dict]:
+    if sums is None or sums.empty:
         return [row for row in shards[0].document["rows"] if row["reference"] == "observations"]
-    tables = [_rmsd_table_from_parts(matchups, variable) for variable in matchups.variables()]
-    tables = [table for table in tables if not table.empty]
-    if not tables:
-        return []
-    return score_rows(
-        CLASS4_METRIC_FUNCTION_NAME, format_class4_results(pandas.concat(tables, ignore_index=True), lead_days_count)
-    )
+    table = class4_table_from_sums(sums, lead_days_count)
+    return [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
 
 
 def _merged_timings(shards: list[_Shard]) -> dict[str, float]:
@@ -510,13 +520,13 @@ def _merged_timings(shards: list[_Shard]) -> dict[str, float]:
     return timings
 
 
-def _merged_rows(shards: list[_Shard], start_tables: dict, matchups, lead_days_count: int) -> list[dict]:
+def _merged_rows(shards: list[_Shard], start_tables: dict, class4_sums, lead_days_count: int) -> list[dict]:
     rows: list[dict] = []
     for name in METRIC_FUNCTION_NAMES:
         if name in start_tables:
             rows += _gridded_rows(name, start_tables[name])
         elif name == CLASS4_METRIC_FUNCTION_NAME:
-            rows += _class4_rows(matchups, shards, lead_days_count)
+            rows += _class4_rows(class4_sums, shards, lead_days_count)
         elif name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
             rows += _lagrangian_rows(name, shards, lead_days_count)
         elif any(f"{row['metric']}_compared_to_{row['reference']}" == name for row in shards[0].document["rows"]):
@@ -546,13 +556,13 @@ def merge(
     check_shard_sizes([shard.start_dates for shard in shards])
 
     start_tables = _merged_start_tables(shards)
-    matchups = merged_matchups(shards)
+    class4_sums = merged_class4_sums(shards)
     document = {
         **shards[0].document,
         "challenger_code": challenger_python_code,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "timings": _merged_timings(shards),
-        "rows": _merged_rows(shards, start_tables, matchups, lead_days_count),
+        "rows": _merged_rows(shards, start_tables, class4_sums, lead_days_count),
     }
     validate_against_schema(document, f"scores-v{SCORES_SCHEMA_VERSION}")
     Path(output_directory).mkdir(parents=True, exist_ok=True)

@@ -38,7 +38,6 @@ def synthetic_references(monkeypatch, tmp_path):
     monkeypatch.setattr(core_metrics, "glorys_reanalysis_dataset", synthetic_sharding.reference_dataset)
     monkeypatch.setattr(core_metrics, "observations_by_start", synthetic_sharding.observations_by_start)
     monkeypatch.setattr(core_metrics, "CLASS4_VARIABLES", synthetic_class4.VARIABLES)
-    monkeypatch.setattr(sharding, "CLASS4_VARIABLES", synthetic_class4.VARIABLES)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_class4.ocean_mask)
 
 
