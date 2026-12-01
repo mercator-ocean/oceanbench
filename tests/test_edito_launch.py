@@ -102,3 +102,16 @@ def test_a_relaunch_takes_a_new_name_within_the_length_limit():
     name = launch._service_name("ob-", "x" * 80, "12", "merge")
     retried = launch._retry_name(launch._retry_name(name, 1), 2)
     assert retried.endswith("-r2") and "-r1" not in retried and len(retried) <= launch.MAX_SERVICE_NAME_LENGTH
+
+
+def test_a_job_that_dies_on_a_new_node_is_relaunched_after_a_wait(monkeypatch):
+    sleeps, outcomes = [], iter(["failed", "failed", "started"])
+    monkeypatch.setattr(launch.time, "sleep", sleeps.append)
+    monkeypatch.setattr(launch, "_put_job", lambda *_: None)
+    monkeypatch.setattr(launch, "verify_started", lambda _edito, names, _minutes: {n: next(outcomes) for n in names})
+    arguments = argparse.Namespace(
+        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
+    )
+    job = {"name": "ob-glonet-1-shard-1"}
+    assert launch._start_with_retries(None, [job], arguments) == []
+    assert sleeps == [180, 180] and job["name"].endswith("-r2")

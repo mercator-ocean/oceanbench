@@ -39,7 +39,6 @@ PACKAGE_NAME = "generic"
 PACKAGE_VERSION = "1.2.1"
 BUCKET = "oceanbench-bucket"
 SERVICES_FILE_NAME = "_services.json"
-MAX_START_ATTEMPTS = 3
 JOB_CPU = "7200m"
 JOB_MEMORY = "28Gi"
 JOB_CPU_COUNT = 7.2
@@ -423,21 +422,40 @@ def _put_job(edito: Edito, job: dict, arguments: argparse.Namespace) -> None:
 def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Namespace) -> list[str]:
     """A pod on a node that the cluster just added can die in its git clone: launch such a job again under a new name.
 
-    The failed service stays on EDITO with its events. The job dicts are updated with the name that runs.
+    DNS does not work on a new node for its first minutes, so wait before each relaunch. All the checks and waits
+    together stay within --max-start-minutes. The failed service stays on EDITO with its events. The job dicts are
+    updated with the name that runs.
     """
+    deadline = time.monotonic() + 60 * float(arguments.max_start_minutes)
+    wait_minutes = float(arguments.relaunch_wait_minutes)
     to_check = list(jobs)
-    for attempt in range(1, MAX_START_ATTEMPTS + 1):
-        states = verify_started(edito, [job["name"] for job in to_check], float(arguments.verify_minutes))
+    states: dict[str, str] = {}
+    for attempt in range(1, int(arguments.max_relaunches) + 2):
+        remaining = (deadline - time.monotonic()) / 60
+        states.update(
+            verify_started(edito, [job["name"] for job in to_check], min(float(arguments.verify_minutes), remaining))
+        )
         died = [job for job in to_check if states[job["name"]] == "failed"]
-        if not died or attempt == MAX_START_ATTEMPTS:
+        if not died or attempt > int(arguments.max_relaunches):
             break
+        if (deadline - time.monotonic()) / 60 < wait_minutes + 1:
+            print(
+                f"Not relaunching {len(died)} dead job(s): the {arguments.max_start_minutes} min start budget is spent"
+            )
+            break
+        print(
+            f"{len(died)} job(s) died before their process started, probably DNS not ready on a new node:"
+            f" waiting {wait_minutes:g} min before relaunch {attempt} of {arguments.max_relaunches}"
+        )
+        time.sleep(60 * wait_minutes)
         for job in died:
             original = job["name"]
             job["name"] = _retry_name(original, attempt)
             print(f"{original} died before its process started: launching it again as {job['name']}")
             _put_job(edito, job, arguments)
         to_check = died
-    return [f"{name}: {state}" for name, state in states.items() if state not in ("started", "pending")]
+    current = [(job["name"], states.get(job["name"], "not checked")) for job in jobs]
+    return [f"{name}: {state}" for name, state in current if state not in ("started", "pending")]
 
 
 def _retry_name(name: str, attempt: int) -> str:
@@ -598,6 +616,9 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--repository", default="https://github.com/mercator-ocean/oceanbench.git")
         command.add_argument("--branch", default="main")
         command.add_argument("--verify-minutes", default="20", help="how long to watch that the jobs start")
+        command.add_argument("--relaunch-wait-minutes", default="3", help="wait before relaunching a job that died")
+        command.add_argument("--max-relaunches", default="4", help="relaunches of a job that died before its process")
+        command.add_argument("--max-start-minutes", default="45", help="bound on all start checks and waits together")
     for name in ("report", "cleanup"):
         commands.add_parser(name).add_argument("--output-prefix", required=True)
     return parser

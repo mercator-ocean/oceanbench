@@ -84,13 +84,10 @@ on:
         type: string
 permissions:
   contents: read
-concurrency:
-  group: evaluate-on-edito-${{ github.ref }}
-  cancel-in-progress: false
 jobs:
   evaluate-on-edito:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 60
     steps:
       - name: Check out code
         uses: actions/checkout@v4
