@@ -77,6 +77,15 @@ def _write_and_read_back(array: dask.array.Array, path: str) -> dask.array.Array
     return _read_back(path, array)
 
 
+def _why_not_spillable(mld_dataset) -> str:
+    if not isinstance(mld_dataset, xarray.Dataset):
+        return type(mld_dataset).__name__
+    data = _mld_variable(mld_dataset).data
+    if not isinstance(data, dask.array.Array):
+        return "not a dask array"
+    return f"chunks {data.chunks}" if not _uniform_chunks(data) else "no spill directory"
+
+
 def _mld_variable(mld_dataset: xarray.Dataset) -> xarray.DataArray:
     return mld_dataset[Variable.MIXED_LAYER_DEPTH.key()]
 
@@ -243,16 +252,20 @@ class MixedLayerDepthCache:
             return entry
         mld_dataset = compute(reference_dataset)
         if not self._spillable(mld_dataset):
+            reason = _why_not_spillable(mld_dataset)
+            logger.info("reference mixed layer depth not spillable (%s): store and reuse off", reason)
             return mld_dataset
         variable = _mld_variable(mld_dataset)
         start_dimension, lead_dimension = Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()
         if start_dimension not in variable.dims or lead_dimension not in variable.dims:
+            logger.info("reference mixed layer depth has dimensions %s: store and reuse off", variable.dims)
             return mld_dataset
         other_dimensions = [
             dimension for dimension in variable.dims if dimension not in (start_dimension, lead_dimension)
         ]
         ordered = variable.transpose(start_dimension, lead_dimension, *other_dimensions).data
         if ordered.chunks[0] != (1,) * ordered.shape[0] or ordered.chunks[1] != (1,) * ordered.shape[1]:
+            logger.info("reference mixed layer depth start and lead chunks %s: store and reuse off", ordered.chunks[:2])
             return mld_dataset
         first_fields, date_numbers = _valid_date_indices(variable)
         start = perf_counter()
