@@ -146,6 +146,10 @@ TOKEN_REFRESH_SECONDS = 240
 # A read (GET) that fails with a server error or a connection error is tried again after each of these waits.
 GET_RETRY_SECONDS = (5, 10, 20, 40)
 UNKNOWN = "unknown"
+# The watch runs a resume pass this often until every challenger has merged or the run is past its runtime.
+WATCH_INTERVAL_MINUTES = 10.0
+# Relaunches of one job over the whole run, at start and by resume or the watch together (names -r1 to -r4).
+MAX_RUN_RELAUNCHES = 4
 STATE_LABELS = {
     "queued": "queued (waiting for quota)",
     "pending": "not started yet, no quota event seen (check with report)",
@@ -563,6 +567,7 @@ def launch(arguments: argparse.Namespace) -> None:
                 continue
             claimed.append(entry)
             for job in entry["jobs"]:
+                _wave_pause(arguments, len(launched))
                 _put_job(edito, job)
                 launched.append((entry["challenger"], job))
             _write_manifest(client, entry)
@@ -623,6 +628,9 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
             if job["state"] == "failed":
                 job["state"] = _confirmed_failure(edito, job["name"])
         died = [job for job in to_check if job["state"] == "failed"]
+        for job in [job for job in died if len(job.get("dead_names", [])) >= int(arguments.max_relaunches)]:
+            _warn(f"{job['name']}: died at start after {len(job['dead_names'])} relaunches, not relaunched again")
+            died.remove(job)
         if not died or attempt > int(arguments.max_relaunches):
             break
         if (deadline - time.monotonic()) / 60 < wait_minutes + 1:
@@ -999,6 +1007,14 @@ def resume(arguments: argparse.Namespace) -> None:
     edito = Edito(arguments.project, arguments.region)
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
         _mask(os.environ.get(name, ""))
+    failures = _resume_pass(arguments, client, edito, base)
+    if failures:
+        sys.exit("Jobs that did not start:\n" + "\n".join(failures))
+
+
+def _resume_pass(arguments: argparse.Namespace, client, edito, base: str) -> list[str]:
+    """One resume over the output prefix; the jobs that did not start. A job relaunched ``--max-relaunches`` times
+    over the whole run (at start or by resume) is left as it is."""
     listing = _list(client, base)
     relaunched = []
     touched: list[tuple[str, dict]] = []
@@ -1017,6 +1033,9 @@ def resume(arguments: argparse.Namespace) -> None:
             # The listing is from the start of resume: a job may have finished since, and its relaunch would clear it.
             if _key_exists(client, BUCKET, job["success_key"]):
                 print(f"{job['name']}: finished since the listing, left alone")
+                continue
+            if len(job["dead_names"]) >= int(getattr(arguments, "max_relaunches", MAX_RUN_RELAUNCHES)):
+                _warn(f"{job['name']}: ended without success after {len(job['dead_names'])} relaunches, given up")
                 continue
             _relaunch(edito, job)
             changed = True
@@ -1055,8 +1074,104 @@ def resume(arguments: argparse.Namespace) -> None:
     finally:
         save_manifests()
     print(f"{len(relaunched)} job(s) launched again under {base}/")
-    if failures:
-        sys.exit("Jobs that did not start:\n" + "\n".join(failures))
+    return failures
+
+
+def run_state(client, base: str) -> tuple[list[tuple[str, str, str]], bool]:
+    """Each challenger of the run with its state (merged, done, running or given up) and its result path, and
+    whether the watch can stop: every challenger merged, or nothing left that a pass could still launch."""
+    listing = _list(client, base)
+    rows, open_ = [], False
+    for key, manifest, _launched_at in _manifests(client, listing):
+        challenger = key.rsplit("/", 1)[0]
+        sharded = any(job["inputs"].get("MODE") == "shard" for job in manifest["jobs"])
+        merged = f"{challenger}/merged/{COMPARISON_FILE_NAME}"
+        if merged in listing or (not sharded and not _unfinished(listing, manifest)):
+            rows.append((challenger, "merged", f"s3://{BUCKET}/{challenger}/merged/"))
+            continue
+        unfinished = _unfinished(listing, manifest)
+        given_up = [job["name"] for job in unfinished if len(job["dead_names"]) >= MAX_RUN_RELAUNCHES]
+        if unfinished and len(given_up) == len(unfinished):
+            rows.append((challenger, "given up: " + ", ".join(given_up), f"s3://{BUCKET}/{challenger}/"))
+            continue
+        open_ = True
+        done = len(manifest["jobs"]) - len(unfinished)
+        rows.append(
+            (challenger, f"running, {done} of {len(manifest['jobs'])} jobs done", f"s3://{BUCKET}/{challenger}/")
+        )
+    return rows, not open_
+
+
+def _watch_summary(base: str, rows: list[tuple[str, str, str]], finished: bool) -> None:
+    lines = [
+        "## Evaluate on EDITO: watch",
+        "",
+        (
+            "Every challenger has ended."
+            if finished
+            else "The watch stopped before the end: run action `watch` (or `report`) on this output prefix later."
+        ),
+        "",
+        "| Challenger | State | Results |",
+        "|---|---|---|",
+        *(f"| `{challenger}` | {state} | `{path}` |" for challenger, state, path in rows),
+        "",
+        f"Action `report` with output prefix `{base}` gathers the comparisons with main; `cleanup` then deletes the"
+        " services.",
+    ]
+    _write_summary("\n".join(lines) + "\n")
+
+
+def _set_output(name: str, value: str) -> None:
+    path = os.environ.get("GITHUB_OUTPUT")
+    if path:
+        with open(path, "a", encoding="utf-8") as output:
+            output.write(f"{name}={value}\n")
+
+
+def _run_deadline(client, base: str) -> float:
+    """The time after which the watch stops: the first launch of the run plus its job runtime and one hour."""
+    manifests = _manifests(client, _list(client, base))
+    if not manifests:
+        return time.time()
+    first = min(float(manifest.get("launched_at") or launched_at) for _key, manifest, launched_at in manifests)
+    hours = max(
+        float(job["inputs"].get("MAX_RUNTIME_HOURS") or 12)
+        for _key, manifest, _ in manifests
+        for job in manifest["jobs"]
+    )
+    return first + 3600 * (hours + 1)
+
+
+def watch(arguments: argparse.Namespace) -> None:
+    """Run a resume pass every few minutes until every challenger has merged (or given up), the run is past its
+    runtime, or this call has run ``--for-minutes``. EDITO and S3 errors only skip a pass: the watch never fails.
+    Writes ``finished=true|false`` to the GitHub step outputs, and the state of each challenger to the summary."""
+    base = _dev_prefix(arguments.output_prefix)
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
+        _mask(os.environ.get(name, ""))
+    stop = time.monotonic() + 60 * float(arguments.for_minutes)
+    client, edito, deadline, rows, finished = None, None, None, [], False
+    while True:
+        try:
+            client = client or _s3_client()
+            edito = edito or Edito(arguments.project, arguments.region)
+            deadline = deadline or _run_deadline(client, base)
+            rows, finished = run_state(client, base)
+            if finished or time.time() > deadline:
+                break
+            failures = _resume_pass(arguments, client, edito, base)
+            if failures:
+                _warn("not started yet, the next pass checks them again: " + "; ".join(failures))
+        except (Exception, SystemExit) as error:  # noqa: BLE001 (a transient EDITO or S3 error only skips a pass)
+            _warn(f"watch pass skipped: {type(error).__name__}: {error}")
+        if time.monotonic() + 60 * float(arguments.interval_minutes) > stop:
+            break
+        time.sleep(60 * float(arguments.interval_minutes))
+    past_deadline = deadline is not None and time.time() > deadline
+    _watch_summary(base, rows, finished)
+    _set_output("finished", "true" if finished or past_deadline else "false")
+    print(f"watch: {'every challenger has ended' if finished else 'stopped before the end'}")
 
 
 def cleanup(arguments: argparse.Namespace) -> None:
@@ -1086,11 +1201,22 @@ def cleanup(arguments: argparse.Namespace) -> None:
                     print(f"kept service {name}: no merged comparison yet")
 
 
-def _start_arguments(command: argparse.ArgumentParser) -> None:
-    command.add_argument("--verify-minutes", default="20", help="how long to watch that the jobs start")
+def _wave_pause(arguments: argparse.Namespace, launched: int) -> None:
+    """Pause after each wave of launches: the nodes the cluster adds then take their pods a few at a time, which
+    avoids the OutOfcpu of pods placed on a node still starting."""
+    wave, pause = int(getattr(arguments, "wave_size", 10)), float(getattr(arguments, "wave_pause_seconds", 0))
+    if pause and launched and launched % wave == 0:
+        print(f"{launched} jobs launched: pausing {pause:.0f} s", flush=True)
+        time.sleep(pause)
+
+
+def _start_arguments(command: argparse.ArgumentParser, verify_minutes="20", max_start_minutes="45") -> None:
+    command.add_argument("--verify-minutes", default=verify_minutes, help="how long to watch that the jobs start")
     command.add_argument("--relaunch-wait-minutes", default="3", help="wait before relaunching a job that died")
-    command.add_argument("--max-relaunches", default="4", help="relaunches of a job that died before its process")
-    command.add_argument("--max-start-minutes", default="45", help="bound on all start checks and waits together")
+    command.add_argument(
+        "--max-relaunches", default=str(MAX_RUN_RELAUNCHES), help="relaunches of a job over the whole run"
+    )
+    command.add_argument("--max-start-minutes", default=max_start_minutes, help="bound on the start checks and waits")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -1116,10 +1242,17 @@ def _parser() -> argparse.ArgumentParser:
             default=DEFAULT_MLD_STORE,
             help="S3 prefix of the stored reference mixed layer depth fields (empty: compute them in each job)",
         )
+        command.add_argument("--wave-size", default="10", help="jobs launched before each pause")
+        command.add_argument("--wave-pause-seconds", default="45", help="pause between two waves of launches")
         _start_arguments(command)
     command = commands.add_parser("resume")
     command.add_argument("--output-prefix", required=True)
     _start_arguments(command)
+    command = commands.add_parser("watch")
+    command.add_argument("--output-prefix", required=True)
+    command.add_argument("--for-minutes", default="340", help="how long this call watches (a GitHub job: 6 h at most)")
+    command.add_argument("--interval-minutes", default=str(WATCH_INTERVAL_MINUTES), help="minutes between passes")
+    _start_arguments(command, verify_minutes="5", max_start_minutes="15")
     for name in ("report", "cleanup"):
         commands.add_parser(name).add_argument("--output-prefix", required=True)
     return parser
@@ -1136,6 +1269,8 @@ def main() -> None:
         report(arguments)
     elif arguments.command == "resume":
         resume(arguments)
+    elif arguments.command == "watch":
+        watch(arguments)
     else:
         cleanup(arguments)
 

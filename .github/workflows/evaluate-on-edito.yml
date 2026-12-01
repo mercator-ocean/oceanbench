@@ -49,17 +49,18 @@ on:
           - global
           - ibi
       action:
-        description: 'launch the jobs; report gathers the comparisons with main of an output prefix and lists dead shards; resume launches again the jobs of an output prefix with no marker and no live service; cleanup deletes the services of an output prefix that succeeded.'
+        description: 'launch the jobs, then watch them: a resume pass every 10 min relaunches the jobs that died until every challenger has merged; watch only watches an output prefix; report gathers the comparisons with main of an output prefix and lists dead shards; resume launches again the jobs of an output prefix with no marker and no live service; cleanup deletes the services of an output prefix that succeeded.'
         required: false
         default: launch
         type: choice
         options:
           - launch
+          - watch
           - report
           - resume
           - cleanup
       output_prefix:
-        description: 'Output prefix in oceanbench-bucket, under dev/. Empty on launch gives dev/benchmark/edito-button/<branch>/<run number>-<attempt>. Required by report, resume and cleanup.'
+        description: 'Output prefix in oceanbench-bucket, under dev/. Empty on launch gives dev/benchmark/edito-button/<branch>/<run number>-<attempt>. Required by watch, report, resume and cleanup.'
         required: false
         default: ''
         type: string
@@ -86,7 +87,17 @@ jobs:
     # Launching every challenger (73 jobs) and watching them start takes up to --max-start-minutes (45) plus the
     # launches themselves.
     timeout-minutes: 120
+    outputs:
+      output_prefix: ${{ steps.prefix.outputs.output_prefix }}
     steps:
+      - name: Output prefix
+        id: prefix
+        env:
+          OUTPUT_PREFIX: ${{ inputs.output_prefix }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: echo "output_prefix=${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - name: Check out code
         uses: actions/checkout@v4
       - name: Install boto3
@@ -106,7 +117,7 @@ jobs:
           REGION: ${{ inputs.region }}
           SHARDS: ${{ inputs.shards }}
           JOB_PREFIX: ${{ inputs.job_prefix }}
-          OUTPUT_PREFIX: ${{ inputs.output_prefix }}
+          OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
           MAX_RUNTIME_HOURS: ${{ inputs.max_runtime_hours }}
           MLD_STORE: ${{ inputs.mld_store }}
           BRANCH: ${{ github.ref_name }}
@@ -122,13 +133,45 @@ jobs:
               python3 edito/process/launch.py report --output-prefix "$OUTPUT_PREFIX" ;;
             resume)
               python3 edito/process/launch.py resume --output-prefix "$OUTPUT_PREFIX" ;;
+            watch)
+              echo "The watch job watches $OUTPUT_PREFIX" ;;
             *)
               if [ "$SCOPE" = "quick test" ]; then launch_scope=quick; else launch_scope=year; fi
               python3 edito/process/launch.py --job-prefix "$JOB_PREFIX" launch \
                 --challengers "$CHALLENGER" --shards "$SHARDS" --scope "$launch_scope" \
                 --evaluation-region "${REGION:-global}" \
-                --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" \
+                --output-prefix "$OUTPUT_PREFIX" \
                 --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
                 --max-runtime-hours "$MAX_RUNTIME_HOURS" --mld-store "$MLD_STORE" \
                 --repository "$REPOSITORY" --branch "$BRANCH" --commit "$COMMIT" ;;
           esac
+  watch:
+    # A resume pass every 10 min relaunches the jobs that died (at start or later) until every challenger has merged
+    # or the run is past max_runtime_hours plus 1 h; each job is relaunched 4 times at most over the run. A GitHub job
+    # stops at 6 h, so the watch runs in parts one after the other; a part that finds the run ended stops at once. It
+    # also runs after a launch that failed, since some jobs may have started.
+    needs: evaluate-on-edito
+    if: ${{ !cancelled() && (inputs.action == 'launch' || inputs.action == 'watch') && needs.evaluate-on-edito.outputs.output_prefix != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Install boto3
+        run: python3 -m pip install --quiet boto3
+      - name: Watch
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix }}
+        run: python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 340

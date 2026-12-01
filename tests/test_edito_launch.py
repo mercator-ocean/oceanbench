@@ -952,3 +952,80 @@ def test_every_job_is_told_its_own_name(monkeypatch):
     body = launch._launch_body("ob-a-r1", {"MODE": "shard"}, "https://x/repo.git", "b")
     inputs = {item["name"]: item["value"] for item in body["options"]["processInputs"]}
     assert inputs == {"MODE": "shard", "JOB_NAME": "ob-a-r1"}
+
+
+def test_resume_gives_up_on_a_job_relaunched_four_times_over_the_run(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    manifest = launch.read_manifest(s3, manifest_key)
+    name = manifest["jobs"][1]["name"]
+    manifest["jobs"][1]["dead_names"] = [name, f"{name}-r1", f"{name}-r2", f"{name}-r3"]
+    s3.put_object(Bucket=launch.BUCKET, Key=manifest_key, Body=launch.json.dumps(manifest).encode())
+    s3.times[manifest_key] = now - 4 * 3600
+    assert _resume(monkeypatch, s3, services=[name], states={name: "failed"}) == []
+
+
+def test_start_does_not_relaunch_a_job_past_the_run_cap(monkeypatch):
+    monkeypatch.setattr(launch, "verify_started", lambda _edito, _names, _minutes: {"ob-x-r4": "died"})
+    monkeypatch.setattr(launch.time, "sleep", lambda _s: None)
+    put = []
+    monkeypatch.setattr(launch, "_put_job", lambda _e, job: put.append(job["name"]))
+    arguments = argparse.Namespace(
+        verify_minutes="1", relaunch_wait_minutes="0", max_relaunches="4", max_start_minutes="45"
+    )
+    job = {"name": "ob-x-r4", "inputs": {}, "dead_names": ["ob-x", "ob-x-r1", "ob-x-r2", "ob-x-r3"]}
+    launch._start_with_retries(_StubEdito(states={"ob-x-r4": "failed"}), [job], arguments)
+    assert put == []
+
+
+def _watch(monkeypatch, s3, tmp_path, passes):
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito())
+    monkeypatch.setattr(launch, "_resume_pass", lambda *_: next(passes)())
+    clock = [0.0]
+    monkeypatch.setattr(launch.time, "monotonic", lambda: clock[0])
+    monkeypatch.setattr(launch.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
+    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    arguments = argparse.Namespace(
+        output_prefix="dev/benchmark/test", project="p", region="r", for_minutes="100", interval_minutes="10"
+    )
+    launch.watch(arguments)
+    return (tmp_path / "out").read_text(), (tmp_path / "summary").read_text()
+
+
+def test_watch_survives_errors_and_stops_once_every_challenger_has_merged(monkeypatch, tmp_path):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    merged = f"{entry['prefix']}/merged/{launch.COMPARISON_FILE_NAME}"
+
+    def broken():
+        raise RuntimeError("EDITO 503")
+
+    def merges():
+        s3.objects[merged] = b"{}"
+        return []
+
+    def exits():
+        raise SystemExit("S3 down")
+
+    calls = iter([broken, exits, merges])
+    output, summary = _watch(monkeypatch, s3, tmp_path, calls)
+    assert output == "finished=true\n"
+    assert f"s3://{launch.BUCKET}/{entry['prefix']}/merged/" in summary and "| merged |" in summary
+
+
+def test_watch_stops_after_its_time_and_says_the_run_is_not_finished(monkeypatch, tmp_path):
+    now = launch.time.time()
+    _entry, s3, _ = _resume_bucket(now)
+    output, summary = _watch(monkeypatch, s3, tmp_path, iter([lambda: []] * 20))
+    assert output == "finished=false\n" and "running, 1 of 2 jobs done" in summary
+
+
+def test_launch_pauses_between_waves(monkeypatch):
+    pauses = []
+    monkeypatch.setattr(launch.time, "sleep", pauses.append)
+    arguments = argparse.Namespace(wave_size="2", wave_pause_seconds="30")
+    for launched in range(5):
+        launch._wave_pause(arguments, launched)
+    assert pauses == [30.0, 30.0]
