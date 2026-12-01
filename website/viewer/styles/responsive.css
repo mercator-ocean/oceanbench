@@ -123,3 +123,10 @@ SPDX-License-Identifier: EUPL-1.2
   }
   .drawer-right .drawer-tab::before { content: "\2715"; }
 }
+
+/* 320 px phones: the header buttons pushed About 11 px off screen. Tighten the bar. */
+@media (max-width: 359px) {
+  .app-bar { padding: var(--s1) var(--s2); }
+  .header-utility { gap: 0; }
+  .header-utility .ghost-button { padding: 0 var(--s1); }
+}

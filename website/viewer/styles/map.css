@@ -297,6 +297,7 @@ SPDX-License-Identifier: EUPL-1.2
   border: 0;
 }
 .dock-lead input[type="range"]:focus-visible { outline: var(--focus-width) solid var(--accent); outline-offset: var(--focus-width); }
+.panel-field:focus-visible { outline: var(--focus-width) solid var(--accent); outline-offset: calc(-1 * var(--focus-width)); }
 .dock-lead .lead-value {
   white-space: nowrap;
   min-width: var(--ob-viewer-lead-value-width);
@@ -392,6 +393,7 @@ SPDX-License-Identifier: EUPL-1.2
 }
 .status:empty { display: none; }
 .status.error { color: var(--error); }
+.status-retry { margin-right: 0.2em; padding: 0 0.5em; font: inherit; color: inherit; background: transparent; border: 1px solid currentColor; border-radius: 3px; cursor: pointer; }
 
 /* ---- name strip: a series-coloured top edge and the dataset name, full pane width ---- */
 .panel-head { display: none !important; }
