@@ -30,7 +30,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from edito_job import COMPARISON_FILE_NAME, DONE_MARKER, shard_sizes  # noqa: E402
+from edito_job import COMPARISON_FILE_NAME, DONE_MARKER, FAILED_MARKER, shard_sizes  # noqa: E402
 
 AUTH_URL = "https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-connect/token"
 API_URL = "https://datalab.dive.edito.eu/api"
@@ -39,9 +39,11 @@ PACKAGE_NAME = "generic"
 PACKAGE_VERSION = "1.2.1"
 BUCKET = "oceanbench-bucket"
 SERVICES_FILE_NAME = "_services.json"
+CLAIM_FILE_NAME = "_LAUNCH_CLAIM"
 JOB_CPU = "7200m"
 JOB_MEMORY = "28Gi"
 JOB_CPU_COUNT = 7.2
+JOB_MEMORY_GIB = 28.0
 START_DATES = tuple(
     f"2024-{month:02d}-{day:02d}"
     for month, day in (
@@ -103,6 +105,9 @@ QUICK_TEST_START_COUNT = 4
 TWELFTH_DEGREE_SHARDS = 4
 OTHER_SHARDS = 1
 MAX_SERVICE_NAME_LENGTH = 50
+MAX_JOB_PREFIX_LENGTH = 12
+# One 1/12 degree start date takes about 18 h / 52 in one job (README, Size).
+TWELFTH_DEGREE_HOURS_PER_START = 18 / 52
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 
 
@@ -183,11 +188,16 @@ class Edito:
         status, payload = self.call("GET", "/my-lab/app?serviceId=" + urllib.parse.quote(name))
         return str(payload.get("status", "")) if status == 200 and isinstance(payload, dict) else f"HTTP {status}"
 
-    def free_cpu(self) -> float:
+    def free_resources(self) -> tuple[float, float]:
+        """The CPUs and the memory (GiB) left in the project quota, read now."""
         status, quota = self.call("GET", "/my-lab/quota")
         if status != 200 or not isinstance(quota, dict):
             sys.exit(f"Cannot read the project quota (HTTP {status})")
-        return _cpu(quota["spec"]["requests.cpu"]) - _cpu(quota["usage"]["requests.cpu"])
+        spec, usage = quota["spec"], quota["usage"]
+        cpu = _cpu(spec["requests.cpu"]) - _cpu(usage.get("requests.cpu", 0))
+        if "requests.memory" not in spec:
+            return cpu, float("inf")
+        return cpu, _gibibytes(spec["requests.memory"]) - _gibibytes(usage.get("requests.memory", 0))
 
     def services(self) -> list[dict]:
         status, payload = self.call("GET", "/my-lab/services")
@@ -199,6 +209,29 @@ class Edito:
 def _cpu(value) -> float:
     text = str(value)
     return float(text[:-1]) / 1000 if text.endswith("m") else float(text)
+
+
+_MEMORY_UNITS = {"Ki": 2**10, "Mi": 2**20, "Gi": 2**30, "Ti": 2**40, "k": 1e3, "M": 1e6, "G": 1e9, "T": 1e12}
+
+
+def _gibibytes(value) -> float:
+    """A Kubernetes memory quantity in GiB."""
+    text = str(value)
+    for unit, factor in sorted(_MEMORY_UNITS.items(), key=lambda item: -len(item[0])):
+        if text.endswith(unit):
+            return float(text[: -len(unit)]) * factor / 2**30
+    return float(text) / 2**30
+
+
+def job_prefix(text: str) -> str:
+    """The service name prefix: lowercase letters, digits and dashes, starting with a letter, at most 12 characters."""
+    prefix = text.strip().lower()
+    if not re.fullmatch(r"[a-z][a-z0-9-]{0,%d}" % (MAX_JOB_PREFIX_LENGTH - 1), prefix):
+        sys.exit(
+            f"The job prefix {text!r} must start with a letter and hold at most {MAX_JOB_PREFIX_LENGTH}"
+            " lowercase letters, digits and dashes"
+        )
+    return prefix
 
 
 def _service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) -> str:
@@ -252,6 +285,7 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
     start_dates = selected_start_dates(arguments.scope)
     start_count = None if arguments.scope == "year" else len(start_dates)
     base = _dev_prefix(arguments.output_prefix)
+    name_prefix = job_prefix(arguments.job_prefix)
     challengers = []
     for challenger in _challengers(arguments.challengers):
         shard_count = (
@@ -260,6 +294,14 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             else (TWELFTH_DEGREE_SHARDS if is_twelfth_degree(challenger) else OTHER_SHARDS)
         )
         sizes = shard_sizes(len(start_dates), shard_count)
+        if is_twelfth_degree(challenger):
+            hours = max(sizes) * TWELFTH_DEGREE_HOURS_PER_START
+            if hours > float(arguments.max_runtime_hours):
+                sys.exit(
+                    f"{challenger} in {len(sizes)} shard(s) needs about {hours:.0f} h per job, over"
+                    f" max_runtime_hours={arguments.max_runtime_hours}: choose more shards (auto gives"
+                    f" {TWELFTH_DEGREE_SHARDS})"
+                )
         prefix = f"{base}/{challenger}"
         common = {
             "CHALLENGER": challenger,
@@ -271,15 +313,13 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             inputs = {**common, "MODE": "evaluate", "OUTPUT_PREFIX": f"{prefix}/merged", "COMPARE_WITH_MAIN": "true"}
             if start_count:
                 inputs["START_COUNT"] = str(start_count)
-            jobs.append(
-                {"name": _service_name(arguments.job_prefix, challenger, arguments.run_id, "all"), "inputs": inputs}
-            )
+            jobs.append({"name": _service_name(name_prefix, challenger, arguments.run_id, "all"), "inputs": inputs})
         else:
             shard_prefixes = [f"{prefix}/shards/shard-{index + 1}" for index in range(len(sizes))]
             for index, group in enumerate(_start_groups(start_dates, sizes)):
                 jobs.append(
                     {
-                        "name": _service_name(arguments.job_prefix, challenger, arguments.run_id, f"s{index + 1}"),
+                        "name": _service_name(name_prefix, challenger, arguments.run_id, f"s{index + 1}"),
                         "starts": len(group),
                         "inputs": {
                             **common,
@@ -305,7 +345,7 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
                 merge_inputs["START_COUNT"] = str(start_count)
             jobs.append(
                 {
-                    "name": _service_name(arguments.job_prefix, challenger, arguments.run_id, "merge"),
+                    "name": _service_name(name_prefix, challenger, arguments.run_id, "merge"),
                     "inputs": merge_inputs,
                 }
             )
@@ -368,40 +408,72 @@ def _prefix_holds_objects(client, prefix: str) -> bool:
     return bool(client.list_objects_v2(Bucket=BUCKET, Prefix=prefix.rstrip("/") + "/", MaxKeys=1).get("KeyCount"))
 
 
+def _object_exists(client, key: str) -> bool:
+    """Whether the object ``key`` itself exists (not a key that merely starts with it)."""
+    response = client.list_objects_v2(Bucket=BUCKET, Prefix=key, MaxKeys=1)
+    return any(entry["Key"] == key for entry in response.get("Contents", []))
+
+
+def _claim(client, prefix: str, run_id: str) -> bool:
+    """Write the claim object of a challenger prefix; False when another launch holds it or the prefix has files.
+
+    The write is conditional (``If-None-Match: *``) where the store supports it, so two launches racing on the same
+    prefix cannot both win; the listing before it covers a store that ignores the condition.
+    """
+    if _prefix_holds_objects(client, prefix):
+        return False
+    try:
+        client.put_object(
+            Bucket=BUCKET, Key=f"{prefix}/{CLAIM_FILE_NAME}", Body=f"run {run_id}\n".encode(), IfNoneMatch="*"
+        )
+    except Exception as error:
+        if "PreconditionFailed" in str(error) or "ConditionalRequestConflict" in str(error):
+            return False
+        raise
+    return True
+
+
 def launch(arguments: argparse.Namespace) -> None:
     challengers = plan(arguments)
     edito = Edito(arguments.project, arguments.region)
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
         _mask(os.environ.get(name, ""))
     client = _s3_client()
-    budget = min(float(arguments.max_cpu), edito.free_cpu())
     existing = {service.get("id") for service in edito.services()}
-    print(f"CPU budget: {budget:.1f} (free in the project quota, at most max_cpu={arguments.max_cpu})")
-    launched, skipped = [], []
+    launched, over_budget, refused = [], [], []
+    used_cpu = 0.0
     for entry in challengers:
-        cpu = len(entry["jobs"]) * JOB_CPU_COUNT
-        if cpu > budget + 1e-9:
-            skipped.append((entry["challenger"], f"needs {cpu:.1f} CPU, {budget:.1f} left"))
-            continue
-        if _prefix_holds_objects(client, entry["prefix"]):
-            skipped.append((entry["challenger"], f"s3://{BUCKET}/{entry['prefix']}/ is not empty"))
+        cpu, memory = len(entry["jobs"]) * JOB_CPU_COUNT, len(entry["jobs"]) * JOB_MEMORY_GIB
+        free_cpu, free_memory = edito.free_resources()
+        budget = min(float(arguments.max_cpu) - used_cpu, free_cpu)
+        if cpu > budget + 1e-9 or memory > free_memory + 1e-9:
+            over_budget.append(
+                (
+                    entry["challenger"],
+                    f"needs {cpu:.1f} CPU and {memory:.0f} GiB; {budget:.1f} CPU (max_cpu {arguments.max_cpu})"
+                    f" and {free_memory:.0f} GiB free",
+                )
+            )
             continue
         clashes = [job["name"] for job in entry["jobs"] if job["name"] in existing]
         if clashes:
-            skipped.append((entry["challenger"], f"services already exist: {', '.join(clashes)}"))
+            refused.append((entry["challenger"], f"services already exist: {', '.join(clashes)}"))
+            continue
+        if not _claim(client, entry["prefix"], arguments.run_id):
+            refused.append((entry["challenger"], f"s3://{BUCKET}/{entry['prefix']}/ is not empty or claimed"))
             continue
         for job in entry["jobs"]:
             _put_job(edito, job, arguments)
             launched.append((entry["challenger"], job))
-        budget -= cpu
+        used_cpu += cpu
     failures = _start_with_retries(edito, [job for _, job in launched], arguments)
     for entry in challengers:
         if any(job in (launched_job for _, launched_job in launched) for job in entry["jobs"]):
             _write_manifest(client, entry)
-    _summary(arguments, challengers, launched, skipped)
+    _summary(arguments, challengers, launched, over_budget, refused)
     if failures:
         sys.exit("Jobs that did not start:\n" + "\n".join(failures))
-    if skipped:
+    if refused or not launched:
         sys.exit(1)
 
 
@@ -446,12 +518,21 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
         time.sleep(60 * wait_minutes)
         for job in died:
             original = job["name"]
+            job.setdefault("dead_names", []).append(original)
             job["name"] = _retry_name(original, attempt)
             print(f"{original} died before its process started: launching it again as {job['name']}")
             _put_job(edito, job, arguments)
         to_check = died
     current = [(job["name"], states.get(job["name"], "not checked")) for job in jobs]
-    return [f"{name}: {state}" for name, state in current if state not in ("started", "pending")]
+    return [
+        (
+            f"{name}: not started after the {arguments.verify_minutes} min check (still pending, no node or quota)"
+            if state == "pending"
+            else f"{name}: {state}"
+        )
+        for name, state in current
+        if state != "started"
+    ]
 
 
 def _retry_name(name: str, attempt: int) -> str:
@@ -506,7 +587,11 @@ def _success_key(prefix: str, job: dict) -> str:
 
 def _write_manifest(client, entry: dict) -> None:
     """The services of a challenger and the object each writes on success: cleanup deletes only those."""
-    manifest = {job["name"]: _success_key(entry["prefix"], job) for job in entry["jobs"]}
+    manifest = {
+        name: _success_key(entry["prefix"], job)
+        for job in entry["jobs"]
+        for name in [*job.get("dead_names", []), job["name"]]
+    }
     client.put_object(Bucket=BUCKET, Key=_manifest_key(entry["prefix"]), Body=json.dumps(manifest, indent=2).encode())
 
 
@@ -526,7 +611,7 @@ def _write_summary(text: str) -> None:
             file.write(text)
 
 
-def _summary(arguments, challengers, launched, skipped) -> None:
+def _summary(arguments, challengers, launched, over_budget, refused) -> None:
     lines = [
         "## Evaluate on EDITO",
         "",
@@ -541,8 +626,17 @@ def _summary(arguments, challengers, launched, skipped) -> None:
             f"| {challenger} | `{job['name']}` | {inputs['MODE']} | {_starts_label(inputs)} "
             f"| `s3://{BUCKET}/{inputs['OUTPUT_PREFIX']}/` |"
         )
-    for challenger, reason in skipped:
+    for challenger, reason in refused:
         lines.append(f"| {challenger} | not launched: {reason} | | | |")
+    for challenger, reason in over_budget:
+        lines.append(f"| {challenger} | not launched, over the CPU or memory budget: {reason} | | | |")
+    if over_budget:
+        lines += [
+            "",
+            f"**{len(over_budget)} challenger(s) not launched for lack of CPU or memory:**"
+            f" {', '.join(challenger for challenger, _ in over_budget)}."
+            " Run the workflow again for them once these jobs are done.",
+        ]
     lines += [
         "",
         "The scores file and `comparison-with-main.md` of each challenger end up under"
@@ -565,6 +659,14 @@ def report(arguments: argparse.Namespace) -> None:
     )
     sections = [client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode() for key in keys]
     header = f"## Evaluate on EDITO: comparison with main\n\n`s3://{BUCKET}/{base}/`, {len(keys)} challengers done.\n\n"
+    failed = sorted(
+        entry["Key"]
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=base + "/")
+        for entry in page.get("Contents", [])
+        if entry["Key"].endswith("/" + FAILED_MARKER)
+    )
+    if failed:
+        header += "Failed shards: " + ", ".join(f"`{key}`" for key in failed) + "\n\n"
     _write_summary(header + "\n".join(sections))
     if not keys:
         sys.exit("No comparison yet: the jobs are still running or failed (see their logs on EDITO)")
@@ -587,7 +689,7 @@ def cleanup(arguments: argparse.Namespace) -> None:
         for name, success_key in services.items():
             if name not in existing:
                 continue
-            if _prefix_holds_objects(client, success_key):
+            if _object_exists(client, success_key):
                 status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
                 print(f"deleted succeeded service {name} (HTTP {status})")
             else:
@@ -598,7 +700,7 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="launch")
     parser.add_argument("--project", default="project-oceanbench")
     parser.add_argument("--region", default="WAW3-1")
-    parser.add_argument("--job-prefix", default="ob-")
+    parser.add_argument("--job-prefix", default="ob-", help="service name prefix, at most 12 of [a-z0-9-]")
     commands = parser.add_subparsers(dest="command", required=True)
     for name in ("plan", "launch"):
         command = commands.add_parser(name)

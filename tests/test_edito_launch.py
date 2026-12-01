@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -115,3 +116,181 @@ def test_a_job_that_dies_on_a_new_node_is_relaunched_after_a_wait(monkeypatch):
     job = {"name": "ob-glonet-1-shard-1"}
     assert launch._start_with_retries(None, [job], arguments) == []
     assert sleeps == [180, 180] and job["name"].endswith("-r2")
+
+
+class _StubS3:
+    """An in-memory bucket with the calls launch.py makes."""
+
+    def __init__(self, objects=None):
+        self.objects = dict(objects or {})
+
+    def list_objects_v2(self, Bucket, Prefix, MaxKeys=1000):
+        keys = sorted(key for key in self.objects if key.startswith(Prefix))[:MaxKeys]
+        return {"KeyCount": len(keys), "Contents": [{"Key": key} for key in keys]}
+
+    def get_paginator(self, _name):
+        stub = self
+
+        class _Paginator:
+            def paginate(self, Bucket, Prefix):
+                yield stub.list_objects_v2(Bucket, Prefix)
+
+        return _Paginator()
+
+    def get_object(self, Bucket, Key):
+        import io
+
+        return {"Body": io.BytesIO(self.objects[Key])}
+
+    def put_object(self, Bucket, Key, Body, IfNoneMatch=None, **_):
+        if IfNoneMatch == "*" and Key in self.objects:
+            raise RuntimeError("An error occurred (PreconditionFailed)")
+        self.objects[Key] = Body
+
+
+class _StubEdito:
+    def __init__(self, services=(), free=(128.0, 512.0)):
+        self.deleted, self.launched, self.free = [], [], free
+        self._services = list(services)
+
+    def services(self):
+        return [{"id": name} for name in self._services]
+
+    def free_resources(self):
+        return self.free
+
+    def call(self, method, path, body=None):
+        if method == "DELETE":
+            self.deleted.append(path.rsplit("=", 1)[1])
+        return 200, {}
+
+
+def test_cleanup_deletes_the_succeeded_services_only(monkeypatch):
+    base = "dev/benchmark/test/glo12"
+    manifest = {"ob-a-s1": f"{base}/shards/shard-1/_SHARD_DONE", "ob-a-s2": f"{base}/shards/shard-2/_SHARD_DONE"}
+    s3 = _StubS3(
+        {
+            f"{base}/_services.json": json.dumps(manifest).encode(),
+            f"{base}/shards/shard-1/_SHARD_DONE": b"{}",
+            f"{base}/shards/shard-2/scores.json": b"{}",
+        }
+    )
+    edito = _StubEdito(services=["ob-a-s1", "ob-a-s2"])
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "Edito", lambda *_: edito)
+    launch.cleanup(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    assert edito.deleted == ["ob-a-s1"]
+
+
+def test_report_gathers_comparisons_and_names_failed_shards(monkeypatch, tmp_path):
+    base = "dev/benchmark/test"
+    s3 = _StubS3(
+        {
+            f"{base}/glonet/merged/comparison-with-main.md": b"### glonet compared with main\n",
+            f"{base}/glo12/shards/shard-2/_SHARD_FAILED": b"{}",
+        }
+    )
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    launch.report(argparse.Namespace(output_prefix=base))
+    text = summary.read_text()
+    assert "1 challengers done" in text and "### glonet compared with main" in text
+    assert "glo12/shards/shard-2/_SHARD_FAILED" in text
+
+
+def _launch_arguments(**arguments):
+    defaults = {
+        "challengers": "all",
+        "shards": "auto",
+        "scope": "year",
+        "output_prefix": "dev/benchmark/test",
+        "run_id": "7-1",
+        "job_prefix": "ob-",
+        "max_runtime_hours": "12",
+        "max_cpu": "100",
+        "project": "p",
+        "region": "r",
+        "repository": "x",
+        "branch": "b",
+    }
+    return argparse.Namespace(**{**defaults, **arguments})
+
+
+def _run_launch(monkeypatch, edito, s3, **arguments):
+    launched = []
+    monkeypatch.setattr(launch, "Edito", lambda *_: edito)
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "_put_job", lambda _edito, job, _arguments: launched.append(job["name"]))
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _edito, jobs, _arguments: [])
+    monkeypatch.setattr(launch, "_summary", lambda *_: None)
+    launch.launch(_launch_arguments(**arguments))
+    return launched
+
+
+def test_all_launches_what_fits_the_budget_and_succeeds(monkeypatch):
+    s3 = _StubS3()
+    launched = _run_launch(monkeypatch, _StubEdito(), s3)
+    planned = launch.plan(_launch_arguments())
+    cpu = 0.0
+    expected = []
+    for entry in planned:
+        if cpu + len(entry["jobs"]) * launch.JOB_CPU_COUNT <= 100:
+            cpu += len(entry["jobs"]) * launch.JOB_CPU_COUNT
+            expected += [job["name"] for job in entry["jobs"]]
+    assert launched == expected and len(launched) < sum(len(entry["jobs"]) for entry in planned)
+    assert all(key.endswith(("_LAUNCH_CLAIM", "_services.json")) for key in s3.objects)
+
+
+def test_memory_is_checked_as_well_as_cpu(monkeypatch):
+    with pytest.raises(SystemExit):
+        _run_launch(monkeypatch, _StubEdito(free=(128.0, 20.0)), _StubS3(), challengers="glonet")
+
+
+def test_a_claimed_prefix_is_refused(monkeypatch):
+    s3 = _StubS3({"dev/benchmark/test/glonet/_LAUNCH_CLAIM": b"run 6\n"})
+    with pytest.raises(SystemExit):
+        _run_launch(monkeypatch, _StubEdito(), s3, challengers="glonet")
+
+
+def test_a_racing_launch_loses_the_conditional_claim():
+    s3 = _StubS3()
+    assert launch._claim(s3, "dev/x/glonet", "1")
+    s3.objects.clear()
+    s3.objects["dev/x/glonet/_LAUNCH_CLAIM"] = b"run 2\n"
+    assert not launch._claim(s3, "dev/x/glonet", "1")
+
+
+def test_a_twelfth_degree_year_in_one_job_is_refused():
+    with pytest.raises(SystemExit, match="choose more shards"):
+        _plan(shards="1")
+
+
+@pytest.mark.parametrize("prefix", ["ob_", "1ob-", "a-very-long-prefix-"])
+def test_job_prefix_is_validated(prefix):
+    assert launch.job_prefix(" OB- ") == "ob-"
+    with pytest.raises(SystemExit):
+        launch.job_prefix(prefix)
+
+
+def test_relaunched_and_dead_names_are_in_the_manifest():
+    entry = _plan(challengers="glonet", scope="quick")[0]
+    entry["jobs"][0]["dead_names"] = ["ob-glonet-7-all"]
+    entry["jobs"][0]["name"] = "ob-glonet-7-all-r1"
+    s3 = _StubS3()
+    launch._write_manifest(s3, entry)
+    manifest = json.loads(s3.objects["dev/benchmark/test/glonet/_services.json"])
+    assert set(manifest) == {"ob-glonet-7-all", "ob-glonet-7-all-r1"}
+
+
+def test_a_job_still_pending_is_reported_as_not_started(monkeypatch):
+    monkeypatch.setattr(launch, "verify_started", lambda _edito, names, _minutes: {n: "pending" for n in names})
+    arguments = argparse.Namespace(
+        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
+    )
+    (failure,) = launch._start_with_retries(None, [{"name": "ob-x"}], arguments)
+    assert "not started" in failure
+
+
+def test_quota_memory_units():
+    assert launch._gibibytes("512Gi") == 512 and launch._gibibytes("1024Mi") == 1

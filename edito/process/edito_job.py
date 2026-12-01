@@ -22,6 +22,12 @@ ZARR_METADATA_FILE_NAMES = {".zmetadata", ".zarray", ".zattrs", ".zgroup", "zarr
 UPLOAD_THREADS = 16
 DONE_MARKER = "_SHARD_DONE"
 FAILED_MARKER = "_SHARD_FAILED"
+HEARTBEAT_MARKER = "_SHARD_HEARTBEAT"
+HEARTBEAT_MINUTES = 5.0
+# A shard whose heartbeat is older than this, or that wrote none this long after the merge started waiting, is dead:
+# its container was killed (out of memory, node lost) before it could write _SHARD_FAILED.
+STALE_HEARTBEAT_MINUTES = 30.0
+NO_HEARTBEAT_HOURS = 3.0
 COMPARISON_FILE_NAME = "comparison-with-main.md"
 
 
@@ -224,25 +230,51 @@ def shard_sizes(start_count: int, shard_count: int) -> list[int]:
     return sizes[:-1] + [sizes[-1] - (sum(sizes) - start_count)]
 
 
-def put_marker(bucket: str, prefix: str, name: str, message: str = "") -> None:
+def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bool = False) -> None:
     """Write a small JSON object at ``prefix/name``: the merge job waits for these markers of the shard jobs."""
     body = json.dumps({"status": name, "message": message}) + "\n"
     key = f"{_normalized_prefix(prefix)}/{name}"
     _s3_client().put_object(Bucket=bucket, Key=key, Body=body.encode(), ContentType="application/json")
-    print(f"Marker s3://{bucket}/{key} written", flush=True)
+    if not quiet:
+        print(f"Marker s3://{bucket}/{key} written", flush=True)
+
+
+def _last_modified(client, bucket: str, key: str) -> float | None:
+    """The modification time (epoch seconds) of the object ``key`` itself, None when it does not exist."""
+    response = client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1)
+    return next(
+        (entry["LastModified"].timestamp() for entry in response.get("Contents", []) if entry["Key"] == key), None
+    )
 
 
 def _key_exists(client, bucket: str, key: str) -> bool:
-    return bool(client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1).get("KeyCount"))
+    return _last_modified(client, bucket, key) is not None
 
 
-def wait_shards(bucket: str, prefixes: list[str], hours: float, interval_seconds: float = 120.0) -> None:
-    """Wait until every shard prefix holds the done marker; raise at the first failed marker or after ``hours``."""
+def _dead_shard(client, bucket: str, prefix: str, now: float, waiting_since: float) -> str:
+    """Why a shard without a done or failed marker is dead, or an empty string while it may still be running."""
+    heartbeat = _last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
+    if heartbeat is None:
+        if now - waiting_since > NO_HEARTBEAT_HOURS * 3600:
+            return f"{prefix} (no heartbeat {NO_HEARTBEAT_HOURS:g} h after the merge started)"
+        return ""
+    if now - heartbeat > STALE_HEARTBEAT_MINUTES * 60:
+        return f"{prefix} (last heartbeat {round((now - heartbeat) / 60)} min ago)"
+    return ""
+
+
+def wait_shards(
+    bucket: str, prefixes: list[str], hours: float, interval_seconds: float = 120.0, client=None, clock=None
+) -> None:
+    """Wait until every shard prefix holds the done marker; raise at the first failed marker, at a dead shard (stale
+    heartbeat, see ``STALE_HEARTBEAT_MINUTES``) or after ``hours``."""
     import time
 
-    client = _s3_client()
+    client = client or _s3_client()
+    now, sleep = clock or (time.time, time.sleep)
     normalized = [_normalized_prefix(prefix) for prefix in prefixes]
-    deadline = time.time() + hours * 3600
+    waiting_since = now()
+    deadline = waiting_since + hours * 3600
     while True:
         failed = [prefix for prefix in normalized if _key_exists(client, bucket, f"{prefix}/{FAILED_MARKER}")]
         if failed:
@@ -251,10 +283,14 @@ def wait_shards(bucket: str, prefixes: list[str], hours: float, interval_seconds
         if not pending:
             print(f"All {len(normalized)} shards are done", flush=True)
             return
-        if time.time() > deadline:
+        current = now()
+        dead = [reason for prefix in pending if (reason := _dead_shard(client, bucket, prefix, current, waiting_since))]
+        if dead:
+            raise RuntimeError(f"shards stopped without a marker, no merge: {', '.join(dead)}")
+        if current > deadline:
             raise TimeoutError(f"shards still not done after {hours} h: {', '.join(pending)}")
         print(f"Waiting for {len(pending)} of {len(normalized)} shards: {', '.join(pending)}", flush=True)
-        time.sleep(interval_seconds)
+        sleep(interval_seconds)
 
 
 def _comparison_key(row: dict) -> tuple:
@@ -274,17 +310,28 @@ def _region_name(scores: dict) -> str:
     return str(region.get("display_name") or region.get("id")) if isinstance(region, dict) else str(region)
 
 
-def comparison_lines(ours: dict, main: dict, main_label: str) -> list[str]:
+def comparison_lines(ours: dict, main: dict, main_label: str, partial_label: str = "") -> list[str]:
     """Markdown table of the mean over lead days of every metric, reference, variable and depth found in both scores
-    files (rows matched on these and the lead day), with the relative difference to main."""
+    files (rows matched on these and the lead day), with the relative difference to main. ``partial_label`` names
+    the start dates of a run that does not cover main's year, whose differences are then expected."""
     our_values, main_values = _finite_values(ours), _finite_values(main)
     common = sorted(set(our_values) & set(main_values))
     groups: dict[tuple, list[tuple]] = {}
     for key in common:
         groups.setdefault(key[:4], []).append(key)
+    partial = (
+        [
+            f"**Not comparable: this run scores {partial_label} only, main the full year.** The differences below"
+            " come from the start dates, not from the code; only a full year run checks the code.",
+            "",
+        ]
+        if partial_label
+        else []
+    )
     lines = [
         f"### {ours.get('challenger', '?')} ({_region_name(ours)}) compared with main",
         "",
+        *partial,
         f"Main: {main_label}. {len(common)} rows in both files, {len(our_values) - len(common)} only in this branch,"
         f" {len(main_values) - len(common)} only in main. Means over the lead days.",
         "",
