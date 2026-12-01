@@ -158,8 +158,18 @@ def test_a_long_challenger_name_keeps_the_run_id():
 def test_every_job_reads_the_mld_store_and_runs_the_launched_commit():
     (entry,) = launch.plan(_launch_arguments(challengers="glonet", scope="quick", commit="abc123"))
     inputs = entry["jobs"][0]["inputs"]
-    assert inputs["OCEANBENCH_MLD_STORE"] == launch.MLD_STORE and inputs["OCEANBENCH_MLD_STORE_VERIFY"] == "1"
+    assert inputs["OCEANBENCH_MLD_STORE"] == launch.DEFAULT_MLD_STORE and inputs["OCEANBENCH_MLD_STORE_VERIFY"] == "1"
     assert inputs["COMMIT"] == "abc123" and entry["jobs"][0]["branch"] == "b"
+
+
+def test_the_mld_store_is_a_launch_setting():
+    (entry,) = launch.plan(_launch_arguments(challengers="glonet", scope="quick", mld_store="s3://b/other"))
+    assert entry["jobs"][0]["inputs"]["OCEANBENCH_MLD_STORE"] == "s3://b/other"
+    (entry,) = launch.plan(_launch_arguments(challengers="glonet", scope="quick", mld_store=""))
+    assert "OCEANBENCH_MLD_STORE" not in entry["jobs"][0]["inputs"]
+    workflow = (REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text()
+    inputs = yaml.safe_load(workflow)[True]["workflow_dispatch"]["inputs"]
+    assert inputs["mld_store"]["default"] == launch.DEFAULT_MLD_STORE and "--mld-store" in workflow
 
 
 def test_cleanup_deletes_a_service_only_after_its_success_object():
@@ -170,7 +180,7 @@ def test_cleanup_deletes_a_service_only_after_its_success_object():
 
 def test_a_relaunch_takes_a_new_name_within_the_length_limit():
     name = launch._service_name("ob-", "x" * 80, "12", "merge")
-    retried = launch._retry_name(launch._retry_name(name, 1), 2)
+    retried = launch._retry_name({"name": launch._retry_name({"name": name}, 1)}, 2)
     assert retried.endswith("-r2") and "-r1" not in retried and len(retried) <= launch.MAX_SERVICE_NAME_LENGTH
 
 
@@ -182,7 +192,7 @@ def test_a_job_that_dies_on_a_new_node_is_relaunched_after_a_wait(monkeypatch):
     arguments = argparse.Namespace(
         verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
     )
-    job = {"name": "ob-glonet-1-shard-1"}
+    job = {"name": "ob-glonet-1-shard-1", "inputs": {}}
     assert launch._start_with_retries(None, [job], arguments) == []
     assert sleeps == [180, 180] and job["name"].endswith("-r2")
 
@@ -214,6 +224,9 @@ class _StubS3:
         import io
 
         return {"Body": io.BytesIO(self.objects[Key])}
+
+    def delete_object(self, Bucket, Key):
+        self.objects.pop(Key, None)
 
     def put_object(self, Bucket, Key, Body, IfNoneMatch=None, **_):
         if IfNoneMatch == "*" and Key in self.objects:
@@ -436,13 +449,47 @@ def test_relaunched_and_dead_names_are_in_the_manifest():
     assert (job["dead_names"], job["name"]) == (["ob-glonet-7-all"], "ob-glonet-7-all-r1")
 
 
-def test_a_job_still_pending_is_reported_as_not_started(monkeypatch):
+def test_a_job_still_pending_is_a_warning_not_a_failure(monkeypatch, capsys):
     monkeypatch.setattr(launch, "verify_started", lambda _edito, names, _minutes: {n: "pending" for n in names})
     arguments = argparse.Namespace(
         verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
     )
-    (failure,) = launch._start_with_retries(None, [{"name": "ob-x"}], arguments)
-    assert "not started" in failure
+    assert launch._start_with_retries(None, [{"name": "ob-x"}], arguments) == []
+    assert "warning" in capsys.readouterr().out
+
+
+def test_a_relaunch_at_start_overwrites_the_failed_marker_of_its_first_attempt(monkeypatch):
+    states = iter([{"ob-x": "failed"}, {"ob-x-r1": "started"}])
+    monkeypatch.setattr(launch, "verify_started", lambda _edito, _names, _minutes: next(states))
+    monkeypatch.setattr(launch.time, "sleep", lambda _s: None)
+    put = []
+    monkeypatch.setattr(launch, "_put_job", lambda _e, job: put.append(dict(job["inputs"])))
+    arguments = argparse.Namespace(
+        verify_minutes="1", relaunch_wait_minutes="0", max_relaunches="4", max_start_minutes="45"
+    )
+    job = {"name": "ob-x", "inputs": {"MODE": "shard"}}
+    assert launch._start_with_retries(None, [job], arguments) == []
+    assert put == [{"MODE": "shard", "OVERWRITE": "true"}] and job["name"] == "ob-x-r1"
+
+
+def test_replayed_events_are_counted_once(monkeypatch):
+    event = {"metadata": {"uid": "u1"}, "involvedObject": {"name": "ob-x"}, "reason": "Scheduled"}
+    seen = []
+
+    class _Edito:
+        def service_status(self, _name):
+            return "deployed"
+
+        def events(self, seconds):
+            seen.append(seconds)
+            return [event, dict(event)]
+
+    captured = []
+    monkeypatch.setattr(launch, "job_state", lambda events, _name: captured.append(len(events)) or "pending")
+    clock = iter([0.0, 0.0, 10.0, 20.0, 999.0])
+    monkeypatch.setattr(launch.time, "monotonic", lambda: next(clock))
+    launch.verify_started(_Edito(), ["ob-x"], 1)
+    assert captured and set(captured) == {1}
 
 
 def test_quota_memory_units():
@@ -478,20 +525,31 @@ def test_resume_relaunches_a_dead_shard_with_its_inputs_and_a_new_name(monkeypat
     now = launch.time.time()
     entry, s3, manifest_key = _resume_bucket(now)
     original = dict(entry["jobs"][1])
-    ((job, branch),) = _resume(monkeypatch, s3, services=[original["name"]])
+    ((job, branch),) = _resume(monkeypatch, s3, services=[original["name"]], states={original["name"]: "failed"})
     assert job["name"] == original["name"] + "-r1" and branch == "feature"
     assert job["inputs"] == {**original["inputs"], "OVERWRITE": "true"}
     (_, resumed) = launch.read_manifest(s3, manifest_key)["jobs"]
     assert resumed["name"] == job["name"] and resumed["dead_names"] == [original["name"]]
 
 
-def test_resume_leaves_alone_pending_and_beating_jobs(monkeypatch):
+def test_resume_never_relaunches_a_pending_or_running_pod(monkeypatch):
     now = launch.time.time()
     entry, s3, _ = _resume_bucket(now)
     name, prefix = entry["jobs"][1]["name"], entry["jobs"][1]["inputs"]["OUTPUT_PREFIX"]
+    # Queued for hours with no heartbeat, or running with a heartbeat stopped 2 h ago: both may still write.
     assert _resume(monkeypatch, s3, services=[name], states={name: "pending"}) == []
-    s3.times[f"{prefix}/_SHARD_HEARTBEAT"] = now - 60
     assert _resume(monkeypatch, s3, services=[name]) == []
+    s3.objects[f"{prefix}/_SHARD_FAILED"] = b"{}"
+    assert _resume(monkeypatch, s3, services=[name]) == []
+
+
+def test_resume_relaunches_a_dead_shard_while_its_siblings_run(monkeypatch):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    shard_1, shard_2 = entry["jobs"]
+    s3.objects.pop(f"{shard_1['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE")
+    ((job, _),) = _resume(monkeypatch, s3, services=[shard_1["name"]])
+    assert job["name"] == shard_2["name"] + "-r1"
 
 
 def test_resume_relaunches_a_failed_shard(monkeypatch):
@@ -508,14 +566,52 @@ def test_a_heartbeat_older_than_the_launch_is_not_this_attempt():
     assert launch.dead_shard_reason(s3, launch.BUCKET, "p", now=200.0, launched_at=150.0) == ""
 
 
-def test_resume_relaunches_a_stalled_merge(monkeypatch):
+def _merge_inputs_pass_the_job_runner(inputs):
+    import job_runner
+
+    environment = {**inputs, "AWS_S3_ENDPOINT": "s3.example.org", "AWS_ACCESS_KEY_ID": "key"}
+    settings = job_runner.settings_from_environment(environment)
+    job_runner.validate(settings, environment)
+    return settings
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_resume_relaunches_a_stalled_or_failed_merge(monkeypatch, failed):
     now = launch.time.time()
     entry, s3, manifest_key = _resume_bucket(now)
     s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+    if failed:
+        # Where job_runner.merge_if_last writes it: next to the merge claim, in the challenger prefix.
+        s3.objects[f"{entry['prefix']}/_MERGE_FAILED"] = b"{}"
     ((job, _),) = _resume(monkeypatch, s3)
     assert job["inputs"]["MODE"] == "merge" and job["inputs"]["OVERWRITE"] == "true"
     assert job["success_key"] == f"{entry['prefix']}/merged/comparison-with-main.md"
+    assert f"{entry['prefix']}/_MERGE_FAILED" not in s3.objects
     assert len(launch.read_manifest(s3, manifest_key)["jobs"]) == 3
+    settings = _merge_inputs_pass_the_job_runner(job["inputs"])
+    assert settings.mode == "merge" and settings.output_prefix == f"{entry['prefix']}/merged"
+    assert settings.shard_prefixes == tuple(shard["inputs"]["OUTPUT_PREFIX"] for shard in entry["jobs"])
+
+
+def test_the_merge_job_inputs_match_the_merge_of_the_last_shard():
+    import job_runner
+
+    (entry,) = _plan(challengers="glo12", shards="2", scope="quick")
+    shard_inputs = entry["jobs"][0]["inputs"]
+    environment = {**shard_inputs, "AWS_S3_ENDPOINT": "s3.example.org", "AWS_ACCESS_KEY_ID": "key"}
+    from_shard = job_runner.merge_settings(job_runner.settings_from_environment(environment))
+    resumed = _merge_inputs_pass_the_job_runner(launch.merge_job_inputs(shard_inputs))
+    assert resumed.start_count == from_shard.start_count and resumed.start_dates == from_shard.start_dates
+    assert (resumed.output_prefix, resumed.shard_prefixes) == (from_shard.output_prefix, from_shard.shard_prefixes)
+
+
+def test_a_failed_merge_job_is_relaunched_as_any_job(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+    _resume(monkeypatch, s3)
+    ((job, _),) = _resume(monkeypatch, s3, services=[], states={})
+    assert job["name"].endswith("-merge-r1") and len(launch.read_manifest(s3, manifest_key)["jobs"]) == 3
 
 
 def test_resume_does_not_relaunch_a_merge_while_the_last_shard_runs(monkeypatch):
@@ -573,8 +669,35 @@ def test_report_lists_dead_shards_and_suggests_resume(monkeypatch, tmp_path):
     with pytest.raises(SystemExit):
         launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
     text = summary.read_text()
-    assert entry["jobs"][1]["name"] in text and "last heartbeat 120 min ago" in text and "resume" in text
+    assert entry["jobs"][1]["name"] in text and "last heartbeat 120 min ago" in text and "never touches" in text
     assert entry["jobs"][0]["name"] not in text
+    monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito())
+    with pytest.raises(SystemExit):
+        launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    assert "ended without success" in summary.read_text() and "launches them again now" in summary.read_text()
+
+
+def test_report_names_a_failed_merge(monkeypatch, tmp_path):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+    s3.objects[f"{entry['prefix']}/_MERGE_FAILED"] = b"{}"
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito())
+    with pytest.raises(SystemExit):
+        launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    assert f"`{entry['prefix']}` (failed)" in summary.read_text()
+
+
+def test_retries_of_long_names_do_not_collide():
+    names = {
+        launch._retry_name({"name": "x", "name_parts": ["ob-", "y" * 80, run_id, "s1"]}, 1)
+        for run_id in ("123-1", "123-2")
+    }
+    assert len(names) == 2 and all(name.endswith("-s1-r1") for name in names)
+    assert all(len(name) <= launch.MAX_SERVICE_NAME_LENGTH for name in names)
 
 
 def test_an_expired_token_is_refreshed_once(monkeypatch):

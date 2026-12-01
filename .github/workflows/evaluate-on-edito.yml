@@ -73,12 +73,19 @@ on:
         required: false
         default: '12'
         type: string
+      mld_store:
+        description: 'S3 prefix of the stored reference mixed layer depth fields; empty computes them in each job.'
+        required: false
+        default: 's3://oceanbench-bucket/dev/benchmark/ai-199/opt-mld/ref-mld'
+        type: string
 permissions:
   contents: read
 jobs:
   evaluate-on-edito:
     runs-on: ubuntu-latest
-    timeout-minutes: 60
+    # Launching every challenger (73 jobs) and watching them start takes up to --max-start-minutes (45) plus the
+    # launches themselves.
+    timeout-minutes: 120
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -101,6 +108,7 @@ jobs:
           JOB_PREFIX: ${{ inputs.job_prefix }}
           OUTPUT_PREFIX: ${{ inputs.output_prefix }}
           MAX_RUNTIME_HOURS: ${{ inputs.max_runtime_hours }}
+          MLD_STORE: ${{ inputs.mld_store }}
           BRANCH: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
@@ -121,6 +129,6 @@ jobs:
                 --evaluation-region "${REGION:-global}" \
                 --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" \
                 --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
-                --max-runtime-hours "$MAX_RUNTIME_HOURS" \
+                --max-runtime-hours "$MAX_RUNTIME_HOURS" --mld-store "$MLD_STORE" \
                 --repository "$REPOSITORY" --branch "$BRANCH" --commit "$COMMIT" ;;
           esac
