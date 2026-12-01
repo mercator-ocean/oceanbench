@@ -815,8 +815,9 @@ def report(arguments: argparse.Namespace) -> None:
     manifests = _manifests(client, listing)
     edito = Edito(arguments.project, arguments.region) if manifests else None
     now = time.time()
-    dead, beating_late, merges = [], [], []
+    dead, beating_late, merges, relaunches = [], [], [], []
     for key, manifest, launched_at in manifests:
+        relaunches += [f"`{job['name']}` {len(job['dead_names'])}" for job in manifest["jobs"] if job["dead_names"]]
         for job in _unfinished(listing, manifest):
             state = _state(edito, job["name"])
             if state not in LIVE_STATES:
@@ -842,6 +843,8 @@ def report(arguments: argparse.Namespace) -> None:
             + ". Resume never touches a pending or running pod; delete the service on EDITO to have resume launch"
             " it again.\n\n"
         )
+    if relaunches:
+        header += "Relaunches per job (at start or by resume): " + ", ".join(relaunches) + "\n\n"
     if merges:
         header += (
             "Merges to run again: "

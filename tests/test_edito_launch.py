@@ -736,3 +736,18 @@ def test_a_region_reaches_every_job_and_gets_its_own_prefix():
         assert len(jobs) > 1 and all(job["inputs"]["REGION"] == region for job in jobs)
         assert all(job["inputs"]["OUTPUT_PREFIX"].startswith(folder + "/shards/") for job in jobs)
         assert jobs[0]["inputs"]["MERGE_OUTPUT_PREFIX"] == folder + "/merged"
+
+
+def test_report_shows_how_many_relaunches_each_job_needed(monkeypatch, tmp_path):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    name = entry["jobs"][1]["name"]
+    entry["jobs"][1].update(name=name + "-r3", dead_names=[name, name + "-r1", name + "-r2"])
+    launch._write_manifest(s3, entry)
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito(states={name + "-r3": "pending"}))
+    with pytest.raises(SystemExit):
+        launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    assert f"`{name}-r3` 3" in summary.read_text()
