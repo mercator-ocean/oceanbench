@@ -12,7 +12,9 @@ import json
 import math
 import mimetypes
 import os
+import re
 import sys
+import time
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
@@ -205,19 +207,28 @@ def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bo
 
 def clear_shard_output(bucket: str, prefix: str) -> None:
     """Delete everything a previous attempt left under the shard ``prefix`` (its markers and any partial output): a
-    rerun with OVERWRITE starts from an empty shard, so no file of the failed attempt can reach the merge."""
+    rerun with OVERWRITE starts from an empty shard, so no file of the failed attempt can reach the merge.
+
+    It deletes only a dev shard folder (``dev/.../shards/shard-<n>``), never a finished shard, and never one whose
+    heartbeat shows another job writing it now."""
+    prefix = _normalized_prefix(prefix)
+    if ".." in prefix.split("/") or "" in prefix.split("/") or not re.fullmatch(r"dev/.+/shards/shard-[0-9]+", prefix):
+        sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: only a dev/.../shards/shard-<n> folder is cleared")
     client = _s3_client()
+    if _key_exists(client, bucket, f"{prefix}/{DONE_MARKER}"):
+        sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: this shard is already done")
+    heartbeat = _last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
+    if heartbeat is not None and time.time() - heartbeat < 2 * HEARTBEAT_MINUTES * 60:
+        sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: another job wrote its heartbeat a few minutes ago")
     keys = [
         entry["Key"]
-        for page in client.get_paginator("list_objects_v2").paginate(
-            Bucket=bucket, Prefix=_normalized_prefix(prefix) + "/"
-        )
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix + "/")
         for entry in page.get("Contents", [])
     ]
     for key in keys:
         client.delete_object(Bucket=bucket, Key=key)
     if keys:
-        print(f"Deleted {len(keys)} objects of a previous attempt under s3://{bucket}/{_normalized_prefix(prefix)}/")
+        print(f"Deleted {len(keys)} objects of a previous attempt under s3://{bucket}/{prefix}/")
 
 
 def _last_modified(client, bucket: str, key: str) -> float | None:

@@ -1013,6 +1013,10 @@ def resume(arguments: argparse.Namespace) -> None:
             if state in LIVE_STATES:
                 print(f"{job['name']}: {state}, left alone")
                 continue
+            # The listing is from the start of resume: a job may have finished since, and its relaunch would clear it.
+            if _key_exists(client, BUCKET, job["success_key"]):
+                print(f"{job['name']}: finished since the listing, left alone")
+                continue
             _relaunch(edito, job)
             changed = True
             if job.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED):

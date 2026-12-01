@@ -860,11 +860,59 @@ def test_a_relaunched_shard_starts_from_an_empty_prefix(monkeypatch):
 
     s3 = _StubS3(
         {
-            "run/shard-1/_SHARD_FAILED": b"{}",
-            "run/shard-1/results/2024-01-03.json": b"partial",
-            "run/shard-10/results/2024-01-03.json": b"other shard",
+            "dev/t/glo12/shards/shard-1/_SHARD_FAILED": b"{}",
+            "dev/t/glo12/shards/shard-1/_SHARD_HEARTBEAT": b"",
+            "dev/t/glo12/shards/shard-1/results/2024-01-03.json": b"partial",
+            "dev/t/glo12/shards/shard-10/results/2024-01-03.json": b"other shard",
         }
     )
     monkeypatch.setattr(edito_job, "_s3_client", lambda: s3)
-    edito_job.clear_shard_output("bucket", "run/shard-1")
-    assert list(s3.objects) == ["run/shard-10/results/2024-01-03.json"]
+    edito_job.clear_shard_output("bucket", "dev/t/glo12/shards/shard-1")
+    assert list(s3.objects) == ["dev/t/glo12/shards/shard-10/results/2024-01-03.json"]
+
+
+@pytest.mark.parametrize("prefix", ["public", "public/x/shards/shard-1", "dev", "dev/t/glo12", "dev/../shards/shard-1"])
+def test_clearing_refuses_a_prefix_that_is_not_a_dev_shard(monkeypatch, prefix):
+    import edito_job
+
+    s3 = _StubS3({f"{prefix}/file": b"x"})
+    monkeypatch.setattr(edito_job, "_s3_client", lambda: s3)
+    with pytest.raises(SystemExit, match="Refusing"):
+        edito_job.clear_shard_output("bucket", prefix)
+    assert f"{prefix}/file" in s3.objects
+
+
+@pytest.mark.parametrize("marker", ["_SHARD_DONE", "_SHARD_HEARTBEAT"])
+def test_clearing_refuses_a_done_shard_or_one_another_job_writes(monkeypatch, marker):
+    import edito_job
+
+    key = f"dev/t/glo12/shards/shard-1/{marker}"
+    s3 = _StubS3({key: b"{}"}, times={key: launch.time.time() - 60})
+    monkeypatch.setattr(edito_job, "_s3_client", lambda: s3)
+    with pytest.raises(SystemExit, match="Refusing"):
+        edito_job.clear_shard_output("bucket", "dev/t/glo12/shards/shard-1")
+    assert key in s3.objects
+
+
+def test_resume_leaves_a_shard_that_finished_since_the_listing(monkeypatch):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    job = entry["jobs"][1]
+
+    class _FinishesWhileRead(_StubEdito):
+        def service_state(self, name):
+            s3.objects[f"{job['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+            return "succeeded"
+
+    put = []
+    monkeypatch.setattr(launch, "Edito", lambda *_: _FinishesWhileRead(services=[job["name"]]))
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "_put_job", lambda _e, relaunched: put.append(relaunched["name"]))
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a, _on_change=None: [])
+    launch.resume(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    assert put == []
+
+
+def test_launch_refuses_a_prefix_that_holds_a_previous_run():
+    s3 = _StubS3({f"dev/t/glo12/{launch.SERVICES_FILE_NAME}": b"{}"})
+    assert launch._claim(s3, "dev/t/glo12", "2") is False
