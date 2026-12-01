@@ -203,11 +203,21 @@ def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bo
         print(f"Marker s3://{bucket}/{key} written", flush=True)
 
 
-def clear_shard_markers(bucket: str, prefix: str) -> None:
-    """Delete the done and failed markers a previous attempt left under ``prefix``: a rerun starts unmarked."""
+def clear_shard_output(bucket: str, prefix: str) -> None:
+    """Delete everything a previous attempt left under the shard ``prefix`` (its markers and any partial output): a
+    rerun with OVERWRITE starts from an empty shard, so no file of the failed attempt can reach the merge."""
     client = _s3_client()
-    for name in (DONE_MARKER, FAILED_MARKER):
-        client.delete_object(Bucket=bucket, Key=f"{_normalized_prefix(prefix)}/{name}")
+    keys = [
+        entry["Key"]
+        for page in client.get_paginator("list_objects_v2").paginate(
+            Bucket=bucket, Prefix=_normalized_prefix(prefix) + "/"
+        )
+        for entry in page.get("Contents", [])
+    ]
+    for key in keys:
+        client.delete_object(Bucket=bucket, Key=key)
+    if keys:
+        print(f"Deleted {len(keys)} objects of a previous attempt under s3://{bucket}/{_normalized_prefix(prefix)}/")
 
 
 def _last_modified(client, bucket: str, key: str) -> float | None:

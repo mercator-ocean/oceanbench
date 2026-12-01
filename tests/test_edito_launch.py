@@ -193,8 +193,105 @@ def test_a_job_that_dies_on_a_new_node_is_relaunched_after_a_wait(monkeypatch):
         verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
     )
     job = {"name": "ob-glonet-1-shard-1", "inputs": {}}
-    assert launch._start_with_retries(None, [job], arguments) == []
+    edito = _StubEdito(states={"ob-glonet-1-shard-1": "failed", "ob-glonet-1-shard-1-r1": "failed"})
+    assert launch._start_with_retries(edito, [job], arguments) == []
     assert sleeps == [180, 180] and job["name"].endswith("-r2")
+    assert edito.deleted == ["ob-glonet-1-shard-1", "ob-glonet-1-shard-1-r1"]
+
+
+def _relaunch_check(monkeypatch, pod_state):
+    """One start check for a job whose service reads as ``pod_state`` (None: HTTP 500): the job and the relaunches."""
+    launched = []
+    monkeypatch.setattr(launch.time, "sleep", lambda _: None)
+    monkeypatch.setattr(launch, "_put_job", lambda _edito, job: launched.append(job["name"]))
+    event_state = "pending" if pod_state == "pending" else "failed"
+    monkeypatch.setattr(launch, "verify_started", lambda _edito, names, _minutes: {n: event_state for n in names})
+    arguments = argparse.Namespace(
+        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="0", max_start_minutes="45"
+    )
+    edito = _StubEdito(services=["ob-a"], states={"ob-a": pod_state} if pod_state else {})
+    if pod_state is None:
+
+        def unreadable(name):
+            raise RuntimeError("Reading the service ob-a failed with HTTP 500")
+
+        edito.service_state = unreadable
+    job = {"name": "ob-a", "inputs": {}}
+    arguments.max_relaunches = "1"
+    failures = launch._start_with_retries(edito, [job], arguments)
+    return job, launched, edito.deleted, failures
+
+
+def test_a_status_500_never_relaunches(monkeypatch):
+    job, launched, deleted, failures = _relaunch_check(monkeypatch, None)
+    assert (job["state"], launched, deleted, failures) == (launch.UNKNOWN, [], [], [])
+
+
+def test_a_pod_pending_on_nodes_never_relaunches(monkeypatch):
+    job, launched, deleted, failures = _relaunch_check(monkeypatch, "pending")
+    assert (job["state"], launched, deleted, failures) == ("pending", [], [], [])
+
+
+def test_a_failed_clone_is_deleted_then_relaunched(monkeypatch):
+    order = []
+    monkeypatch.setattr(_StubEdito, "call", lambda self, m, p, b=None: order.append(m) or (200, {}))
+    monkeypatch.setattr(launch.time, "sleep", lambda _: None)
+    monkeypatch.setattr(launch, "_put_job", lambda _edito, job: order.append("PUT " + job["name"]))
+    outcomes = iter(["failed", "started"])
+    monkeypatch.setattr(launch, "verify_started", lambda _edito, names, _minutes: {n: next(outcomes) for n in names})
+    arguments = argparse.Namespace(
+        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="1", max_start_minutes="45"
+    )
+    job = {"name": "ob-a", "inputs": {}}
+    assert launch._start_with_retries(_StubEdito(states={"ob-a": "failed"}), [job], arguments) == []
+    assert order == ["DELETE", "PUT ob-a-r1"] and job["dead_names"] == ["ob-a"]
+
+
+def test_a_status_read_that_fails_on_the_server_is_tried_again(monkeypatch):
+    sleeps, answers, calls = [], iter([(500, "error"), (0, "reset"), (200, {"status": "deployed"})]), []
+    monkeypatch.setattr(launch.time, "sleep", sleeps.append)
+    edito = launch.Edito.__new__(launch.Edito)
+    monkeypatch.setattr(edito, "_call_once", lambda *args: calls.append(args) or next(answers), raising=False)
+    assert edito.service_status("ob-a") == "deployed"
+    assert sleeps == list(launch.GET_RETRY_SECONDS[:2]) and len(calls) == 3
+
+
+def test_a_put_is_not_tried_again_on_a_server_error(monkeypatch):
+    sleeps = []
+    monkeypatch.setattr(launch.time, "sleep", sleeps.append)
+    edito = launch.Edito.__new__(launch.Edito)
+    monkeypatch.setattr(edito, "_call_once", lambda *args: (500, "error"), raising=False)
+    assert edito.call("PUT", "/my-lab/app", {}) == (500, "error") and sleeps == []
+
+
+def test_a_status_never_read_is_a_warning_not_a_failure(monkeypatch, capsys):
+    class _Unreadable:
+        def service_status(self, name):
+            return "HTTP 500"
+
+        def events(self, seconds):
+            return []
+
+    monkeypatch.setattr(launch.time, "sleep", lambda _: None)
+    arguments = argparse.Namespace(
+        verify_minutes="0", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
+    )
+    job = {"name": "ob-glonet-1-shard-1", "inputs": {}}
+    assert launch._start_with_retries(_Unreadable(), [job], arguments) == []
+    assert job["state"] == launch.UNKNOWN and "check it with action report" in capsys.readouterr().out
+
+
+def test_a_status_read_later_in_the_check_replaces_unknown(monkeypatch):
+    class _Late:
+        answers = iter(["HTTP 503", "deployed"])
+
+        def service_status(self, name):
+            return next(self.answers)
+
+        def events(self, seconds):
+            return [{"involvedObject": {"name": "ob-a-x1y2z"}, "reason": "Started", "message": "process"}]
+
+    assert launch.verify_started(_Late(), ["ob-a"], 1) == {"ob-a": "started"}
 
 
 class _StubS3:
@@ -468,7 +565,7 @@ def test_a_relaunch_at_start_overwrites_the_failed_marker_of_its_first_attempt(m
         verify_minutes="1", relaunch_wait_minutes="0", max_relaunches="4", max_start_minutes="45"
     )
     job = {"name": "ob-x", "inputs": {"MODE": "shard"}}
-    assert launch._start_with_retries(None, [job], arguments) == []
+    assert launch._start_with_retries(_StubEdito(states={"ob-x": "failed"}), [job], arguments) == []
     assert put == [{"MODE": "shard", "OVERWRITE": "true"}] and job["name"] == "ob-x-r1"
 
 
@@ -751,3 +848,23 @@ def test_report_shows_how_many_relaunches_each_job_needed(monkeypatch, tmp_path)
     with pytest.raises(SystemExit):
         launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
     assert f"`{name}-r3` 3" in summary.read_text()
+
+
+def test_a_running_pod_is_never_relaunched_even_if_an_event_says_failed(monkeypatch):
+    job, launched, deleted, failures = _relaunch_check(monkeypatch, "running")
+    assert (job["state"], launched, deleted, failures) == ("started", [], [], [])
+
+
+def test_a_relaunched_shard_starts_from_an_empty_prefix(monkeypatch):
+    import edito_job
+
+    s3 = _StubS3(
+        {
+            "run/shard-1/_SHARD_FAILED": b"{}",
+            "run/shard-1/results/2024-01-03.json": b"partial",
+            "run/shard-10/results/2024-01-03.json": b"other shard",
+        }
+    )
+    monkeypatch.setattr(edito_job, "_s3_client", lambda: s3)
+    edito_job.clear_shard_output("bucket", "run/shard-1")
+    assert list(s3.objects) == ["run/shard-10/results/2024-01-03.json"]

@@ -535,7 +535,7 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
         commits = edito_job.shard_commits(edito_job._s3_client(), settings.output_bucket, list(settings.shard_prefixes))
         _require(len(set(commits.values())) <= 1, f"the shards were built from different commits: {commits}")
     if settings.mode == "shard" and settings.output_bucket:
-        edito_job.clear_shard_markers(settings.output_bucket, settings.output_prefix)
+        edito_job.clear_shard_output(settings.output_bucket, settings.output_prefix)
     with _heartbeat(settings):
         _compute_and_upload(settings, paths, clock, environment)
     _mark_shard(settings, edito_job.DONE_MARKER, settings.commit)

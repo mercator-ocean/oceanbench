@@ -143,10 +143,14 @@ DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
 DEFAULT_MLD_STORE = "s3://oceanbench-bucket/public/benchmark/mld-store"
 # Access tokens live a few minutes: refresh before this age, and on any 401.
 TOKEN_REFRESH_SECONDS = 240
+# A read (GET) that fails with a server error or a connection error is tried again after each of these waits.
+GET_RETRY_SECONDS = (5, 10, 20, 40)
+UNKNOWN = "unknown"
 STATE_LABELS = {
     "queued": "queued (waiting for quota)",
     "pending": "not started yet, no quota event seen (check with report)",
     QUOTA_REFUSED: "not launched (quota), run resume",
+    UNKNOWN: "status unknown, check with report",
 }
 # Pod states of a service that may still write: resume never relaunches them, whatever the heartbeat says.
 LIVE_STATES = ("pending", "running")
@@ -198,6 +202,16 @@ class Edito:
         }
 
     def call(self, method: str, path: str, body=None, _retried: bool = False):
+        """(HTTP status, payload); a GET is tried again on a server error or a connection error (status 0)."""
+        waits = list(GET_RETRY_SECONDS) if method == "GET" else []
+        while True:
+            status, payload = self._call_once(method, path, body, _retried)
+            if (status == 0 or status >= 500) and waits:
+                time.sleep(waits.pop(0))
+                continue
+            return status, payload
+
+    def _call_once(self, method: str, path: str, body=None, _retried: bool = False):
         headers = self._headers("application/json")
         data = None
         if body is not None:
@@ -209,9 +223,13 @@ class Edito:
                 status, text = response.status, response.read().decode(errors="replace")
         except urllib.error.HTTPError as error:
             status, text = error.code, error.read().decode(errors="replace")
+        except (urllib.error.URLError, TimeoutError, OSError) as error:
+            if method != "GET":
+                raise
+            status, text = 0, str(error)
         if status == 401 and not _retried:
             self._refresh()
-            return self.call(method, path, body, _retried=True)
+            return self._call_once(method, path, body, _retried=True)
         try:
             return status, json.loads(text) if text else None
         except json.JSONDecodeError:
@@ -601,6 +619,8 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
         )
         for job in to_check:
             job["state"] = states[job["name"]]
+            if job["state"] == "failed":
+                job["state"] = _confirmed_failure(edito, job["name"])
         died = [job for job in to_check if job["state"] == "failed"]
         if not died or attempt > int(arguments.max_relaunches):
             break
@@ -615,8 +635,15 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
             flush=True,
         )
         time.sleep(60 * wait_minutes)
-        for job in died:
+        for job in list(died):
             original = job["name"]
+            # Never two copies of a shard: the dead service goes first; a job whose deletion fails is not relaunched.
+            status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(original))
+            if status >= 300 and status != 404:
+                job["state"] = UNKNOWN
+                died.remove(job)
+                _warn(f"{original}: deleting the dead service failed (HTTP {status}), so it is not relaunched")
+                continue
             job["name"] = _next_retry_name(job)
             job["dead_names"] = [*job.get("dead_names", []), original]
             # The first attempt may have written its failed marker: without OVERWRITE the relaunch would stop at once.
@@ -626,6 +653,9 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
         if on_change:
             on_change()
         to_check = [job for job in died if job.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED)]
+    for job in jobs:
+        if job.get("state") == UNKNOWN:
+            _warn(f"{job['name']}: EDITO did not return its status during the start check: check it with action report")
     # A pending job is most likely queued for the quota without an event seen yet: Kubernetes starts it later.
     for job in jobs:
         if job.get("state") == "pending":
@@ -636,8 +666,18 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
     return [
         f"{job['name']}: {job.get('state', 'not checked')}"
         for job in jobs
-        if job.get("state") not in ("started", "queued", "pending", QUOTA_REFUSED)
+        if job.get("state") not in ("started", "queued", "pending", UNKNOWN, QUOTA_REFUSED)
     ]
+
+
+def _confirmed_failure(edito: Edito, name: str) -> str:
+    """Check a job the events call failed against its service before relaunching it: a shard must never run twice."""
+    try:
+        state = edito.service_state(name)
+    except RuntimeError:
+        return UNKNOWN
+    # A Job past its backoff limit may have no pod left: only a live pod or an unreadable status stops the relaunch.
+    return "started" if state in ("running", "succeeded") else "failed"
 
 
 def _warn(text: str) -> None:
@@ -684,16 +724,24 @@ def job_state(events: list[dict], name: str) -> str:
 
 
 def verify_started(edito: Edito, names: list[str], minutes: float) -> dict[str, str]:
-    """The state of each launched service: started, pending (no node yet), failed before its process, or missing."""
-    states = {
-        name: ("pending" if status == "deployed" else f"service status {status}")
-        for name in names
-        for status in (edito.service_status(name),)
-    }
+    """The state of each launched service: started, pending (no node yet), failed before its process, missing, or
+    unknown when its status could not be read until the end of the check."""
+
+    def from_status(status: str) -> str:
+        if status == "deployed":
+            return "pending"
+        unread = status == "HTTP 0" or re.fullmatch(r"HTTP 5[0-9][0-9]", status)
+        return UNKNOWN if unread else f"service status {status}"
+
+    states = {name: from_status(edito.service_status(name)) for name in names}
     deadline = time.monotonic() + 60 * minutes
     # The event stream replays recent events on each connection: keep each event once.
     seen: dict[str, dict] = {}
-    while any(state == "pending" for state in states.values()) and time.monotonic() < deadline:
+    while any(state in ("pending", UNKNOWN) for state in states.values()) and time.monotonic() < deadline:
+        states = {
+            name: from_status(edito.service_status(name)) if state == UNKNOWN else state
+            for name, state in states.items()
+        }
         for event in edito.events(seconds=30):
             seen.setdefault(_event_key(event), event)
         events = list(seen.values())
