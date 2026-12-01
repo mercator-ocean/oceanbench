@@ -471,3 +471,46 @@ SPDX-License-Identifier: EUPL-1.2
   font-variant-numeric: tabular-nums;
   line-height: 1;
 }
+
+/* A map click's result, beside the map content on the side away from the click. */
+.click-result {
+  position: absolute;
+  top: var(--s2);
+  right: var(--s2);
+  z-index: 6;
+  width: min(22rem, calc(50% - var(--s3)));
+  max-height: calc(100% - 7rem);
+  overflow: auto;
+  padding: var(--s2) var(--s3);
+  background: var(--surface, var(--bg));
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 4px 16px rgb(0 0 0 / 0.18);
+}
+.click-result[data-side="left"] { right: auto; left: var(--s2); }
+.click-result[hidden] { display: none; }
+.click-result > .rail-section { margin: 0; border: 0; }
+
+/* Bottom centre, between the colour legend and the zoom badge, so the click-result panel
+   in the top corner never sits on it. */
+.score-link-note {
+  position: absolute;
+  bottom: var(--s2);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 5;
+  width: max-content;
+  max-width: min(28rem, max(16rem, calc(100% - 38rem)));
+  margin: 0;
+  padding: var(--s1) var(--s1) var(--s1) var(--s3);
+  display: flex;
+  align-items: center;
+  gap: var(--s2);
+  font-size: var(--text-sm);
+  color: var(--text);
+  background: var(--surface, var(--bg));
+  border: var(--hairline) solid var(--border);
+  border-radius: var(--radius);
+  box-shadow: 0 2px 8px rgb(0 0 0 / 0.12);
+}
+.score-link-note[hidden] { display: none; }

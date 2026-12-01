@@ -335,14 +335,17 @@ const VIEWER_DATASET_NAMES = {
 };
 
 // Observation columns the viewer can show as a map with their Class IV match-ups, by table
-// depth and variable. The viewer draws the surface field, against the obs shallower than
-// 1 m for temperature and the 0-5 m obs for salinity, so the 0-5m temperature column and
-// the deeper Argo bins have no matching view.
+// depth and variable. The viewer draws the surface field with the errors of the near-surface
+// obs, so the 0-5m Argo bin opens on that map too.
 const VIEWER_OBSERVATION_VARIABLES = {
   Surface: { temperature: "sea_water_potential_temperature", "sea level anomaly": "sea_surface_height_above_geoid" },
-  "0-5m": { salinity: "sea_water_salinity" },
+  "0-5m": { temperature: "sea_water_potential_temperature", salinity: "sea_water_salinity" },
   "15m": { "zonal current": "eastward_sea_water_velocity_15m", "meridional current": "northward_sea_water_velocity_15m" },
 };
+
+// Temperature and salinity below the surface have no map in the viewer; its water-column
+// mode draws the model profile (0 to the deepest level) at a clicked point instead.
+const VIEWER_COLUMN_VARIABLES = { temperature: "sea_water_potential_temperature", salinity: "sea_water_salinity" };
 
 const VIEWER_ICON =
   '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5l4-1.5 5 1.5 4-1.5v10.5l-4 1.5-5-1.5-4 1.5z' +
@@ -386,49 +389,96 @@ const ONE_DEGREE_SUFFIX = "_1_degree";
 
 // The viewer dataset of each gridded reference, for the 1/4 and the 1 degree tracks (the
 // first one the catalog holds; older viewer data named the 1 degree GLORYS glorys_one_degree).
-const VIEWER_GRIDDED_REFERENCES = {
-  rmsd_variables_glorys: { skillReference: "glorys", dataset: "glorys", oneDegreeDatasets: ["glorys_1_degree", "glorys_one_degree"] },
-  rmsd_variables_glo12: { skillReference: "glo12", dataset: "glo12", oneDegreeDatasets: ["glo12_1_degree"] },
+const VIEWER_REFERENCE_DATASETS = {
+  glorys: { skillReference: "glorys", dataset: "glorys", oneDegreeDatasets: ["glorys_1_degree", "glorys_one_degree"] },
+  glo12: { skillReference: "glo12", dataset: "glo12", oneDegreeDatasets: ["glo12_1_degree"] },
 };
+const VIEWER_GRIDDED_REFERENCES = {
+  rmsd_variables_glorys: VIEWER_REFERENCE_DATASETS.glorys,
+  rmsd_variables_glo12: VIEWER_REFERENCE_DATASETS.glo12,
+};
+// The diagnostic tables: geostrophic currents open the currents map against the reference,
+// the Lagrangian deviation opens trajectories mode on both. The mixed layer depth has no view.
+const VIEWER_FLAT_METRICS = {
+  rmsd_geostrophic_glorys: { reference: VIEWER_REFERENCE_DATASETS.glorys, view: "currents" },
+  rmsd_geostrophic_glo12: { reference: VIEWER_REFERENCE_DATASETS.glo12, view: "currents" },
+  lagrangian_glorys: { reference: VIEWER_REFERENCE_DATASETS.glorys, view: "trajectories" },
+  lagrangian_glo12: { reference: VIEWER_REFERENCE_DATASETS.glo12, view: "trajectories" },
+};
+const VIEWER_CURRENTS_VARIABLE = "current_speed";
+const VIEWER_CURRENTS_COMPONENT = "eastward_sea_water_velocity";
 
 // The viewer view closest to what a score cell measures: that model, variable, lead day and
-// region, with the second panel on what it is scored against. An observation score maps the
-// mean |obs - model| of the Class IV match-ups pooled over every start ("All dates"), next to
-// the table baseline; the Class IV points show once a single date is picked. A score against
-// GLORYS or GLO12 shows both fields as a difference, with that reference selected for the
-// error curve by lead day. Null when the viewer has no such view: other depths, the mixed
-// layer depth, the geostrophic currents and the Lagrangian deviation.
-function viewerCellView(metricKey, depth, variable, slug, baselineSlug) {
-  if (metricKey === parsedData.sections.observations?.depth_metric) {
-    const variableKey = VIEWER_OBSERVATION_VARIABLES[depth]?.[variable];
-    return variableKey
-      ? { variableKey, parameters: { scope: "year", ov: "class4" }, requiresMatchups: true, comparisonSlug: baselineSlug }
-      : null;
-  }
-  const reference = VIEWER_GRIDDED_REFERENCES[metricKey];
-  const variableKey = VIEWER_GRIDDED_VARIABLES[depth]?.[variable];
-  if (!reference || !variableKey) return null;
-  const comparisonSlug = slug.endsWith(ONE_DEGREE_SUFFIX)
+// region. An observation score maps the model's mean |obs - model| at the Class IV match-ups
+// pooled over every start ("All dates"), alone; the deeper Argo bins open the water-column
+// profile instead. A score against GLORYS or GLO12 shows the model next to that reference:
+// a difference map at the surface and for the geostrophic currents, both profiles in the
+// water column below it, and both trajectory fans for the Lagrangian deviation. Null when
+// the viewer has no such view: currents below the surface and the mixed layer depth.
+function referenceComparisonSlug(reference, slug) {
+  return slug.endsWith(ONE_DEGREE_SUFFIX)
     ? reference.oneDegreeDatasets.find((candidate) => viewerCatalog.datasets.has(candidate)) || reference.oneDegreeDatasets[0]
     : reference.dataset;
-  return { variableKey, parameters: { dm: "diff", sref: reference.skillReference }, requiresMatchups: false, comparisonSlug };
 }
 
-function viewerCellHref(name, regionId, metricKey, depth, variable, day, baseline) {
+function viewerCellView(metricKey, depth, variable, slug) {
+  if (metricKey === parsedData.sections.observations?.depth_metric) {
+    const variableKey = VIEWER_OBSERVATION_VARIABLES[depth]?.[variable];
+    if (variableKey) {
+      return { variableKey, parameters: { scope: "year", ov: "class4" }, requiresMatchups: true, comparisonSlug: null };
+    }
+    const columnKey = VIEWER_COLUMN_VARIABLES[variable];
+    return columnKey ? { variableKey: columnKey, parameters: { ov: "column" }, requiresColumns: true, comparisonSlug: null } : null;
+  }
+  const flat = VIEWER_FLAT_METRICS[metricKey];
+  if (flat) {
+    const comparisonSlug = referenceComparisonSlug(flat.reference, slug);
+    const parameters =
+      flat.view === "currents"
+        ? { dm: "diff", sref: flat.reference.skillReference }
+        : { dm: "side", ov: "trajectories", sref: flat.reference.skillReference };
+    // Trajectories compare two panels, so a model scored against itself has nothing to show.
+    const requiresPair = flat.view === "trajectories";
+    return { variableKey: VIEWER_CURRENTS_VARIABLE, manifestKey: VIEWER_CURRENTS_COMPONENT, parameters, comparisonSlug, requiresPair };
+  }
+  const reference = VIEWER_GRIDDED_REFERENCES[metricKey];
+  if (!reference) return null;
+  const comparisonSlug = referenceComparisonSlug(reference, slug);
+  const surfaceKey = depth === "Surface" ? VIEWER_GRIDDED_VARIABLES.Surface[variable] : null;
+  if (surfaceKey) {
+    return { variableKey: surfaceKey, parameters: { dm: "diff", sref: reference.skillReference }, comparisonSlug };
+  }
+  const columnKey = VIEWER_COLUMN_VARIABLES[variable];
+  if (!columnKey) return null;
+  return {
+    variableKey: columnKey,
+    parameters: { dm: "side", ov: "column", sref: reference.skillReference },
+    requiresColumns: true,
+    comparisonSlug,
+  };
+}
+
+function viewerCellHref(name, regionId, metricKey, depth, variable, day) {
   const slug = viewerDatasetFor(name);
   const manifest = slug && viewerCatalog.manifests.get(slug);
-  const view = slug && viewerCellView(metricKey, depth, variable, slug, viewerDatasetFor(baseline));
-  if (!view || !manifest || !(view.variableKey in manifest.variables)) return null;
+  const view = slug && viewerCellView(metricKey, depth, variable, slug);
+  if (!view || !manifest || !((view.manifestKey || view.variableKey) in manifest.variables)) return null;
   if (!manifest.lead_days.includes(Number(day))) return null;
+  if (view.requiresColumns && manifest.has_columns !== true) return null;
   const insights = viewerCatalog.insights?.datasets?.[slug]?.[regionId];
   if (!insights || (view.requiresMatchups && !insights.class4_matchups)) return null;
   const comparisonSlug = viewerCatalog.datasets.has(view.comparisonSlug) && view.comparisonSlug !== slug ? view.comparisonSlug : null;
   const panels = [slug, comparisonSlug].filter(Boolean);
+  if (view.requiresPair && panels.length < 2) return null;
+  const parameters = { ...view.parameters };
+  // A display mode only means something with two panels.
+  if (panels.length < 2) delete parameters.dm;
   return viewerHref({
     layout: String(panels.length),
     l: day,
-    ...view.parameters,
+    ...parameters,
     region: regionId,
+    from: "score",
     ...Object.fromEntries(panels.map((panelSlug, index) => [`p${index}`, `${panelSlug},${view.variableKey},field`])),
   });
 }
@@ -535,7 +585,7 @@ function buildDataRows(
           ? cellTooltip(variable, unit, day, value, referenceValue, isBaseline, baseline)
           : "";
         const emptyClass = value === null ? " no-value-cell" : "";
-        const href = value !== null ? viewerCellHref(name, regionId, metricKey, depth, variable, day, baseline) : null;
+        const href = value !== null ? viewerCellHref(name, regionId, metricKey, depth, variable, day) : null;
         if (href) {
           const label = `Open ${escapeAttribute(displayName(name))} ${variable}, lead ${day}, in the viewer`;
           display = `<a class="viewer-cell-link" href="${href}" aria-label="${label}">${display}</a>`;
@@ -586,6 +636,11 @@ function buildCombinedDataRows(
             ? cellTooltip(variable, unit, day, value, referenceValue, isBaseline, baseline)
             : "";
           const emptyClass = value === null ? " no-value-cell" : "";
+          const href = value !== null ? viewerCellHref(name, regionId, metricKey, "flat", variable, day) : null;
+          if (href) {
+            const label = `Open ${escapeAttribute(displayName(name))} ${variable}, lead ${day}, in the viewer`;
+            display = `<a class="viewer-cell-link" href="${href}" aria-label="${label}">${display}</a>`;
+          }
           rows += `<td class="score-value-cell${emptyClass}" style="${style}" title="${title}">${display}</td>`;
         }
       }

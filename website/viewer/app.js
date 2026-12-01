@@ -2221,6 +2221,7 @@ function renderTrajectoryRail() {
   const section = elements["rail-trajectory-section"];
   if (!section) return;
   section.hidden = !trajectoryState;
+  syncClickResultDock();
   if (!trajectoryState) return;
   elements["rail-trajectory-chart"].innerHTML = trajectoryState.separation
     ? trajectorySeparationSVG(trajectoryState.separation, shared.leadDay, chartTypeScale(elements["rail-trajectory-chart"]))
@@ -2231,6 +2232,52 @@ function renderTrajectoryRail() {
       ? "Mean F1-F2 particle separation; pairs drop out when a particle beaches or exits."
       : "Single-forecast trajectory fan.";
   wireCursorTooltip(elements["rail-trajectory-chart"]);
+}
+
+// ---- click result dock --------------------------------------------------------
+
+// A map click's result (the water-column profile, the trajectory separation) used to land in
+// the rail, below the fold on a laptop and nowhere on a phone, where the rail is hidden. While
+// a result exists its rail section moves into a card on the map, on the side away from the
+// clicked point (a bottom sheet on phones), and goes back to the rail when it is cleared.
+// The section keeps its own close button; Escape clears it as before.
+const CLICK_RESULT_SECTIONS = ["rail-column-section", "rail-trajectory-section"];
+const clickResultHomes = new Map();
+let lastResultClickX = null;
+
+function activeClickResultSection() {
+  if (trajectoryState) return elements["rail-trajectory-section"];
+  if (columnProfile && columnModeActive()) return elements["rail-column-section"];
+  return null;
+}
+
+function placeClickResultDock() {
+  const dock = elements["click-result"];
+  const area = dock.parentElement.getBoundingClientRect();
+  // Opposite half of the map from the click, so the point and its fan stay visible.
+  const clickedRight = lastResultClickX !== null && lastResultClickX > area.left + area.width / 2;
+  dock.dataset.side = clickedRight ? "left" : "right";
+}
+
+function syncClickResultDock() {
+  const dock = elements["click-result"];
+  if (!dock) return;
+  const active = activeClickResultSection();
+  for (const id of CLICK_RESULT_SECTIONS) {
+    const section = elements[id];
+    if (!section || section === active || section.parentElement !== dock) continue;
+    clickResultHomes.get(section).after(section);
+  }
+  if (active && active.parentElement !== dock) {
+    if (!clickResultHomes.has(active)) {
+      const home = document.createComment(`${active.id} home`);
+      active.before(home);
+      clickResultHomes.set(active, home);
+    }
+    dock.append(active);
+    placeClickResultDock();
+  }
+  dock.hidden = !active;
 }
 
 // ---- water-column profile on click ------------------------------------------
@@ -2432,12 +2479,14 @@ function renderColumnProfileRail() {
     // up with the empty-state sentence instead of hiding the feature and looking broken.
     const unpublished = columnModeActive() && columnUnpublished;
     section.hidden = !unpublished;
+    syncClickResultDock();
     elements["rail-column-chart"].innerHTML = "";
     elements["rail-column-point"].textContent = "";
     elements["rail-column-note"].textContent = unpublished ? COLUMN_UNPUBLISHED_MESSAGE : "";
     return;
   }
   section.hidden = false;
+  syncClickResultDock();
   elements["rail-column-point"].textContent = formatLatLon(columnProfile.lon, columnProfile.lat);
   const comparison = columnProfile.forecasts.length === 2;
   const leadIndex = Math.max(0, shared.leadDay - 1);
@@ -2707,6 +2756,7 @@ function endPanelDrag(event) {
   panel.draggingSwipe = false;
   panel.draggingPsd = null;
   panel.els.field.style.cursor = "";
+  if (shouldSeed && (trajectoryModeActive() || columnModeActive())) lastResultClickX = event.clientX;
   if (shouldSeed) seedTrajectories(panel, event);
   if (shouldSeed && columnModeActive()) readColumnProfileAt(...pointerLonLat(panel, event));
   writeHash();
@@ -4206,6 +4256,11 @@ function renderRailSkill(shown, comparison) {
           notes.push(`${labelFor(panel.state.dataset)}: drifters are at 15 m only (switch above)`);
           continue;
         }
+        const regionMissing = regionNotInViewerNote(panel.state.dataset);
+        if (regionMissing) {
+          notes.push(`${labelFor(panel.state.dataset)}: ${regionMissing}`);
+          continue;
+        }
         const suffix = isCurrentsVariable(panel.state.variable)
           ? `currents at ${currentsDepthLabel(panel.state.variable)}`
           : "this variable";
@@ -5062,15 +5117,29 @@ const CLASS4_REFERENCE_NOTE = "it assimilates these obs";
 // The single sentence for every "nothing to draw" Class-4 state. One source, so the
 // sidebar note, the legend strip and the colorbar never state the same absence three
 // different ways. Empty string means there are match-ups to show.
+// A model scored only globally so far has no regional insights in the viewer yet. Say so
+// plainly instead of "no scored obs", which would read as a model failure.
+function regionNotInViewerNote(slug) {
+  if (!slug || !shared.region || shared.region === "global") return "";
+  if (Object.keys(insightsFor(insightIndex, slug, shared.region)).length) return "";
+  return `${regionDisplayName()} scores for this model are not in the viewer yet; see the Scores page`;
+}
+
 function class4EmptyMessage() {
   if (overlayData.class4Unpublished) {
     const active = panels[activePanelIndex];
+    const missing = active ? regionNotInViewerNote(active.state.dataset) : "";
+    if (missing) return `${labelFor(active.state.dataset)}: ${missing}.`;
     return active && isReferenceDataset(active.state.dataset)
       ? `${labelFor(active.state.dataset)}: not scored (${CLASS4_REFERENCE_NOTE}).`
       : "No Class IV match-ups are published for this dataset.";
   }
   if (overlayData.class4Error) return `Class IV match-ups failed to load (${overlayData.class4Error}).`;
-  if (!overlayData.class4) return "No Class IV match-ups for this dataset and region.";
+  if (!overlayData.class4) {
+    const active = panels[activePanelIndex];
+    const missing = active ? regionNotInViewerNote(active.state.dataset) : "";
+    return missing ? `${labelFor(active.state.dataset)}: ${missing}.` : "No Class IV match-ups for this dataset and region.";
+  }
   if ((overlayData.class4.rows || []).length === 0) return class4SelectionNote();
   return "";
 }
@@ -6088,6 +6157,9 @@ function wireGlobalControls() {
   }
   elements["reset-view"].addEventListener("click", resetZoomPan);
   elements["trajectory-clear"].addEventListener("click", clearTrajectories);
+  elements["score-link-note-close"].addEventListener("click", () => {
+    elements["score-link-note"].hidden = true;
+  });
   elements["column-clear"].addEventListener("click", () => {
     clearColumnProfile();
     const note = elements["overlay-note"];
@@ -6531,7 +6603,22 @@ function readHash() {
   if (parameters.has("dm")) setSharedDisplayMode(parameters.get("dm"));
   if (parameters.has("play")) shared.showParticles = parameters.get("play") === "1";
   shared.particleSpeed = number("spd", shared.particleSpeed);
+  openedFromScore = parameters.get("from") === "score";
   return parameters;
+}
+
+// A link from a score cell (from=score) opens with a note that the score is a yearly
+// average. The token is not written back, so a reload or a shared link drops the note.
+let openedFromScore = false;
+
+function showScoreLinkNote() {
+  if (!openedFromScore) return;
+  const text =
+    shared.scope === SCOPE_WHOLE_YEAR
+      ? "Yearly average, as in the score table; pick a start date to see one forecast."
+      : `The score is a yearly average; this is the forecast started ${sharedStartDate() ? String(sharedStartDate()).slice(0, 10) : "on the first date"}. Pick other start dates to compare.`;
+  elements["score-link-note-text"].textContent = text;
+  elements["score-link-note"].hidden = false;
 }
 
 // Notes on link parts that could not be honoured, shown once the panels have rendered.
@@ -6700,6 +6787,10 @@ function selectElements() {
     "rail-column-point",
     "rail-column-note",
     "column-clear",
+    "click-result",
+    "score-link-note",
+    "score-link-note-text",
+    "score-link-note-close",
     "rail-provenance",
     "class4-tooltip",
   ]) {
@@ -6848,6 +6939,7 @@ async function main() {
   collectLinkVariableNotes();
   const bootNotes = [...linkNotes, leadClampNote].filter(Boolean);
   if (bootNotes.length) setStatus(bootNotes.join(". "));
+  showScoreLinkNote();
   // A link that turns the spectrum on without carrying a box (psdOn=1 and no psd=) opened on
   // an empty spectrum card and no rectangle on the map until something else nudged the rail.
   // The box is part of what "on" means, so it exists from the first frame. The panels have

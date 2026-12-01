@@ -177,6 +177,13 @@ SPDX-License-Identifier: EUPL-1.2
           <!-- The zoom reading describes the view itself, so it stays on the view,
                in the corner, out of the way of both the map and the strip. -->
           <p id="layer-info" class="layer-info"></p>
+          <!-- A map click's result (water column, trajectories) opens here, beside the
+               clicked point, or as a bottom sheet on phones; the rail section moves in. -->
+          <div id="click-result" class="click-result" role="region" aria-label="Map click result" hidden></div>
+          <p id="score-link-note" class="score-link-note" hidden>
+            <span id="score-link-note-text"></span>
+            <button id="score-link-note-close" type="button" class="trajectory-clear" aria-label="Dismiss note" title="Dismiss">✕</button>
+          </p>
           <div class="map-key">
             <div class="dock-scale">
               <canvas id="colorbar" class="colorbar"></canvas>

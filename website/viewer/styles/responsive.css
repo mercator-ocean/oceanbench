@@ -130,3 +130,27 @@ SPDX-License-Identifier: EUPL-1.2
   .header-utility { gap: 0; }
   .header-utility .ghost-button { padding: 0 var(--s1); }
 }
+
+/* Phones: the click result is a bottom sheet over the lower map, above the rail drawer. */
+@media (max-width: 50em) {
+  .click-result,
+  .click-result[data-side="left"] {
+    position: fixed;
+    top: auto;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: auto;
+    max-height: 45vh;
+    z-index: 40;
+    border-radius: var(--radius) var(--radius) 0 0;
+    padding-bottom: calc(var(--s2) + env(safe-area-inset-bottom, 0px));
+  }
+  /* The sheet owns the bottom edge on phones, so the score note moves to the top. */
+  .score-link-note {
+    top: var(--s2);
+    bottom: auto;
+    width: auto;
+    max-width: calc(100% - 2 * var(--s2));
+  }
+}
