@@ -30,7 +30,7 @@ import urllib.request
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from edito_job import COMPARISON_FILE_NAME, DONE_MARKER, FAILED_MARKER, shard_sizes  # noqa: E402
+from edito_job import COMPARISON_FILE_NAME, DONE_MARKER, FAILED_MARKER, MERGE_FAILED, shard_sizes  # noqa: E402
 
 AUTH_URL = "https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-connect/token"
 API_URL = "https://datalab.dive.edito.eu/api"
@@ -121,6 +121,8 @@ ONE_DEGREE_MINUTES_PER_START = 2.0
 # auto: shards of about this many minutes of evaluation, so the 2 to 3 min of fixed setup stay near 5%.
 TARGET_SHARD_MINUTES = 60.0
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
+QUOTA_REFUSED = "refused for the quota"
+STATE_LABELS = {"queued": "queued (waiting for quota)", QUOTA_REFUSED: "not launched (quota), run resume"}
 
 
 def _on_github() -> bool:
@@ -200,16 +202,14 @@ class Edito:
         status, payload = self.call("GET", "/my-lab/app?serviceId=" + urllib.parse.quote(name))
         return str(payload.get("status", "")) if status == 200 and isinstance(payload, dict) else f"HTTP {status}"
 
-    def free_resources(self) -> tuple[float, float]:
-        """The CPUs and the memory (GiB) left in the project quota, read now."""
+    def quota(self) -> tuple[float, float]:
+        """The CPUs and the memory (GiB) of the whole project quota (not what is free now)."""
         status, quota = self.call("GET", "/my-lab/quota")
         if status != 200 or not isinstance(quota, dict):
             sys.exit(f"Cannot read the project quota (HTTP {status})")
-        spec, usage = quota["spec"], quota["usage"]
-        cpu = _cpu(spec["requests.cpu"]) - _cpu(usage.get("requests.cpu", 0))
-        if "requests.memory" not in spec:
-            return cpu, float("inf")
-        return cpu, _gibibytes(spec["requests.memory"]) - _gibibytes(usage.get("requests.memory", 0))
+        spec = quota["spec"]
+        memory = _gibibytes(spec["requests.memory"]) if "requests.memory" in spec else float("inf")
+        return _cpu(spec["requests.cpu"]), memory
 
     def services(self) -> list[dict]:
         status, payload = self.call("GET", "/my-lab/services")
@@ -448,22 +448,15 @@ def launch(arguments: argparse.Namespace) -> None:
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
         _mask(os.environ.get(name, ""))
     client = _s3_client()
+    quota_cpu, quota_memory = edito.quota()
+    if JOB_CPU_COUNT > quota_cpu + 1e-9 or JOB_MEMORY_GIB > quota_memory + 1e-9:
+        sys.exit(
+            f"One job needs {JOB_CPU_COUNT} CPU and {JOB_MEMORY_GIB:.0f} GiB, more than the whole project quota"
+            f" ({quota_cpu:g} CPU, {quota_memory:.0f} GiB): it could never start"
+        )
     existing = {service.get("id") for service in edito.services()}
-    launched, over_budget, refused = [], [], []
-    used_cpu = 0.0
+    launched, refused = [], []
     for entry in challengers:
-        cpu, memory = len(entry["jobs"]) * JOB_CPU_COUNT, len(entry["jobs"]) * JOB_MEMORY_GIB
-        free_cpu, free_memory = edito.free_resources()
-        budget = min(float(arguments.max_cpu) - used_cpu, free_cpu)
-        if cpu > budget + 1e-9 or memory > free_memory + 1e-9:
-            over_budget.append(
-                (
-                    entry["challenger"],
-                    f"needs {cpu:.1f} CPU and {memory:.0f} GiB; {budget:.1f} CPU (max_cpu {arguments.max_cpu})"
-                    f" and {free_memory:.0f} GiB free",
-                )
-            )
-            continue
         clashes = [job["name"] for job in entry["jobs"] if job["name"] in existing]
         if clashes:
             refused.append((entry["challenger"], f"services already exist: {', '.join(clashes)}"))
@@ -474,25 +467,36 @@ def launch(arguments: argparse.Namespace) -> None:
         for job in entry["jobs"]:
             _put_job(edito, job, arguments)
             launched.append((entry["challenger"], job))
-        used_cpu += cpu
-    failures = _start_with_retries(edito, [job for _, job in launched], arguments)
+    accepted = [job for _, job in launched if job.get("state") != QUOTA_REFUSED]
+    failures = _start_with_retries(edito, accepted, arguments)
     for entry in challengers:
         if any(job in (launched_job for _, launched_job in launched) for job in entry["jobs"]):
-            _write_manifest(client, entry)
-    _summary(arguments, challengers, launched, over_budget, refused)
+            _write_manifest(client, entry, arguments)
+    _summary(arguments, challengers, launched, refused)
     if failures:
         sys.exit("Jobs that did not start:\n" + "\n".join(failures))
     if refused or not launched:
         sys.exit(1)
 
 
+def is_quota_refusal(status: int, payload) -> bool:
+    """Whether Onyxia refused a launch for the project quota (not tested live: the wording is Kubernetes')."""
+    return status != 200 and "quota" in str(payload).lower()
+
+
 def _put_job(edito: Edito, job: dict, arguments: argparse.Namespace) -> None:
+    """Launch one job. A refusal for the quota is recorded on the job, which resume launches again later."""
     status, payload = edito.call(
         "PUT", "/my-lab/app", _launch_body(job["name"], job["inputs"], arguments.repository, arguments.branch)
     )
+    if is_quota_refusal(status, payload):
+        job["state"] = QUOTA_REFUSED
+        print(f"{job['name']}: refused by EDITO for the quota (HTTP {status}); run action resume once jobs end")
+        return
     if status != 200:
         detail = payload.get("detail") or payload.get("error") if isinstance(payload, dict) else ""
         sys.exit(f"Launching {job['name']} failed with HTTP {status} {detail}")
+    job.pop("state", None)
     print(f"launched {job['name']}: {job['inputs']['MODE']} {_starts_label(job['inputs'])}")
 
 
@@ -512,6 +516,8 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
         states.update(
             verify_started(edito, [job["name"] for job in to_check], min(float(arguments.verify_minutes), remaining))
         )
+        for job in to_check:
+            job["state"] = states[job["name"]]
         died = [job for job in to_check if states[job["name"]] == "failed"]
         if not died or attempt > int(arguments.max_relaunches):
             break
@@ -540,7 +546,7 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
             else f"{name}: {state}"
         )
         for name, state in current
-        if state != "started"
+        if state not in ("started", "queued")
     ]
 
 
@@ -550,7 +556,9 @@ def _retry_name(name: str, attempt: int) -> str:
 
 
 def job_state(events: list[dict], name: str) -> str:
-    """'started' once the process container of the job runs, 'failed' when the job gave up, else 'pending'."""
+    """'started' once the process container of the job runs, 'failed' when the job gave up, 'queued' when Kubernetes
+    cannot create its pod for the project quota (the Job controller retries until the quota frees), else 'pending'.
+    """
     own = [
         event
         for event in events
@@ -564,6 +572,11 @@ def job_state(events: list[dict], name: str) -> str:
         for event in own
     ):
         return "started"
+    if any(
+        event.get("reason") == "FailedCreate" and "exceeded quota" in str(event.get("message", ""))
+        for event in own
+    ):
+        return "queued"
     return "pending"
 
 
@@ -580,7 +593,7 @@ def verify_started(edito: Edito, names: list[str], minutes: float) -> dict[str, 
         events += edito.events(seconds=30)
         states = {name: job_state(events, name) if state == "pending" else state for name, state in states.items()}
     for name, state in states.items():
-        print(f"{name}: {state}")
+        print(f"{name}: {STATE_LABELS.get(state, state)}")
     return states
 
 
@@ -594,14 +607,33 @@ def _success_key(prefix: str, job: dict) -> str:
     return f"{prefix}/merged/{COMPARISON_FILE_NAME}"
 
 
-def _write_manifest(client, entry: dict) -> None:
-    """The services of a challenger and the object each writes on success: cleanup deletes only those."""
+def _write_manifest(client, entry: dict, arguments: argparse.Namespace) -> None:
+    """The jobs of a challenger: their service names (dead ones too), inputs (no secret is an input), the object each
+    writes on success and their launch state. Cleanup deletes only succeeded services; resume relaunches from it."""
     manifest = {
-        name: _success_key(entry["prefix"], job)
-        for job in entry["jobs"]
-        for name in [*job.get("dead_names", []), job["name"]]
+        "version": 2,
+        "repository": arguments.repository,
+        "branch": arguments.branch,
+        "jobs": [
+            {
+                "name": job["name"],
+                "dead_names": job.get("dead_names", []),
+                "inputs": job["inputs"],
+                "success_key": _success_key(entry["prefix"], job),
+                "state": job.get("state", ""),
+            }
+            for job in entry["jobs"]
+        ],
     }
     client.put_object(Bucket=BUCKET, Key=_manifest_key(entry["prefix"]), Body=json.dumps(manifest, indent=2).encode())
+
+
+def read_manifest(client, key: str) -> dict:
+    """A manifest in version 2; the first version only mapped each service name to its success key."""
+    manifest = json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+    if manifest.get("version") == 2:
+        return manifest
+    return {"version": 1, "jobs": [{"name": n, "dead_names": [], "success_key": k} for n, k in manifest.items()]}
 
 
 def _starts_label(inputs: dict) -> str:
@@ -620,31 +652,30 @@ def _write_summary(text: str) -> None:
             file.write(text)
 
 
-def _summary(arguments, challengers, launched, over_budget, refused) -> None:
+def _summary(arguments, challengers, launched, refused) -> None:
     lines = [
         "## Evaluate on EDITO",
         "",
         f"Branch `{arguments.branch}`, project `{arguments.project}`, bucket `{BUCKET}`.",
         "",
-        "| Challenger | Service | Mode | Start dates | Output prefix |",
-        "|---|---|---|---|---|",
+        "| Challenger | Service | Mode | Start dates | State | Output prefix |",
+        "|---|---|---|---|---|---|",
     ]
     for challenger, job in launched:
         inputs = job["inputs"]
+        state = job.get("state", "not checked")
         lines.append(
             f"| {challenger} | `{job['name']}` | {inputs['MODE']} | {_starts_label(inputs)} "
-            f"| `s3://{BUCKET}/{inputs['OUTPUT_PREFIX']}/` |"
+            f"| {STATE_LABELS.get(state, state)} | `s3://{BUCKET}/{inputs['OUTPUT_PREFIX']}/` |"
         )
     for challenger, reason in refused:
-        lines.append(f"| {challenger} | not launched: {reason} | | | |")
-    for challenger, reason in over_budget:
-        lines.append(f"| {challenger} | not launched, over the CPU or memory budget: {reason} | | | |")
-    if over_budget:
+        lines.append(f"| {challenger} | not launched: {reason} | | | | |")
+    waiting = [job["name"] for _, job in launched if job.get("state") in ("queued", QUOTA_REFUSED)]
+    if waiting:
         lines += [
             "",
-            f"**{len(over_budget)} challenger(s) not launched for lack of CPU or memory:**"
-            f" {', '.join(challenger for challenger, _ in over_budget)}."
-            " Run the workflow again for them once these jobs are done.",
+            f"**{len(waiting)} job(s) wait for the project quota.** Kubernetes starts a queued job when quota frees;"
+            " a job refused at launch needs action `resume` with the same output prefix once other jobs end.",
         ]
     lines += [
         "",
@@ -694,15 +725,18 @@ def cleanup(arguments: argparse.Namespace) -> None:
         if entry["Key"].endswith("/" + SERVICES_FILE_NAME)
     ]
     for key in manifests:
-        services = json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
-        for name, success_key in services.items():
-            if name not in existing:
-                continue
-            if _object_exists(client, success_key):
-                status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
-                print(f"deleted succeeded service {name} (HTTP {status})")
-            else:
-                print(f"kept service {name}: running or failed, no s3://{BUCKET}/{success_key}")
+        merge_failed = _object_exists(client, key.rsplit("/", 1)[0] + "/" + MERGE_FAILED)
+        for job in read_manifest(client, key)["jobs"]:
+            for name in [*job["dead_names"], job["name"]]:
+                if name not in existing:
+                    continue
+                if merge_failed:
+                    print(f"kept service {name}: the merge of its challenger failed, one of these logs tells why")
+                elif _object_exists(client, job["success_key"]):
+                    status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
+                    print(f"deleted succeeded service {name} (HTTP {status})")
+                else:
+                    print(f"kept service {name}: running or failed, no s3://{BUCKET}/{job['success_key']}")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -718,7 +752,6 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--scope", choices=("year", "quick"), default="year")
         command.add_argument("--output-prefix", required=True)
         command.add_argument("--run-id", required=True)
-        command.add_argument("--max-cpu", default="100")
         command.add_argument("--max-runtime-hours", default="12")
         command.add_argument("--repository", default="https://github.com/mercator-ocean/oceanbench.git")
         command.add_argument("--branch", default="main")

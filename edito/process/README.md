@@ -125,11 +125,17 @@ sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64
 ## Evaluate on EDITO button
 
 The GitHub workflow "Evaluate on EDITO" (Actions tab, "Run workflow", choose the branch) launches these jobs for anyone with write access to the repository.
-Inputs: the challenger (`glonet` by default; `all` launches every challenger that fits in the free CPU and memory of the project and lists the others in the run summary), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`, see "Size", or a number of jobs per challenger).
+Inputs: the challenger (`glonet` by default; `all` launches every challenger), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`, see "Size", or a number of jobs per challenger).
 For each challenger, `launch.py` starts the shard jobs; the last one to finish merges them and compares the scores with main.
 A challenger in one shard runs as one `MODE=evaluate` job with the same comparison.
 The results go to `s3://oceanbench-bucket/dev/benchmark/edito-button/<branch>/<run number>-<run attempt>/<challenger>/merged/` (scores file, `comparison-with-main.md`); the workflow never writes outside `dev/` and refuses a prefix that already holds objects.
 The workflow returns once every job container has started. A pod on a node that the cluster just added can die in its git clone: such a job is launched again under the name `<name>-r1`, `-r2`, and so on, and the workflow fails if it still does not start (its name is in the run log; EDITO removes a finished job service by itself, so read its events within the hour); a shard that fails writes `_SHARD_FAILED`, and a shard killed without a marker stops writing its heartbeat; a merge needs every shard done. A job still pending after the start check is reported as not started.
+
+Jobs are not held back for the project quota: Kubernetes queues them.
+`launch.py` refuses only a job larger than the whole quota (7.2 CPU and 28 GiB each), which could never start.
+A job whose pod Kubernetes cannot create for the quota (a `FailedCreate` event with `exceeded quota`) is shown as "queued (waiting for quota)" in the run summary and does not fail the workflow: the Job controller creates its pod once quota frees.
+A launch that Onyxia itself refuses for the quota is recorded in `_services.json` as not launched and does not fail the workflow either; action `resume` launches it later.
+Neither case has been tested live on EDITO yet.
 
 On a node that the cluster just added, DNS does not work for the first minutes, so the `clone-user-repository` init container fails with `fatal: unable to access 'https://github.com/mercator-ocean/oceanbench.git/': Could not resolve host: github.com` (exit 128) and the Job dies (the chart sets `backoffLimit: 0`). An immediate relaunch lands on the same node and fails the same way, so `launch.py` waits `--relaunch-wait-minutes` (3) before each relaunch, up to `--max-relaunches` (4), with all checks and waits within `--max-start-minutes` (45). Each dispatch of the workflow, and each re-run of it, has its own output prefix. `launch.py` skips a prefix that already holds files, and before launching it writes a `_LAUNCH_CLAIM` object there with a conditional put (`If-None-Match: *`), so of two launches racing on the same prefix only one starts jobs.
 When they are done, run it again with action `report` and the same output prefix: the comparisons with main appear in the run summary.

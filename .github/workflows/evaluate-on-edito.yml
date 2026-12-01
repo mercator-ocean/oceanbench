@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       challenger:
-        description: 'Challenger to evaluate. "all" launches every challenger that fits in max_cpu and the free quota (about 6 of 14) and lists the others as not launched.'
+        description: 'Challenger to evaluate. "all" launches every challenger; jobs beyond the free project quota wait in the Kubernetes queue.'
         required: true
         default: glonet
         type: choice
@@ -59,11 +59,6 @@ on:
         required: false
         default: ob-
         type: string
-      max_cpu:
-        description: 'At most this many CPUs in total (each job takes 7.2), also capped by the free project quota.'
-        required: false
-        default: '100'
-        type: string
       max_runtime_hours:
         description: 'A job stops after this many hours (the last shard merges within its own time).'
         required: false
@@ -95,7 +90,6 @@ jobs:
           SHARDS: ${{ inputs.shards }}
           JOB_PREFIX: ${{ inputs.job_prefix }}
           OUTPUT_PREFIX: ${{ inputs.output_prefix }}
-          MAX_CPU: ${{ inputs.max_cpu }}
           MAX_RUNTIME_HOURS: ${{ inputs.max_runtime_hours }}
           BRANCH: ${{ github.ref_name }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
@@ -113,6 +107,6 @@ jobs:
                 --challengers "$CHALLENGER" --shards "$SHARDS" --scope "$launch_scope" \
                 --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" \
                 --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
-                --max-cpu "$MAX_CPU" --max-runtime-hours "$MAX_RUNTIME_HOURS" \
+                --max-runtime-hours "$MAX_RUNTIME_HOURS" \
                 --repository "$REPOSITORY" --branch "$BRANCH" ;;
           esac
