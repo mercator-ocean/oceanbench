@@ -41,19 +41,19 @@ Only `CHALLENGER` is required; leave the others out to use their default.
 | `START_COUNT` | `4` | Evaluate only the first N start dates (not with `START_DATES`) |
 | `LAGRANGIAN_SEEDING_START_DATE` | `2024-01-03` | With `MODE=shard`, required: the first start date of the whole year, on which every shard seeds its Lagrangian particles |
 | `LAST_START_DATE` | `2024-12-25` | With `MODE=shard`, required: the last start date of the whole year, up to whose forecast every shard reads the Class IV observations |
-| `RUN_NAME` | `glonet` | Name of the scores file, by default the challenger file name |
+| `RUN_NAME` | `glonet` | Name of the scores file, by default the challenger file name (not set by the button) |
 | `REGION` | `ibi` | Official region, `global` by default |
 | `OUTPUT_BUCKET` | `oceanbench-bucket` | Bucket to upload to. Without it nothing touches S3 and the scores are printed to the log (see Logs) |
 | `UPLOAD` | `true` | `false` ignores `OUTPUT_BUCKET`: no S3 check, no upload |
-| `PRINT_SCORES` | `auto` | Print the scores to the log: `auto` (only without upload), `true` or `false` |
+| `PRINT_SCORES` | `auto` | Print the scores to the log: `auto` (only without upload), `true` or `false` (not set by the button) |
 | `OUTPUT_PREFIX` | `dev/benchmark/glonet-2024` | Prefix to upload under, required with `OUTPUT_BUCKET` |
 | `OVERWRITE` | `false` | The job stops before computing anything if the prefix already holds objects, unless this is `true` |
 | `DASK_NUM_WORKERS` | `16` | Dask threads. By default twice the CPU limit, at most 32 (the threads mostly wait on remote reads) |
 | `OMP_NUM_THREADS` | `1` | Also `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `NUMBA_NUM_THREADS`. By default 1 with the Dask threads scheduler (the Dask threads already use every CPU), else the CPU limit |
 | `MEMORY_ALERT_GB` | `20` | Every 5 s memory sample whose anonymous memory is above this is logged as a `[memory high]` line (the minute `[memory]` line also gives the maximum of the 5 s samples since the previous line) |
-| `MODE` | `shard` | `evaluate` (default), `shard`, `merge` or `mld-store`, see "Year in several jobs". `mld-store` computes the global reference mixed layer depths of the challenger start dates and writes them to `OCEANBENCH_MLD_STORE` (`s3://bucket/prefix`); it uploads nothing under `OUTPUT_PREFIX` and takes no `REGION` but `global` |
+| `MODE` | `shard` | `evaluate` (default), `shard`, `merge` or `mld-store`, see "Year in several jobs". `mld-store` computes the global reference mixed layer depths of the challenger start dates and writes them to `OCEANBENCH_MLD_STORE` (`s3://bucket/prefix`); it uploads nothing under `OUTPUT_PREFIX` and takes no `REGION` but `global`. The button runs `evaluate`, `shard` and `merge` only |
 | `SHARD_PREFIXES` | `dev/x/glonet/shard-1,dev/x/glonet/shard-2` | With `MODE=merge`: the `OUTPUT_PREFIX` of each shard job in `OUTPUT_BUCKET`, in start date order |
-| `WAIT_FOR_SHARDS_HOURS` | `12` | With `MODE=merge`: first wait up to this many hours until every shard of `SHARD_PREFIXES` holds its `_SHARD_DONE` marker; stop at a `_SHARD_FAILED` marker. A shard job with upload writes one of these markers when it ends |
+| `WAIT_FOR_SHARDS_HOURS` | `12` | With `MODE=merge`: first wait up to this many hours until every shard of `SHARD_PREFIXES` holds its `_SHARD_DONE` marker; stop at a `_SHARD_FAILED` marker. A shard job with upload writes one of these markers when it ends, and a `_SHARD_HEARTBEAT` every 5 minutes while it computes: the merge also stops at a heartbeat older than 30 minutes, or when a shard has no heartbeat 3 hours after the wait began (a shard killed before it could write a marker) |
 | `MAX_RUNTIME_HOURS` | `12` | Stop the computing command when the job has run this many hours |
 | `COMPARE_WITH_MAIN` | `false` | With `MODE=evaluate` or `MODE=merge`: compare the scores with the scores of the same challenger and region published by main (default version of `public/evaluation-reports/index.json`), log the table and upload it as `comparison-with-main.md` |
 
@@ -72,7 +72,7 @@ The S3 variables EDITO injects are those of your EDITO storage: to write into an
 | `MODE` | What the job does | Uploads under `OUTPUT_PREFIX` |
 |---|---|---|
 | `evaluate` (default) | Scores the selected start dates (all by default) in one job | scores file |
-| `shard` | Scores the `START_DATES` of one part of the year, for a later `merge` | scores file of the shard, `merge-inputs/`, `monitor/memory.csv` |
+| `shard` | Scores the `START_DATES` of one part of the year, for a later `merge` | scores file of the shard, `merge-inputs/`, `memory.csv`, `step_markers.txt` |
 | `merge` | Merges the shards of `SHARD_PREFIXES` into the scores of the year | scores file |
 | `mld-store` | Computes the global reference mixed layer depths of the start dates into `OCEANBENCH_MLD_STORE` | nothing |
 
@@ -88,13 +88,13 @@ Rules for the shards:
 - every shard gets the same `LAGRANGIAN_SEEDING_START_DATE`, the first start date of the year: one evaluation seeds the Lagrangian particles on the sea surface height of its first start date, so the shards seed the same particles;
 - every shard gets the same `LAST_START_DATE`, the last start date of the year: one evaluation reads the Class IV observations up to the end of the forecast of its last start date, and the observations of the last day of a forecast are also in the next day file, so the last start date of a shard needs that file as in one evaluation.
 
-Each shard uploads, under `merge-inputs/`, the gridded scores and missing fractions of each start date (Arrow and NetCDF), the Lagrangian deviations of each start date with a digest of the seeded particles, the Class IV match-ups and the seeding and last start dates it was given.
+Each shard uploads, under `merge-inputs/`, the gridded scores and missing fractions of each start date (JSON and NetCDF), the Lagrangian deviations of each start date with a digest of the seeded particles, the Class IV sums of each start date (sum of squared differences and counts by variable, depth bin and lead day) and the seeding and last start dates it was given.
 
 The merge job, with the same `CHALLENGER` and no `START_DATES` (or all the start dates of the shards), downloads the shards listed in `SHARD_PREFIXES` and:
 
 - gridded scores: takes the mean over the start dates of the values of each start date with the same dtype and the same Dask chunks as one evaluation, so the same sums in the same order;
 - Lagrangian deviation: takes the mean over the start dates of the deviation of each start date;
-- Class IV: pools the match-ups of all the start dates again, read from the shard files in place.
+- Class IV: adds up the sums of each start date in start date order, as one evaluation does, and takes the root of the mean.
 
 The merged scores are then bit for bit those of one evaluation of all the start dates.
 The merge refuses shards that miss or repeat a start date, an odd shard that is not the last, a metric known to some shards only, a different seeding start date or particle digest, or a different `LAST_START_DATE`.
@@ -105,7 +105,7 @@ The code is in `oceanbench/core/sharding.py`; `shards.py` is its command line.
 The log gives, for each stage (install, evaluate, upload), its start and end time, its duration, the peak memory of the job in the stage and overall, and the free disk.
 It starts with the CPU and memory limits seen by the job.
 The job exits with a non-zero status when any stage fails, with a `FAILED in stage` line and, for a shard, its step markers.
-The 5 s memory samples go to `WORK_DIR/monitor/memory.csv`, which is never printed (a shard uploads it); the log has the minute `[memory]` lines and the summary.
+The 5 s memory samples go to `WORK_DIR/monitor/memory.csv`, which is never printed (a shard uploads it, with `step_markers.txt`, to `<OUTPUT_PREFIX>/memory.csv` and `<OUTPUT_PREFIX>/step_markers.txt`); the log has the minute `[memory]` lines and the summary.
 The boolean inputs take `true`, `false`, `1`, `0`, `yes`, `no`, `on` or `off` in any case; any other value stops the job.
 
 A successful job ends with a block between `BEGIN JOB SUMMARY` and `END JOB SUMMARY`: the wall time of each stage, the total, the peak memory (anonymous, with page cache, and the cgroup peak).
@@ -119,13 +119,13 @@ sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64
 ## Evaluate on EDITO button
 
 The GitHub workflow "Evaluate on EDITO" (Actions tab, "Run workflow", choose the branch) launches these jobs for anyone with write access to the repository.
-Inputs: the challenger (`all` runs every challenger), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`: 4 for the 1/12 degree challengers, 1 for the others).
+Inputs: the challenger (`glonet` by default; `all` launches every challenger that fits in the free CPU and memory of the project and lists the others in the run summary), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`: 4 for the 1/12 degree challengers, 1 for the others).
 For each challenger, `launch.py` starts the shard jobs and a merge job at once; the merge waits for the shard markers, merges, and compares the scores with main.
 A challenger in one shard runs as one `MODE=evaluate` job with the same comparison.
-The results go to `s3://oceanbench-bucket/dev/benchmark/edito-button/<branch>/<run number>/<challenger>/merged/` (scores file, `comparison-with-main.md`); the workflow never writes outside `dev/` and refuses a prefix that already holds objects.
-The workflow returns once every job container has started. A pod on a node that the cluster just added can die in its git clone: such a job is launched again under the name `<name>-r1`, `-r2`, and so on, and the workflow fails if it still does not start (its name is in the run log; EDITO removes a finished job service by itself, so read its events within the hour); a shard that fails writes `_SHARD_FAILED`, which stops the merge.
+The results go to `s3://oceanbench-bucket/dev/benchmark/edito-button/<branch>/<run number>-<run attempt>/<challenger>/merged/` (scores file, `comparison-with-main.md`); the workflow never writes outside `dev/` and refuses a prefix that already holds objects.
+The workflow returns once every job container has started. A pod on a node that the cluster just added can die in its git clone: such a job is launched again under the name `<name>-r1`, `-r2`, and so on, and the workflow fails if it still does not start (its name is in the run log; EDITO removes a finished job service by itself, so read its events within the hour); a shard that fails writes `_SHARD_FAILED`, and a shard killed without a marker stops writing its heartbeat; either stops the merge. A job still pending after the start check is reported as not started.
 
-On a node that the cluster just added, DNS does not work for the first minutes, so the `clone-user-repository` init container fails with `fatal: unable to access 'https://github.com/mercator-ocean/oceanbench.git/': Could not resolve host: github.com` (exit 128) and the Job dies (the chart sets `backoffLimit: 0`). An immediate relaunch lands on the same node and fails the same way, so `launch.py` waits `--relaunch-wait-minutes` (3) before each relaunch, up to `--max-relaunches` (4), with all checks and waits within `--max-start-minutes` (45). Each dispatch of the workflow runs on its own: two launches never share an output prefix, since `launch.py` skips a prefix that already holds files.
+On a node that the cluster just added, DNS does not work for the first minutes, so the `clone-user-repository` init container fails with `fatal: unable to access 'https://github.com/mercator-ocean/oceanbench.git/': Could not resolve host: github.com` (exit 128) and the Job dies (the chart sets `backoffLimit: 0`). An immediate relaunch lands on the same node and fails the same way, so `launch.py` waits `--relaunch-wait-minutes` (3) before each relaunch, up to `--max-relaunches` (4), with all checks and waits within `--max-start-minutes` (45). Each dispatch of the workflow, and each re-run of it, has its own output prefix. `launch.py` skips a prefix that already holds files, and before launching it writes a `_LAUNCH_CLAIM` object there with a conditional put (`If-None-Match: *`), so of two launches racing on the same prefix only one starts jobs.
 When they are done, run it again with action `report` and the same output prefix: the comparisons with main appear in the run summary.
 EDITO usually removes finished job services by itself; action `cleanup` with the same output prefix deletes any left that succeeded and keeps the failed ones.
 
