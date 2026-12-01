@@ -21,6 +21,12 @@ python download_scores.py
 python generate_pages.py
 quarto render --to html
 
+# The viewer always asks for its optional viewer-config.json side-car. Ship an empty one
+# when the deployment brings none, so the page does not log a 404 on every load.
+if [ -d _site/viewer ] && [ ! -f _site/viewer/viewer-config.json ]; then
+    echo '{}' > _site/viewer/viewer-config.json
+fi
+
 mkdir -p /app/repository
 rm -rf /app/repository/reports
 cp -r _site/* /app/repository
