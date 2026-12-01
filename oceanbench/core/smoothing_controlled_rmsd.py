@@ -70,6 +70,8 @@ _PADDING_SIGMAS = 4.0
 # Climatology margin around the observations, in degrees, when it is cut before smoothing.
 _CLIMATOLOGY_MARGIN_DEGREES = 6.0
 _LEVEL_CHUNK_SIZE = 8
+# Levels smoothed together at the observations: the Fourier transforms of a level do not depend on the others.
+_STREAMED_LEVEL_CHUNK_SIZE = 1
 _UNIFORM_SPACING_RELATIVE_TOLERANCE = 1e-3
 # Margin kept around a regional box, so the Gaussian means near its edges see the challenger outside it.
 SMOOTHING_MARGIN_KILOMETERS = _PADDING_SIGMAS * max(SIGMAS_KILOMETERS)
@@ -331,6 +333,58 @@ def grid_smoothed_fields(
     return [field.copy(data=sigma_means) for sigma_means in means]
 
 
+def _gaussian_means_at_observation_groups(
+    anomaly_of_levels,
+    model_depths: numpy.ndarray,
+    observation_groups: list[pandas.DataFrame],
+    observation_depths: numpy.ndarray,
+    weights_cache: OceanWeightsCache | None = None,
+) -> list[numpy.ndarray]:
+    """
+    The Gaussian means of the anomaly at the observations of each group, one row per SIGMAS_KILOMETERS, as
+    gaussian_means gives them from the fields of grid_smoothed_fields, but with only one chunk of levels of the anomaly
+    taken and smoothed at a time: ``anomaly_of_levels`` (level indices to the anomaly at those levels, with depth,
+    latitude and longitude dimensions) gives a chunk, which is sampled at the observations of all the groups, then
+    freed.
+    """
+    depth_key, latitude_key, longitude_key = (
+        Dimension.DEPTH.key(),
+        Dimension.LATITUDE.key(),
+        Dimension.LONGITUDE.key(),
+    )
+    level_indices = numpy.arange(len(model_depths))
+    if len(model_depths) > 1:
+        sort_order = numpy.argsort(model_depths)
+        lower, upper = _bracketing_level_indices(model_depths[sort_order], numpy.unique(observation_depths))
+        level_indices = numpy.sort(sort_order[numpy.unique(numpy.concatenate([lower, upper]))])
+    kept_depths = model_depths[level_indices]
+    profiles = [
+        numpy.full((len(SIGMAS_KILOMETERS), len(kept_depths), len(group)), numpy.nan) for group in observation_groups
+    ]
+    for start in range(0, len(level_indices), _STREAMED_LEVEL_CHUNK_SIZE):
+        levels = slice(start, start + _STREAMED_LEVEL_CHUNK_SIZE)
+        anomaly = anomaly_of_levels(level_indices[levels]).transpose(depth_key, latitude_key, longitude_key)
+        latitudes, longitudes = anomaly[latitude_key].values, anomaly[longitude_key].values
+        smoothed = xarray.DataArray(
+            grid_gaussian_means(numpy.asarray(anomaly.values, dtype=float), latitudes, longitudes, weights_cache),
+            dims=("__smoothing_width__", depth_key, latitude_key, longitude_key),
+            coords={depth_key: kept_depths[levels], latitude_key: latitudes, longitude_key: longitudes},
+        )
+        del anomaly
+        for group_profiles, observation_group in zip(profiles, observation_groups):
+            group_profiles[:, levels] = _horizontally_interpolated_profiles(smoothed, observation_group)
+        del smoothed
+    return [
+        numpy.stack(
+            [
+                _interpolate_vertically_bracket(width_profiles, kept_depths, group[depth_key].values)
+                for width_profiles in group_profiles
+            ]
+        )
+        for group_profiles, group in zip(profiles, observation_groups)
+    ]
+
+
 def _gaussian_means_from_smoothed_fields(
     smoothed_fields: list[xarray.DataArray],
     observation_group: pandas.DataFrame,
@@ -524,12 +578,12 @@ def climatology_on_model_grid(climatology_variable: xarray.DataArray, model_data
     )
 
 
-def _climatology_field_at_date(
+def _climatology_months_at_date(
     climatology_on_grid: xarray.DataArray,
     date: numpy.datetime64,
     month_cache: dict,
     load_month=None,
-) -> xarray.DataArray:
+) -> tuple[xarray.DataArray, xarray.DataArray, float]:
     lower_months, upper_months, upper_weights = _monthly_interpolation(numpy.array([date]))
     needed_months = {int(lower_months[0]), int(upper_months[0])}
     for cached_month in [cached_month for cached_month in month_cache if cached_month not in needed_months]:
@@ -542,8 +596,7 @@ def _climatology_field_at_date(
             if load_month is None
             else load_month(month)
         )
-    lower, upper = month_cache[int(lower_months[0])], month_cache[int(upper_months[0])]
-    return lower + float(upper_weights[0]) * (upper - lower)
+    return month_cache[int(lower_months[0])], month_cache[int(upper_months[0])], float(upper_weights[0])
 
 
 def prepare_climatology_variable(
@@ -616,47 +669,60 @@ def sufficient_statistics_for_first_day(
     first_day = first_day_data[Dimension.FIRST_DAY_DATETIME.key()].values
     records = []
     group_positions = pandas.Series(numpy.arange(len(first_day_group)), index=first_day_group.index)
-    smoothed_by_lead_day: dict[object, list[xarray.DataArray]] = {}
-    for (lead_day, depth_bin), observation_group in first_day_group.groupby(["lead_day", "depth_bin"], sort=True):
-        if lead_day not in smoothed_by_lead_day:
-            smoothed_by_lead_day.clear()
-            time_slice = first_day_data.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]}).compute()
-            climatology_field = _climatology_field_at_date(
-                climatology_on_grid,
-                first_day + numpy.timedelta64(int(lead_day), "D"),
-                climatology_month_cache,
-                load_climatology_month,
+    for lead_day, lead_day_group in first_day_group.groupby("lead_day", sort=True):
+        time_slice = first_day_data.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]}).compute()
+        lower_climatology, upper_climatology, upper_weight = _climatology_months_at_date(
+            climatology_on_grid,
+            first_day + numpy.timedelta64(int(lead_day), "D"),
+            climatology_month_cache,
+            load_climatology_month,
+        )
+
+        def anomaly_of_levels(level_indices: numpy.ndarray) -> xarray.DataArray:
+            levels = {Dimension.DEPTH.key(): level_indices}
+            level_depths = {Dimension.DEPTH.key(): model_depths[level_indices]}
+            lower, upper = lower_climatology.sel(level_depths), upper_climatology.sel(level_depths)
+            time_slice_levels = time_slice.isel(levels)
+            climatology_field = lower + upper_weight * (upper - lower)
+            return (time_slice_levels - climatology_field.transpose(*time_slice_levels.dims).values).where(
+                model_ocean_mask.isel(levels).transpose(*time_slice_levels.dims).values
             )
-            anomaly = (time_slice - climatology_field.transpose(*time_slice.dims).values).where(
-                model_ocean_mask.transpose(*time_slice.dims).values
-            )
-            smoothed_by_lead_day[lead_day] = grid_smoothed_fields(
-                anomaly, first_day_group[Dimension.DEPTH.key()].values, weights_cache
-            )
-        point_values = _interpolated_model_values_for_observation_group(time_slice, observation_group, model_depths)
-        if point_value_extent is not None:
-            point_values = numpy.where(
-                _is_within_extent(observation_group, point_value_extent),
+
+        depth_bins, observation_groups = zip(*lead_day_group.groupby("depth_bin", sort=True))
+        smoothed_anomalies = _gaussian_means_at_observation_groups(
+            anomaly_of_levels,
+            model_depths,
+            list(observation_groups),
+            first_day_group[Dimension.DEPTH.key()].values,
+            weights_cache,
+        )
+        for depth_bin, observation_group, group_smoothed_anomalies in zip(
+            depth_bins, observation_groups, smoothed_anomalies
+        ):
+            point_values = _interpolated_model_values_for_observation_group(time_slice, observation_group, model_depths)
+            if point_value_extent is not None:
+                point_values = numpy.where(
+                    _is_within_extent(observation_group, point_value_extent),
+                    point_values,
+                    numpy.nan,
+                )
+            statistics = _sufficient_statistics_of_group(
+                observation_group["observation_value"].values,
                 point_values,
-                numpy.nan,
+                point_climatology[group_positions.loc[observation_group.index].values],
+                group_smoothed_anomalies,
             )
-        statistics = _sufficient_statistics_of_group(
-            observation_group["observation_value"].values,
-            point_values,
-            point_climatology[group_positions.loc[observation_group.index].values],
-            _gaussian_means_from_smoothed_fields(smoothed_by_lead_day[lead_day], observation_group),
-        )
-        records.append(
-            pandas.DataFrame(
-                {
-                    "depth_bin": depth_bin,
-                    "lead_day": lead_day,
-                    "width_km": SMOOTHING_WIDTHS_KILOMETERS,
-                    "total": len(observation_group),
-                }
-                | statistics
+            records.append(
+                pandas.DataFrame(
+                    {
+                        "depth_bin": depth_bin,
+                        "lead_day": lead_day,
+                        "width_km": SMOOTHING_WIDTHS_KILOMETERS,
+                        "total": len(observation_group),
+                    }
+                    | statistics
+                )
             )
-        )
     return pandas.concat(records, ignore_index=True)
 
 
@@ -832,7 +898,7 @@ class _ClimatologyMonths:
         grid_depths = self._grid_coordinates[depth_key]
         union_depths = self._union_source[depth_key].values
         profiles = numpy.full((len(point_depths), len(needed_indices)), numpy.nan)
-        grid_levels = [None] * len(grid_depths)
+        grid_values = None
         month_source = self._union_source.isel({self._time_key: month})
         for batch in self._level_batches:
             batch_depths = union_depths[batch]
@@ -848,13 +914,20 @@ class _ClimatologyMonths:
                 )
                 profiles[point_positions] = _horizontally_interpolated_profiles(point_block, observation_group)
             for position in numpy.flatnonzero(numpy.isin(grid_depths, batch_depths)):
-                grid_levels[position] = block.sel(
-                    {
-                        depth_key: [grid_depths[position]],
-                        latitude_key: self._grid_coordinates[latitude_key],
-                        longitude_key: self._grid_coordinates[longitude_key],
-                    }
+                level = (
+                    block.sel(
+                        {
+                            depth_key: grid_depths[position],
+                            latitude_key: self._grid_coordinates[latitude_key],
+                            longitude_key: self._grid_coordinates[longitude_key],
+                        }
+                    )
+                    .transpose(latitude_key, longitude_key)
+                    .values
                 )
+                if grid_values is None:
+                    grid_values = numpy.empty((len(grid_depths),) + level.shape, dtype=level.dtype)
+                grid_values[position] = level
             del block
         if len(needed_indices):
             month_values = _interpolate_vertically_bracket(profiles, point_depths, observation_group[depth_key].values)
@@ -863,11 +936,10 @@ class _ClimatologyMonths:
             self._lower_values[needed_indices[is_lower]] = month_values[is_lower]
             self._upper_values[needed_indices[is_upper]] = month_values[is_upper]
         self._point_months_done.add(month)
-        self.grid_months[month] = (
-            xarray.concat(grid_levels, dim=depth_key)
-            .assign_coords(self._model_coordinates)
-            .transpose(depth_key, latitude_key, longitude_key)
-            .drop_vars(self._time_key, errors="ignore")
+        self.grid_months[month] = xarray.DataArray(
+            grid_values,
+            dims=(depth_key, latitude_key, longitude_key),
+            coords=self._model_coordinates,
         )
 
     def keep_months(self, months: set[int]) -> None:
@@ -925,7 +997,7 @@ def _variable_sufficient_statistics(
     climatology_months = _ClimatologyMonths(
         climatology_variable,
         point_climatology_variable,
-        model_data,
+        _levels_bracketing(model_data, observations_dataframe[Dimension.DEPTH.key()].values),
         observations_dataframe,
     )
     model_ocean_mask = ocean_mask_on_model_grid(ocean_mask, model_data).compute()
