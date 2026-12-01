@@ -1183,6 +1183,8 @@ async function renderYearPanel(panel, token, manifest) {
     clearYearPanel(panel, "Year diagnostics not available for this dataset/region.");
     return;
   }
+  // Start the land-mask tile now so it downloads beside the geography, not after it.
+  yearLandSource(panel).catch(() => {});
   const geography = await loadYearGeography(geoUrl);
   if (token !== panel.renderToken) return;
   const biasMode = shared.yearMetric === YEAR_METRIC_BIAS;
@@ -1269,14 +1271,9 @@ async function yearLandMask(panel, latitudes, longitudes) {
   if (yearLandMaskCache.has(key)) return yearLandMaskCache.get(key);
   const promise = (async () => {
     try {
-      await ensureStore(slug);
-      const manifest = manifestFor(slug);
-      if (!manifest || !Array.isArray(manifest.levels) || !manifest.levels.length) return null;
-      if (!variableExists(manifest, variable)) return null;
-      const levels = [...manifest.levels].sort((a, b) => a.cell_size_deg - b.cell_size_deg);
-      const coarsest = levels[levels.length - 1].level;
-      const layer = await readLayer(await ensureStore(slug), { variable, level: coarsest, startIndex: 0, leadIndex: 0 });
-      const coordinates = await loadCoordinates(slug, coarsest);
+      const source = await yearLandSource(panel);
+      if (!source) return null;
+      const { layer, coordinates } = source;
       const resampled = resampleOntoGrid(layer, coordinates.latitudes, coordinates.longitudes, latitudes, longitudes);
       const mask = new Uint8Array(resampled.data.length);
       for (let i = 0; i < mask.length; i += 1) mask[i] = Number.isNaN(resampled.data[i]) ? 1 : 0;
@@ -1287,6 +1284,37 @@ async function yearLandMask(panel, latitudes, longitudes) {
     }
   })();
   yearLandMaskCache.set(key, promise);
+  return promise;
+}
+
+// The coarsest tile and its coordinates behind the year land mask. They do not depend on the
+// error geography, so the year render starts them beside that (large) download; only the
+// resampling onto the geography grid waits for it. Null when the dataset has no such tile.
+const yearLandSourceCache = new Map();
+function yearLandSource(panel) {
+  const slug = panel.state.dataset;
+  const variable = landMaskVariable(panel);
+  const key = `${slug}/${variable}`;
+  if (yearLandSourceCache.has(key)) return yearLandSourceCache.get(key);
+  const promise = (async () => {
+    await ensureStore(slug);
+    const manifest = manifestFor(slug);
+    if (!manifest || !Array.isArray(manifest.levels) || !manifest.levels.length) return null;
+    if (!variableExists(manifest, variable)) return null;
+    const levels = [...manifest.levels].sort((a, b) => a.cell_size_deg - b.cell_size_deg);
+    const coarsest = levels[levels.length - 1].level;
+    const [layer, coordinates] = await Promise.all([
+      readLayer(await ensureStore(slug), { variable, level: coarsest, startIndex: 0, leadIndex: 0 }),
+      loadCoordinates(slug, coarsest),
+    ]);
+    return { layer, coordinates };
+  })();
+  // A failed read is not remembered, and never surfaces as an unhandled rejection: the mask
+  // that awaits it degrades to no mask.
+  promise.catch(() => {
+    if (yearLandSourceCache.get(key) === promise) yearLandSourceCache.delete(key);
+  });
+  yearLandSourceCache.set(key, promise);
   return promise;
 }
 
@@ -1717,6 +1745,11 @@ async function class4RequestFor(slug, region) {
 const CLASS4_PREFETCH_LEADS = 2;
 let class4PrefetchGeneration = 0;
 
+let resolveFirstViewDrawn;
+const firstViewDrawn = new Promise((resolve) => {
+  resolveFirstViewDrawn = resolve;
+});
+
 function stopClass4Prefetch(keep) {
   class4PrefetchGeneration += 1;
   cancelClass4Prefetches(keep || null);
@@ -1727,12 +1760,14 @@ function scheduleClass4Prefetch(request, slug) {
   if (!leads.length) return;
   const generation = class4PrefetchGeneration;
   const stale = () => generation !== class4PrefetchGeneration || shared.overlayMode !== OVERLAY_CLASS4;
-  whenIdle(async () => {
+  // At start-up the prefetch waits for the first map and the rail curve, so its ranges do
+  // not compete with the downloads the user is looking at.
+  firstViewDrawn.then(() => whenIdle(async () => {
     for (const leadDay of leads) {
       if (stale()) return;
       await prefetchClass4(request.url, { ...request, leadDay });
     }
-  });
+  }));
 }
 
 // Next lead first: a scrub goes forward far more often than back.
@@ -6843,6 +6878,8 @@ async function main() {
   // Optional viewer-config.json (404 tolerated) can repoint the data root before the
   // first fetch; a ?data= query parameter still wins over it.
   await initializeViewerConfig();
+  // The insight index does not depend on the catalog: read both at once.
+  loadInsightIndex();
   setStatus("Loading catalog…");
   const datasetsUrl = resolveViewerDataUrl(DATASETS_PATH);
   try {
@@ -6910,11 +6947,14 @@ async function main() {
 
   // Insight index loads before the overlays that key off it. The score summary is not
   // awaited here: ensureScoresSummary fetches it when the rail first needs it.
-  insightIndex = await loadInsightIndex();
-
-  // Ensure the primary dataset store so start-date / lead options are known.
+  // The stores (start dates, leads, variables) do not depend on it, so they load alongside.
   // Warm every visible panel's store so variable/start selectors populate on first paint.
-  await Promise.all(panels.slice(0, shared.layout).map((panel) => ensureStore(panel.state.dataset).catch(() => {})));
+  const storesReady = Promise.all(panels.slice(0, shared.layout).map((panel) => ensureStore(panel.state.dataset).catch(() => {})));
+  insightIndex = await loadInsightIndex();
+  // The rail curve needs only the score summary: request it now rather than when the rail
+  // first updates, so it downloads beside the map and never behind the match-ups.
+  ensureScoresSummary();
+  await storesReady;
   if (pendingStartDate) {
     // A date that is not a start (a hand-edited link) opens on the nearest start.
     const index = nearestStartIndex(sharedStartDates(), pendingStartDate);
@@ -6942,6 +6982,9 @@ async function main() {
     clampView();
   }
   writeHash();
+  // The rail reads only the score summary and the panel choices, so its first draw does not
+  // wait for the map (the year rasters are large to parse) or for the overlay.
+  const firstRail = ensureScoresSummary().then(() => updateContextRail());
   await renderAllPanels();
   // The first cover and clamp ran before any field existed, so they could only use the
   // poles; now the fields' own rows are known.
@@ -6960,8 +7003,13 @@ async function main() {
   if (shared.psdEnabled && !shared.psdBox) ensurePsdBox(panels.slice(0, shared.layout));
   updateCurrentsControlVisibility();
   updateSharedColorbar();
-  await applyOverlayMode();
+  // The rail curve does not wait for the overlay (the class-4 match-ups can take seconds);
+  // the overlay refreshes the rail again when it lands.
+  const overlayReady = applyOverlayMode();
+  await firstRail;
   await updateContextRail();
+  resolveFirstViewDrawn();
+  await overlayReady;
   // Probe column-store availability (shows/hides the "Water column (click)" option) and
   // replay a deep-linked clicked point once stores are known.
   await updateColumnModeAvailability();
