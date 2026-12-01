@@ -20,8 +20,8 @@ import time
 import urllib.request
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
-from dataclasses import dataclass, field
-from pathlib import Path
+from dataclasses import dataclass, field, replace
+from pathlib import Path, PurePosixPath
 
 import edito_job
 import memory_monitor
@@ -49,6 +49,10 @@ class JobInputError(ValueError):
     pass
 
 
+class MergeFailed(RuntimeError):
+    """The merge run by the last shard failed: its own shard is done, only the merge is marked failed."""
+
+
 def log(message: str) -> None:
     print(f"[{datetime.datetime.now(datetime.timezone.utc):%Y-%m-%dT%H:%M:%SZ}] {message}", flush=True)
 
@@ -72,7 +76,8 @@ class JobSettings:
     memory_alert_gigabytes: float = 20.0
     mixed_layer_depth_store: str = ""
     ignored_output_bucket: str = ""
-    wait_for_shards_hours: float = 0.0
+    merge_output_prefix: str = ""
+    merge_start_count: str = ""
     max_runtime_hours: float = 0.0
     compare_with_main: bool = False
 
@@ -110,7 +115,8 @@ def settings_from_environment(environment: dict) -> JobSettings:
         work_directory=Path(environment.get("WORK_DIR") or "/tmp/oceanbench-job"),
         memory_alert_gigabytes=float(environment.get("MEMORY_ALERT_GB") or 20),
         mixed_layer_depth_store=environment.get("OCEANBENCH_MLD_STORE", "").strip(),
-        wait_for_shards_hours=float(environment.get("WAIT_FOR_SHARDS_HOURS") or 0),
+        merge_output_prefix=environment.get("MERGE_OUTPUT_PREFIX", "").strip().strip("/"),
+        merge_start_count=environment.get("MERGE_START_COUNT", "").strip(),
         max_runtime_hours=float(environment.get("MAX_RUNTIME_HOURS") or 0),
         compare_with_main=_boolean(environment, "COMPARE_WITH_MAIN", False),
     )
@@ -141,13 +147,22 @@ def validate(settings: JobSettings, environment: dict) -> None:
             settings.region.lower() in ("", "global"),
             f"MODE=mld-store builds the global store, not REGION={settings.region}",
         )
+    if settings.mode == "shard" and settings.shard_prefixes:
+        _require(bool(settings.output_bucket), "MODE=shard with SHARD_PREFIXES reads its siblings: it needs the upload")
+        _require(bool(settings.merge_output_prefix), "MODE=shard with SHARD_PREFIXES needs MERGE_OUTPUT_PREFIX")
+        _require(
+            settings.output_prefix.strip("/") in settings.shard_prefixes,
+            "MODE=shard with SHARD_PREFIXES: OUTPUT_PREFIX must be one of them",
+        )
     _require(
-        not settings.wait_for_shards_hours or settings.mode == "merge",
-        "WAIT_FOR_SHARDS_HOURS is only for MODE=merge",
+        not (settings.merge_output_prefix or settings.merge_start_count) or settings.mode == "shard",
+        "MERGE_OUTPUT_PREFIX and MERGE_START_COUNT are only for MODE=shard",
     )
     _require(
-        not settings.compare_with_main or settings.mode in ("evaluate", "merge"),
-        "COMPARE_WITH_MAIN=true needs MODE=evaluate or MODE=merge",
+        not settings.compare_with_main
+        or settings.mode in ("evaluate", "merge")
+        or (settings.mode == "shard" and bool(settings.shard_prefixes)),
+        "COMPARE_WITH_MAIN=true needs MODE=evaluate, MODE=merge or MODE=shard with SHARD_PREFIXES",
     )
     if settings.output_bucket:
         _require(bool(settings.output_prefix), "OUTPUT_PREFIX is not set: the job never writes at the root of a bucket")
@@ -257,7 +272,9 @@ def upload_sources(settings: JobSettings, paths: JobPaths) -> list[Path]:
     """What the mode uploads under ``OUTPUT_PREFIX``; nothing for ``mld-store``, which writes its own store."""
     if not settings.output_bucket or settings.mode == "mld-store":
         return []
-    comparison = [paths.run / edito_job.COMPARISON_FILE_NAME] if settings.compare_with_main else []
+    comparison = (
+        [paths.run / edito_job.COMPARISON_FILE_NAME] if settings.compare_with_main and settings.mode != "shard" else []
+    )
     scores = comparison + [paths.run / scores_file_name(settings)]
     shard = [paths.merge_inputs, paths.memory_csv, paths.step_markers] if settings.mode == "shard" else []
     return scores + shard
@@ -462,8 +479,8 @@ def _mark_shard(settings: JobSettings, name: str, message: str = "") -> None:
 
 @contextmanager
 def _heartbeat(settings: JobSettings) -> Iterator[None]:
-    """While a shard job runs, rewrite its heartbeat marker every few minutes: the merge job takes a shard whose
-    heartbeat stopped for a dead one (killed before it could write the failed marker)."""
+    """While a shard job runs, rewrite its heartbeat marker every few minutes: ``launch.py report`` takes a shard whose
+    heartbeat stopped for a dead one (killed before it could write the failed marker) and suggests ``resume``."""
     if settings.mode != "shard" or not settings.output_bucket:
         yield
         return
@@ -500,6 +517,73 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
     with _heartbeat(settings):
         _compute_and_upload(settings, paths, clock, environment)
     _mark_shard(settings, edito_job.DONE_MARKER)
+    if settings.mode == "shard" and settings.shard_prefixes:
+        merge_if_last(settings, paths, clock, environment)
+
+
+def merge_settings(settings: JobSettings) -> JobSettings:
+    """The inputs of the merge that the last shard runs: those of a ``MODE=merge`` job over the same shards."""
+    return replace(
+        settings,
+        mode="merge",
+        output_prefix=settings.merge_output_prefix,
+        start_dates="",
+        start_count=settings.merge_start_count,
+        lagrangian_seeding_start_date="",
+        last_start_date="",
+        merge_output_prefix="",
+        merge_start_count="",
+        work_directory=settings.work_directory / "merge",
+    )
+
+
+def challenger_prefix(settings: JobSettings) -> str:
+    """Where the merge claim and the merge failed marker live: the parent of ``MERGE_OUTPUT_PREFIX``."""
+    return str(PurePosixPath(settings.merge_output_prefix).parent)
+
+
+def merge_if_last(settings: JobSettings, paths: JobPaths, clock: StageClock, environment: dict, client=None) -> bool:
+    """After its done marker, merge the shards when every sibling is done and this job wins the merge claim.
+
+    Each shard writes its done marker before it reads the others, so the last one to finish sees them all done; when
+    several finish together, the conditional write of ``_MERGE_CLAIM`` lets exactly one merge. A failed sibling means
+    no merge. A failed merge writes ``_MERGE_FAILED`` next to the claim; ``MODE=merge`` by hand retries it.
+    """
+    client = client or edito_job._s3_client()
+    with clock.stage("check sibling shards"):
+        states = edito_job.shard_states(client, settings.output_bucket, list(settings.shard_prefixes))
+        failed = [prefix for prefix, state in states.items() if state == "failed"]
+        running = [prefix for prefix, state in states.items() if state == "running"]
+        if failed or running:
+            log(f"no merge here: {len(failed)} shard(s) failed, {len(running)} still running or queued")
+            return False
+        claim_key = f"{challenger_prefix(settings)}/{edito_job.MERGE_CLAIM}"
+        if not edito_job.claim_once(client, settings.output_bucket, claim_key, settings.output_prefix):
+            log(f"every shard is done; another shard holds s3://{settings.output_bucket}/{claim_key} and merges")
+            return False
+        log(f"every shard is done and this job won s3://{settings.output_bucket}/{claim_key}: merging")
+    merge = merge_settings(settings)
+    merge_paths = JobPaths(merge.work_directory)
+    for directory in (merge_paths.run, merge_paths.challenger_directory):
+        directory.mkdir(parents=True, exist_ok=True)
+    try:
+        with clock.stage("check S3 destination of the merge"):
+            edito_job.check_destination(
+                argparse.Namespace(bucket=merge.output_bucket, prefix=merge.output_prefix, overwrite=merge.overwrite)
+            )
+        _compute_and_upload(merge, merge_paths, clock, environment)
+    except (Exception, SystemExit) as error:
+        try:
+            edito_job.put_marker(
+                settings.output_bucket,
+                challenger_prefix(settings),
+                edito_job.MERGE_FAILED,
+                f"failed in stage {clock.current}: {type(error).__name__}",
+            )
+        except Exception as marker_error:
+            log(f"could not write the merge failed marker: {type(marker_error).__name__}")
+        raise MergeFailed(f"merge failed in stage {clock.current}: {error}") from error
+    return True
 
 
 def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageClock, environment: dict) -> None:
@@ -511,9 +595,6 @@ def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageCloc
         log(f"challenger file: {challenger_file}")
         print("\n".join(f"    {line}" for line in challenger_file.read_text().splitlines()), flush=True)
     shard_directories = []
-    if settings.wait_for_shards_hours:
-        with clock.stage("wait for shards"):
-            edito_job.wait_shards(settings.output_bucket, list(settings.shard_prefixes), settings.wait_for_shards_hours)
     if settings.mode == "merge":
         with clock.stage("fetch shards"):
             shard_directories = _fetch_shards(settings, paths)
@@ -526,7 +607,7 @@ def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageCloc
             child_environment(environment, settings),
             _remaining_seconds(settings, float(environment.get("OCEANBENCH_JOB_START_SECONDS") or clock.job_start)),
         )
-    if settings.compare_with_main:
+    if settings.compare_with_main and settings.mode != "shard":
         with clock.stage("compare with main"):
             compare_with_main(settings, paths)
     sources = upload_sources(settings, paths)
@@ -541,8 +622,9 @@ def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageCloc
 
 
 def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException) -> None:
-    """Tell the waiting merge job; not when the destination check refused, since the prefix belongs to another run."""
-    if stage == "check S3 destination":
+    """Tell the sibling shards and report; not when the destination check refused, since the prefix belongs to another
+    run, nor when only the merge failed after this shard was done."""
+    if stage == "check S3 destination" or isinstance(error, MergeFailed):
         return
     try:
         _mark_shard(settings, edito_job.FAILED_MARKER, f"failed in stage {stage}: {type(error).__name__}")

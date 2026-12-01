@@ -72,7 +72,7 @@ on:
         default: '100'
         type: string
       max_runtime_hours:
-        description: 'A job stops after this many hours; the merge waits for the shards as long, then merges.'
+        description: 'A job stops after this many hours (the last shard merges within its own time).'
         required: false
         default: '12'
         type: string

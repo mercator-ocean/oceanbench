@@ -21,7 +21,7 @@ export OCEANBENCH_JOB_START_SECONDS="$(date +%s)"
 
 log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
 pip_install() { python3 -m pip install --no-cache-dir --progress-bar off "$@"; }
-# A shard job that fails before job_runner.py still tells the merge job (boto3 may be missing before the install).
+# A shard job that fails before job_runner.py still writes its failed marker (boto3 may be missing before the install).
 on_early_exit() {
     local status=$?
     if [ "$status" -ne 0 ]; then

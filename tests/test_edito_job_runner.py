@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import argparse
+import contextlib
 import subprocess
 import sys
 import threading
@@ -325,7 +326,11 @@ def test_run_with_timestamps_stops_a_command_after_its_time(tmp_path):
 
 @pytest.mark.parametrize(
     "environment",
-    [{"WAIT_FOR_SHARDS_HOURS": "1"}, {"COMPARE_WITH_MAIN": "true", "MODE": "shard"}],
+    [
+        {"COMPARE_WITH_MAIN": "true", "MODE": "shard"},
+        {"MERGE_OUTPUT_PREFIX": "p/merged"},
+        {"MODE": "merge", "SHARD_PREFIXES": "p/s1", "MERGE_START_COUNT": "4"},
+    ],
 )
 def test_button_inputs_are_refused_in_other_modes(environment):
     with pytest.raises(job_runner.JobInputError):
@@ -378,48 +383,148 @@ class _MarkerBucket:
         return {"KeyCount": len(keys), "Contents": [{"Key": k, "LastModified": self.objects[k]} for k in keys]}
 
 
-class _Clock:
-    def __init__(self):
-        self.seconds = 1_000_000.0
-
-    def now(self):
-        return self.seconds
-
-    def sleep(self, seconds):
-        self.seconds += seconds
-
-
 def _at(seconds):
     import datetime as _datetime
 
     return _datetime.datetime.fromtimestamp(seconds, tz=_datetime.timezone.utc)
 
 
-def test_wait_shards_times_out():
-    bucket, clock = _MarkerBucket(), _Clock()
-    bucket.objects["p/s1/_SHARD_DONE"] = _at(clock.seconds)
+class _ConditionalBucket(_MarkerBucket):
+    """A bucket whose conditional put is atomic, as on S3."""
 
-    def beating_sleep(seconds):
-        clock.sleep(seconds)
-        bucket.objects["p/s2/_SHARD_HEARTBEAT"] = _at(clock.seconds)
+    def __init__(self):
+        super().__init__()
+        self.lock = threading.Lock()
 
-    with pytest.raises(TimeoutError, match="p/s2"):
-        edito_job.wait_shards("b", ["p/s1", "p/s2"], 1, 600, client=bucket, clock=(clock.now, beating_sleep))
-    assert clock.seconds > 1_000_000 + 3600
-
-
-def test_wait_shards_stops_at_a_stale_heartbeat():
-    bucket, clock = _MarkerBucket(), _Clock()
-    bucket.objects["p/s1/_SHARD_HEARTBEAT"] = _at(clock.seconds)
-    with pytest.raises(RuntimeError, match="last heartbeat"):
-        edito_job.wait_shards("b", ["p/s1"], 12, 600, client=bucket, clock=(clock.now, clock.sleep))
-    assert clock.seconds - 1_000_000 <= (edito_job.STALE_HEARTBEAT_MINUTES + 10) * 60
+    def put_object(self, Bucket, Key, Body, IfNoneMatch=None, **_):
+        with self.lock:
+            if IfNoneMatch == "*" and Key in self.objects:
+                raise RuntimeError("An error occurred (PreconditionFailed) when calling the PutObject operation")
+            self.objects[Key] = _at(0)
 
 
-def test_wait_shards_stops_without_any_heartbeat():
-    bucket, clock = _MarkerBucket(), _Clock()
-    with pytest.raises(RuntimeError, match="no heartbeat"):
-        edito_job.wait_shards("b", ["p/s1"], 12, 600, client=bucket, clock=(clock.now, clock.sleep))
+class _StubClock:
+    current = "setup"
+
+    @contextlib.contextmanager
+    def stage(self, name):
+        self.current = name
+        yield
+
+
+SHARD_ENVIRONMENT = {
+    **S3_ENVIRONMENT,
+    "MODE": "shard",
+    "OUTPUT_BUCKET": "b",
+    "SHARD_PREFIXES": "p/shards/shard-1,p/shards/shard-2",
+    "MERGE_OUTPUT_PREFIX": "p/merged",
+    "COMPARE_WITH_MAIN": "true",
+    "LAGRANGIAN_SEEDING_START_DATE": "2024-01-03",
+    "LAST_START_DATE": "2024-01-24",
+}
+
+
+def _shard(index, tmp_path):
+    settings = _settings(
+        **SHARD_ENVIRONMENT, OUTPUT_PREFIX=f"p/shards/shard-{index}", WORK_DIR=str(tmp_path / f"shard-{index}")
+    )
+    job_runner.validate(settings, SHARD_ENVIRONMENT)
+    return settings
+
+
+def _record_merges(monkeypatch):
+    merges = []
+    monkeypatch.setattr(edito_job, "check_destination", lambda _arguments: None)
+    monkeypatch.setattr(
+        job_runner, "_compute_and_upload", lambda settings, *_: merges.append((settings.mode, settings.output_prefix))
+    )
+    return merges
+
+
+def test_two_shards_that_finish_together_merge_once(monkeypatch, tmp_path):
+    bucket, merges = _ConditionalBucket(), _record_merges(monkeypatch)
+    shards = [_shard(index, tmp_path) for index in (1, 2)]
+    for settings in shards:
+        bucket.objects[f"{settings.output_prefix}/_SHARD_DONE"] = _at(0)
+    together = threading.Barrier(2)
+    states = edito_job.shard_states
+
+    def shard_states_then_wait(*arguments):
+        result = states(*arguments)
+        together.wait(timeout=10)
+        return result
+
+    monkeypatch.setattr(edito_job, "shard_states", shard_states_then_wait)
+    results = {}
+    threads = [
+        threading.Thread(
+            target=lambda s=settings: results.__setitem__(
+                s.output_prefix, job_runner.merge_if_last(s, PATHS, _StubClock(), {}, client=bucket)
+            )
+        )
+        for settings in shards
+    ]
+    for thread in threads:
+        thread.start()
+    for thread in threads:
+        thread.join()
+    assert sorted(results.values()) == [False, True]
+    assert merges == [("merge", "p/merged")]
+    assert "p/_MERGE_CLAIM" in bucket.objects
+
+
+def test_the_last_shard_to_finish_merges(monkeypatch, tmp_path):
+    bucket, merges = _ConditionalBucket(), _record_merges(monkeypatch)
+    first, last = _shard(1, tmp_path), _shard(2, tmp_path)
+    bucket.objects["p/shards/shard-1/_SHARD_DONE"] = _at(0)
+    assert not job_runner.merge_if_last(first, PATHS, _StubClock(), {}, client=bucket)
+    bucket.objects["p/shards/shard-2/_SHARD_DONE"] = _at(0)
+    assert job_runner.merge_if_last(last, PATHS, _StubClock(), {}, client=bucket)
+    assert merges == [("merge", "p/merged")]
+
+
+def test_a_failed_sibling_means_no_merge(monkeypatch, tmp_path):
+    bucket, merges = _ConditionalBucket(), _record_merges(monkeypatch)
+    bucket.objects["p/shards/shard-1/_SHARD_FAILED"] = _at(0)
+    bucket.objects["p/shards/shard-2/_SHARD_DONE"] = _at(0)
+    assert not job_runner.merge_if_last(_shard(2, tmp_path), PATHS, _StubClock(), {}, client=bucket)
+    assert merges == [] and "p/_MERGE_CLAIM" not in bucket.objects
+
+
+def test_the_merge_inputs_are_those_of_a_merge_job(tmp_path):
+    merge = job_runner.merge_settings(_shard(2, tmp_path))
+    assert (merge.mode, merge.output_prefix, merge.start_dates, merge.compare_with_main) == ("merge", "p/merged", "", True)
+    assert merge.work_directory == tmp_path / "shard-2" / "merge"
+    job_runner.validate(merge, SHARD_ENVIRONMENT)
+    assert job_runner.upload_sources(merge, job_runner.JobPaths(merge.work_directory))[0].name == (
+        edito_job.COMPARISON_FILE_NAME
+    )
+
+
+def test_a_failed_merge_marks_the_merge_not_the_shard(monkeypatch, tmp_path):
+    bucket = _ConditionalBucket()
+    for index in (1, 2):
+        bucket.objects[f"p/shards/shard-{index}/_SHARD_DONE"] = _at(0)
+    markers = []
+    monkeypatch.setattr(edito_job, "check_destination", lambda _arguments: None)
+    monkeypatch.setattr(edito_job, "put_marker", lambda bucket_name, prefix, name, message="": markers.append(name))
+    monkeypatch.setattr(job_runner, "_compute_and_upload", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
+    settings = _shard(2, tmp_path)
+    with pytest.raises(job_runner.MergeFailed) as error:
+        job_runner.merge_if_last(settings, PATHS, _StubClock(), {}, client=bucket)
+    assert markers == [edito_job.MERGE_FAILED]
+    job_runner._mark_failed_shard(settings, "merge shards", error.value)
+    assert markers == [edito_job.MERGE_FAILED]
+
+
+def test_a_dead_shard_has_a_stale_heartbeat_or_none_long_after_its_launch():
+    bucket, now = _MarkerBucket(), 1_000_000.0
+    assert edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 600) == ""
+    assert "no heartbeat" in edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 4 * 3600)
+    bucket.objects["p/s1/_SHARD_HEARTBEAT"] = _at(now - 3600)
+    assert "last heartbeat 60 min ago" in edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 4 * 3600)
+    bucket.objects["p/s1/_SHARD_HEARTBEAT"] = _at(now - 60)
+    assert edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 4 * 3600) == ""
 
 
 def test_a_marker_key_is_matched_exactly():

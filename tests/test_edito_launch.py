@@ -47,15 +47,20 @@ def test_all_leaves_out_the_reference_rows():
     assert "glonet" in names
 
 
-def test_a_twelfth_degree_year_runs_in_four_shards_and_a_merge():
+def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
     (entry,) = _plan()
-    shards, merge = entry["jobs"][:-1], entry["jobs"][-1]
+    shards = entry["jobs"]
     assert [job["starts"] for job in shards] == [14, 14, 12, 12]
+    assert {job["inputs"]["MODE"] for job in shards} == {"shard"}
     assert ",".join(job["inputs"]["START_DATES"] for job in shards) == ",".join(launch.START_DATES)
     assert {job["inputs"]["LAGRANGIAN_SEEDING_START_DATE"] for job in shards} == {"2024-01-03"}
     assert {job["inputs"]["LAST_START_DATE"] for job in shards} == {"2024-12-25"}
-    assert merge["inputs"]["MODE"] == "merge" and "START_COUNT" not in merge["inputs"]
-    assert merge["inputs"]["COMPARE_WITH_MAIN"] == "true"
+    for job in shards:
+        inputs = job["inputs"]
+        assert inputs["SHARD_PREFIXES"].split(",") == [other["inputs"]["OUTPUT_PREFIX"] for other in shards]
+        assert inputs["MERGE_OUTPUT_PREFIX"] == f"{entry['prefix']}/merged"
+        assert inputs["COMPARE_WITH_MAIN"] == "true" and "MERGE_START_COUNT" not in inputs
+        assert "WAIT_FOR_SHARDS_HOURS" not in inputs and inputs["MAX_RUNTIME_HOURS"] == "12"
 
 
 def test_a_quick_test_takes_the_first_four_start_dates():
@@ -65,7 +70,7 @@ def test_a_quick_test_takes_the_first_four_start_dates():
         "2024-01-17,2024-01-24",
     ]
     assert entry["jobs"][0]["inputs"]["LAST_START_DATE"] == "2024-01-24"
-    assert entry["jobs"][-1]["inputs"]["START_COUNT"] == "4"
+    assert len(entry["jobs"]) == 2 and entry["jobs"][-1]["inputs"]["MERGE_START_COUNT"] == "4"
 
 
 def test_a_one_degree_challenger_runs_in_one_job():
@@ -96,7 +101,7 @@ def test_a_job_counts_as_started_only_once_its_process_runs():
 def test_cleanup_deletes_a_service_only_after_its_success_object():
     entry = _plan(challengers="glo12", shards="2", scope="quick")[0]
     keys = {job["name"]: launch._success_key(entry["prefix"], job) for job in entry["jobs"]}
-    assert [key.rsplit("/", 1)[1] for key in keys.values()] == ["_SHARD_DONE", "_SHARD_DONE", "comparison-with-main.md"]
+    assert [key.rsplit("/", 1)[1] for key in keys.values()] == ["_SHARD_DONE", "_SHARD_DONE"]
 
 
 def test_a_relaunch_takes_a_new_name_within_the_length_limit():

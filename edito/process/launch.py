@@ -4,10 +4,10 @@
 
 """Launch OceanBench evaluations as EDITO "generic process" jobs, for the "Evaluate on EDITO" workflow.
 
-For each challenger: one ``MODE=shard`` job per shard of start dates, and one ``MODE=merge`` job started at the same
-time, which waits until every shard has written its done marker in the bucket, then merges them and compares the
-scores with those published by main. A challenger in one shard runs as one ``MODE=evaluate`` job. Nothing has to wait
-on the GitHub side: this script launches the jobs and returns.
+For each challenger: one ``MODE=shard`` job per shard of start dates. Each shard writes its done marker, then reads
+those of its siblings: the last one to finish wins the merge claim, merges the shards and compares the scores with
+those published by main, in the same job. A challenger in one shard runs as one ``MODE=evaluate`` job. Nothing has to
+wait on the GitHub side: this script launches the jobs and returns.
 
 ``report`` gathers the comparisons with main of an output prefix; ``cleanup`` deletes the services of an output prefix
 that succeeded, and keeps the failed ones so their logs stay visible.
@@ -281,7 +281,7 @@ def _dev_prefix(text: str) -> str:
 
 
 def plan(arguments: argparse.Namespace) -> list[dict]:
-    """The jobs of every challenger: shards, then the merge, challengers with most CPU first."""
+    """The jobs of every challenger, challengers with most jobs first; the last shard to finish merges."""
     start_dates = selected_start_dates(arguments.scope)
     start_count = None if arguments.scope == "year" else len(start_dates)
     base = _dev_prefix(arguments.output_prefix)
@@ -316,6 +316,13 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             jobs.append({"name": _service_name(name_prefix, challenger, arguments.run_id, "all"), "inputs": inputs})
         else:
             shard_prefixes = [f"{prefix}/shards/shard-{index + 1}" for index in range(len(sizes))]
+            merge_inputs = {
+                "SHARD_PREFIXES": ",".join(shard_prefixes),
+                "MERGE_OUTPUT_PREFIX": f"{prefix}/merged",
+                "COMPARE_WITH_MAIN": "true",
+            }
+            if start_count:
+                merge_inputs["MERGE_START_COUNT"] = str(start_count)
             for index, group in enumerate(_start_groups(start_dates, sizes)):
                 jobs.append(
                     {
@@ -328,27 +335,10 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
                             "LAGRANGIAN_SEEDING_START_DATE": start_dates[0],
                             "LAST_START_DATE": start_dates[-1],
                             "OUTPUT_PREFIX": shard_prefixes[index],
+                            **merge_inputs,
                         },
                     }
                 )
-            merge_inputs = {
-                **common,
-                "MODE": "merge",
-                "OUTPUT_PREFIX": f"{prefix}/merged",
-                "SHARD_PREFIXES": ",".join(shard_prefixes),
-                "WAIT_FOR_SHARDS_HOURS": arguments.max_runtime_hours,
-                "COMPARE_WITH_MAIN": "true",
-                # The merge waits for the shards, then merges: it may run up to twice the shard time.
-                "MAX_RUNTIME_HOURS": str(2 * float(arguments.max_runtime_hours)),
-            }
-            if start_count:
-                merge_inputs["START_COUNT"] = str(start_count)
-            jobs.append(
-                {
-                    "name": _service_name(name_prefix, challenger, arguments.run_id, "merge"),
-                    "inputs": merge_inputs,
-                }
-            )
         challengers.append({"challenger": challenger, "prefix": prefix, "jobs": jobs})
     challengers.sort(key=lambda entry: -len(entry["jobs"]))
     return challengers

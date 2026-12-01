@@ -24,11 +24,14 @@ DONE_MARKER = "_SHARD_DONE"
 FAILED_MARKER = "_SHARD_FAILED"
 HEARTBEAT_MARKER = "_SHARD_HEARTBEAT"
 HEARTBEAT_MINUTES = 5.0
-# A shard whose heartbeat is older than this, or that wrote none this long after the merge started waiting, is dead:
-# its container was killed (out of memory, node lost) before it could write _SHARD_FAILED.
+# A shard whose heartbeat is older than this, or that wrote none this long after its launch, looks dead: its container
+# was killed (out of memory, node lost, git clone failed) before it could write _SHARD_FAILED.
 STALE_HEARTBEAT_MINUTES = 30.0
 NO_HEARTBEAT_HOURS = 3.0
 COMPARISON_FILE_NAME = "comparison-with-main.md"
+# Under the challenger prefix: the shard that wins this claim merges the shards; a failed merge writes the other one.
+MERGE_CLAIM = "_MERGE_CLAIM"
+MERGE_FAILED = "_MERGE_FAILED"
 
 
 def _s3_client():
@@ -231,7 +234,7 @@ def shard_sizes(start_count: int, shard_count: int) -> list[int]:
 
 
 def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bool = False) -> None:
-    """Write a small JSON object at ``prefix/name``: the merge job waits for these markers of the shard jobs."""
+    """Write a small JSON object at ``prefix/name``: the last shard job reads these markers of its siblings."""
     body = json.dumps({"status": name, "message": message}) + "\n"
     key = f"{_normalized_prefix(prefix)}/{name}"
     _s3_client().put_object(Bucket=bucket, Key=key, Body=body.encode(), ContentType="application/json")
@@ -251,46 +254,44 @@ def _key_exists(client, bucket: str, key: str) -> bool:
     return _last_modified(client, bucket, key) is not None
 
 
-def _dead_shard(client, bucket: str, prefix: str, now: float, waiting_since: float) -> str:
-    """Why a shard without a done or failed marker is dead, or an empty string while it may still be running."""
+def dead_shard_reason(client, bucket: str, prefix: str, now: float, launched_at: float) -> str:
+    """Why a shard without a done or failed marker looks dead, or an empty string while it may still run or wait for
+    quota: a heartbeat older than ``STALE_HEARTBEAT_MINUTES``, or none ``NO_HEARTBEAT_HOURS`` after its launch."""
     heartbeat = _last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
     if heartbeat is None:
-        if now - waiting_since > NO_HEARTBEAT_HOURS * 3600:
-            return f"{prefix} (no heartbeat {NO_HEARTBEAT_HOURS:g} h after the merge started)"
+        if now - launched_at > NO_HEARTBEAT_HOURS * 3600:
+            return f"no heartbeat {NO_HEARTBEAT_HOURS:g} h after the launch"
         return ""
     if now - heartbeat > STALE_HEARTBEAT_MINUTES * 60:
-        return f"{prefix} (last heartbeat {round((now - heartbeat) / 60)} min ago)"
+        return f"last heartbeat {round((now - heartbeat) / 60)} min ago"
     return ""
 
 
-def wait_shards(
-    bucket: str, prefixes: list[str], hours: float, interval_seconds: float = 120.0, client=None, clock=None
-) -> None:
-    """Wait until every shard prefix holds the done marker; raise at the first failed marker, at a dead shard (stale
-    heartbeat, see ``STALE_HEARTBEAT_MINUTES``) or after ``hours``."""
-    import time
+def shard_states(client, bucket: str, prefixes: list[str]) -> dict[str, str]:
+    """``done``, ``failed`` or ``running`` for each shard prefix, from its markers."""
+    states = {}
+    for prefix in map(_normalized_prefix, prefixes):
+        if _key_exists(client, bucket, f"{prefix}/{FAILED_MARKER}"):
+            states[prefix] = "failed"
+        elif _key_exists(client, bucket, f"{prefix}/{DONE_MARKER}"):
+            states[prefix] = "done"
+        else:
+            states[prefix] = "running"
+    return states
 
-    client = client or _s3_client()
-    now, sleep = clock or (time.time, time.sleep)
-    normalized = [_normalized_prefix(prefix) for prefix in prefixes]
-    waiting_since = now()
-    deadline = waiting_since + hours * 3600
-    while True:
-        failed = [prefix for prefix in normalized if _key_exists(client, bucket, f"{prefix}/{FAILED_MARKER}")]
-        if failed:
-            raise RuntimeError(f"shards failed, no merge: {', '.join(failed)}")
-        pending = [prefix for prefix in normalized if not _key_exists(client, bucket, f"{prefix}/{DONE_MARKER}")]
-        if not pending:
-            print(f"All {len(normalized)} shards are done", flush=True)
-            return
-        current = now()
-        dead = [reason for prefix in pending if (reason := _dead_shard(client, bucket, prefix, current, waiting_since))]
-        if dead:
-            raise RuntimeError(f"shards stopped without a marker, no merge: {', '.join(dead)}")
-        if current > deadline:
-            raise TimeoutError(f"shards still not done after {hours} h: {', '.join(pending)}")
-        print(f"Waiting for {len(pending)} of {len(normalized)} shards: {', '.join(pending)}", flush=True)
-        sleep(interval_seconds)
+
+def claim_once(client, bucket: str, key: str, owner: str) -> bool:
+    """Write ``key`` only if it does not exist yet (``If-None-Match: *``): True for the one caller that wrote it. The
+    listing before covers a store that would ignore the condition."""
+    if _key_exists(client, bucket, key):
+        return False
+    try:
+        client.put_object(Bucket=bucket, Key=key, Body=f"{owner}\n".encode(), IfNoneMatch="*")
+    except Exception as error:
+        if "PreconditionFailed" in str(error) or "ConditionalRequestConflict" in str(error):
+            return False
+        raise
+    return True
 
 
 def _comparison_key(row: dict) -> tuple:
@@ -347,7 +348,7 @@ def comparison_lines(ours: dict, main: dict, main_label: str, partial_label: str
 
 
 def mark_failed_shard(arguments: argparse.Namespace) -> None:
-    """Write the failed marker of a shard job that stopped before job_runner.py, so the merge job stops waiting."""
+    """Write the failed marker of a shard job that stopped before job_runner.py: no sibling merges, report lists it."""
     bucket, prefix = os.environ.get("OUTPUT_BUCKET", ""), os.environ.get("OUTPUT_PREFIX", "")
     if os.environ.get("MODE") != "shard" or not bucket or not prefix:
         return
