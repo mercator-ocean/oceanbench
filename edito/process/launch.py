@@ -37,7 +37,10 @@ from edito_job import (  # noqa: E402
     DONE_MARKER,
     FAILED_MARKER,
     MERGE_FAILED,
+    _key_exists,
     _last_modified,
+    _s3_client,
+    claim_once,
     dead_shard_reason,
     shard_sizes,
 )
@@ -132,6 +135,13 @@ ONE_DEGREE_MINUTES_PER_START = 2.0
 TARGET_SHARD_MINUTES = 60.0
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 QUOTA_REFUSED = "refused for the quota"
+LAUNCH_FAILED = "launch failed"
+# The reference mixed layer depths of the full year, built once by a MODE=mld-store job: every job reads them, and
+# checks one date against a fresh computation (VERIFY), never writes them.
+DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
+MLD_STORE = "s3://oceanbench-bucket/dev/benchmark/ai-199/opt-mld/ref-mld"
+# Access tokens live a few minutes: refresh before this age, and on any 401.
+TOKEN_REFRESH_SECONDS = 240
 STATE_LABELS = {"queued": "queued (waiting for quota)", QUOTA_REFUSED: "not launched (quota), run resume"}
 
 
@@ -148,26 +158,40 @@ class Edito:
     def __init__(self, project: str, region: str) -> None:
         self.project = project
         self.region = region
-        offline_token = os.environ.get("EDITO_OFFLINE_TOKEN", "")
-        if not offline_token:
+        self._offline_token = os.environ.get("EDITO_OFFLINE_TOKEN", "")
+        if not self._offline_token:
             sys.exit("EDITO_OFFLINE_TOKEN is not set")
+        self._refresh()
+
+    def _refresh(self) -> None:
         data = urllib.parse.urlencode(
-            {"grant_type": "refresh_token", "client_id": "edito", "scope": "openid", "refresh_token": offline_token}
+            {
+                "grant_type": "refresh_token",
+                "client_id": "edito",
+                "scope": "openid",
+                "refresh_token": self._offline_token,
+            }
         ).encode()
         try:
             with urllib.request.urlopen(urllib.request.Request(AUTH_URL, data=data, method="POST"), timeout=30) as r:
                 self._token = json.load(r)["access_token"]
         except urllib.error.HTTPError as error:
             sys.exit(f"EDITO token exchange failed with HTTP {error.code}")
+        self._token_time = time.monotonic()
         _mask(self._token)
 
-    def call(self, method: str, path: str, body=None):
-        headers = {
+    def _headers(self, accept: str) -> dict:
+        if time.monotonic() - self._token_time > TOKEN_REFRESH_SECONDS:
+            self._refresh()
+        return {
             "Authorization": f"Bearer {self._token}",
             "ONYXIA-PROJECT": self.project,
             "ONYXIA-REGION": self.region,
-            "Accept": "application/json",
+            "Accept": accept,
         }
+
+    def call(self, method: str, path: str, body=None, _retried: bool = False):
+        headers = self._headers("application/json")
         data = None
         if body is not None:
             data = json.dumps(body).encode()
@@ -178,32 +202,35 @@ class Edito:
                 status, text = response.status, response.read().decode(errors="replace")
         except urllib.error.HTTPError as error:
             status, text = error.code, error.read().decode(errors="replace")
+        if status == 401 and not _retried:
+            self._refresh()
+            return self.call(method, path, body, _retried=True)
         try:
             return status, json.loads(text) if text else None
         except json.JSONDecodeError:
             return status, text
 
-    def events(self, seconds: float) -> list[dict]:
-        """The namespace Kubernetes events, read from the event stream for a few seconds."""
-        request = urllib.request.Request(
-            API_URL + "/my-lab/events",
-            headers={
-                "Authorization": f"Bearer {self._token}",
-                "ONYXIA-PROJECT": self.project,
-                "ONYXIA-REGION": self.region,
-                "Accept": "text/event-stream",
-            },
-        )
+    def events(self, seconds: float, _retried: bool = False) -> list[dict]:
+        """The namespace Kubernetes events, read from the event stream for at most ``seconds`` of wall-clock time."""
+        request = urllib.request.Request(API_URL + "/my-lab/events", headers=self._headers("text/event-stream"))
+        deadline = time.monotonic() + seconds
         events = []
         try:
-            with urllib.request.urlopen(request, timeout=seconds) as response:
+            with urllib.request.urlopen(request, timeout=max(seconds, 1)) as response:
                 for raw_line in response:
                     line = raw_line.decode(errors="replace").strip()
                     if line.startswith("data:"):
                         try:
                             events.append(json.loads(line[5:]))
                         except json.JSONDecodeError:
-                            continue
+                            pass
+                    if time.monotonic() > deadline:
+                        break
+        except urllib.error.HTTPError as error:
+            if error.code == 401 and not _retried:
+                self._refresh()
+                return self.events(seconds, _retried=True)
+            raise RuntimeError(f"Reading the EDITO events failed with HTTP {error.code}") from error
         except (TimeoutError, OSError):
             pass
         return events
@@ -211,6 +238,16 @@ class Edito:
     def service_status(self, name: str) -> str:
         status, payload = self.call("GET", "/my-lab/app?serviceId=" + urllib.parse.quote(name))
         return str(payload.get("status", "")) if status == 200 and isinstance(payload, dict) else f"HTTP {status}"
+
+    def service_state(self, name: str) -> str:
+        """The state of a service from its pods: ``missing``, ``failed``, ``succeeded``, ``running`` or ``pending``
+        (no pod yet, which is also a job queued for the quota, or a pod waiting for a node)."""
+        status, payload = self.call("GET", "/my-lab/app?serviceId=" + urllib.parse.quote(name))
+        if status == 404:
+            return "missing"
+        if status != 200 or not isinstance(payload, dict):
+            raise RuntimeError(f"Reading the service {name} failed with HTTP {status}")
+        return pod_state(payload)
 
     def quota(self) -> tuple[float, float]:
         """The CPUs and the memory (GiB) of the whole project quota (not what is free now)."""
@@ -226,6 +263,22 @@ class Edito:
         if status != 200 or not isinstance(payload, dict):
             sys.exit(f"Cannot list the services (HTTP {status})")
         return payload.get("apps", [])
+
+
+def pod_state(service: dict) -> str:
+    """The state of an Onyxia service from the phases of its pods (``tasks``): a failed or succeeded pod ends it."""
+    phases = set()
+    for task in service.get("tasks") or []:
+        status = task.get("status") if isinstance(task, dict) else None
+        phase = status.get("status") if isinstance(status, dict) else status
+        phases.add(str(phase or "").lower())
+    if phases & {"failed", "error"}:
+        return "failed"
+    if phases & {"succeeded", "completed"}:
+        return "succeeded"
+    if "running" in phases:
+        return "running"
+    return "pending"
 
 
 def _cpu(value) -> float:
@@ -257,9 +310,14 @@ def job_prefix(text: str) -> str:
 
 
 def _service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) -> str:
-    stem = re.sub(r"[^a-z0-9-]+", "-", f"{challenger}-{run_id}".lower()).strip("-")
-    room = MAX_SERVICE_NAME_LENGTH - len(job_prefix) - len(suffix) - 1
-    return f"{job_prefix}{stem[:room].strip('-')}-{suffix}"
+    """``<prefix><challenger>-<run id>-<suffix>``: only the challenger is shortened to fit, so that two runs never
+    share a name."""
+    tail = re.sub(r"[^a-z0-9-]+", "-", f"{run_id}-{suffix}".lower()).strip("-")
+    stem = re.sub(r"[^a-z0-9-]+", "-", challenger.lower()).strip("-")
+    room = MAX_SERVICE_NAME_LENGTH - len(job_prefix) - len(tail) - 1
+    if room < 1:
+        sys.exit(f"The run id {run_id!r} is too long for a service name of {MAX_SERVICE_NAME_LENGTH} characters")
+    return f"{job_prefix}{stem[:room].strip('-')}-{tail}"
 
 
 def minutes_per_start(challenger: str) -> float:
@@ -336,6 +394,9 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             "CHALLENGER": challenger,
             "OUTPUT_BUCKET": BUCKET,
             "MAX_RUNTIME_HOURS": arguments.max_runtime_hours,
+            "OCEANBENCH_MLD_STORE": MLD_STORE,
+            "OCEANBENCH_MLD_STORE_VERIFY": "1",
+            **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
         }
         jobs = []
         if len(sizes) == 1:
@@ -368,12 +429,19 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
                         },
                     }
                 )
+        for job in jobs:
+            job.update(
+                repository=getattr(arguments, "repository", DEFAULT_REPOSITORY),
+                branch=getattr(arguments, "branch", "main"),
+                dead_names=[],
+            )
         challengers.append({"challenger": challenger, "prefix": prefix, "jobs": jobs})
     challengers.sort(key=lambda entry: -len(entry["jobs"]))
     return challengers
 
 
 def _launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
+    """The generic process clones ``branch``; run-evaluation.sh then checks out ``COMMIT`` when given."""
     options = {
         "configuration": {
             "source": "My code is based on a Python or Shell script",
@@ -416,40 +484,16 @@ def _launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
     }
 
 
-def _s3_client():
-    import boto3
-
-    endpoint = os.environ["AWS_S3_ENDPOINT"]
-    return boto3.client("s3", endpoint_url=endpoint if endpoint.startswith("http") else f"https://{endpoint}")
-
-
 def _prefix_holds_objects(client, prefix: str) -> bool:
     return bool(client.list_objects_v2(Bucket=BUCKET, Prefix=prefix.rstrip("/") + "/", MaxKeys=1).get("KeyCount"))
 
 
-def _object_exists(client, key: str) -> bool:
-    """Whether the object ``key`` itself exists (not a key that merely starts with it)."""
-    response = client.list_objects_v2(Bucket=BUCKET, Prefix=key, MaxKeys=1)
-    return any(entry["Key"] == key for entry in response.get("Contents", []))
-
-
 def _claim(client, prefix: str, run_id: str) -> bool:
     """Write the claim object of a challenger prefix; False when another launch holds it or the prefix has files.
-
-    The write is conditional (``If-None-Match: *``) where the store supports it, so two launches racing on the same
-    prefix cannot both win; the listing before it covers a store that ignores the condition.
-    """
+    The write is conditional (``If-None-Match: *``, honoured by CloudFerro: 412 on the second writer)."""
     if _prefix_holds_objects(client, prefix):
         return False
-    try:
-        client.put_object(
-            Bucket=BUCKET, Key=f"{prefix}/{CLAIM_FILE_NAME}", Body=f"run {run_id}\n".encode(), IfNoneMatch="*"
-        )
-    except Exception as error:
-        if "PreconditionFailed" in str(error) or "ConditionalRequestConflict" in str(error):
-            return False
-        raise
-    return True
+    return claim_once(client, BUCKET, f"{prefix}/{CLAIM_FILE_NAME}", f"run {run_id}")
 
 
 def launch(arguments: argparse.Namespace) -> None:
@@ -465,23 +509,29 @@ def launch(arguments: argparse.Namespace) -> None:
             f" ({quota_cpu:g} CPU, {quota_memory:.0f} GiB): it could never start"
         )
     existing = {service.get("id") for service in edito.services()}
-    launched, refused = [], []
-    for entry in challengers:
-        clashes = [job["name"] for job in entry["jobs"] if job["name"] in existing]
-        if clashes:
-            refused.append((entry["challenger"], f"services already exist: {', '.join(clashes)}"))
-            continue
-        if not _claim(client, entry["prefix"], arguments.run_id):
-            refused.append((entry["challenger"], f"s3://{BUCKET}/{entry['prefix']}/ is not empty or claimed"))
-            continue
-        for job in entry["jobs"]:
-            _put_job(edito, job, arguments)
-            launched.append((entry["challenger"], job))
-    accepted = [job for _, job in launched if job.get("state") != QUOTA_REFUSED]
-    failures = _start_with_retries(edito, accepted, arguments)
-    for entry in challengers:
-        if any(job in (launched_job for _, launched_job in launched) for job in entry["jobs"]):
-            _write_manifest(client, entry, arguments)
+    launched, refused, claimed = [], [], []
+
+    def write_manifests() -> None:
+        for entry in claimed:
+            _write_manifest(client, entry)
+
+    try:
+        for entry in challengers:
+            clashes = [job["name"] for job in entry["jobs"] if job["name"] in existing]
+            if clashes:
+                refused.append((entry["challenger"], f"services already exist: {', '.join(clashes)}"))
+                continue
+            if not _claim(client, entry["prefix"], arguments.run_id):
+                refused.append((entry["challenger"], f"s3://{BUCKET}/{entry['prefix']}/ is not empty or claimed"))
+                continue
+            claimed.append(entry)
+            for job in entry["jobs"]:
+                _put_job(edito, job)
+                launched.append((entry["challenger"], job))
+            _write_manifest(client, entry)
+        failures = _start_with_retries(edito, [job for _, job in launched], arguments, write_manifests)
+    finally:
+        write_manifests()
     _summary(arguments, challengers, launched, refused)
     if failures:
         sys.exit("Jobs that did not start:\n" + "\n".join(failures))
@@ -494,41 +544,46 @@ def is_quota_refusal(status: int, payload) -> bool:
     return status != 200 and "quota" in str(payload).lower()
 
 
-def _put_job(edito: Edito, job: dict, arguments: argparse.Namespace) -> None:
-    """Launch one job. A refusal for the quota is recorded on the job, which resume launches again later."""
+def _put_job(edito: Edito, job: dict) -> None:
+    """Launch one job with its own repository and branch. A refusal is recorded on the job, never raised: a quota
+    refusal waits for resume, any other is listed as a launch failure."""
     status, payload = edito.call(
-        "PUT", "/my-lab/app", _launch_body(job["name"], job["inputs"], arguments.repository, arguments.branch)
+        "PUT", "/my-lab/app", _launch_body(job["name"], job["inputs"], job["repository"], job["branch"])
     )
     if is_quota_refusal(status, payload):
         job["state"] = QUOTA_REFUSED
         print(f"{job['name']}: refused by EDITO for the quota (HTTP {status}); run action resume once jobs end")
         return
     if status != 200:
-        detail = payload.get("detail") or payload.get("error") if isinstance(payload, dict) else ""
-        sys.exit(f"Launching {job['name']} failed with HTTP {status} {detail}")
+        detail = (payload.get("detail") or payload.get("error") or "") if isinstance(payload, dict) else ""
+        job["state"] = LAUNCH_FAILED
+        print(f"Launching {job['name']} failed with HTTP {status} {detail}", flush=True)
+        return
     job.pop("state", None)
-    print(f"launched {job['name']}: {job['inputs']['MODE']} {_starts_label(job['inputs'])}")
+    print(f"launched {job['name']}: {job['inputs']['MODE']} {_starts_label(job['inputs'])}", flush=True)
 
 
-def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Namespace) -> list[str]:
+def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Namespace, on_change=None) -> list[str]:
     """A pod on a node that the cluster just added can die in its git clone: launch such a job again under a new name.
 
     DNS does not work on a new node for its first minutes, so wait before each relaunch. All the checks and waits
     together stay within --max-start-minutes. The failed service stays on EDITO with its events. The job dicts are
-    updated with the name that runs.
+    updated with the name that runs, and ``on_change`` saves them after each relaunch. Jobs refused for the quota
+    are not checked and are no failure: resume launches them.
     """
     deadline = time.monotonic() + 60 * float(arguments.max_start_minutes)
     wait_minutes = float(arguments.relaunch_wait_minutes)
-    to_check = list(jobs)
-    states: dict[str, str] = {}
+    to_check = [job for job in jobs if job.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED)]
     for attempt in range(1, int(arguments.max_relaunches) + 2):
+        if not to_check:
+            break
         remaining = (deadline - time.monotonic()) / 60
-        states.update(
-            verify_started(edito, [job["name"] for job in to_check], min(float(arguments.verify_minutes), remaining))
+        states = verify_started(
+            edito, [job["name"] for job in to_check], min(float(arguments.verify_minutes), remaining)
         )
         for job in to_check:
             job["state"] = states[job["name"]]
-        died = [job for job in to_check if states[job["name"]] == "failed"]
+        died = [job for job in to_check if job["state"] == "failed"]
         if not died or attempt > int(arguments.max_relaunches):
             break
         if (deadline - time.monotonic()) / 60 < wait_minutes + 1:
@@ -538,31 +593,35 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
             break
         print(
             f"{len(died)} job(s) died before their process started, probably DNS not ready on a new node:"
-            f" waiting {wait_minutes:g} min before relaunch {attempt} of {arguments.max_relaunches}"
+            f" waiting {wait_minutes:g} min before relaunch {attempt} of {arguments.max_relaunches}",
+            flush=True,
         )
         time.sleep(60 * wait_minutes)
         for job in died:
             original = job["name"]
-            job.setdefault("dead_names", []).append(original)
-            job["name"] = _retry_name(original, attempt)
+            job["name"] = _next_retry_name(job)
+            job["dead_names"] = [*job.get("dead_names", []), original]
             print(f"{original} died before its process started: launching it again as {job['name']}")
-            _put_job(edito, job, arguments)
-        to_check = died
-    current = [(job["name"], states.get(job["name"], "not checked")) for job in jobs]
+            _put_job(edito, job)
+        if on_change:
+            on_change()
+        to_check = [job for job in died if job.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED)]
     return [
         (
-            f"{name}: not started after the {arguments.verify_minutes} min check (still pending, no node or quota)"
-            if state == "pending"
-            else f"{name}: {state}"
+            f"{job['name']}: not started after the {arguments.verify_minutes} min check"
+            " (still pending, no node or quota)"
+            if job.get("state") == "pending"
+            else f"{job['name']}: {job.get('state', 'not checked')}"
         )
-        for name, state in current
-        if state not in ("started", "queued")
+        for job in jobs
+        if job.get("state") not in ("started", "queued", QUOTA_REFUSED)
     ]
 
 
 def _retry_name(name: str, attempt: int) -> str:
     stem = re.sub(r"-r[0-9]+$", "", name)
-    return f"{stem[: MAX_SERVICE_NAME_LENGTH - 3]}-r{attempt}"
+    suffix = f"-r{attempt}"
+    return f"{stem[: MAX_SERVICE_NAME_LENGTH - len(suffix)].rstrip('-')}{suffix}"
 
 
 def job_state(events: list[dict], name: str) -> str:
@@ -575,7 +634,12 @@ def job_state(events: list[dict], name: str) -> str:
         if (event.get("involvedObject") or {}).get("name", "") in (name,)
         or re.fullmatch(re.escape(name) + r"-[a-z0-9]{5}", (event.get("involvedObject") or {}).get("name", ""))
     ]
-    if any(event.get("reason") in ("BackoffLimitExceeded", "DeadlineExceeded", "Failed") for event in own):
+    # Only the Job gives up for good: a pod "Failed" event can be a container restart or an image pull retry.
+    if any(
+        event.get("reason") in ("BackoffLimitExceeded", "DeadlineExceeded")
+        and (event.get("involvedObject") or {}).get("kind") == "Job"
+        for event in own
+    ):
         return "failed"
     if any(
         event.get("reason") == "Started" and "clone-user-repository" not in str(event.get("message", ""))
@@ -616,18 +680,20 @@ def _success_key(prefix: str, job: dict) -> str:
     return f"{prefix}/merged/{COMPARISON_FILE_NAME}"
 
 
-def _write_manifest(client, entry: dict, arguments: argparse.Namespace) -> None:
-    """The jobs of a challenger: their service names (dead ones too), inputs (no secret is an input), the object each
-    writes on success and their launch state. Cleanup deletes only succeeded services; resume relaunches from it."""
+def _write_manifest(client, entry: dict) -> None:
+    """The jobs of a challenger: their service names (dead ones too), inputs (no secret is an input), repository,
+    branch and commit, the object each writes on success and their launch state. Cleanup and resume read it."""
     manifest = {
         "version": 2,
-        "repository": arguments.repository,
-        "branch": arguments.branch,
+        "launched_at": entry.setdefault("launched_at", time.time()),
         "jobs": [
             {
                 "name": job["name"],
                 "dead_names": job.get("dead_names", []),
                 "inputs": job["inputs"],
+                "repository": job["repository"],
+                "branch": job["branch"],
+                "commit": job["inputs"].get("COMMIT", ""),
                 "success_key": _success_key(entry["prefix"], job),
                 "state": job.get("state", ""),
             }
@@ -641,6 +707,10 @@ def read_manifest(client, key: str) -> dict:
     """A manifest in version 2; the first version only mapped each service name to its success key."""
     manifest = json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
     if manifest.get("version") == 2:
+        for job in manifest["jobs"]:
+            job.setdefault("repository", manifest.get("repository", ""))
+            job.setdefault("branch", manifest.get("branch", ""))
+            job.setdefault("dead_names", [])
         return manifest
     return {"version": 1, "jobs": [{"name": n, "dead_names": [], "success_key": k} for n, k in manifest.items()]}
 
@@ -723,13 +793,18 @@ def report(arguments: argparse.Namespace) -> None:
             + ", ".join(f"`{key}`" for key in merge_failed)
             + "\n\n"
         )
-    dead = dead_jobs(client, base, time.time())
+    has_manifests = bool(_keys_ending(client, base, "/" + SERVICES_FILE_NAME))
+    dead = dead_jobs(client, Edito(arguments.project, arguments.region), base, time.time()) if has_manifests else []
     if dead:
         header += (
             "Dead shards, without a marker and no longer beating: "
             + ", ".join(f"`{name}` ({reason})" for name, reason in dead)
             + f". Run action `resume` with output prefix `{base}` to launch them again.\n\n"
         )
+    stalled = [key for key, manifest, _ in _manifests(client, base) if _merge_stalled(client, manifest)]
+    if stalled:
+        header += "Stalled merges (all shards done, no comparison): " + ", ".join(f"`{key}`" for key in stalled)
+        header += f". Run action `resume` with output prefix `{base}`.\n\n"
     _write_summary(header + "\n".join(sections))
     if not keys:
         sys.exit("No comparison yet: the jobs are still running or failed (see their logs on EDITO)")
@@ -753,33 +828,57 @@ def _manifests(client, base: str) -> list[tuple[str, dict, float]]:
 
 
 def _job_ended(client, job: dict) -> bool:
-    """A done or failed marker (a shard), or the success object (any job)."""
-    if _object_exists(client, job["success_key"]):
+    """A failed marker (a shard), or the success object (any job)."""
+    if _key_exists(client, BUCKET, job["success_key"]):
         return True
     prefix = job.get("inputs", {}).get("OUTPUT_PREFIX", "")
-    return bool(prefix) and job["inputs"].get("MODE") == "shard" and _object_exists(client, f"{prefix}/{FAILED_MARKER}")
+    return (
+        bool(prefix)
+        and job["inputs"].get("MODE") == "shard"
+        and _key_exists(client, BUCKET, f"{prefix}/{FAILED_MARKER}")
+    )
 
 
-def dead_jobs(client, base: str, now: float) -> list[tuple[str, str]]:
-    """The shards of the manifests under ``base`` with no marker whose heartbeat stopped, or that never beat."""
+def _shard_failed(client, job: dict) -> bool:
+    prefix = job.get("inputs", {}).get("OUTPUT_PREFIX", "")
+    return job.get("inputs", {}).get("MODE") == "shard" and _key_exists(client, BUCKET, f"{prefix}/{FAILED_MARKER}")
+
+
+def _state(edito, name: str) -> str:
+    try:
+        return edito.service_state(name)
+    except RuntimeError as error:
+        print(f"{name}: {error}; counted as live")
+        return "pending"
+
+
+def dead_jobs(client, edito, base: str, now: float) -> list[tuple[str, str]]:
+    """The shards with no marker whose service is gone or failed, or whose pod runs with a stopped heartbeat. A
+    pending service (queued for the quota or waiting for a node) is never dead."""
     dead = []
     for _key, manifest, launched_at in _manifests(client, base):
         for job in manifest["jobs"]:
             inputs = job.get("inputs", {})
             if inputs.get("MODE") != "shard" or _job_ended(client, job):
                 continue
-            reason = dead_shard_reason(client, BUCKET, inputs["OUTPUT_PREFIX"], now, launched_at)
-            if reason:
-                dead.append((job["name"], reason))
+            state = _state(edito, job["name"])
+            if state in ("missing", "failed", "succeeded"):
+                dead.append((job["name"], f"service {state} without a marker"))
+            elif state == "running":
+                reason = dead_shard_reason(client, BUCKET, inputs["OUTPUT_PREFIX"], now, launched_at)
+                if reason:
+                    dead.append((job["name"], reason))
     return dead
 
 
-def _is_live(client, job: dict, state: str, exists: bool, now: float, launched_at: float) -> bool:
-    """A job whose service exists and did not fail: queued, or (a shard) with a fresh heartbeat or still within the
-    time a shard has to write its first one; a job with no heartbeat (an evaluate job) counts on its service alone."""
-    if not exists or state == "failed":
+def _is_live(client, job: dict, state: str, now: float, launched_at: float) -> bool:
+    """Pending is live; a running shard is live while its heartbeat is fresh (or not due yet); a running job with no
+    heartbeat (an evaluate or merge job) counts on its pod alone."""
+    if state == "pending":
+        return True
+    if state != "running":
         return False
-    if state == "queued" or job["inputs"].get("MODE") != "shard":
+    if job["inputs"].get("MODE") != "shard":
         return True
     return not dead_shard_reason(client, BUCKET, job["inputs"]["OUTPUT_PREFIX"], now, launched_at)
 
@@ -787,47 +886,80 @@ def _is_live(client, job: dict, state: str, exists: bool, now: float, launched_a
 def _next_retry_name(job: dict) -> str:
     attempts = [
         int(match.group(1))
-        for name in [*job["dead_names"], job["name"]]
+        for name in [*job.get("dead_names", []), job["name"]]
         for match in [re.search(r"-r([0-9]+)$", name)]
         if match
     ]
     return _retry_name(job["name"], max(attempts, default=0) + 1)
 
 
+def _merge_stalled(client, manifest: dict) -> bool:
+    """Every shard done, no merged comparison and no merge failure: the last shard died while merging."""
+    shards = [job for job in manifest["jobs"] if job["inputs"].get("MODE") == "shard"]
+    if not shards or not all(_key_exists(client, BUCKET, job["success_key"]) for job in shards):
+        return False
+    merged = _merged_prefix(shards[0])
+    return not _key_exists(client, BUCKET, f"{merged}/{COMPARISON_FILE_NAME}") and not _key_exists(
+        client, BUCKET, f"{merged}/{MERGE_FAILED}"
+    )
+
+
+def _merged_prefix(shard: dict) -> str:
+    return shard["inputs"]["OUTPUT_PREFIX"].rsplit("/", 1)[0].rsplit("/", 1)[0] + "/merged"
+
+
+def _relaunch(edito, job: dict, inputs: dict) -> None:
+    new_name = _next_retry_name(job)
+    job["dead_names"] = [*job.get("dead_names", []), job["name"]]
+    job["name"], job["inputs"] = new_name, inputs
+    _put_job(edito, job)
+
+
 def resume(arguments: argparse.Namespace) -> None:
-    """Launch again every job of the output prefix with no done marker, no failed marker and no live service, with
-    its original inputs and OVERWRITE=true, under a new name recorded in the manifest. Nothing is deleted."""
+    """Launch again, under a new name recorded in the manifest and with OVERWRITE=true, every job with no success
+    object whose service is gone or failed or whose shard failed, and a stalled merge as a MODE=merge job. A
+    challenger with any live job is left alone. Nothing is deleted."""
     base = _dev_prefix(arguments.output_prefix)
     client = _s3_client()
     edito = Edito(arguments.project, arguments.region)
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
         _mask(os.environ.get(name, ""))
-    existing = {service.get("id") for service in edito.services()}
-    events = edito.events(seconds=float(arguments.events_seconds))
     now = time.time()
     relaunched = []
     for key, manifest, launched_at in _manifests(client, base):
         if manifest["version"] != 2:
             print(f"{key}: written before resume existed (no job inputs), relaunch by hand")
             continue
-        arguments.repository, arguments.branch = manifest["repository"], manifest["branch"]
+        pending = [job for job in manifest["jobs"] if not _key_exists(client, BUCKET, job["success_key"])]
+        states = {job["name"]: _state(edito, job["name"]) for job in pending}
+        live = [
+            job["name"]
+            for job in pending
+            if not _shard_failed(client, job) and _is_live(client, job, states[job["name"]], now, launched_at)
+        ]
+        if live:
+            print(f"{key}: {', '.join(live)} still live, challenger left alone")
+            continue
         changed = False
-        for job in manifest["jobs"]:
-            if _job_ended(client, job):
-                continue
-            state = job_state(events, job["name"])
-            if _is_live(client, job, state, job["name"] in existing, now, launched_at):
-                print(f"{job['name']}: still live ({STATE_LABELS.get(state, state)}), left alone")
-                continue
-            new_name = _next_retry_name(job)
-            relaunch = {"name": new_name, "inputs": {**job["inputs"], "OVERWRITE": "true"}}
-            _put_job(edito, relaunch, arguments)
-            job["dead_names"] = [*job["dead_names"], job["name"]]
-            job["name"], job["inputs"] = new_name, relaunch["inputs"]
-            job["state"] = relaunch.get("state", "")
+        for job in pending:
+            _relaunch(edito, job, {**job["inputs"], "OVERWRITE": "true"})
             changed = True
-            if job["state"] != QUOTA_REFUSED:
+            if job.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED):
                 relaunched.append(job)
+        if not pending and _merge_stalled(client, manifest):
+            shard = next(job for job in manifest["jobs"] if job["inputs"].get("MODE") == "shard")
+            merge = {
+                **shard,
+                "name": _next_retry_name({"name": shard["name"].rsplit("-", 1)[0] + "-merge", "dead_names": []}),
+                "dead_names": [],
+                "inputs": {**shard["inputs"], "MODE": "merge", "OVERWRITE": "true"},
+                "success_key": f"{_merged_prefix(shard)}/{COMPARISON_FILE_NAME}",
+            }
+            _put_job(edito, merge)
+            manifest["jobs"].append(merge)
+            changed = True
+            if merge.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED):
+                relaunched.append(merge)
         if changed:
             client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(manifest, indent=2).encode())
     failures = _start_with_retries(edito, relaunched, arguments) if relaunched else []
@@ -837,30 +969,25 @@ def resume(arguments: argparse.Namespace) -> None:
 
 
 def cleanup(arguments: argparse.Namespace) -> None:
-    """Delete the services that succeeded under the output prefix; keep the running and failed ones and their logs."""
+    """Delete the services of a challenger once its merged comparison exists; keep every service otherwise, with
+    its logs."""
     base = _dev_prefix(arguments.output_prefix)
     edito = Edito(arguments.project, arguments.region)
     client = _s3_client()
     existing = {service.get("id") for service in edito.services()}
-    manifests = [
-        entry["Key"]
-        for page in client.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=base + "/")
-        for entry in page.get("Contents", [])
-        if entry["Key"].endswith("/" + SERVICES_FILE_NAME)
-    ]
-    for key in manifests:
-        merge_failed = _object_exists(client, key.rsplit("/", 1)[0] + "/" + MERGE_FAILED)
-        for job in read_manifest(client, key)["jobs"]:
-            for name in [*job["dead_names"], job["name"]]:
+    for key, manifest, _launched_at in _manifests(client, base):
+        done = _key_exists(client, BUCKET, key.rsplit("/", 1)[0] + f"/merged/{COMPARISON_FILE_NAME}") or all(
+            _key_exists(client, BUCKET, job["success_key"]) for job in manifest["jobs"]
+        )
+        for job in manifest["jobs"]:
+            for name in [*job.get("dead_names", []), job["name"]]:
                 if name not in existing:
                     continue
-                if merge_failed:
-                    print(f"kept service {name}: the merge of its challenger failed, one of these logs tells why")
-                elif _object_exists(client, job["success_key"]):
+                if done:
                     status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
-                    print(f"deleted succeeded service {name} (HTTP {status})")
+                    print(f"deleted service {name} (HTTP {status})")
                 else:
-                    print(f"kept service {name}: running or failed, no s3://{BUCKET}/{job['success_key']}")
+                    print(f"kept service {name}: no merged comparison yet")
 
 
 def _start_arguments(command: argparse.ArgumentParser) -> None:
@@ -884,12 +1011,12 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--output-prefix", required=True)
         command.add_argument("--run-id", required=True)
         command.add_argument("--max-runtime-hours", default="12")
-        command.add_argument("--repository", default="https://github.com/mercator-ocean/oceanbench.git")
+        command.add_argument("--repository", default=DEFAULT_REPOSITORY)
         command.add_argument("--branch", default="main")
+        command.add_argument("--commit", default="", help="the commit the jobs check out (default: branch head)")
         _start_arguments(command)
     command = commands.add_parser("resume")
     command.add_argument("--output-prefix", required=True)
-    command.add_argument("--events-seconds", default="30", help="how long to read the events that tell live jobs")
     _start_arguments(command)
     for name in ("report", "cleanup"):
         commands.add_parser(name).add_argument("--output-prefix", required=True)
@@ -897,6 +1024,7 @@ def _parser() -> argparse.ArgumentParser:
 
 
 def main() -> None:
+    sys.stdout.reconfigure(line_buffering=True)
     arguments = _parser().parse_args()
     if arguments.command == "plan":
         print(json.dumps(plan(arguments), indent=2))

@@ -14,11 +14,9 @@ import mimetypes
 import os
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path, PurePosixPath
+from pathlib import Path
 from urllib.request import urlopen
 
-LAST_FILE_NAMES = {"datasets.json", "insights.json", "scores-summary.json", "index.json", "eddies.json"}
-ZARR_METADATA_FILE_NAMES = {".zmetadata", ".zarray", ".zattrs", ".zgroup", "zarr.json"}
 UPLOAD_THREADS = 16
 DONE_MARKER = "_SHARD_DONE"
 FAILED_MARKER = "_SHARD_FAILED"
@@ -57,9 +55,9 @@ def _read_text(path_or_url: str) -> str:
     return Path(path_or_url).read_text(encoding="utf-8")
 
 
-def write_challenger(arguments: argparse.Namespace) -> None:
+def write_challenger(source: str, destination: Path) -> None:
     """Copy the challenger code; the start dates are selected by ``OCEANBENCH_START_DATES`` or ``_COUNT``."""
-    Path(arguments.destination).write_text(_read_text(arguments.source), encoding="utf-8")
+    Path(destination).write_text(_read_text(source), encoding="utf-8")
 
 
 def _existing_keys(client, bucket: str, prefix: str) -> list[str]:
@@ -67,32 +65,17 @@ def _existing_keys(client, bucket: str, prefix: str) -> list[str]:
     return [entry["Key"] for entry in response.get("Contents", [])]
 
 
-def check_destination(arguments: argparse.Namespace) -> None:
+def check_destination(bucket: str, prefix: str, overwrite: bool) -> None:
     """Fail when the destination prefix already holds objects and overwriting is not allowed."""
-    client = _s3_client()
-    existing_keys = _existing_keys(client, arguments.bucket, arguments.prefix)
-    if existing_keys and not arguments.overwrite:
+    existing_keys = _existing_keys(_s3_client(), bucket, prefix)
+    if existing_keys and not overwrite:
         print(
-            f"Destination s3://{arguments.bucket}/{arguments.prefix}/ is not empty (for example {existing_keys[0]})."
+            f"Destination s3://{bucket}/{prefix}/ is not empty (for example {existing_keys[0]})."
             " Choose another OUTPUT_PREFIX or set OVERWRITE=true.",
             file=sys.stderr,
         )
         sys.exit(2)
-    print(f"Destination s3://{arguments.bucket}/{arguments.prefix}/ is writable for this job")
-
-
-def _upload_rank(relative_path: PurePosixPath) -> int:
-    """Data first, then zarr metadata, then the JSON files of subdirectories, then top level files, indexes last."""
-    name = relative_path.name
-    if name in LAST_FILE_NAMES or "manifest" in name or name.startswith("index"):
-        return 4
-    if len(relative_path.parts) == 1:
-        return 3
-    if name in ZARR_METADATA_FILE_NAMES:
-        return 1
-    if name.endswith(".json"):
-        return 2
-    return 0
+    print(f"Destination s3://{bucket}/{prefix}/ is writable for this job")
 
 
 def _content_type(path: Path) -> str:
@@ -105,68 +88,48 @@ def _upload_one(client, bucket: str, local_path: Path, key: str) -> None:
     client.upload_file(str(local_path), bucket, key, ExtraArgs={"ContentType": _content_type(local_path)})
 
 
-def upload(arguments: argparse.Namespace) -> None:
-    """Upload files and directories under the prefix, one rank after the other so that indexes come last."""
+def upload(bucket: str, prefix: str, sources: list[str]) -> None:
+    """Upload files and directories under the prefix."""
     client = _s3_client()
-    prefix = _normalized_prefix(arguments.prefix)
-    missing = [source for source in arguments.sources if not Path(source).exists()]
+    prefix = _normalized_prefix(prefix)
+    missing = [source for source in sources if not Path(source).exists()]
     if missing:
         raise FileNotFoundError(f"Nothing to upload at {', '.join(missing)}")
     transfers = [
-        (
-            path,
-            PurePosixPath(source.name) / path.relative_to(source).as_posix(),
-            PurePosixPath(path.relative_to(source).as_posix()),
-        )
-        for source in map(Path, arguments.sources)
+        (path, f"{prefix}/{source.name}/{path.relative_to(source).as_posix()}")
+        for source in map(Path, sources)
         if source.is_dir()
         for path in sorted(source.rglob("*"))
         if path.is_file()
-    ] + [
-        (source, PurePosixPath(source.name), PurePosixPath(source.name))
-        for source in map(Path, arguments.sources)
-        if source.is_file()
-    ]
-    ranks = sorted({_upload_rank(rank_path) for _, _, rank_path in transfers})
-    for rank in ranks:
-        batch = [(path, f"{prefix}/{key}") for path, key, rank_path in transfers if _upload_rank(rank_path) == rank]
-        with ThreadPoolExecutor(max_workers=UPLOAD_THREADS) as executor:
-            list(executor.map(lambda transfer: _upload_one(client, arguments.bucket, *transfer), batch))
-        print(f"Uploaded {len(batch)} files (rank {rank}) to s3://{arguments.bucket}/{prefix}/")
+    ] + [(source, f"{prefix}/{source.name}") for source in map(Path, sources) if source.is_file()]
+    with ThreadPoolExecutor(max_workers=UPLOAD_THREADS) as executor:
+        list(executor.map(lambda transfer: _upload_one(client, bucket, *transfer), transfers))
+    print(f"Uploaded {len(transfers)} files to s3://{bucket}/{prefix}/")
 
 
-def download(arguments: argparse.Namespace) -> None:
-    """Fetch a file given as s3://bucket/key, an HTTPS URL or a local path."""
-    destination = Path(arguments.destination)
-    if arguments.source.startswith("s3://"):
-        bucket, _, key = arguments.source[len("s3://") :].partition("/")
-        _s3_client().download_file(bucket, key, str(destination))
-    else:
-        destination.write_text(_read_text(arguments.source), encoding="utf-8")
-
-
-def download_shard(arguments: argparse.Namespace) -> None:
-    """Fetch what the merge needs of a shard uploaded under ``prefix``."""
+def download_shard(bucket: str, prefix: str, destination: Path) -> None:
+    """Fetch what the merge needs of a shard uploaded under ``prefix``; folder placeholder keys are skipped."""
     client = _s3_client()
-    prefix = _normalized_prefix(arguments.prefix) + "/"
+    prefix = _normalized_prefix(prefix) + "/"
     keys = [
         entry["Key"]
-        for page in client.get_paginator("list_objects_v2").paginate(Bucket=arguments.bucket, Prefix=prefix)
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix)
         for entry in page.get("Contents", [])
+        if not entry["Key"].endswith("/")
     ]
     if not keys:
-        print(f"No shard at s3://{arguments.bucket}/{prefix}", file=sys.stderr)
+        print(f"No shard at s3://{bucket}/{prefix}", file=sys.stderr)
         sys.exit(2)
-    destination = Path(arguments.destination)
+    destination = Path(destination)
 
     def download_one(key: str) -> None:
         path = destination / key[len(prefix) :]
         path.parent.mkdir(parents=True, exist_ok=True)
-        client.download_file(arguments.bucket, key, str(path))
+        client.download_file(bucket, key, str(path))
 
     with ThreadPoolExecutor(max_workers=UPLOAD_THREADS) as executor:
         list(executor.map(download_one, keys))
-    print(f"Downloaded {len(keys)} files of s3://{arguments.bucket}/{prefix} to {destination}")
+    print(f"Downloaded {len(keys)} files of s3://{bucket}/{prefix} to {destination}")
 
 
 def _cgroup_cpu_limit() -> float | None:
@@ -181,7 +144,7 @@ def _cgroup_cpu_limit() -> float | None:
     return None
 
 
-def cpu_limit(arguments: argparse.Namespace) -> None:
+def cpu_limit() -> None:
     """Print the usable CPU count: the cgroup quota, else the CPUs this process may run on."""
     limit = _cgroup_cpu_limit()
     affinity = len(os.sched_getaffinity(0))
@@ -199,21 +162,19 @@ def _metric_means(scores: dict) -> list[tuple[str, str, int, float]]:
     ]
 
 
-def print_scores(arguments: argparse.Namespace) -> None:
+def print_scores(scores_file: Path, max_bytes: int = 2_000_000) -> None:
     """Print the scores file to the log: gzipped and base64-encoded when small enough, else a per-metric mean table."""
-    raw = Path(arguments.scores_file).read_bytes()
+    raw = Path(scores_file).read_bytes()
     encoded = base64.b64encode(gzip.compress(raw)).decode()
-    if len(encoded) <= arguments.max_bytes:
-        print(
-            f"scores file {Path(arguments.scores_file).name}: {len(raw)} bytes, {len(encoded)} bytes gzipped in base64"
-        )
+    if len(encoded) <= max_bytes:
+        print(f"scores file {Path(scores_file).name}: {len(raw)} bytes, {len(encoded)} bytes gzipped in base64")
         print("decode with: sed -n '/^BEGIN SCORES/,/^END SCORES/p' LOG | sed '1d;$d' | base64 -d | gunzip")
         print("BEGIN SCORES JSON GZIP BASE64")
         for start in range(0, len(encoded), 76):
             print(encoded[start : start + 76])
         print("END SCORES JSON GZIP BASE64")
         return
-    print(f"scores file {Path(arguments.scores_file).name}: {len(encoded)} bytes encoded, too large for the log")
+    print(f"scores file {Path(scores_file).name}: {len(encoded)} bytes encoded, too large for the log")
     print("BEGIN SCORES MEAN TABLE")
     print("metric\treference\tvalues\tmean")
     for metric, reference, count, mean in _metric_means(json.loads(raw)):
@@ -242,6 +203,13 @@ def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bo
         print(f"Marker s3://{bucket}/{key} written", flush=True)
 
 
+def clear_shard_markers(bucket: str, prefix: str) -> None:
+    """Delete the done and failed markers a previous attempt left under ``prefix``: a rerun starts unmarked."""
+    client = _s3_client()
+    for name in (DONE_MARKER, FAILED_MARKER):
+        client.delete_object(Bucket=bucket, Key=f"{_normalized_prefix(prefix)}/{name}")
+
+
 def _last_modified(client, bucket: str, key: str) -> float | None:
     """The modification time (epoch seconds) of the object ``key`` itself, None when it does not exist."""
     response = client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1)
@@ -258,6 +226,9 @@ def dead_shard_reason(client, bucket: str, prefix: str, now: float, launched_at:
     """Why a shard without a done or failed marker looks dead, or an empty string while it may still run or wait for
     quota: a heartbeat older than ``STALE_HEARTBEAT_MINUTES``, or none ``NO_HEARTBEAT_HOURS`` after its launch."""
     heartbeat = _last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
+    # A heartbeat older than the launch was left by an earlier attempt: it says nothing of this one.
+    if heartbeat is not None and heartbeat < launched_at:
+        heartbeat = None
     if heartbeat is None:
         if now - launched_at > NO_HEARTBEAT_HOURS * 3600:
             return f"no heartbeat {NO_HEARTBEAT_HOURS:g} h after the launch"
@@ -278,6 +249,15 @@ def shard_states(client, bucket: str, prefixes: list[str]) -> dict[str, str]:
         else:
             states[prefix] = "running"
     return states
+
+
+def shard_commits(client, bucket: str, prefixes: list[str]) -> dict[str, str]:
+    """The commit each done shard recorded in its done marker ("" when it recorded none)."""
+    commits = {}
+    for prefix in map(_normalized_prefix, prefixes):
+        body = client.get_object(Bucket=bucket, Key=f"{prefix}/{DONE_MARKER}")["Body"].read()
+        commits[prefix] = json.loads(body or b"{}").get("message", "")
+    return commits
 
 
 def claim_once(client, bucket: str, key: str, owner: str) -> bool:
@@ -347,55 +327,26 @@ def comparison_lines(ours: dict, main: dict, main_label: str, partial_label: str
     return lines
 
 
-def mark_failed_shard(arguments: argparse.Namespace) -> None:
-    """Write the failed marker of a shard job that stopped before job_runner.py: no sibling merges, report lists it."""
+def mark_failed_shard(message: str) -> None:
+    """Write the failed marker of a shard job that stopped before job_runner.py: no sibling merges, report lists it.
+    Nothing with ``UPLOAD=false``, which keeps the job off S3."""
     bucket, prefix = os.environ.get("OUTPUT_BUCKET", ""), os.environ.get("OUTPUT_PREFIX", "")
-    if os.environ.get("MODE") != "shard" or not bucket or not prefix:
+    upload = os.environ.get("UPLOAD", "true").strip().lower() not in ("false", "0", "no")
+    if os.environ.get("MODE") != "shard" or not bucket or not prefix or not upload:
         return
     try:
-        put_marker(bucket, prefix, FAILED_MARKER, arguments.message)
+        put_marker(bucket, prefix, FAILED_MARKER, message)
     except Exception as error:
         print(f"could not write the failed marker: {type(error).__name__}", file=sys.stderr)
 
 
-def _parser() -> argparse.ArgumentParser:
+if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="edito_job")
     commands = parser.add_subparsers(dest="command", required=True)
-    challenger = commands.add_parser("write-challenger")
-    challenger.add_argument("source")
-    challenger.add_argument("destination")
-    challenger.set_defaults(function=write_challenger)
-    destination = commands.add_parser("check-destination")
-    destination.add_argument("bucket")
-    destination.add_argument("prefix")
-    destination.add_argument("--overwrite", action="store_true")
-    destination.set_defaults(function=check_destination)
-    upload_command = commands.add_parser("upload")
-    upload_command.add_argument("bucket")
-    upload_command.add_argument("prefix")
-    upload_command.add_argument("sources", nargs="+")
-    upload_command.set_defaults(function=upload)
-    download_command = commands.add_parser("download")
-    download_command.add_argument("source")
-    download_command.add_argument("destination")
-    download_command.set_defaults(function=download)
-    shard = commands.add_parser("download-shard")
-    shard.add_argument("bucket")
-    shard.add_argument("prefix")
-    shard.add_argument("destination")
-    shard.set_defaults(function=download_shard)
-    failed = commands.add_parser("mark-failed-shard")
-    failed.add_argument("message")
-    failed.set_defaults(function=mark_failed_shard)
-    cpu = commands.add_parser("cpu-limit")
-    cpu.set_defaults(function=cpu_limit)
-    scores = commands.add_parser("print-scores")
-    scores.add_argument("scores_file")
-    scores.add_argument("--max-bytes", type=int, default=2_000_000)
-    scores.set_defaults(function=print_scores)
-    return parser
-
-
-if __name__ == "__main__":
-    parsed_arguments = _parser().parse_args()
-    parsed_arguments.function(parsed_arguments)
+    commands.add_parser("cpu-limit")
+    commands.add_parser("mark-failed-shard").add_argument("message")
+    parsed_arguments = parser.parse_args()
+    if parsed_arguments.command == "cpu-limit":
+        cpu_limit()
+    else:
+        mark_failed_shard(parsed_arguments.message)

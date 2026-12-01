@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-import argparse
 import contextlib
+import io
 import subprocess
 import sys
 import threading
@@ -242,29 +242,20 @@ def test_memory_summary_line():
     assert memory_monitor.summary_line(memory_monitor.MemoryPeak(), 5 * 10**9).endswith("cgroup peak 5.00 GB")
 
 
-def test_upload_sends_data_first_and_indexes_last(monkeypatch, tmp_path):
+def test_upload_sends_every_file_of_a_directory(monkeypatch, tmp_path):
     viewer = tmp_path / "viewer"
-    for relative in [
-        "insights/glonet/global/eddies.json",
-        "insights/glonet/global/eddies-start-0.json",
-        "data/field.zarr/0.0",
-        "data/field.zarr/.zarray",
-        "datasets.json",
-        "index.json",
-        "readme.txt",
-    ]:
+    for relative in ["data/field.zarr/0.0", "data/field.zarr/.zarray", "index.json"]:
         (viewer / relative).parent.mkdir(parents=True, exist_ok=True)
         (viewer / relative).write_text("{}")
     uploaded = []
     monkeypatch.setattr(edito_job, "_s3_client", lambda: None)
     monkeypatch.setattr(edito_job, "_upload_one", lambda client, bucket, path, key: uploaded.append(key))
-    edito_job.upload(argparse.Namespace(bucket="bucket", prefix="dev/run", sources=[str(viewer)]))
-    position = {key.removeprefix("dev/run/viewer/"): index for index, key in enumerate(uploaded)}
-    assert position["data/field.zarr/0.0"] < position["data/field.zarr/.zarray"]
-    assert position["data/field.zarr/.zarray"] < position["insights/glonet/global/eddies-start-0.json"]
-    assert position["insights/glonet/global/eddies-start-0.json"] < position["readme.txt"]
-    last = {"insights/glonet/global/eddies.json", "datasets.json", "index.json"}
-    assert {key for key, index in position.items() if index >= len(uploaded) - 3} == last
+    edito_job.upload("bucket", "dev/run", [str(viewer)])
+    assert sorted(uploaded) == [
+        "dev/run/viewer/data/field.zarr/.zarray",
+        "dev/run/viewer/data/field.zarr/0.0",
+        "dev/run/viewer/index.json",
+    ]
 
 
 def test_main_reports_invalid_inputs_without_running(tmp_path, monkeypatch, capsys):
@@ -402,6 +393,9 @@ class _ConditionalBucket(_MarkerBucket):
                 raise RuntimeError("An error occurred (PreconditionFailed) when calling the PutObject operation")
             self.objects[Key] = _at(0)
 
+    def get_object(self, Bucket, Key):
+        return {"Body": io.BytesIO(b"{}")}
+
 
 class _StubClock:
     current = "setup"
@@ -434,7 +428,7 @@ def _shard(index, tmp_path):
 
 def _record_merges(monkeypatch):
     merges = []
-    monkeypatch.setattr(edito_job, "check_destination", lambda _arguments: None)
+    monkeypatch.setattr(edito_job, "check_destination", lambda *_: None)
     monkeypatch.setattr(
         job_runner, "_compute_and_upload", lambda settings, *_: merges.append((settings.mode, settings.output_prefix))
     )
@@ -511,7 +505,7 @@ def test_a_failed_merge_marks_the_merge_not_the_shard(monkeypatch, tmp_path):
     for index in (1, 2):
         bucket.objects[f"p/shards/shard-{index}/_SHARD_DONE"] = _at(0)
     markers = []
-    monkeypatch.setattr(edito_job, "check_destination", lambda _arguments: None)
+    monkeypatch.setattr(edito_job, "check_destination", lambda *_: None)
     monkeypatch.setattr(edito_job, "put_marker", lambda bucket_name, prefix, name, message="": markers.append(name))
     monkeypatch.setattr(job_runner, "_compute_and_upload", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
     settings = _shard(2, tmp_path)

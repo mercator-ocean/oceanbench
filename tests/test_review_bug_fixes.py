@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-import argparse
 import importlib.util
 from pathlib import Path
 
@@ -123,6 +122,5 @@ def test_destination_prefix_never_is_the_bucket_root():
 def test_upload_refuses_missing_sources(monkeypatch, tmp_path):
     edito_job = _edito_job()
     monkeypatch.setattr(edito_job, "_s3_client", lambda: None)
-    arguments = argparse.Namespace(bucket="bucket", prefix="dev/run", sources=[str(tmp_path / "missing.json")])
     with pytest.raises(FileNotFoundError):
-        edito_job.upload(arguments)
+        edito_job.upload("bucket", "dev/run", [str(tmp_path / "missing.json")])

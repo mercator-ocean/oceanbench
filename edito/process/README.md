@@ -57,6 +57,8 @@ Only `CHALLENGER` is required; leave the others out to use their default.
 | `MERGE_START_COUNT` | `4` | With `MODE=shard` and `SHARD_PREFIXES`: the `START_COUNT` of that merge (a quick test) |
 | `MAX_RUNTIME_HOURS` | `12` | Stop the computing command when the job has run this many hours |
 | `COMPARE_WITH_MAIN` | `false` | With `MODE=evaluate`, `MODE=merge`, or `MODE=shard` with `SHARD_PREFIXES` (for its merge): compare the scores with the scores of the same challenger and region published by main (default version of `public/evaluation-reports/index.json`), log the table and upload it as `comparison-with-main.md` |
+| `COMMIT` | `3f2c1a9` | Check out this commit after the clone and refuse to run on any other. The button sets it to the commit it was dispatched on; the shard markers record it and the merge refuses shards of different commits |
+| `OCEANBENCH_MLD_STORE` | `s3://oceanbench-bucket/ref-mld` | Read the global reference mixed layer depths from this store (read only, built by `MODE=mld-store`); an entry whose `gsw_version` or MLD code hash differs from the job's is computed instead. The button sets it |
 
 The other `OCEANBENCH_*` variables of OceanBench (for example `OCEANBENCH_STAGE_MAX_WORKERS`, `OCEANBENCH_REMOTE_RETRIES`) can be given as inputs too.
 
@@ -97,7 +99,7 @@ The merge, with the same `CHALLENGER` and no `START_DATES` (or all the start dat
 - Lagrangian deviation: takes the mean over the start dates of the deviation of each start date;
 - Class IV: adds up the sums of each start date in start date order, as one evaluation does, and takes the root of the mean.
 
-The merged scores are then bit for bit those of one evaluation of all the start dates.
+The merged scores are then equal to those of one evaluation of all the start dates within the CI tolerance of 1e-6, observed at rounding level.
 The merge refuses shards that miss or repeat a start date, an odd shard that is not the last, a metric known to some shards only, a different seeding start date or particle digest, or a different `LAST_START_DATE`.
 The code is in `oceanbench/core/sharding.py`; `shards.py` is its command line.
 
@@ -142,7 +144,7 @@ When they are done, run it again with action `report` and the same output prefix
 
 The chart gives no retry: its Job has `backoffLimit: 0` and `restartPolicy: Never` (generic 1.2.1 and 1.3.1 alike), and its `clone-user-repository` init container runs one `git clone` with no retry.
 Action `resume` with the same output prefix launches again every job of `_services.json` that has no `_SHARD_DONE` (or success object), no `_SHARD_FAILED` and no live service (one that exists, did not fail, and is queued or, for a shard, still beats or is within 3 hours of its launch), with its original inputs and `OVERWRITE=true`, under the name `<name>-r<N>` recorded in `_services.json`; it deletes nothing.
-An evaluate job writes no failed marker, so `resume` launches it again once its service is gone; a failed merge (`_MERGE_FAILED`) is rerun by hand with a `MODE=merge` job.
+An evaluate job writes no failed marker, so `resume` launches it again once its service is gone; a failed merge (`_MERGE_FAILED`) is rerun by hand with a `MODE=merge` job, and a merge that stalled (every shard done, no merged scores, no live job) is relaunched by `resume` as a `MODE=merge` job.
 EDITO usually removes finished job services by itself; action `cleanup` with the same output prefix deletes any left that succeeded and keeps the failed ones.
 
 ## Size
