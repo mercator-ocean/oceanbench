@@ -1,0 +1,619 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+"""Launch OceanBench evaluations as EDITO "generic process" jobs, for the "Evaluate on EDITO" workflow.
+
+For each challenger: one ``MODE=shard`` job per shard of start dates, and one ``MODE=merge`` job started at the same
+time, which waits until every shard has written its done marker in the bucket, then merges them and compares the
+scores with those published by main. A challenger in one shard runs as one ``MODE=evaluate`` job. Nothing has to wait
+on the GitHub side: this script launches the jobs and returns.
+
+``report`` gathers the comparisons with main of an output prefix; ``cleanup`` deletes the services of an output prefix
+that succeeded, and keeps the failed ones so their logs stay visible.
+
+Environment: ``EDITO_OFFLINE_TOKEN`` (EDITO account of project-oceanbench), ``AWS_ACCESS_KEY_ID``,
+``AWS_SECRET_ACCESS_KEY``, ``AWS_S3_ENDPOINT``, ``AWS_DEFAULT_REGION`` (of the bucket: the jobs write with these),
+``COPERNICUSMARINE_SERVICE_USERNAME`` and ``COPERNICUSMARINE_SERVICE_PASSWORD``. No secret is ever printed: on
+GitHub Actions the access token is masked as soon as it is received.
+"""
+
+import argparse
+import json
+import os
+import re
+import sys
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from edito_job import COMPARISON_FILE_NAME, DONE_MARKER, shard_sizes  # noqa: E402
+
+AUTH_URL = "https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-connect/token"
+API_URL = "https://datalab.dive.edito.eu/api"
+CATALOG_ID = "core-processes"
+PACKAGE_NAME = "generic"
+PACKAGE_VERSION = "1.2.1"
+BUCKET = "oceanbench-bucket"
+SERVICES_FILE_NAME = "_services.json"
+MAX_START_ATTEMPTS = 3
+JOB_CPU = "7200m"
+JOB_MEMORY = "28Gi"
+JOB_CPU_COUNT = 7.2
+START_DATES = tuple(
+    f"2024-{month:02d}-{day:02d}"
+    for month, day in (
+        (1, 3),
+        (1, 10),
+        (1, 17),
+        (1, 24),
+        (1, 31),
+        (2, 7),
+        (2, 14),
+        (2, 21),
+        (2, 28),
+        (3, 6),
+        (3, 13),
+        (3, 20),
+        (3, 27),
+        (4, 3),
+        (4, 10),
+        (4, 17),
+        (4, 24),
+        (5, 1),
+        (5, 8),
+        (5, 15),
+        (5, 22),
+        (5, 29),
+        (6, 5),
+        (6, 12),
+        (6, 19),
+        (6, 26),
+        (7, 3),
+        (7, 10),
+        (7, 17),
+        (7, 24),
+        (7, 31),
+        (8, 7),
+        (8, 14),
+        (8, 21),
+        (8, 28),
+        (9, 4),
+        (9, 11),
+        (9, 18),
+        (9, 25),
+        (10, 2),
+        (10, 9),
+        (10, 16),
+        (10, 23),
+        (10, 30),
+        (11, 6),
+        (11, 13),
+        (11, 20),
+        (11, 27),
+        (12, 4),
+        (12, 11),
+        (12, 18),
+        (12, 25),
+    )
+)
+QUICK_TEST_START_COUNT = 4
+REFERENCE_CHALLENGERS = ("glo12_analysis", "glorys", "glorys_1_degree", "glorys_twelfth_degree")
+TWELFTH_DEGREE_SHARDS = 4
+OTHER_SHARDS = 1
+MAX_SERVICE_NAME_LENGTH = 50
+REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
+
+
+def _on_github() -> bool:
+    return os.environ.get("GITHUB_ACTIONS") == "true"
+
+
+def _mask(value: str) -> None:
+    if value and _on_github():
+        print(f"::add-mask::{value}", flush=True)
+
+
+class Edito:
+    def __init__(self, project: str, region: str) -> None:
+        self.project = project
+        self.region = region
+        offline_token = os.environ.get("EDITO_OFFLINE_TOKEN", "")
+        if not offline_token:
+            sys.exit("EDITO_OFFLINE_TOKEN is not set")
+        data = urllib.parse.urlencode(
+            {"grant_type": "refresh_token", "client_id": "edito", "scope": "openid", "refresh_token": offline_token}
+        ).encode()
+        try:
+            with urllib.request.urlopen(urllib.request.Request(AUTH_URL, data=data, method="POST"), timeout=30) as r:
+                self._token = json.load(r)["access_token"]
+        except urllib.error.HTTPError as error:
+            sys.exit(f"EDITO token exchange failed with HTTP {error.code}")
+        _mask(self._token)
+
+    def call(self, method: str, path: str, body=None):
+        headers = {
+            "Authorization": f"Bearer {self._token}",
+            "ONYXIA-PROJECT": self.project,
+            "ONYXIA-REGION": self.region,
+            "Accept": "application/json",
+        }
+        data = None
+        if body is not None:
+            data = json.dumps(body).encode()
+            headers["Content-Type"] = "application/json"
+        request = urllib.request.Request(API_URL + path, data=data, method=method, headers=headers)
+        try:
+            with urllib.request.urlopen(request, timeout=120) as response:
+                status, text = response.status, response.read().decode(errors="replace")
+        except urllib.error.HTTPError as error:
+            status, text = error.code, error.read().decode(errors="replace")
+        try:
+            return status, json.loads(text) if text else None
+        except json.JSONDecodeError:
+            return status, text
+
+    def events(self, seconds: float) -> list[dict]:
+        """The namespace Kubernetes events, read from the event stream for a few seconds."""
+        request = urllib.request.Request(
+            API_URL + "/my-lab/events",
+            headers={
+                "Authorization": f"Bearer {self._token}",
+                "ONYXIA-PROJECT": self.project,
+                "ONYXIA-REGION": self.region,
+                "Accept": "text/event-stream",
+            },
+        )
+        events = []
+        try:
+            with urllib.request.urlopen(request, timeout=seconds) as response:
+                for raw_line in response:
+                    line = raw_line.decode(errors="replace").strip()
+                    if line.startswith("data:"):
+                        try:
+                            events.append(json.loads(line[5:]))
+                        except json.JSONDecodeError:
+                            continue
+        except (TimeoutError, OSError):
+            pass
+        return events
+
+    def service_status(self, name: str) -> str:
+        status, payload = self.call("GET", "/my-lab/app?serviceId=" + urllib.parse.quote(name))
+        return str(payload.get("status", "")) if status == 200 and isinstance(payload, dict) else f"HTTP {status}"
+
+    def free_cpu(self) -> float:
+        status, quota = self.call("GET", "/my-lab/quota")
+        if status != 200 or not isinstance(quota, dict):
+            sys.exit(f"Cannot read the project quota (HTTP {status})")
+        return _cpu(quota["spec"]["requests.cpu"]) - _cpu(quota["usage"]["requests.cpu"])
+
+    def services(self) -> list[dict]:
+        status, payload = self.call("GET", "/my-lab/services")
+        if status != 200 or not isinstance(payload, dict):
+            sys.exit(f"Cannot list the services (HTTP {status})")
+        return payload.get("apps", [])
+
+
+def _cpu(value) -> float:
+    text = str(value)
+    return float(text[:-1]) / 1000 if text.endswith("m") else float(text)
+
+
+def _service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) -> str:
+    stem = re.sub(r"[^a-z0-9-]+", "-", f"{challenger}-{run_id}".lower()).strip("-")
+    room = MAX_SERVICE_NAME_LENGTH - len(job_prefix) - len(suffix) - 1
+    return f"{job_prefix}{stem[:room].strip('-')}-{suffix}"
+
+
+def is_twelfth_degree(challenger: str) -> bool:
+    return not challenger.endswith("_1_degree") and ("glo12" in challenger or "twelfth" in challenger)
+
+
+def available_challengers() -> list[str]:
+    """The challenger files, forecasts first then the reference rows, which "all" leaves out."""
+    names = sorted(path.stem for path in (REPOSITORY_DIRECTORY / "challenger_datasets").glob("*.py"))
+    return [name for name in names if name not in REFERENCE_CHALLENGERS] + [
+        name for name in names if name in REFERENCE_CHALLENGERS
+    ]
+
+
+def _challengers(text: str) -> list[str]:
+    available = available_challengers()
+    if text.strip() == "all":
+        return [name for name in available if name not in REFERENCE_CHALLENGERS]
+    names = [name.strip().removesuffix(".py") for name in text.split(",") if name.strip()]
+    unknown = [name for name in names if name not in available]
+    if unknown or not names:
+        sys.exit(f"Unknown challengers {unknown}: choose among {', '.join(available)} or all")
+    return names
+
+
+def _start_groups(start_dates: tuple[str, ...], sizes: list[int]) -> list[tuple[str, ...]]:
+    ends = [sum(sizes[: index + 1]) for index in range(len(sizes))]
+    return [start_dates[end - size : end] for size, end in zip(sizes, ends)]
+
+
+def selected_start_dates(scope: str) -> tuple[str, ...]:
+    if scope == "year":
+        return START_DATES
+    if scope == "quick":
+        return START_DATES[:QUICK_TEST_START_COUNT]
+    sys.exit(f"The scope is year or quick, not {scope!r}")
+
+
+def _dev_prefix(text: str) -> str:
+    base = text.strip().strip("/")
+    if not base.startswith("dev/") or ".." in base.split("/"):
+        sys.exit(f"The output prefix must be under dev/, not {base!r}")
+    return base
+
+
+def plan(arguments: argparse.Namespace) -> list[dict]:
+    """The jobs of every challenger: shards, then the merge, challengers with most CPU first."""
+    start_dates = selected_start_dates(arguments.scope)
+    start_count = None if arguments.scope == "year" else len(start_dates)
+    base = _dev_prefix(arguments.output_prefix)
+    challengers = []
+    for challenger in _challengers(arguments.challengers):
+        shard_count = (
+            int(arguments.shards)
+            if arguments.shards.strip() not in ("", "auto")
+            else (TWELFTH_DEGREE_SHARDS if is_twelfth_degree(challenger) else OTHER_SHARDS)
+        )
+        sizes = shard_sizes(len(start_dates), shard_count)
+        prefix = f"{base}/{challenger}"
+        common = {
+            "CHALLENGER": challenger,
+            "OUTPUT_BUCKET": BUCKET,
+            "MAX_RUNTIME_HOURS": arguments.max_runtime_hours,
+        }
+        jobs = []
+        if len(sizes) == 1:
+            inputs = {**common, "MODE": "evaluate", "OUTPUT_PREFIX": f"{prefix}/merged", "COMPARE_WITH_MAIN": "true"}
+            if start_count:
+                inputs["START_COUNT"] = str(start_count)
+            jobs.append(
+                {"name": _service_name(arguments.job_prefix, challenger, arguments.run_id, "all"), "inputs": inputs}
+            )
+        else:
+            shard_prefixes = [f"{prefix}/shards/shard-{index + 1}" for index in range(len(sizes))]
+            for index, group in enumerate(_start_groups(start_dates, sizes)):
+                jobs.append(
+                    {
+                        "name": _service_name(arguments.job_prefix, challenger, arguments.run_id, f"s{index + 1}"),
+                        "starts": len(group),
+                        "inputs": {
+                            **common,
+                            "MODE": "shard",
+                            "START_DATES": ",".join(group),
+                            "LAGRANGIAN_SEEDING_START_DATE": start_dates[0],
+                            "LAST_START_DATE": start_dates[-1],
+                            "OUTPUT_PREFIX": shard_prefixes[index],
+                        },
+                    }
+                )
+            merge_inputs = {
+                **common,
+                "MODE": "merge",
+                "OUTPUT_PREFIX": f"{prefix}/merged",
+                "SHARD_PREFIXES": ",".join(shard_prefixes),
+                "WAIT_FOR_SHARDS_HOURS": arguments.max_runtime_hours,
+                "COMPARE_WITH_MAIN": "true",
+                # The merge waits for the shards, then merges: it may run up to twice the shard time.
+                "MAX_RUNTIME_HOURS": str(2 * float(arguments.max_runtime_hours)),
+            }
+            if start_count:
+                merge_inputs["START_COUNT"] = str(start_count)
+            jobs.append(
+                {
+                    "name": _service_name(arguments.job_prefix, challenger, arguments.run_id, "merge"),
+                    "inputs": merge_inputs,
+                }
+            )
+        challengers.append({"challenger": challenger, "prefix": prefix, "jobs": jobs})
+    challengers.sort(key=lambda entry: -len(entry["jobs"]))
+    return challengers
+
+
+def _launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
+    options = {
+        "configuration": {
+            "source": "My code is based on a Python or Shell script",
+            "script": {
+                "entrypointPath": "edito/process/run-evaluation.sh",
+                "environmentPath": "edito/process/environment.yaml",
+            },
+            "git": {"repository": repository, "branch": branch},
+        },
+        "target": {
+            "type": "My process should execute on EDITO Cloud",
+            "edito": {
+                "requests": {"cpu": JOB_CPU, "memory": JOB_MEMORY},
+                "limits": {"cpu": JOB_CPU, "memory": JOB_MEMORY},
+            },
+        },
+        "processInputs": [{"name": key, "value": value} for key, value in inputs.items()],
+        "s3": {
+            "enabled": True,
+            "accessKeyId": os.environ["AWS_ACCESS_KEY_ID"],
+            "secretAccessKey": os.environ["AWS_SECRET_ACCESS_KEY"],
+            "sessionToken": "",
+            "endpoint": os.environ["AWS_S3_ENDPOINT"],
+            "defaultRegion": os.environ.get("AWS_DEFAULT_REGION", ""),
+        },
+        "copernicusMarine": {
+            "enabled": True,
+            "username": os.environ["COPERNICUSMARINE_SERVICE_USERNAME"],
+            "password": os.environ["COPERNICUSMARINE_SERVICE_PASSWORD"],
+        },
+    }
+    return {
+        "catalogId": CATALOG_ID,
+        "packageName": PACKAGE_NAME,
+        "packageVersion": PACKAGE_VERSION,
+        "name": name,
+        "friendlyName": name,
+        "share": False,
+        "options": options,
+    }
+
+
+def _s3_client():
+    import boto3
+
+    endpoint = os.environ["AWS_S3_ENDPOINT"]
+    return boto3.client("s3", endpoint_url=endpoint if endpoint.startswith("http") else f"https://{endpoint}")
+
+
+def _prefix_holds_objects(client, prefix: str) -> bool:
+    return bool(client.list_objects_v2(Bucket=BUCKET, Prefix=prefix.rstrip("/") + "/", MaxKeys=1).get("KeyCount"))
+
+
+def launch(arguments: argparse.Namespace) -> None:
+    challengers = plan(arguments)
+    edito = Edito(arguments.project, arguments.region)
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
+        _mask(os.environ.get(name, ""))
+    client = _s3_client()
+    budget = min(float(arguments.max_cpu), edito.free_cpu())
+    existing = {service.get("id") for service in edito.services()}
+    print(f"CPU budget: {budget:.1f} (free in the project quota, at most max_cpu={arguments.max_cpu})")
+    launched, skipped = [], []
+    for entry in challengers:
+        cpu = len(entry["jobs"]) * JOB_CPU_COUNT
+        if cpu > budget + 1e-9:
+            skipped.append((entry["challenger"], f"needs {cpu:.1f} CPU, {budget:.1f} left"))
+            continue
+        if _prefix_holds_objects(client, entry["prefix"]):
+            skipped.append((entry["challenger"], f"s3://{BUCKET}/{entry['prefix']}/ is not empty"))
+            continue
+        clashes = [job["name"] for job in entry["jobs"] if job["name"] in existing]
+        if clashes:
+            skipped.append((entry["challenger"], f"services already exist: {', '.join(clashes)}"))
+            continue
+        for job in entry["jobs"]:
+            _put_job(edito, job, arguments)
+            launched.append((entry["challenger"], job))
+        budget -= cpu
+    failures = _start_with_retries(edito, [job for _, job in launched], arguments)
+    for entry in challengers:
+        if any(job in (launched_job for _, launched_job in launched) for job in entry["jobs"]):
+            _write_manifest(client, entry)
+    _summary(arguments, challengers, launched, skipped)
+    if failures:
+        sys.exit("Jobs that did not start:\n" + "\n".join(failures))
+    if skipped:
+        sys.exit(1)
+
+
+def _put_job(edito: Edito, job: dict, arguments: argparse.Namespace) -> None:
+    status, payload = edito.call(
+        "PUT", "/my-lab/app", _launch_body(job["name"], job["inputs"], arguments.repository, arguments.branch)
+    )
+    if status != 200:
+        detail = payload.get("detail") or payload.get("error") if isinstance(payload, dict) else ""
+        sys.exit(f"Launching {job['name']} failed with HTTP {status} {detail}")
+    print(f"launched {job['name']}: {job['inputs']['MODE']} {_starts_label(job['inputs'])}")
+
+
+def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Namespace) -> list[str]:
+    """A pod on a node that the cluster just added can die in its git clone: launch such a job again under a new name.
+
+    The failed service stays on EDITO with its events. The job dicts are updated with the name that runs.
+    """
+    to_check = list(jobs)
+    for attempt in range(1, MAX_START_ATTEMPTS + 1):
+        states = verify_started(edito, [job["name"] for job in to_check], float(arguments.verify_minutes))
+        died = [job for job in to_check if states[job["name"]] == "failed"]
+        if not died or attempt == MAX_START_ATTEMPTS:
+            break
+        for job in died:
+            original = job["name"]
+            job["name"] = _retry_name(original, attempt)
+            print(f"{original} died before its process started: launching it again as {job['name']}")
+            _put_job(edito, job, arguments)
+        to_check = died
+    return [f"{name}: {state}" for name, state in states.items() if state not in ("started", "pending")]
+
+
+def _retry_name(name: str, attempt: int) -> str:
+    stem = re.sub(r"-r[0-9]+$", "", name)
+    return f"{stem[: MAX_SERVICE_NAME_LENGTH - 3]}-r{attempt}"
+
+
+def job_state(events: list[dict], name: str) -> str:
+    """'started' once the process container of the job runs, 'failed' when the job gave up, else 'pending'."""
+    own = [
+        event
+        for event in events
+        if (event.get("involvedObject") or {}).get("name", "") in (name,)
+        or re.fullmatch(re.escape(name) + r"-[a-z0-9]{5}", (event.get("involvedObject") or {}).get("name", ""))
+    ]
+    if any(event.get("reason") in ("BackoffLimitExceeded", "DeadlineExceeded", "Failed") for event in own):
+        return "failed"
+    if any(
+        event.get("reason") == "Started" and "clone-user-repository" not in str(event.get("message", ""))
+        for event in own
+    ):
+        return "started"
+    return "pending"
+
+
+def verify_started(edito: Edito, names: list[str], minutes: float) -> dict[str, str]:
+    """The state of each launched service: started, pending (no node yet), failed before its process, or missing."""
+    states = {
+        name: ("pending" if status == "deployed" else f"service status {status}")
+        for name in names
+        for status in (edito.service_status(name),)
+    }
+    deadline = time.monotonic() + 60 * minutes
+    events: list[dict] = []
+    while any(state == "pending" for state in states.values()) and time.monotonic() < deadline:
+        events += edito.events(seconds=30)
+        states = {name: job_state(events, name) if state == "pending" else state for name, state in states.items()}
+    for name, state in states.items():
+        print(f"{name}: {state}")
+    return states
+
+
+def _manifest_key(prefix: str) -> str:
+    return f"{prefix}/{SERVICES_FILE_NAME}"
+
+
+def _success_key(prefix: str, job: dict) -> str:
+    if job["inputs"]["MODE"] == "shard":
+        return f"{job['inputs']['OUTPUT_PREFIX']}/{DONE_MARKER}"
+    return f"{prefix}/merged/{COMPARISON_FILE_NAME}"
+
+
+def _write_manifest(client, entry: dict) -> None:
+    """The services of a challenger and the object each writes on success: cleanup deletes only those."""
+    manifest = {job["name"]: _success_key(entry["prefix"], job) for job in entry["jobs"]}
+    client.put_object(Bucket=BUCKET, Key=_manifest_key(entry["prefix"]), Body=json.dumps(manifest, indent=2).encode())
+
+
+def _starts_label(inputs: dict) -> str:
+    dates = inputs.get("START_DATES", "")
+    if dates:
+        first, *_, last = dates.split(",") if "," in dates else (dates, dates)
+        return f"{len(dates.split(','))} from {first} to {last}"
+    return f"first {inputs['START_COUNT']}" if "START_COUNT" in inputs else "all"
+
+
+def _write_summary(text: str) -> None:
+    print(text)
+    summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_file:
+        with open(summary_file, "a", encoding="utf-8") as file:
+            file.write(text)
+
+
+def _summary(arguments, challengers, launched, skipped) -> None:
+    lines = [
+        "## Evaluate on EDITO",
+        "",
+        f"Branch `{arguments.branch}`, project `{arguments.project}`, bucket `{BUCKET}`.",
+        "",
+        "| Challenger | Service | Mode | Start dates | Output prefix |",
+        "|---|---|---|---|---|",
+    ]
+    for challenger, job in launched:
+        inputs = job["inputs"]
+        lines.append(
+            f"| {challenger} | `{job['name']}` | {inputs['MODE']} | {_starts_label(inputs)} "
+            f"| `s3://{BUCKET}/{inputs['OUTPUT_PREFIX']}/` |"
+        )
+    for challenger, reason in skipped:
+        lines.append(f"| {challenger} | not launched: {reason} | | | |")
+    lines += [
+        "",
+        "The scores file and `comparison-with-main.md` of each challenger end up under"
+        " `<output prefix>/<challenger>/merged/`.",
+        f"Once the jobs are done, run this workflow with action `report` and output prefix `{arguments.output_prefix}`"
+        " to gather the comparisons with main, then with action `cleanup` to delete the services that succeeded.",
+    ]
+    _write_summary("\n".join(lines) + "\n")
+
+
+def report(arguments: argparse.Namespace) -> None:
+    """Gather the comparisons with main written under the output prefix into the step summary."""
+    base = _dev_prefix(arguments.output_prefix)
+    client = _s3_client()
+    keys = sorted(
+        entry["Key"]
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=base + "/")
+        for entry in page.get("Contents", [])
+        if entry["Key"].endswith(f"/merged/{COMPARISON_FILE_NAME}")
+    )
+    sections = [client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode() for key in keys]
+    header = f"## Evaluate on EDITO: comparison with main\n\n`s3://{BUCKET}/{base}/`, {len(keys)} challengers done.\n\n"
+    _write_summary(header + "\n".join(sections))
+    if not keys:
+        sys.exit("No comparison yet: the jobs are still running or failed (see their logs on EDITO)")
+
+
+def cleanup(arguments: argparse.Namespace) -> None:
+    """Delete the services that succeeded under the output prefix; keep the running and failed ones and their logs."""
+    base = _dev_prefix(arguments.output_prefix)
+    edito = Edito(arguments.project, arguments.region)
+    client = _s3_client()
+    existing = {service.get("id") for service in edito.services()}
+    manifests = [
+        entry["Key"]
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=base + "/")
+        for entry in page.get("Contents", [])
+        if entry["Key"].endswith("/" + SERVICES_FILE_NAME)
+    ]
+    for key in manifests:
+        services = json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+        for name, success_key in services.items():
+            if name not in existing:
+                continue
+            if _prefix_holds_objects(client, success_key):
+                status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
+                print(f"deleted succeeded service {name} (HTTP {status})")
+            else:
+                print(f"kept service {name}: running or failed, no s3://{BUCKET}/{success_key}")
+
+
+def _parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(prog="launch")
+    parser.add_argument("--project", default="project-oceanbench")
+    parser.add_argument("--region", default="WAW3-1")
+    parser.add_argument("--job-prefix", default="ob-")
+    commands = parser.add_subparsers(dest="command", required=True)
+    for name in ("plan", "launch"):
+        command = commands.add_parser(name)
+        command.add_argument("--challengers", required=True)
+        command.add_argument("--shards", default="auto")
+        command.add_argument("--scope", choices=("year", "quick"), default="year")
+        command.add_argument("--output-prefix", required=True)
+        command.add_argument("--run-id", required=True)
+        command.add_argument("--max-cpu", default="100")
+        command.add_argument("--max-runtime-hours", default="12")
+        command.add_argument("--repository", default="https://github.com/mercator-ocean/oceanbench.git")
+        command.add_argument("--branch", default="main")
+        command.add_argument("--verify-minutes", default="20", help="how long to watch that the jobs start")
+    for name in ("report", "cleanup"):
+        commands.add_parser(name).add_argument("--output-prefix", required=True)
+    return parser
+
+
+def main() -> None:
+    arguments = _parser().parse_args()
+    if arguments.command == "plan":
+        print(json.dumps(plan(arguments), indent=2))
+    elif arguments.command == "launch":
+        launch(arguments)
+    elif arguments.command == "report":
+        report(arguments)
+    else:
+        cleanup(arguments)
+
+
+if __name__ == "__main__":
+    main()
