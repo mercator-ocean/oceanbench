@@ -12,12 +12,11 @@ on:
         default: glonet
         type: choice
         options:
-          - all
+          - glonet
           - glo12
           - glo12_1_degree
           - glo12_persistence
           - glo12_persistence_1_degree
-          - glonet
           - glonet_1_degree
           - hclimrep
           - hclimrep_1_degree
@@ -27,6 +26,7 @@ on:
           - wenhai_1_degree
           - xihe
           - xihe_1_degree
+          - all
       scope:
         description: 'Full year (52 start dates) or quick test (the first 4).'
         required: true
@@ -93,6 +93,7 @@ jobs:
           OUTPUT_PREFIX: ${{ inputs.output_prefix }}
           MAX_RUNTIME_HOURS: ${{ inputs.max_runtime_hours }}
           BRANCH: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
           RUN_NUMBER: ${{ github.run_number }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -111,5 +112,5 @@ jobs:
                 --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" \
                 --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
                 --max-runtime-hours "$MAX_RUNTIME_HOURS" \
-                --repository "$REPOSITORY" --branch "$BRANCH" ;;
+                --repository "$REPOSITORY" --branch "$BRANCH" --commit "$COMMIT" ;;
           esac

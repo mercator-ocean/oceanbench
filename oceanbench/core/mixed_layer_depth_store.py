@@ -12,9 +12,10 @@ by every later run. The store path is::
     <OCEANBENCH_MLD_STORE>/<reference>/grid-<hash>/levels-<count>-<hash>/v<version>/<YYYY-MM-DD>.zarr
 
 Each zarr holds the mixed layer depth field with its coordinates and the depth levels, and attributes that guard its
-use: the store version, the mixed layer depth algorithm version and depth cap, the gsw, dask, numpy and xarray
-versions, and a sha256 of the field bytes. A date whose entry is missing, whose guard differs from this run or whose
-checksum fails is computed as before. Increment ``ALGORITHM_VERSION`` in mixed_layer_depth.py when the values change.
+use: the store version, the code hash of the mixed layer depth algorithm, the gsw and dask versions, and a sha256 of
+the field bytes. A date whose entry is missing, whose guard differs from this run or whose checksum fails is computed
+as before. The code hash is the sha256 of mixed_layer_depth.py and its depth cap when the store was built; it is kept
+per ``ALGORITHM_VERSION``, so increment that version (and add its hash) when the values change.
 
 ``OCEANBENCH_MLD_STORE`` is ``s3://bucket/prefix`` (unset: no store). ``OCEANBENCH_MLD_STORE_WRITE=1`` uploads the
 dates this run computed. ``OCEANBENCH_MLD_STORE_VERIFY=N`` recomputes the first N dates read from the store and
@@ -36,7 +37,11 @@ import zarr
 from oceanbench.core import runtime_configuration
 from oceanbench.core import mixed_layer_depth
 
-STORE_VERSION = 2
+STORE_VERSION = 1
+# Code hash of the mixed layer depth algorithm per ALGORITHM_VERSION, as written in the stored entries.
+ALGORITHM_CODE_HASHES = {1: "913fae0b209e"}
+# Written for the record but not compared: dask does not change the values, the sha256 and the recompute check cover it.
+UNGUARDED = ("dask_version",)
 VARIABLE = "mixed_layer_depth"
 
 logger = logging.getLogger(__name__)
@@ -61,12 +66,9 @@ def _short_hash(data: bytes) -> str:
 def guard() -> dict:
     return {
         "mld_store_version": STORE_VERSION,
-        "mld_algorithm_version": mixed_layer_depth.ALGORITHM_VERSION,
-        "mld_maximum_depth": mixed_layer_depth.MAXIMUM_MIXED_LAYER_DEPTH,
+        "mld_code_hash": ALGORITHM_CODE_HASHES[mixed_layer_depth.ALGORITHM_VERSION],
         "gsw_version": metadata.version("gsw"),
         "dask_version": metadata.version("dask"),
-        "numpy_version": metadata.version("numpy"),
-        "xarray_version": metadata.version("xarray"),
     }
 
 
@@ -155,7 +157,9 @@ def fetch(entries: dict[str, str], local_directory: str, field_template: xarray.
                 return date, None, "missing"
             group = zarr.open_group(local, mode="r")
             attributes = dict(group[VARIABLE].attrs)
-            mismatched = [name for name, value in expected.items() if attributes.get(name) != value]
+            mismatched = [
+                name for name, value in expected.items() if name not in UNGUARDED and attributes.get(name) != value
+            ]
             if mismatched:
                 return date, None, "guard " + ",".join(mismatched)
             values = group[VARIABLE][...]
@@ -177,7 +181,12 @@ def fetch(entries: dict[str, str], local_directory: str, field_template: xarray.
                 shutil.rmtree(os.path.join(local_directory, f"{date}.zarr"), ignore_errors=True)
             else:
                 found[date] = local
-    logger.info("read %d dates: %s", len(entries), reasons)
+    logger.info(
+        "store read %d dates: %d hits, misses %s",
+        len(entries),
+        len(found),
+        {k: v for k, v in reasons.items() if k != "hit"},
+    )
     return found
 
 

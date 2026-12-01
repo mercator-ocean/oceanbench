@@ -131,6 +131,7 @@ class MixedLayerDepthCache:
         self._entries: dict[tuple, xarray.Dataset] = {}
         self._counter = 0
         self._store_write = mixed_layer_depth_store.write_enabled() if store_write is None else store_write
+        self._store_disabled = False
 
     def spill_directory(self) -> str | None:
         """The spill directory, created on first call, or None on a memory file system."""
@@ -203,16 +204,27 @@ class MixedLayerDepthCache:
         start = perf_counter()
         store_entries = {date: mixed_layer_depth_store.entry_key(prefix, date) for date in dates}
         logger.info("store %s/%s", mixed_layer_depth_store.store_url(), prefix)
-        local_paths = mixed_layer_depth_store.fetch(store_entries, self.store_directory(prefix), template)
         computed_of = dict(zip(dates, computed_by_date))
-        from_store = {
-            date: _read_back(local_path, computed_of[date], component=mixed_layer_depth_store.VARIABLE)
-            for date, local_path in local_paths.items()
-        }
+        try:
+            local_paths = mixed_layer_depth_store.fetch(store_entries, self.store_directory(prefix), template)
+            from_store = {
+                date: _read_back(local_path, computed_of[date], component=mixed_layer_depth_store.VARIABLE)
+                for date, local_path in local_paths.items()
+            }
+        except Exception as error:  # the store only saves time: any failure computes every date
+            logger.warning("store unreadable (%s: %s), computing all %d dates", type(error).__name__, error, len(dates))
+            return store_entries, {}
         for date in list(from_store)[: mixed_layer_depth_store.verify_count()]:
             stored_values, computed_values = dask.compute(from_store[date], computed_of[date])
             if not numpy.array_equal(stored_values, computed_values, equal_nan=True):
-                raise RuntimeError(f"stored mixed layer depth of {date} differs from the recomputed one")
+                logger.warning(
+                    "STORE MISMATCH: stored mixed layer depth of %s differs from the recomputed one; the store is"
+                    " turned off for this job and all %d dates are computed",
+                    date,
+                    len(dates),
+                )
+                self._store_disabled = True
+                return store_entries, {}
             logger.info("recompute check %s: identical", date)
         logger.info("%d of %d dates from the store in %.1f s", len(from_store), len(dates), perf_counter() - start)
         return store_entries, from_store
@@ -250,7 +262,7 @@ class MixedLayerDepthCache:
         store_entries: dict[str, str] = {}
         from_store: dict[str, dask.array.Array] = {}
         prefix = ""
-        if mixed_layer_depth_store.store_url():
+        if mixed_layer_depth_store.store_url() and not self._store_disabled:
             depth_levels = mixed_layer_depth_store.levels(reference_dataset)
             prefix = mixed_layer_depth_store.entry_prefix(str(key[-1]), template, depth_levels)
             store_entries, from_store = self._read_from_store(prefix, template, dates, computed_by_date)
@@ -263,7 +275,7 @@ class MixedLayerDepthCache:
                 self._new_store_path("reference-by-date"),
             )
             by_date.update({date: written[index] for index, date in enumerate(computed_dates)})
-        if store_entries and self._store_write and computed_dates:
+        if store_entries and self._store_write and not self._store_disabled and computed_dates:
             upload_start = perf_counter()
             mixed_layer_depth_store.upload(
                 {date: (store_entries[date], template.copy(data=by_date[date])) for date in computed_dates},

@@ -8,11 +8,11 @@ described in README.md), checks them, runs the mode in stages with their timing 
 prints a summary. Never log the environment: it holds credentials.
 """
 
-import argparse
 import datetime
 import json
 import os
 import shutil
+import signal
 import subprocess
 import sys
 import threading
@@ -80,6 +80,7 @@ class JobSettings:
     merge_start_count: str = ""
     max_runtime_hours: float = 0.0
     compare_with_main: bool = False
+    commit: str = ""
 
 
 def _boolean(environment: dict, name: str, default: bool) -> bool:
@@ -95,7 +96,9 @@ def settings_from_environment(environment: dict) -> JobSettings:
         challenger=environment.get("CHALLENGER", "").strip(),
         mode=environment.get("MODE", "evaluate").strip() or "evaluate",
         shard_prefixes=tuple(
-            prefix.strip() for prefix in environment.get("SHARD_PREFIXES", "").split(",") if prefix.strip()
+            prefix.strip().strip("/")
+            for prefix in environment.get("SHARD_PREFIXES", "").split(",")
+            if prefix.strip().strip("/")
         ),
         start_dates=environment.get("START_DATES", "").strip(),
         start_count=environment.get("START_COUNT", "").strip(),
@@ -105,7 +108,7 @@ def settings_from_environment(environment: dict) -> JobSettings:
         run_name=environment.get("RUN_NAME", "").strip(),
         output_bucket=bucket if upload else "",
         ignored_output_bucket="" if upload else bucket,
-        output_prefix=environment.get("OUTPUT_PREFIX", "").strip(),
+        output_prefix=environment.get("OUTPUT_PREFIX", "").strip().strip("/"),
         overwrite=_boolean(environment, "OVERWRITE", False),
         print_scores=(
             None
@@ -119,6 +122,7 @@ def settings_from_environment(environment: dict) -> JobSettings:
         merge_start_count=environment.get("MERGE_START_COUNT", "").strip(),
         max_runtime_hours=float(environment.get("MAX_RUNTIME_HOURS") or 0),
         compare_with_main=_boolean(environment, "COMPARE_WITH_MAIN", False),
+        commit=environment.get("COMMIT", "").strip(),
     )
 
 
@@ -219,7 +223,7 @@ def challenger_name(settings: JobSettings) -> str:
 
 
 def scores_file_name(settings: JobSettings) -> str:
-    return f"{challenger_name(settings)}.{settings.region or 'global'}.scores.json"
+    return f"{challenger_name(settings)}.{(settings.region or 'global').lower()}.scores.json"
 
 
 def _region_arguments(settings: JobSettings) -> list[str]:
@@ -296,6 +300,14 @@ def repository_commit(repository: Path = REPOSITORY_DIRECTORY) -> str:
         return "unknown"
 
 
+def check_commit(settings: JobSettings, repository: Path = REPOSITORY_DIRECTORY) -> None:
+    """Refuse to run code other than the commit the workflow asked for (``COMMIT``): the job clones a branch, which
+    may have moved since the launch."""
+    if settings.commit:
+        head = repository_commit(repository)
+        _require(head == settings.commit, f"COMMIT={settings.commit} but the cloned repository is at {head}")
+
+
 def child_environment(environment: dict, settings: JobSettings) -> dict:
     """The environment of the computing commands: start dates as OceanBench variables, unbuffered output."""
     child = {key: value for key, value in environment.items() if key not in CHILD_UNSET_VARIABLES}
@@ -313,13 +325,23 @@ def run_with_timestamps(
     """Run a command, each line of its output prefixed with the UTC time; raise on a non-zero exit, and kill it after
     ``timeout_seconds`` when given."""
     process = subprocess.Popen(
-        command, cwd=directory, env=environment, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True
+        command,
+        cwd=directory,
+        env=environment,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.STDOUT,
+        text=True,
+        start_new_session=True,
     )
     timed_out = threading.Event()
 
     def _stop() -> None:
+        # The whole process group: dask workers and other children would keep the output pipe open otherwise.
         timed_out.set()
-        process.kill()
+        try:
+            os.killpg(process.pid, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
 
     watchdog = threading.Timer(max(timeout_seconds, 0), _stop) if timeout_seconds is not None else None
     if watchdog:
@@ -350,6 +372,7 @@ class StageClock:
     current: str = "setup"
     job_start: float = field(default_factory=time.time)
     durations: list[tuple[str, int]] = field(default_factory=list)
+    shard_done: bool = False
 
     @contextmanager
     def stage(self, name: str) -> Iterator[None]:
@@ -434,9 +457,7 @@ def _log_inputs(settings: JobSettings, environment: dict) -> None:
 def _fetch_shards(settings: JobSettings, paths: JobPaths) -> list[Path]:
     directories = [paths.shards / str(index) for index in range(1, len(settings.shard_prefixes) + 1)]
     for prefix, directory in zip(settings.shard_prefixes, directories):
-        edito_job.download_shard(
-            argparse.Namespace(bucket=settings.output_bucket, prefix=prefix, destination=directory)
-        )
+        edito_job.download_shard(settings.output_bucket, prefix, directory)
     return directories
 
 
@@ -509,14 +530,16 @@ def _heartbeat(settings: JobSettings) -> Iterator[None]:
 def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environment: dict) -> None:
     if settings.output_bucket and settings.mode != "mld-store":
         with clock.stage("check S3 destination"):
-            edito_job.check_destination(
-                argparse.Namespace(
-                    bucket=settings.output_bucket, prefix=settings.output_prefix, overwrite=settings.overwrite
-                )
-            )
+            edito_job.check_destination(settings.output_bucket, settings.output_prefix, settings.overwrite)
+    if settings.mode == "merge":
+        commits = edito_job.shard_commits(edito_job._s3_client(), settings.output_bucket, list(settings.shard_prefixes))
+        _require(len(set(commits.values())) <= 1, f"the shards were built from different commits: {commits}")
+    if settings.mode == "shard" and settings.output_bucket:
+        edito_job.clear_shard_markers(settings.output_bucket, settings.output_prefix)
     with _heartbeat(settings):
         _compute_and_upload(settings, paths, clock, environment)
-    _mark_shard(settings, edito_job.DONE_MARKER)
+    _mark_shard(settings, edito_job.DONE_MARKER, settings.commit)
+    clock.shard_done = True
     if settings.mode == "shard" and settings.shard_prefixes:
         merge_if_last(settings, paths, clock, environment)
 
@@ -557,6 +580,9 @@ def merge_if_last(settings: JobSettings, paths: JobPaths, clock: StageClock, env
         if failed or running:
             log(f"no merge here: {len(failed)} shard(s) failed, {len(running)} still running or queued")
             return False
+        commits = edito_job.shard_commits(client, settings.output_bucket, list(settings.shard_prefixes))
+        if len(set(commits.values())) > 1:
+            raise MergeFailed(f"the shards were built from different commits, no merge: {commits}")
         claim_key = f"{challenger_prefix(settings)}/{edito_job.MERGE_CLAIM}"
         if not edito_job.claim_once(client, settings.output_bucket, claim_key, settings.output_prefix):
             log(f"every shard is done; another shard holds s3://{settings.output_bucket}/{claim_key} and merges")
@@ -568,9 +594,7 @@ def merge_if_last(settings: JobSettings, paths: JobPaths, clock: StageClock, env
         directory.mkdir(parents=True, exist_ok=True)
     try:
         with clock.stage("check S3 destination of the merge"):
-            edito_job.check_destination(
-                argparse.Namespace(bucket=merge.output_bucket, prefix=merge.output_prefix, overwrite=merge.overwrite)
-            )
+            edito_job.check_destination(merge.output_bucket, merge.output_prefix, merge.overwrite)
         _compute_and_upload(merge, merge_paths, clock, environment)
     except (Exception, SystemExit) as error:
         try:
@@ -589,9 +613,7 @@ def merge_if_last(settings: JobSettings, paths: JobPaths, clock: StageClock, env
 def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageClock, environment: dict) -> None:
     challenger_file = paths.challenger_directory / f"{challenger_name(settings)}.py"
     with clock.stage("prepare challenger"):
-        edito_job.write_challenger(
-            argparse.Namespace(source=challenger_source(settings.challenger), destination=challenger_file)
-        )
+        edito_job.write_challenger(challenger_source(settings.challenger), challenger_file)
         log(f"challenger file: {challenger_file}")
         print("\n".join(f"    {line}" for line in challenger_file.read_text().splitlines()), flush=True)
     shard_directories = []
@@ -613,18 +635,14 @@ def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageCloc
     sources = upload_sources(settings, paths)
     if sources:
         with clock.stage("upload results"):
-            edito_job.upload(
-                argparse.Namespace(
-                    bucket=settings.output_bucket, prefix=settings.output_prefix, sources=list(map(str, sources))
-                )
-            )
+            edito_job.upload(settings.output_bucket, settings.output_prefix, list(map(str, sources)))
             log(f"results in s3://{settings.output_bucket}/{settings.output_prefix}/")
 
 
-def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException) -> None:
+def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException, clock=None) -> None:
     """Tell the sibling shards and report; not when the destination check refused, since the prefix belongs to another
-    run, nor when only the merge failed after this shard was done."""
-    if stage == "check S3 destination" or isinstance(error, MergeFailed):
+    run, nor when the shard was already done (merge failed or an S3 error while checking the siblings)."""
+    if stage == "check S3 destination" or isinstance(error, MergeFailed) or (clock is not None and clock.shard_done):
         return
     try:
         _mark_shard(settings, edito_job.FAILED_MARKER, f"failed in stage {stage}: {type(error).__name__}")
@@ -634,7 +652,11 @@ def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException) 
 
 def main(environment: dict = os.environ, print_line: Callable[[str], None] = print) -> int:
     job_start = float(environment.get("OCEANBENCH_JOB_START_SECONDS") or time.time())
-    settings = settings_from_environment(environment)
+    try:
+        settings = settings_from_environment(environment)
+    except (Exception, SystemExit) as error:
+        log(f"FAILED reading the job inputs: {error}")
+        return 1
     paths = JobPaths(settings.work_directory)
     for directory in (paths.monitor, paths.run, paths.challenger_directory):
         directory.mkdir(parents=True, exist_ok=True)
@@ -646,12 +668,13 @@ def main(environment: dict = os.environ, print_line: Callable[[str], None] = pri
         try:
             _log_resources(paths.work)
             validate(settings, environment)
+            check_commit(settings)
             _log_inputs(settings, environment)
             _log_oceanbench()
             _run_job(settings, paths, clock, environment)
         except (Exception, SystemExit) as error:
             log(f"FAILED in stage '{clock.current}' after {round(time.time() - job_start)} s: {error}")
-            _mark_failed_shard(settings, clock.current, error)
+            _mark_failed_shard(settings, clock.current, error, clock)
             if paths.step_markers.is_file():
                 print_line(f"step markers (also in {paths.step_markers}):")
                 print_line(paths.step_markers.read_text().rstrip("\n"))
@@ -668,7 +691,7 @@ def main(environment: dict = os.environ, print_line: Callable[[str], None] = pri
         print_line(line)
     scores = paths.run / scores_file_name(settings)
     if should_print_scores(settings) and scores.is_file():
-        edito_job.print_scores(argparse.Namespace(scores_file=str(scores), max_bytes=2_000_000))
+        edito_job.print_scores(scores)
     log(f"Job finished after {round(time.time() - job_start)} s; memory samples in {paths.memory_csv}")
     return 0
 

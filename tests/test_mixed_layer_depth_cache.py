@@ -2,12 +2,15 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import shutil
+from importlib import metadata
+
 import dask.array
 import numpy
 import pytest
 import xarray
 
-from oceanbench.core import mixed_layer_depth, mixed_layer_depth_cache, mixed_layer_depth_store
+from oceanbench.core import mixed_layer_depth_cache, mixed_layer_depth_store
 from oceanbench.core.dataset_utils import Dimension, Variable
 
 MLD = Variable.MIXED_LAYER_DEPTH.key()
@@ -106,12 +109,85 @@ def test_store_hits_are_served_from_their_local_zarr_without_a_second_write(monk
         assert dask.array.from_zarr(str(written[0])).shape[0] == 8
 
 
-def test_store_guard_uses_the_algorithm_version_not_the_file_bytes():
-    guard = mixed_layer_depth_store.guard()
-    assert guard["mld_store_version"] == 2
-    assert guard["mld_algorithm_version"] == mixed_layer_depth.ALGORITHM_VERSION
-    assert {"numpy_version", "xarray_version", "gsw_version", "dask_version"} <= set(guard)
-    assert "mld_code_hash" not in guard
+class _LocalBucket:
+    """A boto3 client stand-in on a local directory: list, download."""
+
+    def __init__(self, root):
+        self.root = root
+
+    def get_paginator(self, name):
+        root = self.root
+
+        class Paginator:
+            def paginate(self, Bucket, Prefix):
+                keys = [path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()]
+                yield {"Contents": [{"Key": key} for key in sorted(keys) if key.startswith(Prefix)]}
+
+        return Paginator()
+
+    def download_file(self, bucket, key, target):
+        shutil.copyfile(self.root / key, target)
+
+
+def _entry_as_built_on_2026_11_25(root, key_prefix, values, **guard_changes):
+    """An entry with the attributes of the store built by 140f93b (v1, code hash 913fae0b209e)."""
+    attributes = {
+        "mld_store_version": 1,
+        "mld_code_hash": "913fae0b209e",
+        "gsw_version": metadata.version("gsw"),
+        "dask_version": "2026.11.0",
+        "sha256": mixed_layer_depth_store.data_checksum(values),
+        "date": "2024-06-01",
+    } | guard_changes
+    field = xarray.DataArray(values, dims=("latitude", "longitude")).assign_attrs(**attributes)
+    xarray.Dataset({mixed_layer_depth_store.VARIABLE: field}).to_zarr(
+        root / key_prefix, consolidated=False, zarr_format=2
+    )
+
+
+@pytest.mark.parametrize(
+    "guard_changes, expected",
+    [
+        ({}, "hit"),
+        ({"dask_version": "2099.1.0"}, "hit"),
+        ({"gsw_version": "0.0.1"}, "miss"),
+        ({"mld_code_hash": "x"}, "miss"),
+    ],
+)
+def test_store_reads_entries_of_the_v1_store_and_computes_on_a_guard_mismatch(
+    monkeypatch, tmp_path, guard_changes, expected
+):
+    monkeypatch.setenv("OCEANBENCH_MLD_STORE", "s3://bucket/ref-mld")
+    values = _reference_values()[0, 0]
+    key = mixed_layer_depth_store.entry_key("glorys/grid-a/levels-2-b/v1", "2024-06-01")
+    assert key == "ref-mld/glorys/grid-a/levels-2-b/v1/2024-06-01.zarr"
+    _entry_as_built_on_2026_11_25(tmp_path / "bucket", key, values, **guard_changes)
+    monkeypatch.setattr(mixed_layer_depth_store, "_client", lambda: _LocalBucket(tmp_path / "bucket"))
+    template = xarray.DataArray(numpy.zeros_like(values), dims=("latitude", "longitude"))
+    found = mixed_layer_depth_store.fetch({"2024-06-01": key}, str(tmp_path / "local"), template)
+    assert (found != {}) == (expected == "hit")
+
+
+def test_store_mismatch_on_the_recompute_check_computes_every_date(monkeypatch, spill_directory, caplog):
+    values = _reference_values()
+    monkeypatch.setenv("OCEANBENCH_MLD_STORE", "s3://bucket/prefix")
+    monkeypatch.setenv("OCEANBENCH_MLD_STORE_VERIFY", "1")
+    monkeypatch.setattr(mixed_layer_depth_store, "levels", lambda dataset: numpy.array([0.5, 1.5]))
+
+    def fetch(entries, local_directory, template):
+        found = {}
+        for date in entries:
+            local = f"{local_directory}/{date}.zarr"
+            wrong = template.copy(data=numpy.full(template.shape, 7.0, dtype=template.dtype))
+            xarray.Dataset({mixed_layer_depth_store.VARIABLE: wrong}).to_zarr(local)
+            found[date] = local
+        return found
+
+    monkeypatch.setattr(mixed_layer_depth_store, "fetch", fetch)
+    with mixed_layer_depth_cache.evaluation_cache(store_write=False) as cache:
+        result = cache.reference_mixed_layer_depth(("global", "glorys"), None, lambda _: _mld_dataset(values))
+        numpy.testing.assert_array_equal(result[MLD].values, values)
+    assert "STORE MISMATCH" in caplog.text
 
 
 def test_store_url_must_be_s3():

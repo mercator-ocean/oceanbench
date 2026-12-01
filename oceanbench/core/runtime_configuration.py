@@ -125,10 +125,6 @@ def mixed_layer_depth_store_verify_count() -> int:
     return environment_integer(OceanbenchEnvironmentVariable.OCEANBENCH_MLD_STORE_VERIFY, 0, minimum=0)
 
 
-def stage_markers_enabled() -> bool:
-    return environment_boolean(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MARKERS, False)
-
-
 def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
     staged_components = tuple(
         component.strip()

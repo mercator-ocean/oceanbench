@@ -32,6 +32,20 @@ on_early_exit() {
 }
 trap on_early_exit EXIT
 
+# The job clones the branch, which may have moved since the launch: run the commit the workflow asked for, with this
+# script as it is in that commit. job_runner.py refuses to run when the checkout did not reach COMMIT.
+if [ -n "${COMMIT:-}" ] && [ -z "${OCEANBENCH_COMMIT_CHECKED_OUT:-}" ]; then
+    git_in_repository() { git -c "safe.directory=$REPOSITORY_DIRECTORY" -C "$REPOSITORY_DIRECTORY" "$@"; }
+    if [ "$(git_in_repository rev-parse HEAD)" != "$COMMIT" ]; then
+        log "the branch moved since the launch: checking out $COMMIT"
+        git_in_repository fetch --quiet origin "$COMMIT" || git_in_repository fetch --quiet --unshallow origin || true
+        git_in_repository checkout --quiet --detach "$COMMIT"
+    fi
+    export OCEANBENCH_COMMIT_CHECKED_OUT=1
+    trap - EXIT
+    exec bash "$PROCESS_DIRECTORY/run-evaluation.sh" "$@"
+fi
+
 if [ -n "${AWS_SESSION_TOKEN+x}" ] && [ -z "$AWS_SESSION_TOKEN" ]; then
     unset AWS_SESSION_TOKEN
 fi
