@@ -78,50 +78,55 @@ export function landStencilImageData({ data, width, height }, options = {}) {
   return image;
 }
 
+// Pixels are written as packed 32-bit words: one store per pixel instead of four byte
+// stores, which roughly halves the colouring cost of the fine pyramid levels on a zoom.
+const LITTLE_ENDIAN = new Uint8Array(new Uint32Array([1]).buffer)[0] === 1;
+function packColor(r, g, b, a) {
+  return LITTLE_ENDIAN ? ((a << 24) | (b << 16) | (g << 8) | r) >>> 0 : ((r << 24) | (g << 16) | (b << 8) | a) >>> 0;
+}
+const packedLutCache = new Map();
+function packedLookupTable(colormapName) {
+  let packed = packedLutCache.get(colormapName);
+  if (!packed) {
+    const lut = lookupTable(colormapName);
+    packed = new Uint32Array(256);
+    for (let i = 0; i < 256; i += 1) packed[i] = packColor(lut[i * 3], lut[i * 3 + 1], lut[i * 3 + 2], 255);
+    packedLutCache.set(colormapName, packed);
+  }
+  return packed;
+}
+
 export function fieldToImageData({ data, width, height }, colormapName, range, options = {}) {
   const { flipVertical = false, theme = "dark", transparentNaN = false, landMask = null } = options;
-  const lut = lookupTable(colormapName);
+  const lut = packedLookupTable(colormapName);
   const [minimum, maximum] = range;
   const span = maximum - minimum || 1;
   const land = landColor(theme);
   const noObs = noObsColor(theme);
+  const landWord = packColor(land[0], land[1], land[2], 255);
+  const noObsWord = packColor(noObs[0], noObs[1], noObs[2], 255);
   const image = new ImageData(width, height);
-  const pixels = image.data;
+  const pixels = new Uint32Array(image.data.buffer);
   for (let row = 0; row < height; row += 1) {
     const sourceRow = flipVertical ? height - 1 - row : row;
+    const sourceOffset = sourceRow * width;
+    const destinationOffset = row * width;
     for (let column = 0; column < width; column += 1) {
-      const sourceIndex = sourceRow * width + column;
-      const value = data[sourceIndex];
-      const destination = (row * width + column) * 4;
-      if (Number.isNaN(value)) {
+      const value = data[sourceOffset + column];
+      if (value !== value) {
         // With a land mask (year scope): land renders opaque; NaN over ocean is
         // "sea but unobserved" and gets the faint no-obs tint. Without a mask,
-        // transparentNaN drops the cell; otherwise NaN is land as before.
-        if (landMask) {
-          const fill = landMask[sourceIndex] ? land : noObs;
-          pixels[destination] = fill[0];
-          pixels[destination + 1] = fill[1];
-          pixels[destination + 2] = fill[2];
-          pixels[destination + 3] = 255;
-          continue;
-        }
-        if (transparentNaN) {
-          pixels[destination + 3] = 0;
-          continue;
-        }
-        pixels[destination] = land[0];
-        pixels[destination + 1] = land[1];
-        pixels[destination + 2] = land[2];
-        pixels[destination + 3] = 255;
+        // transparentNaN drops the cell (left at 0, fully transparent); otherwise
+        // NaN is land as before.
+        if (landMask) pixels[destinationOffset + column] = landMask[sourceOffset + column] ? landWord : noObsWord;
+        else if (!transparentNaN) pixels[destinationOffset + column] = landWord;
         continue;
       }
+      // Same rounding as before: round(clamp((v - min) / span, 0, 1) * 255).
       let normalized = (value - minimum) / span;
       normalized = normalized <= 0 ? 0 : normalized >= 1 ? 1 : normalized;
-      const lutIndex = Math.round(normalized * 255) * 3;
-      pixels[destination] = lut[lutIndex];
-      pixels[destination + 1] = lut[lutIndex + 1];
-      pixels[destination + 2] = lut[lutIndex + 2];
-      pixels[destination + 3] = 255;
+      const index = (normalized * 255 + 0.5) | 0;
+      pixels[destinationOffset + column] = lut[index];
     }
   }
   return image;
