@@ -126,6 +126,11 @@ CATALOG_ENTRIES = (
         "GLO12 persistence forecasts",
         "public/baseline-forecasts/persistence/{first_day}.zarr",
     ),
+    _challenger(
+        "climatology",
+        "GLORYS climatology",
+        "public/baseline-forecasts/climatology/{first_day}.zarr",
+    ),
     CatalogEntry(
         identifier="reference-glorys-reanalysis",
         collection=Collection.REFERENCES,
