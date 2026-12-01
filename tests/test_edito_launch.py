@@ -954,47 +954,186 @@ def test_every_job_is_told_its_own_name(monkeypatch):
     assert inputs == {"MODE": "shard", "JOB_NAME": "ob-a-r1"}
 
 
-def test_resume_gives_up_on_a_job_relaunched_four_times_over_the_run(monkeypatch):
+class _PutEdito(_StubEdito):
+    """EDITO answering each PUT with the next status of ``puts`` (200 by default), or raising it."""
+
+    def __init__(self, puts=(), **kwargs):
+        super().__init__(**kwargs)
+        self.puts, self.put_names = list(puts), []
+
+    def call(self, method, path, body=None):
+        if method != "PUT":
+            return super().call(method, path, body)
+        self.put_names.append(body["name"])
+        answer = self.puts.pop(0) if self.puts else 200
+        if isinstance(answer, Exception):
+            raise answer
+        return answer, ({"detail": "exceeded quota"} if answer == 403 else {})
+
+
+def _pass(monkeypatch, s3, edito, watch_cap=launch.MAX_WATCH_RELAUNCHES):
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a, _on_change=None: [])
+    monkeypatch.setattr(launch, "_launch_body", lambda name, *_: {"name": name})
+    arguments = argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r")
+    return launch._resume_pass(arguments, s3, edito, "dev/benchmark/test", watch_cap=watch_cap)
+
+
+def _shard_2(s3, manifest_key):
+    return launch.read_manifest(s3, manifest_key)["jobs"][1]
+
+
+@pytest.mark.parametrize("refusal", [500, 403])
+def test_a_refused_relaunch_is_not_counted_and_keeps_its_name(monkeypatch, refusal):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    original = entry["jobs"][1]["name"]
+    for _ in range(6):
+        _pass(monkeypatch, s3, _PutEdito(puts=[refusal]))
+    job = _shard_2(s3, manifest_key)
+    # One attempt that existed died (the original); every later PUT was refused: no relaunch counted.
+    assert job["name"] == original + "-r1" and job["dead_names"] == [original]
+    assert job.get("watch_relaunches", 0) == 0 and job["state"] in (launch.LAUNCH_FAILED, launch.QUOTA_REFUSED)
+    _pass(monkeypatch, s3, _PutEdito())
+    job = _shard_2(s3, manifest_key)
+    assert job["name"] == original + "-r1" and job["dead_names"] == [original] and job.get("watch_relaunches", 0) == 0
+
+
+def test_a_successful_relaunch_of_an_attempt_that_existed_counts(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    _pass(monkeypatch, s3, _PutEdito())
+    _pass(monkeypatch, s3, _PutEdito())
+    job = _shard_2(s3, manifest_key)
+    assert job["name"].endswith("-r2") and job["watch_relaunches"] == 2
+
+
+def test_the_watch_budget_is_separate_from_the_start_check(monkeypatch):
     now = launch.time.time()
     entry, s3, manifest_key = _resume_bucket(now)
     manifest = launch.read_manifest(s3, manifest_key)
     name = manifest["jobs"][1]["name"]
-    manifest["jobs"][1]["dead_names"] = [name, f"{name}-r1", f"{name}-r2", f"{name}-r3"]
-    s3.put_object(Bucket=launch.BUCKET, Key=manifest_key, Body=launch.json.dumps(manifest).encode())
-    s3.times[manifest_key] = now - 4 * 3600
-    assert _resume(monkeypatch, s3, services=[name], states={name: "failed"}) == []
+    # Four relaunches at start (the launch job) leave the watch its own four.
+    manifest["jobs"][1].update(name=f"{name}-r4", dead_names=[name, f"{name}-r1", f"{name}-r2", f"{name}-r3"])
+    s3.objects[manifest_key] = launch.json.dumps(manifest).encode()
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito)
+    assert edito.put_names == [f"{name}-r5"]
+    for _ in range(5):
+        _pass(monkeypatch, s3, _PutEdito())
+    job = _shard_2(s3, manifest_key)
+    assert job["watch_relaunches"] == 4 and job["name"].endswith("-r8")
 
 
-def test_start_does_not_relaunch_a_job_past_the_run_cap(monkeypatch):
-    monkeypatch.setattr(launch, "verify_started", lambda _edito, _names, _minutes: {"ob-x-r4": "died"})
-    monkeypatch.setattr(launch.time, "sleep", lambda _s: None)
-    put = []
-    monkeypatch.setattr(launch, "_put_job", lambda _e, job: put.append(job["name"]))
-    arguments = argparse.Namespace(
-        verify_minutes="1", relaunch_wait_minutes="0", max_relaunches="4", max_start_minutes="45"
-    )
-    job = {"name": "ob-x-r4", "inputs": {}, "dead_names": ["ob-x", "ob-x-r1", "ob-x-r2", "ob-x-r3"]}
-    launch._start_with_retries(_StubEdito(states={"ob-x-r4": "failed"}), [job], arguments)
-    assert put == []
+def test_the_watch_does_not_relaunch_a_shard_that_failed_in_the_evaluation(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_FAILED"] = b"{}"
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito)
+    assert edito.put_names == []
+    rows, state = launch.run_state(s3, edito, "dev/benchmark/test")
+    assert state == "ended" and rows[0][1].startswith("failed: ")
 
 
-def _watch(monkeypatch, s3, tmp_path, passes):
-    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+def test_the_watch_does_not_relaunch_a_failed_merge(monkeypatch):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+    s3.objects[f"{entry['prefix']}/{launch.MERGE_FAILED}"] = b"{}"
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito)
+    assert edito.put_names == []
+    assert launch.run_state(s3, edito, "dev/benchmark/test")[1] == "ended"
+
+
+def test_the_manifest_keeps_a_relaunch_when_a_later_put_raises(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    s3.objects.pop(f"{entry['jobs'][0]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE")
+    first, second = entry["jobs"][0]["name"], entry["jobs"][1]["name"]
+    with pytest.raises(OSError):
+        _pass(monkeypatch, s3, _PutEdito(puts=[200, OSError("connection reset")]))
+    jobs = launch.read_manifest(s3, manifest_key)["jobs"]
+    assert jobs[0]["name"] == first + "-r1" and jobs[0]["dead_names"] == [first]
+    # The PUT that raised may have created the service: its new name is kept, as an attempt that exists.
+    assert jobs[1]["name"] == second + "-r1" and jobs[1]["state"] == launch.UNKNOWN
+
+
+def test_given_up_only_once_the_last_attempt_is_not_live(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    manifest = launch.read_manifest(s3, manifest_key)
+    manifest["jobs"][1].update(name="ob-x-r8", watch_relaunches=4)
+    s3.objects[manifest_key] = launch.json.dumps(manifest).encode()
+    assert launch.run_state(s3, _StubEdito(states={"ob-x-r8": "running"}), "dev/benchmark/test")[1] == "open"
+    rows, state = launch.run_state(s3, _StubEdito(states={"ob-x-r8": "failed"}), "dev/benchmark/test")
+    assert state == "ended" and rows[0][1] == "given up: ob-x-r8"
+
+
+def test_the_merge_is_not_relaunched_once_it_has_merged_since_the_listing(monkeypatch):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+    merged = f"{entry['prefix']}/merged/{launch.COMPARISON_FILE_NAME}"
+    monkeypatch.setattr(launch, "_key_exists", lambda _c, _b, key: key == merged)
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito, watch_cap=None)
+    assert edito.put_names == []
+
+
+def test_one_watcher_at_a_time_on_a_prefix(monkeypatch):
+    s3 = _StubS3()
+    assert launch._take_lease(s3, "dev/p", "github-1", 600)
+    assert not launch._take_lease(s3, "dev/p", "github-2", 600)
+    assert launch._take_lease(s3, "dev/p", "github-1", 600)
+    monkeypatch.setattr(launch.time, "time", lambda: 10**12)
+    assert launch._take_lease(s3, "dev/p", "github-2", 600)
+    launch._release_lease(s3, "dev/p", "github-1")
+    assert "dev/p/_WATCH_LEASE" in s3.objects
+    launch._release_lease(s3, "dev/p", "github-2")
+    assert "dev/p/_WATCH_LEASE" not in s3.objects
+
+
+def test_resume_refuses_a_prefix_held_by_a_watch(monkeypatch):
+    now = launch.time.time()
+    _entry, s3, _ = _resume_bucket(now)
+    launch._take_lease(s3, "dev/benchmark/test", "github-other", 600)
+    monkeypatch.setenv("GITHUB_RUN_ID", "mine")
     monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito())
-    monkeypatch.setattr(launch, "_resume_pass", lambda *_: next(passes)())
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    with pytest.raises(SystemExit, match="Another watch"):
+        launch.resume(
+            argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r", max_start_minutes="45")
+        )
+
+
+def _watch(monkeypatch, s3, tmp_path, passes, part="1", parts="1", edito=None):
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "Edito", lambda *_: edito or _StubEdito())
+    monkeypatch.setattr(launch, "_resume_pass", lambda *_a, **_k: next(passes)())
     clock = [0.0]
     monkeypatch.setattr(launch.time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(launch.time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
-    monkeypatch.setenv("GITHUB_OUTPUT", str(tmp_path / "out"))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
     arguments = argparse.Namespace(
-        output_prefix="dev/benchmark/test", project="p", region="r", for_minutes="100", interval_minutes="10"
+        output_prefix="dev/benchmark/test",
+        project="p",
+        region="r",
+        for_minutes="320",
+        interval_minutes="10",
+        max_start_minutes="15",
+        part=part,
+        parts=parts,
     )
-    launch.watch(arguments)
-    return (tmp_path / "out").read_text(), (tmp_path / "summary").read_text()
+    error = None
+    try:
+        launch.watch(arguments)
+    except SystemExit as exit_:
+        error = exit_
+    return error, (tmp_path / "summary").read_text(), clock[0]
 
 
-def test_watch_survives_errors_and_stops_once_every_challenger_has_merged(monkeypatch, tmp_path):
+def test_watch_survives_errors_and_ends_green_once_every_challenger_has_merged(monkeypatch, tmp_path):
     now = launch.time.time()
     entry, s3, _ = _resume_bucket(now)
     merged = f"{entry['prefix']}/merged/{launch.COMPARISON_FILE_NAME}"
@@ -1009,17 +1148,54 @@ def test_watch_survives_errors_and_stops_once_every_challenger_has_merged(monkey
     def exits():
         raise SystemExit("S3 down")
 
-    calls = iter([broken, exits, merges])
-    output, summary = _watch(monkeypatch, s3, tmp_path, calls)
-    assert output == "finished=true\n"
+    error, summary, _ = _watch(monkeypatch, s3, tmp_path, iter([broken, exits, merges]))
+    assert error is None and "Every challenger has merged" in summary
     assert f"s3://{launch.BUCKET}/{entry['prefix']}/merged/" in summary and "| merged |" in summary
+    assert "dev/benchmark/test/_WATCH_LEASE" not in s3.objects
 
 
-def test_watch_stops_after_its_time_and_says_the_run_is_not_finished(monkeypatch, tmp_path):
+def test_watch_ends_red_on_an_empty_prefix(monkeypatch, tmp_path):
+    error, summary, _ = _watch(monkeypatch, _StubS3(), tmp_path, iter([]))
+    assert error is not None and "No run under this output prefix" in summary
+
+
+def test_watch_ends_red_when_a_challenger_is_given_up(monkeypatch, tmp_path):
+    now = launch.time.time()
+    _entry, s3, manifest_key = _resume_bucket(now)
+    manifest = launch.read_manifest(s3, manifest_key)
+    manifest["jobs"][1]["watch_relaunches"] = 4
+    s3.objects[manifest_key] = launch.json.dumps(manifest).encode()
+    error, summary, _ = _watch(monkeypatch, s3, tmp_path, iter([]))
+    assert error is not None and "given up" in summary
+
+
+def test_watch_ends_red_past_the_deadline(monkeypatch, tmp_path):
+    now = launch.time.time()
+    _entry, s3, manifest_key = _resume_bucket(now)
+    manifest = launch.read_manifest(s3, manifest_key)
+    manifest["launched_at"] = now - 20 * 3600
+    s3.objects[manifest_key] = launch.json.dumps(manifest).encode()
+    error, summary, _ = _watch(monkeypatch, s3, tmp_path, iter([]))
+    assert error is not None and "past its deadline" in summary
+
+
+@pytest.mark.parametrize("part, red", [("1", False), ("3", True)])
+def test_watch_hands_over_or_ends_red_at_its_time_with_a_margin(monkeypatch, tmp_path, part, red):
     now = launch.time.time()
     _entry, s3, _ = _resume_bucket(now)
-    output, summary = _watch(monkeypatch, s3, tmp_path, iter([lambda: []] * 20))
-    assert output == "finished=false\n" and "running, 1 of 2 jobs done" in summary
+    starts = []
+    clock_reader = []
+
+    def one_pass():
+        starts.append(clock_reader[0]())
+        return []
+
+    monkeypatch.setattr(launch.time, "monotonic", lambda: 0.0)
+    clock_reader.append(lambda: launch.time.monotonic())
+    error, summary, _ = _watch(monkeypatch, s3, tmp_path, iter([one_pass] * 100), part=part, parts="3")
+    assert (error is not None) == red and "running, 1 of 2 jobs done" in summary
+    # Every pass starts with its start check and a margin left before the 320 min.
+    assert starts and max(starts) <= 60 * (320 - 15 - launch.WATCH_MARGIN_MINUTES)
 
 
 def test_launch_pauses_between_waves(monkeypatch):
@@ -1029,3 +1205,23 @@ def test_launch_pauses_between_waves(monkeypatch):
     for launched in range(5):
         launch._wave_pause(arguments, launched)
     assert pauses == [30.0, 30.0]
+
+
+def test_the_watch_job_never_watches_a_prefix_that_the_launch_refused():
+    workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/evaluate-on-edito.yml").read_text())
+    condition = workflow["jobs"]["watch"]["if"]
+    assert "outputs.claimed == 'true'" in condition and "!cancelled()" in condition
+    assert workflow["jobs"]["evaluate-on-edito"]["outputs"]["claimed"] == "${{ steps.run.outputs.claimed }}"
+
+
+@pytest.mark.parametrize("busy", [True, False])
+def test_launch_says_claimed_only_once_it_claims_a_prefix(monkeypatch, tmp_path, busy):
+    output = tmp_path / "out"
+    monkeypatch.setenv("GITHUB_OUTPUT", str(output))
+    s3 = _StubS3({"dev/benchmark/test/glonet/x": b"{}"} if busy else {})
+    if busy:
+        with pytest.raises(SystemExit):
+            _run_launch(monkeypatch, _StubEdito(), s3, challengers="glonet", scope="quick")
+    else:
+        _run_launch(monkeypatch, _StubEdito(), s3, challengers="glonet", scope="quick")
+    assert ("claimed=true" in (output.read_text() if output.exists() else "")) != busy

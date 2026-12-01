@@ -89,20 +89,28 @@ jobs:
     timeout-minutes: 120
     outputs:
       output_prefix: ${{ steps.prefix.outputs.output_prefix }}
+      claimed: ${{ steps.run.outputs.claimed }}
     steps:
       - name: Output prefix
         id: prefix
         env:
+          ACTION: ${{ inputs.action }}
           OUTPUT_PREFIX: ${{ inputs.output_prefix }}
           BRANCH: ${{ github.ref_name }}
           RUN_NUMBER: ${{ github.run_number }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: echo "output_prefix=${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
+        run: |
+          if [ -z "$OUTPUT_PREFIX" ] && [ "$ACTION" != launch ]; then
+            echo "::error::Action $ACTION needs the output prefix of a run"
+            exit 1
+          fi
+          echo "output_prefix=${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - name: Check out code
         uses: actions/checkout@v4
       - name: Install boto3
         run: python3 -m pip install --quiet boto3
       - name: Run
+        id: run
         env:
           EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
           AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
@@ -149,9 +157,11 @@ jobs:
     # A resume pass every 10 min relaunches the jobs that died (at start or later) until every challenger has merged
     # or the run is past max_runtime_hours plus 1 h; each job is relaunched 4 times at most over the run. A GitHub job
     # stops at 6 h, so the watch runs in parts one after the other; a part that finds the run ended stops at once. It
-    # also runs after a launch that failed, since some jobs may have started.
+    # also runs after a launch that failed once the launch claimed a prefix (some jobs may have started), never on a
+    # prefix that the launch refused. A lease object in the prefix keeps a second watcher from acting there. Only a
+    # run where every challenger merged ends green.
     needs: evaluate-on-edito
-    if: ${{ !cancelled() && (inputs.action == 'launch' || inputs.action == 'watch') && needs.evaluate-on-edito.outputs.output_prefix != '' }}
+    if: ${{ !cancelled() && needs.evaluate-on-edito.outputs.output_prefix != '' && (inputs.action == 'watch' || (inputs.action == 'launch' && needs.evaluate-on-edito.outputs.claimed == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:
@@ -174,4 +184,6 @@ jobs:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
           OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix }}
-        run: python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 340
+        # 320 min of passes, each ending before then, plus setup, within the 355 min timeout.
+        run: >-
+          python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part ${{ matrix.part }} --parts 3
