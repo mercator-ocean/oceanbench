@@ -243,7 +243,7 @@ class Edito:
         """The state of a service from its pods: ``missing``, ``failed``, ``succeeded``, ``running`` or ``pending``
         (no pod yet, which is also a job queued for the quota, or a pod waiting for a node)."""
         status, payload = self.call("GET", "/my-lab/app?serviceId=" + urllib.parse.quote(name))
-        if status == 404:
+        if status != 200 and name not in {service.get("id") for service in self.services()}:
             return "missing"
         if status != 200 or not isinstance(payload, dict):
             raise RuntimeError(f"Reading the service {name} failed with HTTP {status}")
@@ -794,14 +794,15 @@ def report(arguments: argparse.Namespace) -> None:
             + "\n\n"
         )
     has_manifests = bool(_keys_ending(client, base, "/" + SERVICES_FILE_NAME))
-    dead = dead_jobs(client, Edito(arguments.project, arguments.region), base, time.time()) if has_manifests else []
+    edito = Edito(arguments.project, arguments.region) if has_manifests else None
+    dead = dead_jobs(client, edito, base, time.time()) if has_manifests else []
     if dead:
         header += (
             "Dead shards, without a marker and no longer beating: "
             + ", ".join(f"`{name}` ({reason})" for name, reason in dead)
             + f". Run action `resume` with output prefix `{base}` to launch them again.\n\n"
         )
-    stalled = [key for key, manifest, _ in _manifests(client, base) if _merge_stalled(client, manifest)]
+    stalled = [key for key, manifest, _ in _manifests(client, base) if _merge_stalled(client, edito, manifest)]
     if stalled:
         header += "Stalled merges (all shards done, no comparison): " + ", ".join(f"`{key}`" for key in stalled)
         header += f". Run action `resume` with output prefix `{base}`.\n\n"
@@ -893,10 +894,13 @@ def _next_retry_name(job: dict) -> str:
     return _retry_name(job["name"], max(attempts, default=0) + 1)
 
 
-def _merge_stalled(client, manifest: dict) -> bool:
-    """Every shard done, no merged comparison and no merge failure: the last shard died while merging."""
+def _merge_stalled(client, edito, manifest: dict) -> bool:
+    """Every shard done, no merged comparison, no merge failure and no service of the challenger still pending or
+    running (the last shard merges after its done marker): the merge died."""
     shards = [job for job in manifest["jobs"] if job["inputs"].get("MODE") == "shard"]
     if not shards or not all(_key_exists(client, BUCKET, job["success_key"]) for job in shards):
+        return False
+    if any(_state(edito, job["name"]) in ("pending", "running") for job in manifest["jobs"]):
         return False
     merged = _merged_prefix(shards[0])
     return not _key_exists(client, BUCKET, f"{merged}/{COMPARISON_FILE_NAME}") and not _key_exists(
@@ -926,6 +930,12 @@ def resume(arguments: argparse.Namespace) -> None:
         _mask(os.environ.get(name, ""))
     now = time.time()
     relaunched = []
+    touched: list[tuple[str, dict]] = []
+
+    def save_manifests() -> None:
+        for manifest_key, entry in touched:
+            client.put_object(Bucket=BUCKET, Key=manifest_key, Body=json.dumps(entry, indent=2).encode())
+
     for key, manifest, launched_at in _manifests(client, base):
         if manifest["version"] != 2:
             print(f"{key}: written before resume existed (no job inputs), relaunch by hand")
@@ -946,7 +956,7 @@ def resume(arguments: argparse.Namespace) -> None:
             changed = True
             if job.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED):
                 relaunched.append(job)
-        if not pending and _merge_stalled(client, manifest):
+        if not pending and _merge_stalled(client, edito, manifest):
             shard = next(job for job in manifest["jobs"] if job["inputs"].get("MODE") == "shard")
             merge = {
                 **shard,
@@ -961,8 +971,12 @@ def resume(arguments: argparse.Namespace) -> None:
             if merge.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED):
                 relaunched.append(merge)
         if changed:
+            touched.append((key, manifest))
             client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(manifest, indent=2).encode())
-    failures = _start_with_retries(edito, relaunched, arguments) if relaunched else []
+    try:
+        failures = _start_with_retries(edito, relaunched, arguments, save_manifests) if relaunched else []
+    finally:
+        save_manifests()
     print(f"{len(relaunched)} job(s) launched again under {base}/")
     if failures:
         sys.exit("Jobs that did not start:\n" + "\n".join(failures))
@@ -976,14 +990,19 @@ def cleanup(arguments: argparse.Namespace) -> None:
     client = _s3_client()
     existing = {service.get("id") for service in edito.services()}
     for key, manifest, _launched_at in _manifests(client, base):
-        done = _key_exists(client, BUCKET, key.rsplit("/", 1)[0] + f"/merged/{COMPARISON_FILE_NAME}") or all(
-            _key_exists(client, BUCKET, job["success_key"]) for job in manifest["jobs"]
+        sharded = any(job["inputs"].get("MODE") == "shard" for job in manifest["jobs"])
+        done = (
+            _key_exists(client, BUCKET, key.rsplit("/", 1)[0] + f"/merged/{COMPARISON_FILE_NAME}")
+            if sharded
+            else all(_key_exists(client, BUCKET, job["success_key"]) for job in manifest["jobs"])
         )
         for job in manifest["jobs"]:
             for name in [*job.get("dead_names", []), job["name"]]:
                 if name not in existing:
                     continue
-                if done:
+                if done and _state(edito, name) == "running":
+                    print(f"kept service {name}: its pod still runs")
+                elif done:
                     status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
                     print(f"deleted service {name} (HTTP {status})")
                 else:

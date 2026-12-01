@@ -253,8 +253,9 @@ def _cleanup_bucket(*extra):
     return entry, s3
 
 
-def _cleanup(monkeypatch, entry, s3):
-    edito = _StubEdito(services=[job["name"] for job in entry["jobs"]])
+def _cleanup(monkeypatch, entry, s3, state="succeeded"):
+    names = [job["name"] for job in entry["jobs"]]
+    edito = _StubEdito(services=names, states={name: state for name in names})
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
     monkeypatch.setattr(launch, "Edito", lambda *_: edito)
     launch.cleanup(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
@@ -266,6 +267,13 @@ def test_cleanup_deletes_the_services_only_once_the_merge_is_written(monkeypatch
     assert _cleanup(monkeypatch, entry, s3) == []
     entry, s3 = _cleanup_bucket("merged/comparison-with-main.md")
     assert _cleanup(monkeypatch, entry, s3) == [job["name"] for job in entry["jobs"]]
+
+
+def test_cleanup_keeps_the_last_shard_while_it_merges(monkeypatch):
+    entry, s3 = _cleanup_bucket()
+    s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+    assert _cleanup(monkeypatch, entry, s3, state="running") == []
+    assert _cleanup(monkeypatch, entry, s3) == []
 
 
 def test_cleanup_keeps_every_service_of_a_failed_merge(monkeypatch):
@@ -461,7 +469,7 @@ def _resume(monkeypatch, s3, services=(), states=None):
     monkeypatch.setattr(launch, "Edito", lambda *_: edito)
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
     monkeypatch.setattr(launch, "_put_job", lambda _e, job: put.append((dict(job), job["branch"])))
-    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a: [])
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a, _on_change=None: [])
     launch.resume(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
     return put
 
@@ -508,6 +516,41 @@ def test_resume_relaunches_a_stalled_merge(monkeypatch):
     assert job["inputs"]["MODE"] == "merge" and job["inputs"]["OVERWRITE"] == "true"
     assert job["success_key"] == f"{entry['prefix']}/merged/comparison-with-main.md"
     assert len(launch.read_manifest(s3, manifest_key)["jobs"]) == 3
+
+
+def test_resume_does_not_relaunch_a_merge_while_the_last_shard_runs(monkeypatch):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    name = entry["jobs"][1]["name"]
+    s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+    assert _resume(monkeypatch, s3, services=[name]) == []
+
+
+def test_resume_saves_the_names_of_its_retries(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+
+    def retried(_e, jobs, _a, on_change=None):
+        jobs[0]["name"] += "-again"
+        on_change()
+        return []
+
+    monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito())
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "_put_job", lambda _e, job: None)
+    monkeypatch.setattr(launch, "_start_with_retries", retried)
+    launch.resume(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    assert launch.read_manifest(s3, manifest_key)["jobs"][1]["name"].endswith("-again")
+
+
+def test_a_service_absent_from_the_list_is_missing(monkeypatch):
+    edito = launch.Edito.__new__(launch.Edito)
+    monkeypatch.setattr(edito, "call", lambda *_a, **_k: (500, {}), raising=False)
+    monkeypatch.setattr(edito, "services", lambda: [{"id": "other"}], raising=False)
+    assert edito.service_state("gone") == "missing"
+    monkeypatch.setattr(edito, "services", lambda: [{"id": "gone"}], raising=False)
+    with pytest.raises(RuntimeError):
+        edito.service_state("gone")
 
 
 def test_resume_takes_the_next_retry_number(monkeypatch):

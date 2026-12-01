@@ -183,3 +183,34 @@ def test_remote_store_pickles_into_a_spawned_worker_with_its_retrying_file_syste
         values = executor.submit(_read_chunk_in_worker, pickle.dumps(store)).result()
 
     numpy.testing.assert_array_equal(values, _source_dataset().zos.values[1])
+
+
+def test_a_plain_https_open_mfdataset_retries_once_every_read_goes_through_the_retrying_file_system(
+    faulty_server, monkeypatch
+) -> None:
+    import sys
+
+    from fsspec.implementations.http import HTTPFileSystem
+
+    from oceanbench.core.remote_http import use_retrying_http_for_all_reads
+
+    registry = sys.modules["fsspec.registry"]
+    for protocol in ("http", "https"):
+        monkeypatch.setitem(registry._registry, protocol, HTTPFileSystem)
+    HTTPFileSystem.clear_instance_cache()
+    RetryingHTTPFileSystem.clear_instance_cache()
+    faults = {".zmetadata": "disconnect", DISCONNECTED_CHUNK_KEY: "disconnect", UNAVAILABLE_CHUNK_KEY: "unavailable"}
+
+    def open_values():
+        faulty_server.faults.update({key: [fault] for key, fault in faults.items()})
+        return xarray.open_mfdataset([faulty_server.url], engine="zarr", consolidated=True).zos.values
+
+    # Without the retrying file system a failed chunk read can come back as a missing chunk: wrong values.
+    try:
+        plain_values = open_values()
+    except Exception:
+        plain_values = None
+    assert plain_values is None or not numpy.array_equal(plain_values, _expected_values(), equal_nan=True)
+    faulty_server.faults.clear()
+    use_retrying_http_for_all_reads()
+    numpy.testing.assert_array_equal(open_values(), _expected_values())

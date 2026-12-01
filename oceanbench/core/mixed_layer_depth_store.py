@@ -181,12 +181,17 @@ def fetch(entries: dict[str, str], local_directory: str, field_template: xarray.
                 shutil.rmtree(os.path.join(local_directory, f"{date}.zarr"), ignore_errors=True)
             else:
                 found[date] = local
-    logger.info(
-        "store read %d dates: %d hits, misses %s",
-        len(entries),
-        len(found),
-        {k: v for k, v in reasons.items() if k != "hit"},
-    )
+    misses = {k: v for k, v in reasons.items() if k != "hit"}
+    rejected = {k: v for k, v in misses.items() if k != "missing"}
+    if rejected:
+        logger.warning(
+            "MLD STORE MISMATCH: %d of %d dates rejected (%s), computed instead; expected guard %s",
+            sum(rejected.values()),
+            len(entries),
+            rejected,
+            expected,
+        )
+    logger.info("store read %d dates: %d hits, misses %s", len(entries), len(found), misses)
     return found
 
 
