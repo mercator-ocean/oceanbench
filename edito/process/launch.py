@@ -440,6 +440,12 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
     return challengers
 
 
+def friendly_name(name: str, actor: str) -> str:
+    """The Datalab name of a job: its service name and the GitHub user who launched it (letters, digits, - and _)."""
+    actor = re.sub(r"[^A-Za-z0-9_-]", "", actor)[:39]
+    return f"{name} by {actor}" if actor else name
+
+
 def _launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
     """The generic process clones ``branch``; run-evaluation.sh then checks out ``COMMIT`` when given."""
     options = {
@@ -478,8 +484,9 @@ def _launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
         "packageName": PACKAGE_NAME,
         "packageVersion": PACKAGE_VERSION,
         "name": name,
-        "friendlyName": name,
-        "share": False,
+        "friendlyName": friendly_name(name, os.environ.get("GITHUB_ACTOR", "")),
+        # Shared so every project member sees the job in the Datalab, whoever launched it.
+        "share": True,
         "options": options,
     }
 

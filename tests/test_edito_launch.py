@@ -597,3 +597,9 @@ def test_an_expired_token_is_refreshed_once(monkeypatch):
     monkeypatch.setattr(launch.urllib.request, "urlopen", urlopen)
     assert launch.Edito("p", "r").call("GET", "/my-lab/quota") == (200, {})
     assert calls == ["Bearer t1", "Bearer t2"]
+
+
+def test_friendly_name_names_the_launcher():
+    assert launch.friendly_name("ob-glonet-3-1-s2", "Murkyy") == "ob-glonet-3-1-s2 by Murkyy"
+    assert launch.friendly_name("ob-glonet-3-1-s2", "a b<script>") == "ob-glonet-3-1-s2 by abscript"
+    assert launch.friendly_name("ob-glonet-3-1-s2", "") == "ob-glonet-3-1-s2"
