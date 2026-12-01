@@ -16,13 +16,13 @@ from oceanbench.core.dataset_utils import Dimension, Variable
 MLD = Variable.MIXED_LAYER_DEPTH.key()
 
 
-def _mld_dataset(values: numpy.ndarray) -> xarray.Dataset:
+def _mld_dataset(values: numpy.ndarray, chunks=(1, 1, -1, -1)) -> xarray.Dataset:
     first_days = numpy.array(["2023-01-04", "2023-01-11"], dtype="datetime64[ns]")
     return xarray.Dataset(
         {
             MLD: (
                 (Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key(), "latitude", "longitude"),
-                dask.array.from_array(values, chunks=(1, 1, -1, -1)),
+                dask.array.from_array(values, chunks=chunks),
             )
         },
         coords={
@@ -193,3 +193,16 @@ def test_store_mismatch_on_the_recompute_check_computes_every_date(monkeypatch, 
 def test_store_url_must_be_s3():
     with pytest.raises(ValueError):
         mixed_layer_depth_store._split("https://bucket/prefix")
+
+
+def test_reference_with_all_lead_days_in_one_chunk_goes_through_the_cache(spill_directory):
+    """The GLORYS reference arrives with the 10 lead days in one chunk: split per date, same values and chunks."""
+    values = _reference_values()
+    chunks = (1, -1, -1, -1)
+    with mixed_layer_depth_cache.evaluation_cache():
+        first = mixed_layer_depth_cache.reference_mixed_layer_depth(
+            ("global", "glorys"), None, lambda dataset: _mld_dataset(values, chunks)
+        )
+        assert mixed_layer_depth_cache._active_cache.get().has("reference", ("global", "glorys"))
+        assert first[MLD].chunks == _mld_dataset(values, chunks)[MLD].chunks
+        numpy.testing.assert_array_equal(first[MLD].values, values)

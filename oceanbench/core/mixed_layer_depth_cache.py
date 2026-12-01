@@ -264,9 +264,11 @@ class MixedLayerDepthCache:
             dimension for dimension in variable.dims if dimension not in (start_dimension, lead_dimension)
         ]
         ordered = variable.transpose(start_dimension, lead_dimension, *other_dimensions).data
+        computed_chunks = ordered.chunks
         if ordered.chunks[0] != (1,) * ordered.shape[0] or ordered.chunks[1] != (1,) * ordered.shape[1]:
-            logger.info("reference mixed layer depth start and lead chunks %s: store and reuse off", ordered.chunks[:2])
-            return mld_dataset
+            # The GLORYS reference holds the lead days in one chunk: split it into one field per date (same values).
+            logger.info("reference mixed layer depth start and lead chunks %s split per field", ordered.chunks[:2])
+            ordered = ordered.rechunk({0: 1, 1: 1})
         first_fields, date_numbers = _valid_date_indices(variable)
         start = perf_counter()
         computed_by_date = [ordered[start_index, lead_day] for start_index, lead_day in first_fields]
@@ -307,6 +309,8 @@ class MixedLayerDepthCache:
         )
         if fields.chunks != ordered.chunks:
             raise RuntimeError("reference mixed layer depth rebuilt with other chunks than the computed one")
+        if fields.chunks != computed_chunks:
+            fields = fields.rechunk(computed_chunks)
         data = (
             xarray.DataArray(fields, dims=(start_dimension, lead_dimension, *other_dimensions))
             .transpose(*variable.dims)
