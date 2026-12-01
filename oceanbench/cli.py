@@ -313,6 +313,9 @@ def main():
         sys.exit(1)
 
     if args.command == "evaluate":
+        from oceanbench.core.mixed_layer_depth_store import log_progress
+
+        log_progress()
         if args.all_challengers and args.challengers:
             evaluate_parser.error("--all-challengers cannot be used with positional challenger arguments")
         sys.exit(_run_evaluate(args))

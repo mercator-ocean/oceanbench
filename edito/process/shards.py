@@ -21,7 +21,7 @@ import contextlib
 from datetime import date
 from pathlib import Path, PurePosixPath
 
-from oceanbench.core import evaluate, sharding
+from oceanbench.core import evaluate, mixed_layer_depth_store, sharding
 
 
 def _challenger(arguments: argparse.Namespace) -> tuple[str, str]:
@@ -87,5 +87,6 @@ def _parser() -> argparse.ArgumentParser:
 
 if __name__ == "__main__":
     parsed_arguments = _parser().parse_args()
+    mixed_layer_depth_store.log_progress()
     with contextlib.suppress(BrokenPipeError):
         parsed_arguments.function(parsed_arguments)

@@ -47,6 +47,18 @@ VARIABLE = "mixed_layer_depth"
 logger = logging.getLogger(__name__)
 
 
+def log_progress() -> None:
+    """Print the INFO lines of the store and the cache (hits, misses, timings): without a handler Python drops them."""
+    for name in (__name__, "oceanbench.core.mixed_layer_depth_cache"):
+        named = logging.getLogger(name)
+        if not named.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(logging.Formatter("[%(asctime)s] %(name)s: %(message)s", "%H:%M:%S"))
+            named.addHandler(handler)
+            named.setLevel(logging.INFO)
+            named.propagate = False
+
+
 def store_url() -> str:
     return runtime_configuration.mixed_layer_depth_store_url()
 
