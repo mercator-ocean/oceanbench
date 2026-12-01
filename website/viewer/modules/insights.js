@@ -207,7 +207,9 @@ function nearestIndex(leads, leadDay) {
 
 export async function loadScoresSummary(index) {
   if (!index || !index.scores_summary) return [];
-  return fetchJSON(index.scores_summary).catch(() => []);
+  // A failed fetch (network drop) resolves to null, not [], so the caller can tell
+  // "nothing published" from "not loaded" and try again.
+  return fetchJSON(index.scores_summary).catch(() => null);
 }
 
 /**
