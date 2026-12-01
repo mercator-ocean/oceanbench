@@ -8,7 +8,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 `run-evaluation.sh` runs `oceanbench evaluate` in the EDITO "generic process" job, then uploads the results to S3.
 It installs OceanBench from the cloned branch itself, so the job evaluates exactly the code of that branch, then hands over to `job_runner.py`, which checks the inputs, runs the mode in stages, uploads the results and prints the summary (`memory_monitor.py` samples the memory).
-The upload goes in order: data files, then zarr metadata, then the JSON files of subdirectories, then top-level files, and manifests and indexes last, so no index points at a file not yet uploaded.
+The upload sends the files in parallel, in no set order; a shard writes its done marker only after its upload ends.
 
 ## Form values
 

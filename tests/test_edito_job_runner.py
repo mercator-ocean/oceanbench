@@ -243,18 +243,18 @@ def test_memory_summary_line():
 
 
 def test_upload_sends_every_file_of_a_directory(monkeypatch, tmp_path):
-    viewer = tmp_path / "viewer"
+    results = tmp_path / "results"
     for relative in ["data/field.zarr/0.0", "data/field.zarr/.zarray", "index.json"]:
-        (viewer / relative).parent.mkdir(parents=True, exist_ok=True)
-        (viewer / relative).write_text("{}")
+        (results / relative).parent.mkdir(parents=True, exist_ok=True)
+        (results / relative).write_text("{}")
     uploaded = []
     monkeypatch.setattr(edito_job, "_s3_client", lambda: None)
     monkeypatch.setattr(edito_job, "_upload_one", lambda client, bucket, path, key: uploaded.append(key))
-    edito_job.upload("bucket", "dev/run", [str(viewer)])
+    edito_job.upload("bucket", "dev/run", [str(results)])
     assert sorted(uploaded) == [
-        "dev/run/viewer/data/field.zarr/.zarray",
-        "dev/run/viewer/data/field.zarr/0.0",
-        "dev/run/viewer/index.json",
+        "dev/run/results/data/field.zarr/.zarray",
+        "dev/run/results/data/field.zarr/0.0",
+        "dev/run/results/index.json",
     ]
 
 
