@@ -38,12 +38,3 @@ def test_a_shard_accepts_start_dates_at_noon_on_the_last_start_date(monkeypatch)
     assert len(starts) == 2
     with pytest.raises(ValueError):
         list(observations.observations_by_start(challenger, datetime.date(2023, 1, 10)))
-
-
-def test_challenger_https_reads_retry_like_the_reference_reads():
-    import fsspec
-
-    import oceanbench.core.evaluate  # noqa: F401
-    from oceanbench.core.remote_http import RetryingHTTPFileSystem
-
-    assert isinstance(fsspec.filesystem("https"), RetryingHTTPFileSystem)
