@@ -23,6 +23,7 @@ from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
+from oceanbench.core.remote_http import use_retrying_http_for_all_reads
 from oceanbench.core.runtime_configuration import (
     RuntimeConfiguration,
     runtime_configuration_from_environment,
@@ -132,6 +133,9 @@ def open_challenger_dataset(
     with selecting_start_dates(selection):
         exec(challenger_python_code, challenger_namespace)
     return select_start_dates(challenger_namespace["challenger_dataset"], selection)
+
+
+use_retrying_http_for_all_reads()
 
 
 def evaluate_challenger(

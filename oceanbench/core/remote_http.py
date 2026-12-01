@@ -10,6 +10,7 @@ import asyncio
 import logging
 
 import aiohttp
+import fsspec
 import xarray
 import zarr
 from fsspec.implementations.http import HTTPFileSystem
@@ -68,6 +69,15 @@ async def _request_with_retries(url: str, request: Callable[[], Awaitable[CALLBA
 class RetryingHTTPFileSystem(HTTPFileSystem):
     async def _cat_file(self, url, start=None, end=None, **kwargs):
         return await _request_with_retries(url, partial(super()._cat_file, url, start=start, end=end, **kwargs))
+
+
+def use_retrying_http_for_all_reads() -> None:
+    """
+    Make every ``http``/``https`` read through fsspec, such as a challenger file's ``xarray.open_mfdataset`` of
+    remote Zarr stores, retry like the reference reads. Retries change no value read.
+    """
+    for protocol in ("http", "https"):
+        fsspec.register_implementation(protocol, RetryingHTTPFileSystem, clobber=True)
 
 
 def require_remote_dataset_dimensions(
