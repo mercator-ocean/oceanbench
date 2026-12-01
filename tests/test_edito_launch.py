@@ -1225,3 +1225,89 @@ def test_launch_says_claimed_only_once_it_claims_a_prefix(monkeypatch, tmp_path,
     else:
         _run_launch(monkeypatch, _StubEdito(), s3, challengers="glonet", scope="quick")
     assert ("claimed=true" in (output.read_text() if output.exists() else "")) != busy
+
+
+class _PodlessEdito(_PutEdito):
+    """Onyxia listing shard 2 as deployed with no pod (``tasks`` empty) since ``minutes``; ``events`` None fails."""
+
+    def __init__(self, minutes, events=(), **kwargs):
+        super().__init__(**kwargs)
+        self.minutes, self._events = minutes, events
+
+    def service_state(self, name):
+        return "pending" if self.minutes is not None or name in self.states else super().service_state(name)
+
+    def podless_minutes(self, name):
+        return self.minutes
+
+    def events(self, seconds):
+        if self._events is None:
+            raise RuntimeError("Reading the EDITO events failed with HTTP 503")
+        return list(self._events)
+
+
+def _quota_event(name):
+    return {
+        "reason": "FailedCreate",
+        "message": "pods is forbidden: exceeded quota",
+        "involvedObject": {"kind": "Job", "name": name},
+    }
+
+
+@pytest.mark.parametrize("watch_cap", [launch.MAX_WATCH_RELAUNCHES, None])
+def test_a_job_with_no_pod_long_after_its_start_is_dead(monkeypatch, watch_cap):
+    entry, s3, manifest_key = _resume_bucket(launch.time.time())
+    edito = _PodlessEdito(minutes=launch.NO_POD_DEAD_MINUTES + 30)
+    _pass(monkeypatch, s3, edito, watch_cap=watch_cap)
+    assert edito.put_names == [entry["jobs"][1]["name"] + "-r1"]
+
+
+@pytest.mark.parametrize(
+    "minutes, events, fresh_heartbeat",
+    [
+        (launch.NO_POD_DEAD_MINUTES - 5, (), False),  # too young
+        (None, (), False),  # it has a pod
+        (launch.NO_POD_DEAD_MINUTES + 30, "quota", False),  # queued for the quota
+        (launch.NO_POD_DEAD_MINUTES + 30, None, False),  # events unread: cannot tell from a queued job
+        (launch.NO_POD_DEAD_MINUTES + 30, (), True),  # an attempt still beats
+    ],
+)
+def test_a_podless_job_that_may_still_start_is_left_alone(monkeypatch, minutes, events, fresh_heartbeat):
+    entry, s3, _ = _resume_bucket(launch.time.time())
+    name = entry["jobs"][1]["name"]
+    if events == "quota":
+        events = [_quota_event(name)]
+    if fresh_heartbeat:
+        s3.times[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_HEARTBEAT"] = launch.time.time() - 60
+    edito = _PodlessEdito(minutes=minutes, events=events, states={name: "pending"})
+    _pass(monkeypatch, s3, edito)
+    assert edito.put_names == []
+
+
+def test_podless_minutes_reads_tasks_and_start(monkeypatch):
+    edito = launch.Edito.__new__(launch.Edito)
+    started = (launch.time.time() - 3600) * 1000
+    answers = {"a": {"tasks": [], "startedAt": started}, "b": {"tasks": [{"status": "Running"}], "startedAt": started}}
+    edito.call = lambda _m, path: (200, answers[path.rsplit("=", 1)[1]])
+    assert 59 < edito.podless_minutes("a") < 61 and edito.podless_minutes("b") is None
+
+
+def test_watch_takes_over_a_run_launched_before_the_lease_and_the_watch_budget(monkeypatch):
+    entry, s3, manifest_key = _resume_bucket(launch.time.time())
+    old = json.loads(s3.objects[manifest_key])
+    for job in old["jobs"]:
+        for field in ("watch_relaunches", "dead_names", "name_parts", "state"):
+            job.pop(field, None)
+    s3.objects[manifest_key] = json.dumps(old).encode()
+    assert launch._take_lease(s3, "dev/benchmark/test", "github-1", 60)
+    edito = _PodlessEdito(minutes=launch.NO_POD_DEAD_MINUTES + 30)
+    _pass(monkeypatch, s3, edito)
+    job = _shard_2(s3, manifest_key)
+    assert job["name"] == entry["jobs"][1]["name"] + "-r1" and job["watch_relaunches"] == 1
+
+
+def test_a_podless_merge_or_evaluate_job_is_never_counted_dead():
+    edito = _PodlessEdito(minutes=launch.NO_POD_DEAD_MINUTES + 300)
+    for mode in ("merge", "evaluate"):
+        job = {"name": "j", "inputs": {"MODE": mode, "OUTPUT_PREFIX": "p"}}
+        assert launch._dead_without_pod(edito, _StubS3(), job, lambda: []) == ""

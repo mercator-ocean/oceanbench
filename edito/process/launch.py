@@ -38,8 +38,11 @@ from edito_job import (  # noqa: E402
     COMPARISON_FILE_NAME,
     DONE_MARKER,
     FAILED_MARKER,
+    HEARTBEAT_MARKER,
     MERGE_FAILED,
+    STALE_HEARTBEAT_MINUTES,
     _key_exists,
+    _last_modified,
     _s3_client,
     claim_once,
     dead_shard_reason,
@@ -161,6 +164,10 @@ STATE_LABELS = {
 }
 # Pod states of a service that may still write: resume never relaunches them, whatever the heartbeat says.
 LIVE_STATES = ("pending", "running")
+# A shard service this long after its start with no pod listed, no fresh heartbeat and no quota or start event is a Job
+# that died and whose pod and events Kubernetes has since removed (events last about 1 hour): Onyxia still lists it
+# as deployed, and its app GET lists no pod (``tasks`` empty) for running jobs too, so the heartbeat decides.
+NO_POD_DEAD_MINUTES = 45.0
 
 
 def _on_github() -> bool:
@@ -280,6 +287,16 @@ class Edito:
         if status != 200 or not isinstance(payload, dict):
             raise RuntimeError(f"Reading the service {name} failed with HTTP {status}")
         return pod_state(payload)
+
+    def podless_minutes(self, name: str) -> float | None:
+        """Minutes since the service started when it has no pod at all (``tasks`` empty), else None."""
+        status, payload = self.call("GET", "/my-lab/app?serviceId=" + urllib.parse.quote(name))
+        if status != 200 or not isinstance(payload, dict) or payload.get("tasks"):
+            return None
+        started = payload.get("startedAt")
+        if not isinstance(started, (int, float)) or started <= 0:
+            return None
+        return (time.time() - started / 1000) / 60
 
     def quota(self) -> tuple[float, float]:
         """The CPUs and the memory (GiB) of the whole project quota (not what is free now)."""
@@ -942,6 +959,53 @@ def _state(edito, name: str) -> str:
         return "pending"
 
 
+def _dead_without_pod(edito, client, job: dict, events) -> str:
+    """Why a job that Onyxia lists with no pod is dead, or '' while it may still start: no pod
+    ``NO_POD_DEAD_MINUTES`` after the service started, no heartbeat of the last ``STALE_HEARTBEAT_MINUTES`` (from any
+    attempt) and no event that it waits for the quota or runs. ``events`` reads the event stream once per pass."""
+    # Only a shard writes a heartbeat: a merge or evaluate job that runs could not be told from a dead one.
+    if job["inputs"].get("MODE") != "shard":
+        return ""
+    podless = getattr(edito, "podless_minutes", None)
+    minutes = podless(job["name"]) if podless else None
+    if minutes is None or minutes < NO_POD_DEAD_MINUTES:
+        return ""
+    heartbeat = _last_modified(client, BUCKET, f"{job['inputs']['OUTPUT_PREFIX']}/{HEARTBEAT_MARKER}")
+    if heartbeat is not None and time.time() - heartbeat < STALE_HEARTBEAT_MINUTES * 60:
+        return ""
+    read = events()
+    # Without the events a job queued for the quota cannot be told from a dead one: it is left alone.
+    if read is None:
+        return ""
+    state = job_state(read, job["name"])
+    if state in ("queued", "started"):
+        return ""
+    return f"no pod {round(minutes)} min after its start and no fresh heartbeat" + (
+        " (job gave up)" if state == "failed" else ""
+    )
+
+
+def _live(edito, client, job: dict, events) -> bool:
+    state = _state(edito, job["name"])
+    return state == "running" or (state == "pending" and not _dead_without_pod(edito, client, job, events))
+
+
+def _pass_events(edito):
+    """A reader of the event stream that reads it at most once (None when it cannot be read)."""
+    cache: list = []
+
+    def read() -> list[dict] | None:
+        if not cache:
+            try:
+                cache.append(edito.events(seconds=30))
+            except (RuntimeError, AttributeError) as error:
+                print(f"events not read: {error}")
+                cache.append(None)
+        return cache[0]
+
+    return read
+
+
 def _next_retry_name(job: dict) -> str:
     attempts = [
         int(match.group(1))
@@ -1055,11 +1119,17 @@ def _resume_pass(arguments: argparse.Namespace, client, edito, base: str, watch_
         for manifest_key, manifest in touched.items():
             client.put_object(Bucket=BUCKET, Key=manifest_key, Body=json.dumps(manifest, indent=2).encode())
 
+    events = _pass_events(edito)
     try:
         for key, manifest, _launched_at in _manifests(client, listing):
             changed = False
             for job in _unfinished(listing, manifest):
                 state = _state(edito, job["name"])
+                if state == "pending":
+                    reason = _dead_without_pod(edito, client, job, events)
+                    if reason:
+                        print(f"{job['name']}: {reason}, counted as dead")
+                        state = "gone"
                 if state in LIVE_STATES:
                     print(f"{job['name']}: {state}, left alone")
                     continue
@@ -1138,6 +1208,7 @@ def run_state(
     if not manifests:
         return [], "empty"
     rows, open_, bad = [], False, False
+    events = _pass_events(edito)
     for key, manifest, _launched_at in manifests:
         challenger = key.rsplit("/", 1)[0]
         sharded = any(job["inputs"].get("MODE") == "shard" for job in manifest["jobs"])
@@ -1157,7 +1228,7 @@ def run_state(
         if merge_failed or (
             unfinished
             and len(ended) == len(unfinished)
-            and not any(_state(edito, name) in LIVE_STATES for name in ended)
+            and not any(_live(edito, client, job, events) for job in unfinished if job["name"] in ended)
         ):
             bad = True
             state = "; ".join(
