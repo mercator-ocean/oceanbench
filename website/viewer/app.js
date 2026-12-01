@@ -432,6 +432,7 @@ function buildPanel(index) {
     <div class="panel-canvas-wrap">
       <canvas class="panel-field"></canvas>
       <canvas class="panel-particles"></canvas>
+      <canvas class="panel-particles panel-particles-b"></canvas>
       <canvas class="panel-overlay"></canvas>
       <div class="panel-chips">
         <span class="panel-name map-chip"><span class="panel-name-text"></span></span>
@@ -458,6 +459,7 @@ function buildPanel(index) {
       wrap: container.querySelector(".panel-canvas-wrap"),
       field: container.querySelector(".panel-field"),
       particles: container.querySelector(".panel-particles"),
+      particlesB: container.querySelector(".panel-particles-b"),
       overlay: container.querySelector(".panel-overlay"),
       readout: container.querySelector(".panel-readout"),
       ghostCursor: container.querySelector(".panel-ghost-cursor"),
@@ -1099,7 +1101,11 @@ async function renderCurrentsPanel(panel, token, manifest, level, start, leadInd
   panel.velocity = {
     sampler: makeVelocitySampler(uPrimary.field, vPrimary.field, uPrimary.latitudes, uPrimary.longitudes),
   };
-  if (shared.showParticles) ensurePanelParticles(panel);
+  // In swipe, Forecast 2 has no map of its own: the host runs its swarm right of the divider.
+  if (shared.layout === 2 && shared.displayMode === DISPLAY_SWIPE && panel.index === 1) {
+    stopParticles(panel);
+    if (shared.showParticles && panels[0].velocity) ensurePanelParticles(panels[0]);
+  } else if (shared.showParticles) ensurePanelParticles(panel);
   else stopParticles(panel);
   prefetchNeighbours(panel, level, start, leadIndex);
 }
@@ -2633,12 +2639,14 @@ function particleSelectionSignature(panel) {
     shared.startIndex,
     shared.displayMode,
     shared.layout,
+    isSwipeHost(panel) && panels[1] ? panels[1].state.dataset : "",
   ].join("|");
 }
 
 // Keep the running swarm when only the lead moved, restart it when the selection changed.
 function ensurePanelParticles(panel) {
-  if (panel.particleHandle && panel.particleSignature === particleSelectionSignature(panel)) {
+  const secondMissing = isSwipeHost(panel) && panels[1] && panels[1].velocity && !panel.particleHandleB;
+  if (panel.particleHandle && !secondMissing && panel.particleSignature === particleSelectionSignature(panel)) {
     updateParticleProjection(panel, projectionFor(panel));
     return;
   }
@@ -2650,8 +2658,29 @@ function startPanelParticles(panel) {
   resizePanelCanvases(panel);
   panel.particleSignature = particleSelectionSignature(panel);
   const projection = projectionFor(panel);
-  panel.particleContext = {
-    sampleVelocity: (nx, ny) => panel.velocity.sampler(nx, ny),
+  // In swipe, two swarms share the host map: Forecast 1's left of the divider and
+  // Forecast 2's right of it, each advected by its own currents and clipped to its side.
+  const second = isSwipeHost(panel) && panels[1] && panels[1].velocity ? panels[1] : null;
+  if (second) {
+    panel.particleContextB = makeParticleContext(panel, projection, (nx, ny) => second.velocity.sampler(nx, ny), "right");
+    panel.particleHandleB = startParticleField(panel.els.particlesB, panel.particleContextB);
+  }
+  panel.particleContext = makeParticleContext(panel, projection, (nx, ny) => panel.velocity.sampler(nx, ny), second ? "left" : null);
+  panel.particleHandle = startParticleField(panel.els.particles, panel.particleContext);
+}
+
+// Erase the part of a swarm on the other side of the swipe divider, read live each frame.
+function swipeClip(panel, side) {
+  return (target) => {
+    const dividerX = Math.round(panel.swipeX * target.canvas.width);
+    if (side === "left") target.clearRect(dividerX, 0, target.canvas.width - dividerX, target.canvas.height);
+    else target.clearRect(0, 0, dividerX, target.canvas.height);
+  };
+}
+
+function makeParticleContext(panel, projection, sampleVelocity, side) {
+  return {
+    sampleVelocity,
     project: projection.project,
     viewport: visibleViewport(projection, panel.els.particles),
     magnitudeScale: PARTICLE_MAGNITUDE_SCALE,
@@ -2661,8 +2690,8 @@ function startPanelParticles(panel) {
     devicePixelRatio: window.devicePixelRatio || 1,
     playing: true,
     punchLand: makeLandPunch(panel, projection),
+    clip: side ? swipeClip(panel, side) : null,
   };
-  panel.particleHandle = startParticleField(panel.els.particles, panel.particleContext);
 }
 
 function stopParticles(panel) {
@@ -2672,26 +2701,36 @@ function stopParticles(panel) {
     panel.particleContext = null;
     panel.particleSignature = "";
   }
+  if (panel.particleHandleB) {
+    panel.particleHandleB.stop();
+    panel.particleHandleB = null;
+    panel.particleContextB = null;
+  }
 }
 
 // Start or stop the particle overlay on every visible panel to match the checkbox.
 function applyParticleVisibility() {
   for (let i = 0; i < shared.layout; i += 1) {
     const panel = panels[i];
-    if (isCurrentsVariable(panel.state.variable) && shared.showParticles && panel.velocity) startPanelParticles(panel);
+    const swipeSecond = i === 1 && shared.layout === 2 && shared.displayMode === DISPLAY_SWIPE;
+    if (!swipeSecond && isCurrentsVariable(panel.state.variable) && shared.showParticles && panel.velocity) startPanelParticles(panel);
     else stopParticles(panel);
   }
 }
 
 function updateParticleProjection(panel, projection) {
-  if (!panel.particleContext) return;
-  panel.particleContext.project = projection.project;
-  panel.particleContext.viewport = visibleViewport(projection, panel.els.particles);
-  panel.particleContext.theme = shared.theme;
-  panel.particleContext.muted = fieldMutedUnderOverlay();
-  panel.particleContext.speed = shared.particleSpeed;
-  panel.particleContext.devicePixelRatio = window.devicePixelRatio || 1;
-  panel.particleContext.punchLand = makeLandPunch(panel, projection);
+  if (panel.particleContextB) refreshParticleContext(panel, panel.particleContextB, projection);
+  if (panel.particleContext) refreshParticleContext(panel, panel.particleContext, projection);
+}
+
+function refreshParticleContext(panel, context, projection) {
+  context.project = projection.project;
+  context.viewport = visibleViewport(projection, panel.els.particles);
+  context.theme = shared.theme;
+  context.muted = fieldMutedUnderOverlay();
+  context.speed = shared.particleSpeed;
+  context.devicePixelRatio = window.devicePixelRatio || 1;
+  context.punchLand = makeLandPunch(panel, projection);
 }
 
 // Erasing the particle layer wherever the field blit drew land. The velocity sampler
@@ -3499,7 +3538,7 @@ function setPanelLoading(panel, loading) {
 function resizePanelCanvases(panel) {
   const ratio = window.devicePixelRatio || 1;
   const rectangle = panel.els.wrap.getBoundingClientRect();
-  for (const key of ["field", "particles", "overlay"]) {
+  for (const key of ["field", "particles", "particlesB", "overlay"]) {
     const canvas = panel.els[key];
     const width = Math.max(1, Math.round(rectangle.width * ratio));
     const height = Math.max(1, Math.round(rectangle.height * ratio));

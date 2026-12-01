@@ -215,6 +215,8 @@ export function startParticleField(canvas, context) {
       drawing.drawImage(trailBuffers[displayedBuffer].canvas, 0, 0);
       // The panel knows where it drew land; let it erase anything the flow put there.
       if (context.punchLand) context.punchLand(drawing);
+      // A swipe swarm only shows on its own side of the divider.
+      if (context.clip) context.clip(drawing);
     }
     animationHandle = requestAnimationFrame(frame);
   }
