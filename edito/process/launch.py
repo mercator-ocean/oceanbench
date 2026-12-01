@@ -140,7 +140,7 @@ LAUNCH_FAILED = "launch failed"
 # The reference mixed layer depths of the full year, built once by a MODE=mld-store job: every job reads them, and
 # checks one date against a fresh computation (VERIFY), never writes them.
 DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
-DEFAULT_MLD_STORE = "s3://oceanbench-bucket/dev/benchmark/ai-199/opt-mld/ref-mld"
+DEFAULT_MLD_STORE = "s3://oceanbench-bucket/public/benchmark/mld-store"
 # Access tokens live a few minutes: refresh before this age, and on any 401.
 TOKEN_REFRESH_SECONDS = 240
 STATE_LABELS = {

@@ -76,7 +76,7 @@ on:
       mld_store:
         description: 'S3 prefix of the stored reference mixed layer depth fields; empty computes them in each job.'
         required: false
-        default: 's3://oceanbench-bucket/dev/benchmark/ai-199/opt-mld/ref-mld'
+        default: 's3://oceanbench-bucket/public/benchmark/mld-store'
         type: string
 permissions:
   contents: read

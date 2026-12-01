@@ -58,7 +58,7 @@ Only `CHALLENGER` is required; leave the others out to use their default.
 | `MAX_RUNTIME_HOURS` | `12` | Stop the computing command when the job has run this many hours |
 | `COMPARE_WITH_MAIN` | `false` | With `MODE=evaluate`, `MODE=merge`, or `MODE=shard` with `SHARD_PREFIXES` (for its merge): compare the scores with the scores of the same challenger and region published by main (default version of `public/evaluation-reports/index.json`), log the table and upload it as `comparison-with-main.md` |
 | `COMMIT` | `3f2c1a9` | Check out this commit after the clone and refuse to run on any other. The button sets it to the commit it was dispatched on; the shard markers record it and the merge refuses shards of different commits |
-| `OCEANBENCH_MLD_STORE` | `s3://oceanbench-bucket/ref-mld` | Read the global reference mixed layer depths from this store (read only, built by `MODE=mld-store`); an entry whose `gsw_version` or MLD code hash differs from the job's is computed instead. The button sets it |
+| `OCEANBENCH_MLD_STORE` | `s3://oceanbench-bucket/public/benchmark/mld-store` | Read the global reference mixed layer depths from this store (read only, built by `MODE=mld-store`); an entry whose `gsw_version` or MLD code hash differs from the job's is computed instead. The button sets it to `s3://oceanbench-bucket/public/benchmark/mld-store` by default (its `mld_store` input; empty computes every entry in the job) |
 
 The other `OCEANBENCH_*` variables of OceanBench (for example `OCEANBENCH_STAGE_MAX_WORKERS`, `OCEANBENCH_REMOTE_RETRIES`) can be given as inputs too.
 
