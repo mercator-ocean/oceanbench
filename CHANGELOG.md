@@ -20,7 +20,12 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.8.0.
+**Scores:** the comparison to observations gains a high resolution sea level anomaly (SWOT) column; every other score is unchanged vs 0.8.0.
+
+### Added
+
+- **High resolution sea level anomaly (SWOT)** column in the comparison to observations: the Class IV RMSD of the sea level anomaly against SWOT L3 KaRIn wide-swath altimetry, with the same ocean mask and the same challenger sea level anomaly as along-track altimetry. The observations are daily stores built by `helper_scripts/swot_zarr/convert_swot_passes_to_daily_zarr.py`: one observation out of ten, with sea level anomalies bounded at 2 m as for along-track altimetry ([#404](https://github.com/mercator-ocean/oceanbench/pull/404)).
+- `oceanbench stage` also downloads the SWOT observations, with the other observations ([#404](https://github.com/mercator-ocean/oceanbench/pull/404)).
 
 ### Changed
 
