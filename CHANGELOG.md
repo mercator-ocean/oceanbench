@@ -20,7 +20,12 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.7.0. A full-year global evaluation of every challenger gives the published scores to within 0.0001, and the sample score files are unchanged.
+**Scores:** the comparison to observations gains a high resolution sea level anomaly (SWOT) column; every other score is unchanged vs 0.7.0. **Scores:** comparable with 0.7.0. A full-year global evaluation of every challenger gives the published scores to within 0.0001, and the sample score files are unchanged.
+
+### Added
+
+- **High resolution sea level anomaly (SWOT)** column in the comparison to observations: the Class IV RMSD of the sea level anomaly against SWOT L3 KaRIn wide-swath altimetry, with the same ocean mask and the same challenger sea level anomaly as along-track altimetry. The observations are daily stores built by `helper_scripts/swot_zarr/convert_swot_passes_to_daily_zarr.py`: one observation out of ten, with sea level anomalies bounded at 2 m as for along-track altimetry.
+- `oceanbench stage` also downloads the SWOT observations, with the other observations.
 
 ### Changed
 
@@ -32,6 +37,7 @@ and the affected reports are re-published (never silently overwritten).
 - The http(s) stores that OceanBench opens retry transient errors (disconnects, timeouts, 429 and 5xx) with backoff. Challenger code that opens its own stores can get the same retries with `oceanbench.remote.zarr_store(url)`, as the GLONET and HClimRep samples do.
 - A chunk from these stores that arrives damaged (`error during blosc decompression`) is read again up to two times; a chunk still damaged raises the same error as before.
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`.
+- The Class IV observation cache is released after each score table, so a table's observations no longer stay in memory for the rest of the run.
 
 ## 0.7.0 - 2026-11-18
 
