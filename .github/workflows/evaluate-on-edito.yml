@@ -184,6 +184,8 @@ jobs:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
           OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix }}
+          MAX_RUNTIME_HOURS: ${{ inputs.max_runtime_hours }}
+          PART: ${{ matrix.part }}
         # 320 min of passes, each ending before then, plus setup, within the 355 min timeout.
         run: >-
-          python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part ${{ matrix.part }} --parts 3 --max-runtime-hours "${{ inputs.max_runtime_hours }}"
+          python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part "$PART" --parts 3 --max-runtime-hours "$MAX_RUNTIME_HOURS"

@@ -39,6 +39,7 @@ from edito_job import (  # noqa: E402
     DONE_MARKER,
     FAILED_MARKER,
     HEARTBEAT_MARKER,
+    MERGE_CLAIM,
     MERGE_FAILED,
     STALE_HEARTBEAT_MINUTES,
     _key_exists,
@@ -46,6 +47,8 @@ from edito_job import (  # noqa: E402
     _s3_client,
     claim_once,
     dead_shard_reason,
+    heartbeat_prefix,
+    is_setup_failure,
     last_trace,
     shard_sizes,
 )
@@ -54,10 +57,13 @@ AUTH_URL = "https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-conne
 API_URL = "https://datalab.dive.edito.eu/api"
 CATALOG_ID = "core-processes"
 PACKAGE_NAME = "generic"
-PACKAGE_VERSION = "1.2.1"
+PACKAGE_VERSION = "1.3.1"
 BUCKET = "oceanbench-bucket"
 SERVICES_FILE_NAME = "_services.json"
 CLAIM_FILE_NAME = "_LAUNCH_CLAIM"
+PLANNED_FILE_NAME = "_planned.json"
+# The watch deadline when max_runtime_hours is not given: first launch plus this, plus 1 h.
+DEFAULT_DEADLINE_HOURS = 48.0
 JOB_CPU = "7200m"
 JOB_MEMORY = "28Gi"
 JOB_CPU_COUNT = 7.2
@@ -125,7 +131,10 @@ MAX_JOB_PREFIX_LENGTH = 12
 # Minutes of evaluation per start date in one 7.2 CPU job. Measured from the step markers of the clean shard test:
 # about 16 min for glo12 at 1/12 degree (1983 s and 1664 s for 2 starts), about 4 min for glonet at 1/4 degree
 # (477 s and 438 s). wenhai, xihe and langya are scaled from glo12 by their CI run times; hclimrep is taken as
-# glonet; every 1 degree challenger as 2 min.
+# glonet; every 1 degree challenger as 2 min. The full year t10 run of 2026-12-01 measured 3 to 4 times more on
+# EDITO (about 28 min per start for langya, wenhai and xihe, 5 to 10 min for the 1 degree challengers, read from
+# S3 without staging); these stay until a run with staging is measured. MEASURED_T10_MINUTES_PER_START keeps the
+# measured ones so a test checks that auto shards still fit max_runtime_hours with them.
 MINUTES_PER_START = {
     "glo12": 16.0,
     "glo12_persistence": 16.0,
@@ -136,6 +145,9 @@ MINUTES_PER_START = {
     "hclimrep": 4.0,
 }
 ONE_DEGREE_MINUTES_PER_START = 2.0
+MEASURED_T10_MINUTES_PER_START = {"langya": 28.5, "wenhai": 29.0, "xihe": 28.0, "1_degree": 10.4}
+# Setup before the evaluation and the merge of the last shard, counted in the max_runtime_hours guard.
+SHARD_OVERHEAD_HOURS = 0.5
 # auto: shards of about this many minutes of evaluation, so the 2 to 3 min of fixed setup stay near 5%.
 TARGET_SHARD_MINUTES = 60.0
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
@@ -188,6 +200,8 @@ class Edito:
     def __init__(self, project: str, region: str) -> None:
         self.project = project
         self.region = region
+        # A watch pass turns this off after its first unreadable service, so 500s cost one request each.
+        self.retry_gets = True
         self._offline_token = os.environ.get("EDITO_OFFLINE_TOKEN", "")
         if not self._offline_token:
             sys.exit("EDITO_OFFLINE_TOKEN is not set")
@@ -222,7 +236,7 @@ class Edito:
 
     def call(self, method: str, path: str, body=None, _retried: bool = False):
         """(HTTP status, payload); a GET is tried again on a server error or a connection error (status 0)."""
-        waits = list(GET_RETRY_SECONDS) if method == "GET" else []
+        waits = list(GET_RETRY_SECONDS) if method == "GET" and getattr(self, "retry_gets", True) else []
         while True:
             status, payload = self._call_once(method, path, body, _retried)
             if (status == 0 or status >= 500) and waits:
@@ -255,12 +269,23 @@ class Edito:
             return status, text
 
     def events(self, seconds: float, _retried: bool = False) -> list[dict]:
-        """The namespace Kubernetes events, read from the event stream for at most ``seconds`` of wall-clock time."""
+        """The namespace Kubernetes events, read from the event stream for at most ``seconds`` of wall-clock time.
+        A stream that goes quiet until its timeout ends the read normally; a stream that cannot be opened, or breaks
+        otherwise, raises RuntimeError: an empty list then always means a successful read with no event."""
         request = urllib.request.Request(API_URL + "/my-lab/events", headers=self._headers("text/event-stream"))
         deadline = time.monotonic() + seconds
         events = []
         try:
-            with urllib.request.urlopen(request, timeout=max(seconds, 1)) as response:
+            response = urllib.request.urlopen(request, timeout=max(seconds, 1))
+        except urllib.error.HTTPError as error:
+            if error.code == 401 and not _retried:
+                self._refresh()
+                return self.events(seconds, _retried=True)
+            raise RuntimeError(f"Reading the EDITO events failed with HTTP {error.code}") from error
+        except (urllib.error.URLError, OSError) as error:
+            raise RuntimeError(f"Reading the EDITO events failed: {type(error).__name__}") from error
+        try:
+            with response:
                 for raw_line in response:
                     line = raw_line.decode(errors="replace").strip()
                     if line.startswith("data:"):
@@ -270,13 +295,10 @@ class Edito:
                             pass
                     if time.monotonic() > deadline:
                         break
-        except urllib.error.HTTPError as error:
-            if error.code == 401 and not _retried:
-                self._refresh()
-                return self.events(seconds, _retried=True)
-            raise RuntimeError(f"Reading the EDITO events failed with HTTP {error.code}") from error
-        except (TimeoutError, OSError):
+        except TimeoutError:
             pass
+        except OSError as error:
+            raise RuntimeError(f"The EDITO event stream broke: {type(error).__name__}") from error
         return events
 
     def service_status(self, name: str) -> str:
@@ -437,8 +459,8 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             sys.exit(f"shards is auto or a positive number, not {arguments.shards!r}")
         shard_count = int(text) if text not in ("", "auto") else auto_count
         sizes = shard_sizes(len(start_dates), shard_count)
-        hours = max(sizes) * minutes_per_start(challenger) / 60
-        if hours > float(arguments.max_runtime_hours):
+        hours = max(sizes) * minutes_per_start(challenger) / 60 + SHARD_OVERHEAD_HOURS
+        if hours > float(arguments.max_runtime_hours or 12):
             sys.exit(
                 f"{challenger} in {len(sizes)} shard(s) needs about {hours:.0f} h per job, over"
                 f" max_runtime_hours={arguments.max_runtime_hours}: choose more shards (auto gives {auto_count})"
@@ -562,6 +584,19 @@ def _claim(client, prefix: str, run_id: str) -> bool:
     return claim_once(client, BUCKET, f"{prefix}/{CLAIM_FILE_NAME}", f"run {run_id}")
 
 
+def _planned(client, base: str) -> list[str]:
+    try:
+        return list(json.loads(client.get_object(Bucket=BUCKET, Key=f"{base}/{PLANNED_FILE_NAME}")["Body"].read()))
+    except Exception:  # noqa: BLE001 (none yet)
+        return []
+
+
+def _add_planned(client, base: str, prefixes: list[str]) -> None:
+    """Record the challenger prefixes a launch plans under the run, so the watch reports one never launched."""
+    merged = sorted(set(_planned(client, base)) | set(prefixes))
+    client.put_object(Bucket=BUCKET, Key=f"{base}/{PLANNED_FILE_NAME}", Body=json.dumps(merged).encode())
+
+
 def launch(arguments: argparse.Namespace) -> None:
     challengers = plan(arguments)
     edito = Edito(arguments.project, arguments.region)
@@ -576,6 +611,7 @@ def launch(arguments: argparse.Namespace) -> None:
         )
     existing = {service.get("id") for service in edito.services()}
     launched, refused, claimed = [], [], []
+    _add_planned(client, _dev_prefix(arguments.output_prefix), [entry["prefix"] for entry in challengers])
 
     def write_manifests() -> None:
         for entry in claimed:
@@ -590,11 +626,16 @@ def launch(arguments: argparse.Namespace) -> None:
             if not _claim(client, entry["prefix"], arguments.run_id):
                 refused.append((entry["challenger"], f"s3://{BUCKET}/{entry['prefix']}/ is not empty or claimed"))
                 continue
+            # Until its PUT, a job never reached EDITO: if the launch stops, the watch launches it under its own name.
+            for job in entry["jobs"]:
+                job["state"] = LAUNCH_FAILED
             claimed.append(entry)
             # The watch job acts only on a prefix that this launch claimed.
             _set_output("claimed", "true")
             for job in entry["jobs"]:
                 _wave_pause(arguments, len(launched))
+                # A PUT that raises may still have created the service: counted as an attempt that exists.
+                job["state"] = UNKNOWN
                 _put_job(edito, job)
                 launched.append((entry["challenger"], job))
             _write_manifest(client, entry)
@@ -772,7 +813,14 @@ def verify_started(edito: Edito, names: list[str], minutes: float) -> dict[str, 
             name: from_status(edito.service_status(name)) if state == UNKNOWN else state
             for name, state in states.items()
         }
-        for event in edito.events(seconds=30):
+        try:
+            read = edito.events(seconds=30)
+        except RuntimeError as error:
+            # The check goes on to its deadline; a failed read waits as long as a read would have taken.
+            print(f"events not read: {error}")
+            time.sleep(max(0.0, min(30.0, deadline - time.monotonic())))
+            read = []
+        for event in read:
             seen.setdefault(_event_key(event), event)
         events = list(seen.values())
         states = {name: job_state(events, name) if state == "pending" else state for name, state in states.items()}
@@ -973,11 +1021,10 @@ def _attempt_launched_at(job: dict, manifest: dict, default: float = 0.0) -> flo
 
 
 def _attempt_started(client, job: dict, manifest: dict) -> bool:
-    """Whether the current attempt reached its computation: a shard wrote its heartbeat since the attempt launched.
-    A merge or evaluate job writes none, so it always counts as started."""
-    if job["inputs"].get("MODE") != "shard":
-        return True
-    heartbeat = _last_modified(client, BUCKET, f"{job['inputs']['OUTPUT_PREFIX']}/{HEARTBEAT_MARKER}")
+    """Whether the current attempt reached its computation: it wrote its heartbeat since the attempt launched (a
+    merge or evaluate job writes it beside its output folder, see ``heartbeat_prefix``)."""
+    folder = heartbeat_prefix(job["inputs"].get("MODE", ""), job["inputs"]["OUTPUT_PREFIX"])
+    heartbeat = _last_modified(client, BUCKET, f"{folder}/{HEARTBEAT_MARKER}")
     return heartbeat is not None and heartbeat >= _attempt_launched_at(job, manifest)
 
 
@@ -986,10 +1033,9 @@ def _dead_without_pod(edito, client, job: dict, events, state: str = "pending", 
     or '' while it may still start: ``NO_POD_DEAD_MINUTES`` after the service started (for an unread service: after
     the attempt was launched, from the manifest), no object written under the shard in the last
     ``STALE_HEARTBEAT_MINUTES`` (heartbeat included, from any attempt), and no event that it waits for the quota or
-    runs. ``events`` reads the event stream once per pass; when it cannot be read, nothing is counted dead."""
-    # Only a shard writes a heartbeat: a merge or evaluate job that runs could not be told from a dead one.
-    if job["inputs"].get("MODE") != "shard":
-        return ""
+    runs. ``events`` reads the event stream once per pass; when it cannot be read, nothing is counted dead. A merge
+    or evaluate job counts too: its heartbeat goes to ``<output prefix>-heartbeat``, and its output is listed as well.
+    """
     if state == "unread":
         launched = _attempt_launched_at(job, manifest or {})
         minutes = (time.time() - launched) / 60 if launched else None
@@ -998,7 +1044,10 @@ def _dead_without_pod(edito, client, job: dict, events, state: str = "pending", 
         minutes = podless(job["name"]) if podless else None
     if minutes is None or minutes < NO_POD_DEAD_MINUTES:
         return ""
-    written = _list(client, job["inputs"]["OUTPUT_PREFIX"])
+    mode, output = job["inputs"].get("MODE", ""), job["inputs"]["OUTPUT_PREFIX"].strip("/")
+    written = _list(client, heartbeat_prefix(mode, output))
+    if mode != "shard":
+        written.update(_list(client, output))
     if written and time.time() - max(written.values()) < STALE_HEARTBEAT_MINUTES * 60:
         return ""
     read = events()
@@ -1015,27 +1064,51 @@ def _dead_without_pod(edito, client, job: dict, events, state: str = "pending", 
 
 
 def _trace(client, job: dict) -> str:
-    """The last step and peak memory a shard wrote to its diagnostics before it died, or ''."""
-    if job["inputs"].get("MODE") != "shard":
-        return ""
+    """The last step and peak memory a job wrote to its diagnostics before it died, or ''."""
     try:
-        trace = last_trace(client, BUCKET, job["inputs"]["OUTPUT_PREFIX"])
+        trace = last_trace(
+            client, BUCKET, heartbeat_prefix(job["inputs"].get("MODE", ""), job["inputs"]["OUTPUT_PREFIX"])
+        )
     except Exception as error:  # noqa: BLE001 (a missing trace never blocks a relaunch)
         return f"last trace not read ({type(error).__name__})"
     return f"last trace: {trace}" if trace else "no trace in diagnostics/"
 
 
-def _delete_unread(edito, name: str) -> None:
-    """Try to delete a service whose status EDITO cannot read before its job is relaunched under the next name. The
-    relaunch goes ahead even when the delete fails. Risk: if that service still had a pod, two pods would write the
-    same shard; it is accepted because the shard has had no heartbeat nor any object written for longer than a live
-    shard ever goes without one (it beats every few minutes), so no pod of it can still compute."""
+def _went_stale(client, job: dict) -> bool:
+    """Whether the heartbeat history of the current attempt shows that it started computing and then stopped beating
+    for ``STALE_HEARTBEAT_MINUTES``: positive evidence that no pod of it still computes."""
+    folder = heartbeat_prefix(job["inputs"].get("MODE", ""), job["inputs"]["OUTPUT_PREFIX"])
+    key = f"{folder}/diagnostics/{job['name']}/heartbeat.txt"
+    try:
+        lines = client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode(errors="replace").splitlines()
+        when = time.mktime(time.strptime(lines[-1].split("\t")[0], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+    except Exception:  # noqa: BLE001 (no history read: no evidence)
+        return False
+    return time.time() - when > STALE_HEARTBEAT_MINUTES * 60
+
+
+def _delete_old(edito, client, job: dict, state: str) -> bool:
+    """Delete the service of the current attempt before its job is relaunched under the next name; whether the
+    relaunch may go ahead. A name EDITO refused never existed. When the delete fails, the relaunch goes ahead only for
+    a service whose pod ended (failed, succeeded, gone), or one that cannot be read whose heartbeat history shows it
+    started and went stale; otherwise the job waits for a later pass, so two pods never write the same prefix."""
+    if job.get("state") in (QUOTA_REFUSED, LAUNCH_FAILED):
+        return True
+    name = job["name"]
     try:
         status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
-    except Exception as error:  # noqa: BLE001 (the relaunch goes ahead)
+    except Exception as error:  # noqa: BLE001 (reported below)
         status = type(error).__name__
-    if status not in (200, 204, 404):
-        _warn(f"{name}: unreadable service not deleted ({status}); relaunched under the next name anyway")
+    if status in (200, 204, 404):
+        return True
+    if state in ("failed", "succeeded", "missing"):
+        _warn(f"{name}: old service not deleted ({status}); its pod ended, relaunched under the next name")
+        return True
+    if state == "unread" and _went_stale(client, job):
+        _warn(f"{name}: unreadable service not deleted ({status}); its heartbeat went stale, relaunched")
+        return True
+    _warn(f"{name}: old service not deleted ({status}); not relaunched in this pass")
+    return False
 
 
 def _live(edito, client, job: dict, events, manifest: dict | None = None) -> bool:
@@ -1054,6 +1127,38 @@ def _budget_spent(client, job: dict, manifest: dict, watch_cap: int, start_cap: 
     elif job.get("start_relaunches", 0) >= start_cap:
         return f"after {start_cap} relaunches of attempts that died before starting"
     return ""
+
+
+class _PassView:
+    """EDITO as seen by one watch or resume pass: each service is read once (its error too), and after the first
+    service that cannot be read, GETs are no longer retried, so a pass of many 500s stays short."""
+
+    def __init__(self, edito) -> None:
+        self._edito = edito
+        self._cache: dict = {}
+        edito.retry_gets = True
+
+    def __getattr__(self, name: str):
+        return getattr(self._edito, name)
+
+    def _cached(self, method: str, name: str):
+        key = (method, name)
+        if key not in self._cache:
+            try:
+                self._cache[key] = (getattr(self._edito, method)(name), None)
+            except RuntimeError as error:
+                self._cache[key] = (None, error)
+                self._edito.retry_gets = False
+        value, error = self._cache[key]
+        if error is not None:
+            raise error
+        return value
+
+    def service_state(self, name: str) -> str:
+        return self._cached("service_state", name)
+
+    def podless_minutes(self, name: str) -> float | None:
+        return self._cached("podless_minutes", name) if hasattr(self._edito, "podless_minutes") else None
 
 
 def _pass_events(edito):
@@ -1082,10 +1187,22 @@ def _next_retry_name(job: dict) -> str:
     return _retry_name(job, max(attempts, default=0) + 1)
 
 
-def _merge_to_resume(listing: dict[str, float], edito, manifest: dict, manifest_key: str) -> str:
+def _setup_failed(client, key: str) -> bool:
+    """Whether the failed marker at ``key`` records a setup failure (relaunched under the start budget)."""
+    if client is None:
+        return False
+    try:
+        return is_setup_failure(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+    except Exception:  # noqa: BLE001 (unread: counted as a failure inside the evaluation)
+        return False
+
+
+def _merge_to_resume(listing: dict[str, float], client, manifest: dict, manifest_key: str) -> str:
     """Why the merge of a sharded challenger must run again ('stalled' or 'failed'), or '' when it must not: every
-    shard is done, there is no merged comparison, no job of the challenger is pending or running, and no merge job
-    is in the manifest (resume relaunches that one as any other job)."""
+    shard is done, there is no merged comparison, no merge job is in the manifest (resume relaunches that one as any
+    other job), and the merge itself shows it stopped, from its own markers, not from the shard services: its failed
+    marker, or its claim with a heartbeat stale for ``STALE_HEARTBEAT_MINUTES`` (with no heartbeat: a claim older
+    than the job runtime plus 1 h), or no claim that long after the last shard finished."""
     shards = [job for job in manifest["jobs"] if job["inputs"].get("MODE") == "shard"]
     if not shards or any(job["inputs"].get("MODE") == "merge" for job in manifest["jobs"]):
         return ""
@@ -1094,10 +1211,19 @@ def _merge_to_resume(listing: dict[str, float], edito, manifest: dict, manifest_
     challenger = manifest_key.rsplit("/", 1)[0]
     if f"{challenger}/merged/{COMPARISON_FILE_NAME}" in listing:
         return ""
-    if any(_state(edito, job["name"]) in LIVE_STATES for job in manifest["jobs"]):
-        return ""
     # The job runner writes the merge failed marker next to the merge claim, in the challenger prefix.
-    return "failed" if f"{challenger}/{MERGE_FAILED}" in listing else "stalled"
+    failed = f"{challenger}/{MERGE_FAILED}"
+    if failed in listing:
+        return "stalled" if _setup_failed(client, failed) else "failed"
+    now, stale = time.time(), STALE_HEARTBEAT_MINUTES * 60
+    claim = listing.get(f"{challenger}/{MERGE_CLAIM}")
+    if claim is not None:
+        beat = listing.get(f"{heartbeat_prefix('merge', f'{challenger}/merged')}/{HEARTBEAT_MARKER}")
+        if beat is not None:
+            return "" if now - beat < stale else "stalled"
+        hours = max(float(job["inputs"].get("MAX_RUNTIME_HOURS") or 12) for job in shards)
+        return "" if now - claim < 3600 * (hours + 1) else "stalled"
+    return "" if now - max(listing[job["success_key"]] for job in shards) < stale else "stalled"
 
 
 def merge_job_inputs(shard_inputs: dict) -> dict:
@@ -1150,22 +1276,25 @@ def resume(arguments: argparse.Namespace) -> None:
     if not _take_lease(client, base, owner, 60 * (float(getattr(arguments, "max_start_minutes", 45)) + 10)):
         sys.exit(f"Another watch or resume acts on {base}/ (lease {WATCH_LEASE_FILE_NAME}): not resumed")
     try:
-        failures = _resume_pass(arguments, client, edito, base)
+        failures = _resume_pass(arguments, client, _PassView(edito), base)
     finally:
         _release_lease(client, base, owner)
     if failures:
         sys.exit("Jobs that did not start:\n" + "\n".join(failures))
 
 
-def _shard_failed(listing: dict[str, float], job: dict) -> bool:
+def _shard_failed(listing: dict[str, float], job: dict, client=None) -> bool:
     """Whether the job failed inside the evaluation: a shard with its failed marker, or a merge job whose merge
-    failed. A job that died before its process (or was killed) has no marker."""
+    failed. A job that died before its process (or was killed) has no marker, and a marker that records a setup
+    failure (read with ``client``) does not count: such a job is relaunched under the start budget."""
     mode = job["inputs"].get("MODE")
     if mode == "shard":
-        return f"{job['inputs']['OUTPUT_PREFIX']}/_SHARD_FAILED" in listing
-    if mode == "merge":
-        return f"{job['success_key'].rsplit('/merged/', 1)[0]}/{MERGE_FAILED}" in listing
-    return False
+        key = f"{job['inputs']['OUTPUT_PREFIX']}/{FAILED_MARKER}"
+    elif mode == "merge":
+        key = f"{job['success_key'].rsplit('/merged/', 1)[0]}/{MERGE_FAILED}"
+    else:
+        return False
+    return key in listing and not _setup_failed(client, key)
 
 
 def _resume_pass(
@@ -1199,13 +1328,11 @@ def _resume_pass(
         for key, manifest, _launched_at in _manifests(client, listing):
             changed = False
             for job in _unfinished(listing, manifest):
-                state = _state(edito, job["name"])
+                state = observed = _state(edito, job["name"])
                 if state in ("pending", "unread"):
                     reason = _dead_without_pod(edito, client, job, events, state, manifest)
                     if reason:
                         print(f"{job['name']}: {reason}, counted as dead")
-                        if state == "unread":
-                            _delete_unread(edito, job["name"])
                         state = "gone"
                 if state in LIVE_STATES:
                     print(f"{job['name']}: {state}, left alone")
@@ -1217,13 +1344,15 @@ def _resume_pass(
                 trace = _trace(client, job)
                 if trace:
                     print(f"{job['name']}: {trace}")
-                if watch_cap is not None and _shard_failed(listing, job):
+                if watch_cap is not None and _shard_failed(listing, job, client):
                     _warn(f"{job['name']}: failed inside the evaluation (failed marker), not relaunched")
                     continue
                 started = _attempt_started(client, job, manifest)
                 spent = _budget_spent(client, job, manifest, watch_cap, start_cap) if watch_cap is not None else ""
                 if spent:
                     _warn(f"{job['name']}: ended without success, given up {spent}" + (f"; {trace}" if trace else ""))
+                    continue
+                if not _delete_old(edito, client, job, observed):
                     continue
                 _wave_pause(arguments, len(relaunched))
                 try:
@@ -1235,7 +1364,7 @@ def _resume_pass(
                     save(key, manifest)
                 if job.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED):
                     relaunched.append(job)
-            why = "" if changed else _merge_to_resume(listing, edito, manifest, key)
+            why = "" if changed else _merge_to_resume(listing, client, manifest, key)
             challenger = key.rsplit("/", 1)[0]
             if why == "failed" and watch_cap is not None:
                 _warn(f"{challenger}: the merge failed (failed marker), not relaunched by the watch")
@@ -1288,9 +1417,15 @@ def run_state(
     given up only when its last attempt is not live."""
     listing = _list(client, base)
     manifests = _manifests(client, listing)
-    if not manifests:
+    planned = _planned(client, base) if f"{base}/{PLANNED_FILE_NAME}" in listing else []
+    if not manifests and not planned:
         return [], "empty"
     rows, open_, bad = [], False, False
+    # A challenger planned but never launched (refused, or the launch stopped before it) is not merged.
+    for prefix in planned:
+        if _manifest_key(prefix) not in listing:
+            bad = True
+            rows.append((prefix, "not launched", f"s3://{BUCKET}/{prefix}/"))
     events = _pass_events(edito)
     for key, manifest, _launched_at in manifests:
         challenger = key.rsplit("/", 1)[0]
@@ -1300,7 +1435,7 @@ def run_state(
         if merged in listing or (not sharded and not unfinished):
             rows.append((challenger, "merged", f"s3://{BUCKET}/{challenger}/merged/"))
             continue
-        failed = [job["name"] for job in unfinished if _shard_failed(listing, job)]
+        failed = [job["name"] for job in unfinished if _shard_failed(listing, job, client)]
         spent = [
             f"{job['name']} ({reason})"
             for job in unfinished
@@ -1374,7 +1509,8 @@ def _set_output(name: str, value: str) -> None:
 
 def _run_deadline(client, base: str, max_runtime_hours: str | float = "") -> float | None:
     """The time after which the watch stops: the first launch of the run plus its job runtime (or
-    ``max_runtime_hours`` when larger, so a later watch can extend it) and one hour; None with no manifest."""
+    ``max_runtime_hours`` when larger, so a later watch can extend it, else ``DEFAULT_DEADLINE_HOURS``) and one hour;
+    None with no manifest."""
     manifests = _manifests(client, _list(client, base))
     if not manifests:
         return None
@@ -1384,7 +1520,8 @@ def _run_deadline(client, base: str, max_runtime_hours: str | float = "") -> flo
         for _key, manifest, _ in manifests
         for job in manifest["jobs"]
     )
-    hours = max(hours, float(max_runtime_hours or 0))
+    # An unset deadline leaves room for quota queues: at least DEFAULT_DEADLINE_HOURS.
+    hours = max(hours, float(max_runtime_hours) if max_runtime_hours else DEFAULT_DEADLINE_HOURS)
     return first + 3600 * (hours + 1)
 
 
@@ -1401,21 +1538,26 @@ def _take_lease(client, base: str, owner: str, seconds: float) -> bool:
     key = f"{base}/{WATCH_LEASE_FILE_NAME}"
     body = json.dumps({"owner": owner, "expires": time.time() + seconds}).encode()
     try:
-        lease = json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+        response = client.get_object(Bucket=BUCKET, Key=key)
+        lease, etag = json.loads(response["Body"].read()), response.get("ETag")
     except Exception:  # noqa: BLE001 (no lease yet)
-        lease = None
+        lease, etag = None, None
     if lease and lease.get("owner") == owner:
         client.put_object(Bucket=BUCKET, Key=key, Body=body)
         return True
     if lease and float(lease.get("expires", 0)) > time.time():
         return False
     if lease:
-        client.delete_object(Bucket=BUCKET, Key=key)
+        # Only the expired lease read above is deleted: a lease another watcher took meanwhile has another ETag.
+        try:
+            client.delete_object(Bucket=BUCKET, Key=key, **({"IfMatch": etag} if etag else {}))
+        except Exception:  # noqa: BLE001 (another watcher replaced it first)
+            return False
     try:
         client.put_object(Bucket=BUCKET, Key=key, Body=body, IfNoneMatch="*")
+        return json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read()).get("owner") == owner
     except Exception:  # noqa: BLE001 (another watcher took it first)
         return False
-    return True
 
 
 def _release_lease(client, base: str, owner: str) -> None:
@@ -1448,7 +1590,8 @@ def watch(arguments: argparse.Namespace) -> None:
             client = client or _s3_client()
             edito = edito or Edito(arguments.project, arguments.region)
             deadline = deadline or _run_deadline(client, base, getattr(arguments, "max_runtime_hours", ""))
-            rows, state = run_state(client, edito, base, cap, start_cap)
+            view = _PassView(edito)
+            rows, state = run_state(client, view, base, cap, start_cap)
             if state != "open":
                 ending = state
             elif time.time() > deadline:
@@ -1456,7 +1599,7 @@ def watch(arguments: argparse.Namespace) -> None:
             elif stop - time.monotonic() < pass_seconds:
                 pass
             elif _take_lease(client, base, owner, interval + pass_seconds):
-                failures = _resume_pass(arguments, client, edito, base, watch_cap=cap, start_cap=start_cap)
+                failures = _resume_pass(arguments, client, view, base, watch_cap=cap, start_cap=start_cap)
                 if failures:
                     _warn("not started yet, the next pass checks them again: " + "; ".join(failures))
             else:

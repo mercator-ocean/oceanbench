@@ -38,6 +38,25 @@ LOG_TAIL_LINES = 500
 # Under the challenger prefix: the shard that wins this claim merges the shards; a failed merge writes the other one.
 MERGE_CLAIM = "_MERGE_CLAIM"
 MERGE_FAILED = "_MERGE_FAILED"
+# A failed marker whose message starts with this tells a setup failure (git fetch, pip, S3 unreachable before the
+# computation): the watch relaunches such a shard under its start budget instead of giving it up.
+SETUP_FAILURE = "setup: "
+
+
+def heartbeat_prefix(mode: str, output_prefix: str) -> str:
+    """Where a job writes its heartbeat and diagnostics: its own folder for a shard, and for a merge or evaluate job
+    (whose output folder must hold only results) the sibling folder ``<output prefix>-heartbeat``."""
+    prefix = output_prefix.strip("/")
+    return prefix if mode == "shard" else f"{prefix}-heartbeat"
+
+
+def is_setup_failure(body: bytes) -> bool:
+    """Whether a failed marker records a setup failure (see ``SETUP_FAILURE``)."""
+    try:
+        message = str(json.loads(body or b"{}").get("message", ""))
+    except (json.JSONDecodeError, AttributeError, UnicodeDecodeError):
+        return False
+    return message.startswith(SETUP_FAILURE)
 
 
 def _s3_client():
@@ -251,12 +270,25 @@ def _attempt(name: str) -> tuple[str, int]:
     return (match.group(1), int(match.group(2))) if match else (name, 0)
 
 
+def _same_base(first: str, second: str) -> bool:
+    """Whether two attempt names without their -rN are one job's: equal, or equal but for the challenger, which a
+    longer -rN suffix shortens in the middle of the name (the start and the run id and shard tail stay whole)."""
+    if first == second:
+        return True
+    short, long_ = sorted((first, second), key=len)
+    head = next((index for index, (x, y) in enumerate(zip(short, long_)) if x != y), len(short))
+    tail = 0
+    while tail < len(short) - head and short[-1 - tail] == long_[-1 - tail]:
+        tail += 1
+    return head > 0 and tail > 0 and head + tail == len(short)
+
+
 def _earlier_attempt(writer: str, job_name: str) -> bool:
     """True when ``writer`` is an earlier attempt of the shard job ``job_name`` (same base name, lower -rN)."""
     if not writer or not job_name:
         return False
     (writer_base, writer_number), (base, number) = _attempt(writer), _attempt(job_name)
-    return writer_base == base and writer_number < number
+    return writer_number < number and _same_base(writer_base, base)
 
 
 def clear_shard_output(bucket: str, prefix: str, job_name: str = "") -> None:
@@ -421,7 +453,7 @@ def mark_failed_shard(message: str) -> None:
     if os.environ.get("MODE") != "shard" or not bucket or not prefix or not upload:
         return
     try:
-        put_marker(bucket, prefix, FAILED_MARKER, message)
+        put_marker(bucket, prefix, FAILED_MARKER, SETUP_FAILURE + message)
     except Exception as error:
         print(f"could not write the failed marker: {type(error).__name__}", file=sys.stderr)
 

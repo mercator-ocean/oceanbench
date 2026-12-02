@@ -400,6 +400,7 @@ class StageClock:
     job_start: float = field(default_factory=time.time)
     durations: list[tuple[str, int]] = field(default_factory=list)
     shard_done: bool = False
+    computing: bool = False
 
     @contextmanager
     def stage(self, name: str) -> Iterator[None]:
@@ -565,12 +566,15 @@ def upload_diagnostics(
 
 @contextmanager
 def _heartbeat(settings: JobSettings, paths: JobPaths | None = None, clock=None) -> Iterator[None]:
-    """While a shard job runs, rewrite its heartbeat marker every few minutes: ``launch.py report`` takes a shard whose
-    heartbeat stopped for a dead one (killed before it could write the failed marker) and suggests ``resume``. Each
-    beat also uploads the diagnostics of the attempt, so a job killed mid-run leaves its last step and memory."""
-    if settings.mode != "shard" or not settings.output_bucket:
+    """While a job runs, rewrite its heartbeat marker every few minutes: ``launch.py report`` takes a shard whose
+    heartbeat stopped for a dead one (killed before it could write the failed marker) and suggests ``resume``, and the
+    watch tells a dead merge or evaluate job from a live one by it. Each beat also uploads the diagnostics of the
+    attempt, so a job killed mid-run leaves its last step and memory. A merge or evaluate job writes both under
+    ``<output prefix>-heartbeat`` (``edito_job.heartbeat_prefix``), so that its output folder holds only results."""
+    if settings.mode not in ("shard", "merge", "evaluate") or not settings.output_bucket:
         yield
         return
+    settings = replace(settings, output_prefix=edito_job.heartbeat_prefix(settings.mode, settings.output_prefix))
     stop = threading.Event()
     history: list[str] = []
 
@@ -613,6 +617,7 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
         _require(len(set(commits.values())) <= 1, f"the shards were built from different commits: {commits}")
     if settings.mode == "shard" and settings.output_bucket:
         edito_job.clear_shard_output(settings.output_bucket, settings.output_prefix, settings.job_name)
+    clock.computing = True
     with _heartbeat(settings, paths, clock):
         _compute_and_upload(settings, paths, clock, environment)
     _mark_shard(settings, edito_job.DONE_MARKER, settings.commit)
@@ -672,7 +677,8 @@ def merge_if_last(settings: JobSettings, paths: JobPaths, clock: StageClock, env
     try:
         with clock.stage("check S3 destination of the merge"):
             edito_job.check_destination(merge.output_bucket, merge.output_prefix, merge.overwrite)
-        _compute_and_upload(merge, merge_paths, clock, environment)
+        with _heartbeat(merge, merge_paths, clock):
+            _compute_and_upload(merge, merge_paths, clock, environment)
     except (Exception, SystemExit) as error:
         try:
             edito_job.put_marker(
@@ -716,13 +722,30 @@ def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageCloc
             log(f"results in s3://{settings.output_bucket}/{settings.output_prefix}/")
 
 
+def _setup_failure(error: BaseException, clock=None) -> bool:
+    """A network or S3 error before the computation began: transient, so the watch may relaunch the shard."""
+    if clock is not None and clock.computing:
+        return False
+    return isinstance(error, (OSError, ConnectionError)) or type(error).__module__.startswith(("botocore", "boto3"))
+
+
 def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException, clock=None) -> None:
     """Tell the sibling shards and report; not when the destination check refused, since the prefix belongs to another
-    run, nor when the shard was already done (merge failed or an S3 error while checking the siblings)."""
+    run, nor when the shard was already done (merge failed or an S3 error while checking the siblings). A setup
+    failure is marked as such (``edito_job.SETUP_FAILURE``). A ``MODE=merge`` job that fails writes ``_MERGE_FAILED``
+    next to the merge claim, as the merge run by the last shard does."""
     if stage == "check S3 destination" or isinstance(error, MergeFailed) or (clock is not None and clock.shard_done):
         return
+    setup = edito_job.SETUP_FAILURE if _setup_failure(error, clock) else ""
     try:
-        _mark_shard(settings, edito_job.FAILED_MARKER, f"failed in stage {stage}: {type(error).__name__}")
+        if settings.mode == "merge" and settings.output_bucket:
+            edito_job.put_marker(
+                settings.output_bucket,
+                str(PurePosixPath(settings.output_prefix).parent),
+                edito_job.MERGE_FAILED,
+                f"failed in stage {stage}: {type(error).__name__}",
+            )
+        _mark_shard(settings, edito_job.FAILED_MARKER, f"{setup}failed in stage {stage}: {type(error).__name__}")
     except Exception as marker_error:
         log(f"could not write the failed marker: {type(marker_error).__name__}")
 
