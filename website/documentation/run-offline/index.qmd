@@ -39,7 +39,7 @@ To evaluate a region, give both commands the same region, with `--region`, `--re
 `oceanbench stage` writes these datasets to the stage directory:
 
 -   the reference datasets, GLORYS reanalysis and GLO12 analysis
--   the observations used by the Class IV scores
+-   the observations used by the Class IV scores, including the SWOT wide-swath altimetry
 -   the mean dynamic topography used to compare sea level with observations
 -   the OceanBench ocean mask
 -   the challenger forecasts, when the challenger file uses one of the challenger datasets provided by OceanBench
