@@ -526,7 +526,7 @@ def test_a_timeout_marks_the_shard_relaunchable_not_an_evaluation_failure(monkey
     job_runner._mark_failed_shard(_shard(2, tmp_path), "evaluate shard", error, clock)
     body = json.dumps({"message": messages[0]}).encode()
     assert messages[0].startswith(edito_job.TIMEOUT_FAILURE)
-    assert edito_job.is_timeout_failure(body) and edito_job.is_setup_failure(body)
+    assert edito_job.is_timeout_failure(body) and not edito_job.is_setup_failure(body)
     assert not edito_job.is_timeout_failure(json.dumps({"message": "setup: failed"}).encode())
 
 
@@ -568,7 +568,7 @@ def test_the_memory_alert_follows_the_pod_limit(tmp_path):
     (tmp_path / "memory.max").write_text("max\n")
     assert memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
     (tmp_path / "memory.max").write_text(f"{28 * 2**30}\n")
-    assert memory_monitor.alert_bytes(0, tmp_path) == int(28 * 2**30 * 0.9)
+    assert memory_monitor.alert_bytes(0, tmp_path) == int(28 * 2**30 * 0.8)
 
 
 def test_a_missing_main_file_is_a_visible_warning(monkeypatch, tmp_path):

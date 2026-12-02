@@ -12,11 +12,10 @@ from collections.abc import Callable
 
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.start_date_selection import selected_first_day_datetimes
-from oceanbench.core.dataset_utils import LEAD_DAYS_COUNT, chunked_by_field
+from oceanbench.core.dataset_utils import LEAD_DAYS_COUNT
 from oceanbench.core.remote_http import (
     open_field_multizarr,
     open_field_zarr,
-    remote_zarr_store,
     require_remote_dataset_dimensions,
 )
 from oceanbench.core.runtime_configuration import current_runtime_configuration
@@ -63,9 +62,7 @@ def _open_glo12_forecast_week(first_day_datetime: datetime) -> xarray.Dataset:
     forecast_url = _glo12_dataset_path(first_day_datetime)
     forecast_week_dataset = xarray.merge(
         [
-            chunked_by_field(
-                xarray.open_zarr(remote_zarr_store(forecast_url), group=variable_name, consolidated=True, chunks=None)
-            )[[variable_name]]
+            open_field_zarr(forecast_url, group=variable_name, consolidated=True)[[variable_name]]
             for variable_name in _GLO12_FORECAST_VARIABLE_NAMES
         ]
     ).isel(time=slice(0, LEAD_DAYS_COUNT))

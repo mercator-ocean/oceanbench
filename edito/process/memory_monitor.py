@@ -66,7 +66,7 @@ def _statistics(path: Path | None) -> dict[str, int]:
 
 
 # Without MEMORY_ALERT_GB, the alert is this fraction of the pod memory limit, or FALLBACK_ALERT_BYTES with no limit.
-ALERT_FRACTION_OF_LIMIT = 0.9
+ALERT_FRACTION_OF_LIMIT = 0.8
 FALLBACK_ALERT_BYTES = 20 * 10**9
 
 

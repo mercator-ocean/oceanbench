@@ -51,3 +51,18 @@ def test_no_challenger_or_reference_opening_sets_its_own_chunks():
         text = (ROOT / module).read_text()
         assert not re.search(r"chunks=(?!None\b)", text), module
         assert "FIELD_CHUNKS" not in text, module
+
+
+def test_a_chunk_above_the_bound_is_split_along_latitude_in_stored_tiles(tmp_path, monkeypatch):
+    import oceanbench.core.dataset_utils as dataset_utils
+
+    opened = _stored(tmp_path, (1, 6, 2, 10))
+    monkeypatch.setattr(dataset_utils, "MAXIMUM_CHUNK_BYTES", 6 * 4 * 10 * 8)
+    assert field_chunks(opened.thetao) == {"time": 1, "depth": 6, "latitude": 4, "longitude": -1}
+    monkeypatch.setattr(dataset_utils, "MAXIMUM_CHUNK_BYTES", 1)
+    assert field_chunks(opened.thetao)["latitude"] == 2
+
+
+def test_point_observations_only_use_automatic_chunks():
+    text = (ROOT / "oceanbench/core/references/observations.py").read_text()
+    assert not re.search(r"chunks=(?!None\b|\"auto\")", text)

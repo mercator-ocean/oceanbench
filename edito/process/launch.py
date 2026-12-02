@@ -23,6 +23,7 @@ GitHub Actions the access token is masked as soon as it is received.
 """
 
 import argparse
+import calendar
 import json
 import os
 import re
@@ -41,8 +42,11 @@ from edito_job import (  # noqa: E402
     FAILED_MARKER,
     HEARTBEAT_MARKER,
     MERGE_CLAIM,
+    MAX_SERVICE_NAME_LENGTH,
     MERGE_FAILED,
+    SETUP_FAILURE,
     STALE_HEARTBEAT_MINUTES,
+    TIMEOUT_FAILURE,
     _key_exists,
     _last_modified,
     _s3_client,
@@ -52,6 +56,7 @@ from edito_job import (  # noqa: E402
     is_setup_failure,
     is_timeout_failure,
     last_trace,
+    marker_message,
     shard_sizes,
 )
 
@@ -64,8 +69,13 @@ BUCKET = "oceanbench-bucket"
 SERVICES_FILE_NAME = "_services.json"
 CLAIM_FILE_NAME = "_LAUNCH_CLAIM"
 PLANNED_FILE_NAME = "_planned.json"
-# The watch deadline when max_runtime_hours is not given: first launch plus this, plus 1 h.
+# The run deadline when deadline_hours is not given: first launch plus this, plus 1 h. It is separate from the
+# per-job time limit (max_runtime_hours, 12 h when empty), so queues for quota leave room to relaunch.
 DEFAULT_DEADLINE_HOURS = 48.0
+# The per-job time limit when max_runtime_hours is empty.
+DEFAULT_JOB_HOURS = 12
+# Wait before re-reading a lease just written, so that of two watchers writing it at once only the last one holds it.
+LEASE_SETTLE_SECONDS = 2.0
 JOB_CPU = "7200m"
 JOB_MEMORY = "28Gi"
 JOB_CPU_COUNT = 7.2
@@ -128,7 +138,6 @@ START_DATES = tuple(
     )
 )
 QUICK_TEST_START_COUNT = 4
-MAX_SERVICE_NAME_LENGTH = 50
 MAX_JOB_PREFIX_LENGTH = 12
 # Minutes of evaluation per start date in one 7.2 CPU job, global region, read from S3 without staging. Measured from
 # the step markers of the full-year t10 run of 2026-12-01 (range over its shards): glo12 5.5 to 8.0, langya 26 to 39,
@@ -178,6 +187,9 @@ MAX_WATCH_RELAUNCHES = 4
 # EDITO-side failures (sandbox, mount, DNS, OutOfcpu on a new node) that cost nothing but a pod, so a larger budget,
 # bounded anyway by the run deadline.
 MAX_START_RELAUNCHES = 10
+# Relaunches of a job whose failed marker records a setup failure (network or S3 before the computation). The same
+# message twice means a deterministic cause (wrong commit, pip conflict): the watch stops at once and reports it.
+MAX_SETUP_RELAUNCHES = 2
 WATCH_LEASE_FILE_NAME = "_WATCH_LEASE"
 # A watch pass starts only if this margin plus --max-start-minutes is left before --for-minutes ends.
 WATCH_MARGIN_MINUTES = 5.0
@@ -466,7 +478,7 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
         shard_count = int(text) if text not in ("", "auto") else auto_count
         sizes = shard_sizes(len(start_dates), shard_count)
         hours = max(sizes) * minutes_per_start(challenger) / 60 + SHARD_OVERHEAD_HOURS
-        if hours > float(arguments.max_runtime_hours or 12):
+        if hours > float(arguments.max_runtime_hours or DEFAULT_JOB_HOURS):
             sys.exit(
                 f"{challenger} in {len(sizes)} shard(s) needs about {hours:.0f} h per job, over"
                 f" max_runtime_hours={arguments.max_runtime_hours}: choose more shards (auto gives {auto_count})"
@@ -477,7 +489,7 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             "CHALLENGER": challenger,
             "REGION": region,
             "OUTPUT_BUCKET": BUCKET,
-            "MAX_RUNTIME_HOURS": arguments.max_runtime_hours,
+            "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
             **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
         }
         mld_store = getattr(arguments, "mld_store", DEFAULT_MLD_STORE).strip()
@@ -617,7 +629,6 @@ def launch(arguments: argparse.Namespace) -> None:
         )
     existing = {service.get("id") for service in edito.services()}
     launched, refused, claimed = [], [], []
-    _add_planned(client, _dev_prefix(arguments.output_prefix), [entry["prefix"] for entry in challengers])
 
     def write_manifests() -> None:
         for entry in claimed:
@@ -632,6 +643,8 @@ def launch(arguments: argparse.Namespace) -> None:
             if not _claim(client, entry["prefix"], arguments.run_id):
                 refused.append((entry["challenger"], f"s3://{BUCKET}/{entry['prefix']}/ is not empty or claimed"))
                 continue
+            # Planned once claimed: a prefix that another run holds never enters this run's list.
+            _add_planned(client, _dev_prefix(arguments.output_prefix), [entry["prefix"]])
             # Until its PUT, a job never reached EDITO: if the launch stops, the watch launches it under its own name.
             for job in entry["jobs"]:
                 job["state"] = LAUNCH_FAILED
@@ -947,9 +960,9 @@ def report(arguments: argparse.Namespace) -> None:
         header += "Failed shards: " + ", ".join(f"`{key}`" for key in failed) + "\n\n"
         if timed_out:
             header += (
-                "**Timed out at MAX_RUNTIME_HOURS** (not an evaluation failure, relaunched by resume): "
+                "**Timed out at MAX_RUNTIME_HOURS** (not an evaluation failure, not relaunched at the same size): "
                 + ", ".join(f"`{key}`" for key in timed_out)
-                + ". Next run: more shards or a larger max_runtime_hours.\n\n"
+                + ". timeout: rerun with more shards.\n\n"
             )
     not_compared = [key for key, section in zip(keys, sections) if NOT_COMPARED in section]
     if not_compared:
@@ -1101,7 +1114,7 @@ def _went_stale(client, job: dict) -> bool:
     key = f"{folder}/diagnostics/{job['name']}/heartbeat.txt"
     try:
         lines = client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode(errors="replace").splitlines()
-        when = time.mktime(time.strptime(lines[-1].split("\t")[0], "%Y-%m-%dT%H:%M:%SZ")) - time.timezone
+        when = calendar.timegm(time.strptime(lines[-1].split("\t")[0], "%Y-%m-%dT%H:%M:%SZ"))
     except Exception:  # noqa: BLE001 (no history read: no evidence)
         return False
     return time.time() - when > STALE_HEARTBEAT_MINUTES * 60
@@ -1227,6 +1240,35 @@ def _timed_out(client, key: str) -> bool:
         return False
 
 
+def _marker_text(client, key: str) -> str:
+    """The message of the failed marker at ``key`` ('' when unread)."""
+    if client is None:
+        return ""
+    try:
+        return marker_message(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+    except Exception:  # noqa: BLE001 (unread)
+        return ""
+
+
+def _setup_stop(message: str, seen: list[str]) -> str:
+    """Why a setup failure with ``message`` is not relaunched given the messages of those already relaunched, or ''."""
+    if message in seen:
+        return f"the same setup failure again, deterministic (wrong commit, pip conflict?): {message}"
+    if len(seen) >= MAX_SETUP_RELAUNCHES:
+        return f"after {MAX_SETUP_RELAUNCHES} relaunches of setup failures, last: {message}"
+    return ""
+
+
+def _failed_key(job: dict) -> str:
+    """Where the job writes its failed marker: a shard in its prefix, a merge job next to the merge claim."""
+    mode = job["inputs"].get("MODE")
+    if mode == "shard":
+        return f"{job['inputs']['OUTPUT_PREFIX']}/{FAILED_MARKER}"
+    if mode == "merge":
+        return f"{job['success_key'].rsplit('/merged/', 1)[0]}/{MERGE_FAILED}"
+    return ""
+
+
 def _merge_to_resume(listing: dict[str, float], client, manifest: dict, manifest_key: str) -> str:
     """Why the merge of a sharded challenger must run again ('stalled' or 'failed'), or '' when it must not: every
     shard is done, there is no merged comparison, no merge job is in the manifest (resume relaunches that one as any
@@ -1244,7 +1286,12 @@ def _merge_to_resume(listing: dict[str, float], client, manifest: dict, manifest
     # The job runner writes the merge failed marker next to the merge claim, in the challenger prefix.
     failed = f"{challenger}/{MERGE_FAILED}"
     if failed in listing:
-        return "stalled" if _setup_failed(client, failed) else "failed"
+        message = _marker_text(client, failed)
+        if message.startswith(TIMEOUT_FAILURE):
+            return "timeout"
+        if message.startswith(SETUP_FAILURE) and not _setup_stop(message, manifest.get("merge_setup_failures", [])):
+            return "setup"
+        return "failed"
     now, stale = time.time(), STALE_HEARTBEAT_MINUTES * 60
     claim = listing.get(f"{challenger}/{MERGE_CLAIM}")
     if claim is not None:
@@ -1314,17 +1361,14 @@ def resume(arguments: argparse.Namespace) -> None:
 
 
 def _shard_failed(listing: dict[str, float], job: dict, client=None) -> bool:
-    """Whether the job failed inside the evaluation: a shard with its failed marker, or a merge job whose merge
-    failed. A job that died before its process (or was killed) has no marker, and a marker that records a setup
-    failure (read with ``client``) does not count: such a job is relaunched under the start budget."""
-    mode = job["inputs"].get("MODE")
-    if mode == "shard":
-        key = f"{job['inputs']['OUTPUT_PREFIX']}/{FAILED_MARKER}"
-    elif mode == "merge":
-        key = f"{job['success_key'].rsplit('/merged/', 1)[0]}/{MERGE_FAILED}"
-    else:
+    """Whether the job failed for good: a shard with its failed marker, or a merge job whose merge failed, a timeout
+    included (the same size would time out again). A job that died before its process (or was killed) has no marker,
+    and a marker that records a setup failure (read with ``client``) does not count until ``_setup_stop`` stops it."""
+    key = _failed_key(job)
+    if not key or key not in listing:
         return False
-    return key in listing and not _setup_failed(client, key)
+    message = _marker_text(client, key) if client is not None else ""
+    return not message.startswith(SETUP_FAILURE) or bool(_setup_stop(message, job.get("setup_failures", [])))
 
 
 def _resume_pass(
@@ -1374,16 +1418,19 @@ def _resume_pass(
                 trace = _trace(client, job)
                 if trace:
                     print(f"{job['name']}: {trace}")
-                if watch_cap is not None and _shard_failed(listing, job, client):
-                    _warn(f"{job['name']}: failed inside the evaluation (failed marker), not relaunched")
-                    continue
-                if job["inputs"].get("MODE") == "shard" and _timed_out(
-                    client, f"{job['inputs']['OUTPUT_PREFIX']}/{FAILED_MARKER}"
-                ):
+                failed_key = _failed_key(job)
+                message = _marker_text(client, failed_key) if failed_key in listing else ""
+                if message.startswith(TIMEOUT_FAILURE):
                     _warn(
-                        f"{job['name']}: TIMED OUT at MAX_RUNTIME_HOURS (not an evaluation failure), relaunched; "
-                        "next run: more shards or a larger max_runtime_hours"
+                        f"{job['name']}: timeout: rerun with more shards (stopped at MAX_RUNTIME_HOURS), not relaunched"
                     )
+                    continue
+                if watch_cap is not None and _shard_failed(listing, job, client):
+                    stop = (
+                        _setup_stop(message, job.get("setup_failures", [])) if message.startswith(SETUP_FAILURE) else ""
+                    )
+                    _warn(f"{job['name']}: {stop or 'failed inside the evaluation (failed marker)'}, not relaunched")
+                    continue
                 started = _attempt_started(client, job, manifest)
                 spent = _budget_spent(client, job, manifest, watch_cap, start_cap) if watch_cap is not None else ""
                 if spent:
@@ -1391,6 +1438,11 @@ def _resume_pass(
                     continue
                 if not _delete_old(edito, client, job, observed):
                     continue
+                if message.startswith(SETUP_FAILURE):
+                    job["setup_failures"] = [*job.get("setup_failures", []), message]
+                if job["inputs"].get("MODE") == "merge" and failed_key in listing:
+                    # A stale merge failed marker would end the run while the relaunched merge computes.
+                    client.delete_object(Bucket=BUCKET, Key=failed_key)
                 _wave_pause(arguments, len(relaunched))
                 try:
                     if _relaunch(edito, job) and watch_cap is not None:
@@ -1403,14 +1455,23 @@ def _resume_pass(
                     relaunched.append(job)
             why = "" if changed else _merge_to_resume(listing, client, manifest, key)
             challenger = key.rsplit("/", 1)[0]
+            if why == "timeout":
+                _warn(f"{challenger}: timeout: rerun with more shards (the merge stopped at MAX_RUNTIME_HOURS)")
+                why = ""
             if why == "failed" and watch_cap is not None:
-                _warn(f"{challenger}: the merge failed (failed marker), not relaunched by the watch")
+                message = _marker_text(client, f"{challenger}/{MERGE_FAILED}")
+                stop = _setup_stop(message, manifest.get("merge_setup_failures", []))
+                detail = stop if message.startswith(SETUP_FAILURE) else "the merge failed (failed marker)"
+                _warn(f"{challenger}: {detail}, not relaunched by the watch")
                 why = ""
             if why and _key_exists(client, BUCKET, f"{challenger}/merged/{COMPARISON_FILE_NAME}"):
                 print(f"{challenger}: merged since the listing, left alone")
                 why = ""
             if why:
-                if why == "failed":
+                if why == "setup":
+                    message = _marker_text(client, f"{challenger}/{MERGE_FAILED}")
+                    manifest["merge_setup_failures"] = [*manifest.get("merge_setup_failures", []), message]
+                if why in ("failed", "setup"):
                     client.delete_object(Bucket=BUCKET, Key=f"{challenger}/{MERGE_FAILED}")
                 shard = next(job for job in manifest["jobs"] if job["inputs"].get("MODE") == "shard")
                 prefix, name, run_id, _suffix = shard.get("name_parts") or ["", "", "", ""]
@@ -1482,7 +1543,12 @@ def run_state(
         ]
         spent_names = {job["name"] for job in unfinished if any(text.startswith(job["name"] + " (") for text in spent)}
         ended = [*failed, *spent_names]
-        merge_failed = sharded and not unfinished and f"{challenger}/{MERGE_FAILED}" in listing
+        merge_failed = (
+            sharded
+            and not unfinished
+            and f"{challenger}/{MERGE_FAILED}" in listing
+            and _merge_to_resume(listing, client, manifest, key) in ("failed", "timeout")
+        )
         if merge_failed or (
             unfinished
             and len(ended) == len(unfinished)
@@ -1513,8 +1579,8 @@ WATCH_ENDINGS = {
     "ended": "The run has ended, but not every challenger merged: see the table. Action `resume` relaunches by hand"
     " the jobs the watch gave up or that failed.",
     "empty": "No run under this output prefix (no `_services.json`): check the output prefix, or the launch log.",
-    "deadline": "The run is past its deadline (first launch plus max_runtime_hours plus 1 h) with jobs unfinished:"
-    " see the table. To go on, run action `watch` on this output prefix with a larger max_runtime_hours.",
+    "deadline": "The run is past its deadline (first launch plus deadline_hours, 48 h by default, plus 1 h) with jobs"
+    " unfinished: see the table. To go on, run action `watch` on this output prefix with a larger deadline_hours.",
     "handover": "This part of the watch reached its time: the next part goes on.",
     "time": "The last part of the watch reached its time with jobs unfinished: run action `watch` on this output"
     " prefix to go on.",
@@ -1544,21 +1610,14 @@ def _set_output(name: str, value: str) -> None:
             output.write(f"{name}={value}\n")
 
 
-def _run_deadline(client, base: str, max_runtime_hours: str | float = "") -> float | None:
-    """The time after which the watch stops: the first launch of the run plus its job runtime (or
-    ``max_runtime_hours`` when larger, so a later watch can extend it, else ``DEFAULT_DEADLINE_HOURS``) and one hour;
-    None with no manifest."""
+def _run_deadline(client, base: str, deadline_hours: str | float = "") -> float | None:
+    """The time after which the watch stops: the first launch of the run plus ``deadline_hours`` (else
+    ``DEFAULT_DEADLINE_HOURS``) and one hour; None with no manifest. The per-job time limit does not set it."""
     manifests = _manifests(client, _list(client, base))
     if not manifests:
         return None
     first = min(float(manifest.get("launched_at") or launched_at) for _key, manifest, launched_at in manifests)
-    hours = max(
-        float(job["inputs"].get("MAX_RUNTIME_HOURS") or 12)
-        for _key, manifest, _ in manifests
-        for job in manifest["jobs"]
-    )
-    # An unset deadline leaves room for quota queues: at least DEFAULT_DEADLINE_HOURS.
-    hours = max(hours, float(max_runtime_hours) if max_runtime_hours else DEFAULT_DEADLINE_HOURS)
+    hours = float(deadline_hours) if deadline_hours else DEFAULT_DEADLINE_HOURS
     return first + 3600 * (hours + 1)
 
 
@@ -1568,33 +1627,51 @@ def _watcher_id() -> str:
     return f"github-{run}" if run else f"local-{os.getpid()}-{time.time():.0f}"
 
 
+def _precondition_failed(error: Exception) -> bool:
+    """Whether a put failed because its condition did not hold (another writer was first), not because the store
+    does not support the condition."""
+    code = str(getattr(error, "response", {}).get("Error", {}).get("Code", ""))
+    return code in ("PreconditionFailed", "412", "ConditionalRequestConflict", "409")
+
+
 def _take_lease(client, base: str, owner: str, seconds: float) -> bool:
-    """Take or renew the lease of the output prefix: only the holder relaunches jobs there. A lease held by another
-    watcher is taken only once expired. The lease object is created with ``If-None-Match: *``, so of two watchers
-    taking a free lease only one gets it."""
+    """Take or renew the lease of the output prefix: only the holder relaunches jobs there. The lease records its
+    owner and expiry; a lease held by another watcher is taken only once expired. It relies on no conditional
+    delete: an expired lease is overwritten, with ``If-None-Match: *`` after a delete when the store supports it,
+    with a plain put otherwise, and the watcher holds the lease only if a read after ``LEASE_SETTLE_SECONDS`` still
+    shows it as owner. Two watchers racing on an expired lease end with one owner (the last write), and an expired
+    lease can always be taken, so no lease is held forever."""
     key = f"{base}/{WATCH_LEASE_FILE_NAME}"
     body = json.dumps({"owner": owner, "expires": time.time() + seconds}).encode()
-    try:
-        response = client.get_object(Bucket=BUCKET, Key=key)
-        lease, etag = json.loads(response["Body"].read()), response.get("ETag")
-    except Exception:  # noqa: BLE001 (no lease yet)
-        lease, etag = None, None
+    lease = _read_lease(client, key)
+    if lease and lease.get("owner") != owner and float(lease.get("expires", 0)) > time.time():
+        return False
+    if lease and lease.get("owner") != owner:
+        try:
+            client.delete_object(Bucket=BUCKET, Key=key)
+        except Exception:  # noqa: BLE001 (already gone, or replaced: the put below settles it)
+            pass
     if lease and lease.get("owner") == owner:
         client.put_object(Bucket=BUCKET, Key=key, Body=body)
         return True
-    if lease and float(lease.get("expires", 0)) > time.time():
-        return False
-    if lease:
-        # Only the expired lease read above is deleted: a lease another watcher took meanwhile has another ETag.
-        try:
-            client.delete_object(Bucket=BUCKET, Key=key, **({"IfMatch": etag} if etag else {}))
-        except Exception:  # noqa: BLE001 (another watcher replaced it first)
-            return False
     try:
         client.put_object(Bucket=BUCKET, Key=key, Body=body, IfNoneMatch="*")
-        return json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read()).get("owner") == owner
-    except Exception:  # noqa: BLE001 (another watcher took it first)
-        return False
+    except Exception as error:  # noqa: BLE001
+        if _precondition_failed(error):
+            return False
+        # The store does not support the condition: plain put, then the read below decides.
+        client.put_object(Bucket=BUCKET, Key=key, Body=body)
+    if LEASE_SETTLE_SECONDS:
+        time.sleep(LEASE_SETTLE_SECONDS)
+    current = _read_lease(client, key)
+    return bool(current) and current.get("owner") == owner
+
+
+def _read_lease(client, key: str) -> dict | None:
+    try:
+        return json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+    except Exception:  # noqa: BLE001 (no lease, or unreadable: treated as free)
+        return None
 
 
 def _release_lease(client, base: str, owner: str) -> None:
@@ -1626,7 +1703,7 @@ def watch(arguments: argparse.Namespace) -> None:
         try:
             client = client or _s3_client()
             edito = edito or Edito(arguments.project, arguments.region)
-            deadline = deadline or _run_deadline(client, base, getattr(arguments, "max_runtime_hours", ""))
+            deadline = deadline or _run_deadline(client, base, getattr(arguments, "deadline_hours", ""))
             view = _PassView(edito)
             rows, state = run_state(client, view, base, cap, start_cap)
             if state != "open":
@@ -1716,7 +1793,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--evaluation-region", choices=("global", "ibi"), default="global")
         command.add_argument("--output-prefix", required=True)
         command.add_argument("--run-id", required=True)
-        command.add_argument("--max-runtime-hours", default="12")
+        command.add_argument("--max-runtime-hours", default="", help="per-job time limit in hours (empty: 12)")
         command.add_argument("--repository", default=DEFAULT_REPOSITORY)
         command.add_argument("--branch", default="main")
         command.add_argument("--commit", default="", help="the commit the jobs check out (default: branch head)")
@@ -1744,7 +1821,7 @@ def _parser() -> argparse.ArgumentParser:
         help="relaunches by the watch of a job whose attempts died before starting",
     )
     command.add_argument(
-        "--max-runtime-hours", default="", help="extends the run deadline when larger than the launch's runtime"
+        "--deadline-hours", default="", help="run deadline after the first launch (empty: DEFAULT_DEADLINE_HOURS)"
     )
     command.add_argument("--part", default="1", help="part of the watch (a GitHub job stops at 6 h)")
     command.add_argument("--parts", default="1", help="number of parts; only the last one ends red on its time")

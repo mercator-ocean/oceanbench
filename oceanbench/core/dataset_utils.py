@@ -85,8 +85,13 @@ LEAD_DAYS_COUNT = 10
 # Every challenger and reference is opened with one dask chunk per horizontal field (one variable, one day, one
 # depth): the native zarr tiles (512 x 2048 for the references, 640 x 1280 for the GLO12 forecasts, 256 x 512 for
 # LangYa, WenHai and XiHe) give many more dask tasks per start date, and tilings that differ between a challenger and
-# its reference make every comparison rechunk.
+# its reference make every comparison rechunk. Stored chunks that hold several days or depths are kept whole (GLONET
+# 2 days x 3 depths, GLO36v1 7 depths, the quarter degree references 10 days), so no stored chunk is read twice.
 HORIZONTAL_DIMENSIONS = ("latitude", "longitude", "lat", "lon")
+LATITUDE_DIMENSIONS = ("latitude", "lat")
+# Upper bound of one dask chunk; above it the field is split along latitude at the store's own latitude tiles.
+# The largest layout today is GLO36v1, 7 depths x 2041 x 4320 float32 = 247 MB.
+MAXIMUM_CHUNK_BYTES = 256 * 1024 * 1024
 
 
 def _stored_chunks(variable) -> dict[str, int]:
@@ -102,12 +107,21 @@ def _stored_chunks(variable) -> dict[str, int]:
 
 def field_chunks(variable) -> dict[str, int]:
     """One chunk per horizontal field; along any other dimension 1, unless the store's chunks hold several steps
-    there, in which case the store's chunk size, so that no stored chunk is read twice."""
+    there, in which case the store's chunk size, so that no stored chunk is read twice. A chunk larger than
+    ``MAXIMUM_CHUNK_BYTES`` is split along latitude in whole stored latitude tiles."""
     stored = _stored_chunks(variable)
-    return {
+    chunks = {
         name: -1 if name in HORIZONTAL_DIMENSIONS else max(1, min(stored.get(name, 1), variable.sizes[name]))
         for name in variable.dims
     }
+    sizes = [variable.sizes[name] if size == -1 else size for name, size in chunks.items()]
+    chunk_bytes = int(numpy.prod(sizes)) * variable.dtype.itemsize
+    latitude = next((name for name in variable.dims if name in LATITUDE_DIMENSIONS), None)
+    if chunk_bytes > MAXIMUM_CHUNK_BYTES and latitude is not None:
+        tile = max(1, min(stored.get(latitude, 1), variable.sizes[latitude]))
+        rows_allowed = max(1, MAXIMUM_CHUNK_BYTES * variable.sizes[latitude] // chunk_bytes)
+        chunks[latitude] = min(variable.sizes[latitude], max(tile, rows_allowed // tile * tile))
+    return chunks
 
 
 def chunked_by_field(dataset):

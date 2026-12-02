@@ -19,6 +19,11 @@ import edito_job  # noqa: E402
 import launch  # noqa: E402
 
 
+@pytest.fixture(autouse=True)
+def _no_lease_settle(monkeypatch):
+    monkeypatch.setattr(launch, "LEASE_SETTLE_SECONDS", 0)
+
+
 def _plan(**arguments):
     defaults = {"challengers": "glo12", "shards": "auto", "scope": "year", "output_prefix": "dev/benchmark/test"}
     defaults["max_runtime_hours"] = "12"
@@ -789,15 +794,95 @@ def test_a_setup_failure_marker_is_relaunched_under_the_start_budget(monkeypatch
     assert edito.put_names == []
 
 
-def test_a_timed_out_shard_is_relaunched_and_reported(monkeypatch, capsys):
+def test_a_timed_out_shard_is_reported_not_relaunched(monkeypatch, capsys):
     now = launch.time.time()
     entry, s3, manifest_key = _resume_bucket(now)
     prefix = entry["jobs"][1]["inputs"]["OUTPUT_PREFIX"]
     del s3.objects[f"{prefix}/_SHARD_HEARTBEAT"]
     s3.objects[f"{prefix}/_SHARD_FAILED"] = json.dumps({"message": "timeout: failed in stage x: TimeoutError"}).encode()
+    for watch_cap in (launch.MAX_WATCH_RELAUNCHES, None):
+        edito = _PutEdito()
+        _pass(monkeypatch, s3, edito, watch_cap)
+        assert edito.put_names == [] and not _shard_2(s3, manifest_key)["name"].endswith("-r1")
+        assert "timeout: rerun with more shards" in capsys.readouterr().out
+    rows, state = launch.run_state(s3, _StubEdito(), "dev/benchmark/test")
+    assert state == "ended" and "failed" in rows[0][1]
+
+
+def _setup_marker(s3, prefix, message):
+    s3.objects[f"{prefix}/_SHARD_FAILED"] = json.dumps({"message": f"setup: {message}"}).encode()
+
+
+def test_a_repeated_setup_failure_stops_at_once(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    prefix = entry["jobs"][1]["inputs"]["OUTPUT_PREFIX"]
+    del s3.objects[f"{prefix}/_SHARD_HEARTBEAT"]
+    _setup_marker(s3, prefix, "failed in stage pip install: CalledProcessError")
     _pass(monkeypatch, s3, _PutEdito())
     assert _shard_2(s3, manifest_key)["name"].endswith("-r1")
-    assert "TIMED OUT at MAX_RUNTIME_HOURS" in capsys.readouterr().out
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito)
+    assert edito.put_names == []
+    rows, state = launch.run_state(s3, _StubEdito(), "dev/benchmark/test")
+    assert state == "ended"
+
+
+def test_setup_failures_are_relaunched_twice_at_most(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    prefix = entry["jobs"][1]["inputs"]["OUTPUT_PREFIX"]
+    del s3.objects[f"{prefix}/_SHARD_HEARTBEAT"]
+    for attempt in range(launch.MAX_SETUP_RELAUNCHES + 1):
+        _setup_marker(s3, prefix, f"failed in stage clone: error {attempt}")
+        edito = _PutEdito()
+        _pass(monkeypatch, s3, edito)
+        assert bool(edito.put_names) == (attempt < launch.MAX_SETUP_RELAUNCHES)
+    assert len(_shard_2(s3, manifest_key)["setup_failures"]) == launch.MAX_SETUP_RELAUNCHES
+
+
+@pytest.mark.parametrize(
+    "message, relaunched",
+    [("setup: failed in stage fetch shards: EndpointConnectionError", True), ("timeout: x", False)],
+)
+def test_a_merge_setup_failure_is_relaunched_and_a_timeout_reported(monkeypatch, message, relaunched):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+    s3.objects[f"{entry['prefix']}/_MERGE_FAILED"] = json.dumps({"message": message}).encode()
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito)
+    assert bool(edito.put_names) == relaunched
+    assert (f"{entry['prefix']}/_MERGE_FAILED" not in s3.objects) == relaunched
+    if relaunched:
+        assert launch.read_manifest(s3, manifest_key)["merge_setup_failures"] == [message]
+
+
+def test_resume_of_a_merge_job_clears_its_stale_failed_marker(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
+    _resume(monkeypatch, s3)
+    failed = f"{entry['prefix']}/_MERGE_FAILED"
+    s3.objects[failed] = json.dumps({"message": "failed in stage merge: ValueError"}).encode()
+    ((job, _),) = _resume(monkeypatch, s3)
+    assert job["inputs"]["MODE"] == "merge" and job["name"].endswith("-r1")
+    assert failed not in s3.objects
+
+
+def test_went_stale_reads_the_heartbeat_time_as_utc(monkeypatch):
+    s3 = _StubS3()
+    job = {"name": "j", "inputs": {"MODE": "shard", "OUTPUT_PREFIX": "dev/x/shard-1"}}
+    key = f"{launch.heartbeat_prefix('shard', 'dev/x/shard-1')}/diagnostics/j/heartbeat.txt"
+    stamp = launch.time.strftime("%Y-%m-%dT%H:%M:%SZ", launch.time.gmtime(launch.time.time() - 60))
+    s3.objects[key] = f"{stamp}\tbeat".encode()
+    assert not launch._went_stale(s3, job)
+    monkeypatch.setattr(
+        launch.time,
+        "time",
+        lambda: launch.calendar.timegm(launch.time.strptime(stamp, "%Y-%m-%dT%H:%M:%SZ")) + 3600 * 24,
+    )
+    assert launch._went_stale(s3, job)
 
 
 def test_resume_saves_the_names_of_its_retries(monkeypatch):
@@ -1248,14 +1333,22 @@ def test_an_unreadable_shard_that_may_live_is_left_alone(monkeypatch, case):
     assert launch.run_state(s3, edito, "dev/benchmark/test")[1] == "open"
 
 
-def test_a_larger_max_runtime_hours_extends_the_deadline():
+def test_the_deadline_is_separate_from_the_job_time_limit():
     now = launch.time.time()
     entry, s3, _ = _resume_bucket(now)
     first = now - 4 * 3600
     assert launch._run_deadline(s3, "dev/benchmark/test") == first + 49 * 3600
-    assert launch._run_deadline(s3, "dev/benchmark/test", "1") == first + 13 * 3600
+    assert launch._run_deadline(s3, "dev/benchmark/test", "1") == first + 2 * 3600
     assert launch._run_deadline(s3, "dev/benchmark/test", "60") == first + 61 * 3600
-    assert "larger max_runtime_hours" in launch.WATCH_ENDINGS["deadline"]
+    assert "larger deadline_hours" in launch.WATCH_ENDINGS["deadline"]
+
+
+def test_the_workflow_leaves_both_time_limits_empty():
+    workflow = (Path(__file__).parents[1] / ".github/workflows/evaluate-on-edito.yml").read_text()
+    inputs = workflow.split("max_runtime_hours:", 1)[1]
+    assert "default: ''" in inputs.split("mld_store:", 1)[0]
+    assert "--max-runtime-hours" not in workflow.split("launch.py watch", 1)[1].split("\n", 1)[0]
+    assert '--deadline-hours "$DEADLINE_HOURS"' in workflow
 
 
 def test_the_merge_is_not_relaunched_once_it_has_merged_since_the_listing(monkeypatch):
@@ -1583,25 +1676,35 @@ def test_the_watch_and_report_show_the_last_trace_of_a_dead_shard(monkeypatch, t
     assert f"{job['name']}: last trace: attempt {job['name']}" in capsys.readouterr().out
 
 
+class _StoreError(Exception):
+    def __init__(self, code):
+        super().__init__(code)
+        self.response = {"Error": {"Code": code}}
+
+
 class _LeaseS3:
-    def __init__(self, lease, etag="old"):
-        self.lease, self.etag, self.deleted = lease, etag, []
+    """A store with no conditional delete; ``conditional_put`` False answers If-None-Match with NotImplemented."""
+
+    def __init__(self, lease, conditional_put=True):
+        self.lease, self.conditional_put, self.deleted = lease, conditional_put, []
 
     def get_object(self, Bucket, Key):
         if self.lease is None:
             raise KeyError(Key)
-        return {"Body": _Body(json.dumps(self.lease).encode()), "ETag": self.etag}
+        return {"Body": _Body(json.dumps(self.lease).encode())}
 
-    def delete_object(self, Bucket, Key, IfMatch=None):
-        if IfMatch != self.etag:
-            raise RuntimeError("PreconditionFailed")
+    def delete_object(self, Bucket, Key, **conditions):
+        if conditions:
+            raise _StoreError("NotImplemented")
         self.deleted.append(Key)
         self.lease = None
 
     def put_object(self, Bucket, Key, Body, IfNoneMatch=None):
+        if IfNoneMatch and not self.conditional_put:
+            raise _StoreError("NotImplemented")
         if IfNoneMatch and self.lease is not None:
-            raise RuntimeError("PreconditionFailed")
-        self.lease, self.etag = json.loads(Body), "new"
+            raise _StoreError("PreconditionFailed")
+        self.lease = json.loads(Body)
 
 
 class _Body:
@@ -1612,20 +1715,35 @@ class _Body:
         return self.data
 
 
-def test_an_expired_lease_is_deleted_only_if_unchanged():
-    expired = {"owner": "other", "expires": 0}
-    s3 = _LeaseS3(expired)
+@pytest.mark.parametrize("conditional_put", [True, False])
+def test_an_expired_lease_is_taken_without_a_conditional_delete(conditional_put):
+    s3 = _LeaseS3({"owner": "other", "expires": 0}, conditional_put)
     assert launch._take_lease(s3, "b", "me", 60) and s3.lease["owner"] == "me"
-    raced = _LeaseS3(expired)
-    original_get = raced.get_object
+    assert not launch._take_lease(s3, "b", "other", 60)
 
-    def get_then_replaced(**kwargs):
-        response = original_get(**kwargs)
-        raced.lease, raced.etag = {"owner": "third", "expires": launch.time.time() + 600}, "third"
-        return response
 
-    raced.get_object = get_then_replaced
-    assert not launch._take_lease(raced, "b", "me", 60) and raced.lease["owner"] == "third"
+def test_a_lease_written_by_another_watcher_at_the_same_time_is_not_held():
+    s3 = _LeaseS3({"owner": "other", "expires": 0}, conditional_put=False)
+    original_put = s3.put_object
+
+    def put_then_overwritten(**kwargs):
+        original_put(**kwargs)
+        s3.lease = {"owner": "third", "expires": launch.time.time() + 600}
+
+    s3.put_object = put_then_overwritten
+    assert not launch._take_lease(s3, "b", "me", 60) and s3.lease["owner"] == "third"
+
+
+def test_a_lease_taken_first_by_a_conditional_put_elsewhere_is_not_held():
+    s3 = _LeaseS3({"owner": "other", "expires": 0})
+    original_delete = s3.delete_object
+
+    def delete_then_taken(**kwargs):
+        original_delete(**kwargs)
+        s3.lease = {"owner": "third", "expires": launch.time.time() + 600}
+
+    s3.delete_object = delete_then_taken
+    assert not launch._take_lease(s3, "b", "me", 60) and s3.lease["owner"] == "third"
 
 
 class _CountingEdito:
@@ -1649,11 +1767,19 @@ def test_a_pass_reads_each_service_once_and_stops_retrying_after_an_error():
 
 
 def test_a_truncated_retry_name_is_still_an_earlier_attempt():
-    first = "ob-glo12-persistence-1-degree-run7-s3"
-    retry = "ob-glo12-persistence-1-degr-run7-s3-r1"
+    parts = ["ob-", "glo12_persistence_1_degree", "20260101123456-7", "s3"]
+    first = launch._service_name(*parts)
+    retry = launch._retry_name({"name": first, "name_parts": parts}, 1)
+    assert len(retry) == launch.MAX_SERVICE_NAME_LENGTH and first[:-3] != retry[:-6]
     assert edito_job._earlier_attempt(first, retry)
-    assert not edito_job._earlier_attempt("ob-glonet-run7-s3", retry)
-    assert not edito_job._earlier_attempt("ob-glo12-persistence-1-degree-run7-s4", retry)
+    assert not edito_job._earlier_attempt(first.replace("-s3", "-s4"), retry)
+    assert not edito_job._earlier_attempt("ob-glonet-20260101123456-7-s3", retry)
+
+
+def test_a_different_challenger_is_not_an_earlier_attempt():
+    assert not edito_job._earlier_attempt("ob-glo12-persistence-run1-s3", "ob-glo12-run1-s3-r1")
+    assert not edito_job._earlier_attempt("ob-glonet-1-degree-run1-s3", "ob-glonet-run1-s3-r1")
+    assert edito_job._earlier_attempt("ob-glonet-run1-s3", "ob-glonet-run1-s3-r1")
 
 
 def test_a_put_that_raises_leaves_the_unlaunched_jobs_as_launch_failures(monkeypatch):
@@ -1688,3 +1814,13 @@ def test_the_launch_start_dates_are_those_of_the_challengers():
     from oceanbench.core.challenger_datasets import _default_first_day_datetimes
 
     assert launch.START_DATES == tuple(date.strftime("%Y-%m-%d") for date in _default_first_day_datetimes())
+
+
+def test_a_prefix_claimed_by_another_run_is_not_planned(monkeypatch):
+    s3 = _StubS3()
+    first = launch.plan(_launch_arguments(challengers="glonet"))[0]["prefix"]
+    s3.objects[f"{first}/other-run.txt"] = b"x"
+    with pytest.raises(SystemExit):
+        _run_launch(monkeypatch, _StubEdito(quota=(64.0, 512.0)), s3, challengers="glonet,glo12")
+    assert first not in launch._planned(s3, "dev/benchmark/test")
+    assert len(launch._planned(s3, "dev/benchmark/test")) == 1

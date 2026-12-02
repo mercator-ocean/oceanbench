@@ -70,9 +70,14 @@ on:
         default: ob-
         type: string
       max_runtime_hours:
-        description: 'A job stops after this many hours (the last shard merges within its own time).'
+        description: 'Per-job time limit in hours (empty: 12; the last shard merges within its own time).'
         required: false
-        default: '12'
+        default: ''
+        type: string
+      deadline_hours:
+        description: 'Run deadline in hours after the first launch, separate from the job limit (empty: 48).'
+        required: false
+        default: ''
         type: string
       mld_store:
         description: 'S3 prefix of the stored reference mixed layer depth fields; empty computes them in each job.'
@@ -155,7 +160,9 @@ jobs:
           esac
   watch:
     # A resume pass every 10 min relaunches the jobs that died (at start or later) until every challenger has merged
-    # or the run is past max_runtime_hours plus 1 h; each job is relaunched 4 times at most after it started computing, 10 times at most when it died before. A GitHub job
+    # or the run is past its deadline (deadline_hours, 48 by default, plus 1 h); each job is relaunched 4 times at most after it started computing, 10 times at most when it died before; a
+    # timed-out shard is reported (rerun with more shards), never relaunched, and a setup failure is relaunched twice at
+    # most and stops at once when its message repeats. A GitHub job
     # stops at 6 h, so the watch runs in parts one after the other; a part that finds the run ended stops at once. It
     # also runs after a launch that failed once the launch claimed a prefix (some jobs may have started), never on a
     # prefix that the launch refused. A lease object in the prefix keeps a second watcher from acting there. Only a
@@ -184,8 +191,8 @@ jobs:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
           OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix }}
-          MAX_RUNTIME_HOURS: ${{ inputs.max_runtime_hours }}
+          DEADLINE_HOURS: ${{ inputs.deadline_hours }}
           PART: ${{ matrix.part }}
         # 320 min of passes, each ending before then, plus setup, within the 355 min timeout.
         run: >-
-          python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part "$PART" --parts 3 --max-runtime-hours "$MAX_RUNTIME_HOURS"
+          python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part "$PART" --parts 3 --deadline-hours "$DEADLINE_HOURS"

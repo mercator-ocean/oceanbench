@@ -714,7 +714,8 @@ def merge_if_last(settings: JobSettings, paths: JobPaths, clock: StageClock, env
                 settings.output_bucket,
                 challenger_prefix(settings),
                 edito_job.MERGE_FAILED,
-                f"failed in stage {clock.current}: {type(error).__name__}",
+                f"{_failure_prefix(error, merge_stage=clock.current)}failed in stage {clock.current}:"
+                f" {type(error).__name__}",
             )
         except Exception as marker_error:
             log(f"could not write the merge failed marker: {type(marker_error).__name__}")
@@ -751,35 +752,55 @@ def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageCloc
             log(f"results in s3://{settings.output_bucket}/{settings.output_prefix}/")
 
 
+# Local file errors are deterministic, not setup failures worth a relaunch.
+LOCAL_FILE_ERRORS = (FileNotFoundError, PermissionError, IsADirectoryError, NotADirectoryError, FileExistsError)
+# The stages of a merge before its computation, where a network or S3 error is a setup failure.
+MERGE_SETUP_STAGES = ("check S3 destination of the merge", "prepare challenger", "fetch shards")
+
+
 def _setup_failure(error: BaseException, clock=None) -> bool:
-    """A network or S3 error before the computation began: transient, so the watch may relaunch the shard."""
-    if isinstance(error, TimeoutError) or (clock is not None and clock.computing):
+    """A network or S3 error before the computation began: maybe transient, so the watch may relaunch the job (twice
+    at most, and not when the same message repeats)."""
+    if isinstance(error, (TimeoutError, *LOCAL_FILE_ERRORS)) or (clock is not None and clock.computing):
         return False
     return isinstance(error, (OSError, ConnectionError)) or type(error).__module__.startswith(("botocore", "boto3"))
+
+
+def _failure_prefix(error: BaseException, clock=None, merge_stage: str | None = None) -> str:
+    """The prefix of a failed marker: ``edito_job.TIMEOUT_FAILURE`` for a stop at MAX_RUNTIME_HOURS,
+    ``edito_job.SETUP_FAILURE`` for a setup failure (for a merge run by the last shard: an error of the kind in one
+    of ``MERGE_SETUP_STAGES``), else ''."""
+    if isinstance(error, TimeoutError):
+        return edito_job.TIMEOUT_FAILURE
+    if merge_stage is not None:
+        cause = error.__cause__ or error
+        return (
+            edito_job.SETUP_FAILURE
+            if merge_stage in MERGE_SETUP_STAGES and _setup_failure(cause) and not isinstance(cause, TimeoutError)
+            else ""
+        )
+    return edito_job.SETUP_FAILURE if _setup_failure(error, clock) else ""
 
 
 def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException, clock=None) -> None:
     """Tell the sibling shards and report; not when the destination check refused, since the prefix belongs to another
     run, nor when the shard was already done (merge failed or an S3 error while checking the siblings). A setup
-    failure is marked as such (``edito_job.SETUP_FAILURE``), and a stop at MAX_RUNTIME_HOURS as a timeout
-    (``edito_job.TIMEOUT_FAILURE``), so the watch relaunches both.
+    failure is marked as such (``edito_job.SETUP_FAILURE``, relaunched by the watch twice at most), and a stop at
+    MAX_RUNTIME_HOURS as a timeout (``edito_job.TIMEOUT_FAILURE``, reported, not relaunched at the same size).
     A ``MODE=merge`` job that fails writes ``_MERGE_FAILED``
     next to the merge claim, as the merge run by the last shard does."""
     if stage == "check S3 destination" or isinstance(error, MergeFailed) or (clock is not None and clock.shard_done):
         return
-    setup = edito_job.SETUP_FAILURE if _setup_failure(error, clock) else ""
-    if isinstance(error, TimeoutError):
-        setup = edito_job.TIMEOUT_FAILURE
-        log("TIMEOUT: stopped at MAX_RUNTIME_HOURS; marked relaunchable, use more shards or a larger max_runtime_hours")
+    setup = _failure_prefix(error, clock)
+    if setup == edito_job.TIMEOUT_FAILURE:
+        log("TIMEOUT: stopped at MAX_RUNTIME_HOURS; not relaunched at this size, rerun with more shards")
+    message = f"{setup}failed in stage {stage}: {type(error).__name__}"
     try:
         if settings.mode == "merge" and settings.output_bucket:
-            edito_job.put_marker(
-                settings.output_bucket,
-                str(PurePosixPath(settings.output_prefix).parent),
-                edito_job.MERGE_FAILED,
-                f"failed in stage {stage}: {type(error).__name__}",
-            )
-        _mark_shard(settings, edito_job.FAILED_MARKER, f"{setup}failed in stage {stage}: {type(error).__name__}")
+            parent = str(PurePosixPath(settings.output_prefix).parent)
+            edito_job.put_marker(settings.output_bucket, parent, edito_job.MERGE_FAILED, message)
+        else:
+            _mark_shard(settings, edito_job.FAILED_MARKER, message)
     except Exception as marker_error:
         log(f"could not write the failed marker: {type(marker_error).__name__}")
 

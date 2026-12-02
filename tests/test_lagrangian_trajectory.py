@@ -233,7 +233,7 @@ def test_the_lagrangian_sub_steps_are_timed_into_the_step_markers(tmp_path) -> N
 
     lines = markers_file.read_text().splitlines()
     assert [line.split()[1:-1] for line in lines] == [
-        ["sub", "lagrangian", "challenger", "currents", "load"],
+        ["sub", "lagrangian", "challenger", "field", "set", "build"],
         ["sub", "lagrangian", "challenger", "advection"],
     ]
     assert all(line.endswith("s") and float(line.split()[-1][:-1]) >= 0 for line in lines)

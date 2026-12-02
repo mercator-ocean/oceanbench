@@ -42,7 +42,7 @@ MERGE_FAILED = "_MERGE_FAILED"
 # computation): the watch relaunches such a shard under its start budget instead of giving it up.
 SETUP_FAILURE = "setup: "
 # A failed marker whose message starts with this tells a shard stopped at MAX_RUNTIME_HOURS: not an evaluation failure,
-# so the watch relaunches it too, and the report tells to use more shards or a larger max_runtime_hours next time.
+# the same size would time out again, so the watch reports it (rerun with more shards) and does not relaunch it.
 TIMEOUT_FAILURE = "timeout: "
 # The comparison file of a job whose scores could not be compared with main starts its message with this.
 NOT_COMPARED = "WARNING: NOT COMPARED WITH MAIN"
@@ -63,9 +63,14 @@ def _marker_message(body: bytes) -> str:
 
 
 def is_setup_failure(body: bytes) -> bool:
-    """Whether a failed marker records a failure that is not one of the evaluation and may be relaunched: a setup
-    failure (``SETUP_FAILURE``) or a stop at MAX_RUNTIME_HOURS (``TIMEOUT_FAILURE``)."""
-    return _marker_message(body).startswith((SETUP_FAILURE, TIMEOUT_FAILURE))
+    """Whether a failed marker records a setup failure (``SETUP_FAILURE``): not one of the evaluation, relaunched a
+    few times unless it repeats with the same message. A timeout is not one (see ``is_timeout_failure``)."""
+    return _marker_message(body).startswith(SETUP_FAILURE)
+
+
+def marker_message(body: bytes) -> str:
+    """The message of a failed marker ('' when unreadable)."""
+    return _marker_message(body)
 
 
 def is_timeout_failure(body: bytes) -> bool:
@@ -278,6 +283,10 @@ def last_trace(client, bucket: str, prefix: str) -> str:
     return f"attempt {name} last at {when}, stage {stage}, step {step or 'none'}, peak memory {peak}"
 
 
+# EDITO service names are at most this long; launch.py shortens the challenger part to fit.
+MAX_SERVICE_NAME_LENGTH = 50
+
+
 def _attempt(name: str) -> tuple[str, int]:
     """The shard job name without its relaunch suffix, and the relaunch number (0 for the first attempt)."""
     match = re.fullmatch(r"(.+)-r([0-9]+)", name)
@@ -302,6 +311,10 @@ def _earlier_attempt(writer: str, job_name: str) -> bool:
     if not writer or not job_name:
         return False
     (writer_base, writer_number), (base, number) = _attempt(writer), _attempt(job_name)
+    # Only a name at the length limit has a shortened challenger: otherwise a different challenger with a longer name
+    # (glo12 and glo12_persistence) would pass for the same job.
+    if writer_base != base and len(job_name) < MAX_SERVICE_NAME_LENGTH - 1:
+        return False
     return writer_number < number and _same_base(writer_base, base)
 
 

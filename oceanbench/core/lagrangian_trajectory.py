@@ -355,8 +355,9 @@ def _get_all_particles_positions(
         "V": Variable.NORTHWARD_SEA_WATER_VELOCITY.key(),
     }
     dimensions = {"lat": "latitude", "lon": "longitude", "time": "time"}
-    # Parcels reads the currents into memory when it builds the field set: this is where they load (or compute).
-    with _timed_sub_step(f"{prefix}currents load"):
+    # Only the field set is built here: Parcels keeps the currents lazy and reads them during the advection, so their
+    # load time is counted in the advection step, not in this one.
+    with _timed_sub_step(f"{prefix}field set build"):
         field_set = FieldSet.from_xarray_dataset(dataset, variables, dimensions)
     is_global = is_global_longitude_grid(dataset.longitude.values)
     if is_global:
