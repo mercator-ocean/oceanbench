@@ -9,6 +9,8 @@ import textwrap
 
 import numpy
 import pandas
+import pandas
+import pandas
 import pytest
 
 import oceanbench.cli as cli
@@ -23,6 +25,8 @@ from oceanbench.core.runtime_configuration import STAGE_ALL_KEY, current_runtime
 
 CHALLENGER_CODE = """
 import numpy
+import pandas
+import pandas
 import xarray
 
 from oceanbench.core.dataset_utils import Dimension
@@ -140,8 +144,8 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
         "_lagrangian_particle_count",
     ):
         monkeypatch.setattr(core_metrics, computation, lambda *args, **kwargs: None)
-    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums", lambda *args, **kwargs: (None, None))
-    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums", lambda *args, **kwargs: (pandas.DataFrame(), None))
+    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: (pandas.DataFrame(), None))
     challenger_namespace: dict = {}
     exec(CHALLENGER_CODE, challenger_namespace)
     metric_functions = [
