@@ -1402,6 +1402,18 @@ def test_one_watcher_at_a_time_on_a_prefix(monkeypatch):
     assert "dev/p/_WATCH_LEASE" not in s3.objects
 
 
+def test_releasing_a_lease_already_gone_prints_nothing(capsys):
+    class _MissingKey(Exception):
+        response = {"Error": {"Code": "NoSuchKey"}}
+
+    class _EmptyS3(_StubS3):
+        def get_object(self, Bucket, Key):
+            raise _MissingKey("An error occurred (NoSuchKey) when calling the GetObject operation")
+
+    launch._release_lease(_EmptyS3(), "dev/p", "github-1")
+    assert capsys.readouterr().out == ""
+
+
 def test_resume_refuses_a_prefix_held_by_a_watch(monkeypatch):
     now = launch.time.time()
     _entry, s3, _ = _resume_bucket(now)
@@ -1592,6 +1604,21 @@ def test_a_podless_job_that_may_still_start_is_left_alone(monkeypatch, minutes, 
     assert edito.put_names == []
 
 
+def test_a_job_that_gave_up_while_queued_for_the_quota_is_relaunched_without_using_its_budget(monkeypatch):
+    entry, s3, manifest_key = _resume_bucket(launch.time.time())
+    name = entry["jobs"][1]["name"]
+    gave_up = _event(name, "DeadlineExceeded", kind="Job")
+    assert launch.job_state([_quota_event(name), gave_up], name) == launch.QUOTA_EXPIRED
+    assert launch.job_state([_quota_event(name), _event(f"{name}-ab1cd", "Scheduled"), gave_up], name) == "failed"
+    manifest = json.loads(s3.objects[manifest_key])
+    manifest["jobs"][1]["start_relaunches"] = launch.MAX_START_RELAUNCHES
+    s3.objects[manifest_key] = json.dumps(manifest).encode()
+    edito = _PodlessEdito(minutes=launch.NO_POD_DEAD_MINUTES + 75, events=[_quota_event(name), gave_up])
+    _pass(monkeypatch, s3, edito, watch_cap=launch.MAX_WATCH_RELAUNCHES)
+    assert edito.put_names == [name + "-r1"]
+    assert _shard_2(s3, manifest_key)["start_relaunches"] == launch.MAX_START_RELAUNCHES
+
+
 def test_podless_minutes_reads_tasks_and_start(monkeypatch):
     edito = launch.Edito.__new__(launch.Edito)
     started = (launch.time.time() - 3600) * 1000
@@ -1665,6 +1692,27 @@ def test_a_shard_uploads_its_diagnostics_with_its_heartbeat_history(monkeypatch,
     assert len(lines) == 2 and lines[-1].endswith(f"\t{name}\toceanbench evaluate shard\tstep 2 compute rmse\t4.00 GB")
     trace = launch.last_trace(s3, "bucket", "dev/t/glo12/shards/shard-1")
     assert trace.startswith(f"attempt {name} last at ") and "step step 2 compute rmse, peak memory 4.00 GB" in trace
+
+
+def test_a_failed_shard_uploads_its_log_tail_with_the_traceback_before_its_failed_marker(monkeypatch, tmp_path):
+    job_runner, settings, paths = _diagnostics_settings(tmp_path)
+    paths.monitor.mkdir(parents=True)
+    uploads, order = [], []
+    monkeypatch.setattr(job_runner.sys, "stdout", job_runner.LogTail(job_runner.sys.stdout))
+    monkeypatch.setattr(job_runner.edito_job, "put_marker", lambda *_a, **_k: None)
+    monkeypatch.setattr(job_runner.edito_job, "HEARTBEAT_MINUTES", 60.0)
+    monkeypatch.setattr(
+        job_runner,
+        "upload_diagnostics",
+        lambda *_a, **_k: (uploads.append(job_runner.sys.stdout.text()), order.append("diagnostics")),
+    )
+    with pytest.raises(RuntimeError):
+        with job_runner._heartbeat(settings, paths):
+            print("Traceback (most recent call last):\nValueError: last words")
+            raise RuntimeError("CalledProcessError")
+    order.append("failed marker")
+    assert order[-2:] == ["diagnostics", "failed marker"]
+    assert "ValueError: last words" in uploads[-1] and "failed: RuntimeError" in uploads[-1]
 
 
 def test_the_merge_skips_diagnostics_and_clearing_keeps_them(monkeypatch, tmp_path):

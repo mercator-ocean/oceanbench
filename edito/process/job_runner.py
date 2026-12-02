@@ -632,9 +632,19 @@ def _heartbeat(settings: JobSettings, paths: JobPaths | None = None, clock=None)
     thread.start()
     try:
         yield
+    except BaseException as error:
+        log(f"failed: {type(error).__name__}: {error}")
+        raise
     finally:
         stop.set()
         thread.join(timeout=30)
+        # A last upload, before any failed marker: the log tail then ends with the traceback of the failure.
+        if paths is not None:
+            try:
+                peak = clock.monitor.job_peak().usage_bytes if clock is not None else 0
+                upload_diagnostics(settings, paths, getattr(clock, "current", ""), peak, history)
+            except Exception as error:
+                log(f"could not write the final diagnostics: {type(error).__name__}")
 
 
 def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environment: dict) -> None:

@@ -205,6 +205,10 @@ LIVE_STATES = ("pending", "running", "unread")
 # that died and whose pod and events Kubernetes has since removed (events last about 1 hour): Onyxia still lists it
 # as deployed, and its app GET lists no pod (``tasks`` empty) for running jobs too, so the heartbeat decides.
 NO_POD_DEAD_MINUTES = 45.0
+# A job whose Kubernetes Job gave up while its pod still waited for the quota: it never ran, so its relaunch uses
+# no relaunch budget.
+QUOTA_EXPIRED = "quota expired"
+QUOTA_EXPIRED_REASON = "gave up while waiting for the quota, never ran"
 
 
 def _on_github() -> bool:
@@ -792,7 +796,8 @@ def _retry_name(job: dict, attempt: int) -> str:
 
 def job_state(events: list[dict], name: str) -> str:
     """'started' once the process container of the job runs, 'failed' when the job gave up, 'queued' when Kubernetes
-    cannot create its pod for the project quota (the Job controller retries until the quota frees), else 'pending'.
+    cannot create its pod for the project quota (the Job controller retries until the quota frees), 'quota expired'
+    when the job gave up while it was still waiting for the quota (no pod ever started), else 'pending'.
     """
     own = [
         event
@@ -801,22 +806,23 @@ def job_state(events: list[dict], name: str) -> str:
         or re.fullmatch(re.escape(name) + r"-[a-z0-9]{5}", (event.get("involvedObject") or {}).get("name", ""))
     ]
     # Only the Job gives up for good: a pod "Failed" event can be a container restart or an image pull retry.
-    if any(
+    gave_up = any(
         event.get("reason") in ("BackoffLimitExceeded", "DeadlineExceeded")
         and (event.get("involvedObject") or {}).get("kind") == "Job"
         for event in own
-    ):
-        return "failed"
+    )
+    any_started = any(event.get("reason") in ("Started", "Scheduled", "Pulling", "Created") for event in own)
+    queued = any(
+        event.get("reason") == "FailedCreate" and "exceeded quota" in str(event.get("message", "")) for event in own
+    )
+    if gave_up:
+        return QUOTA_EXPIRED if queued and not any_started else "failed"
     if any(
         event.get("reason") == "Started" and "clone-user-repository" not in str(event.get("message", ""))
         for event in own
     ):
         return "started"
-    if any(
-        event.get("reason") == "FailedCreate" and "exceeded quota" in str(event.get("message", "")) for event in own
-    ):
-        return "queued"
-    return "pending"
+    return "queued" if queued else "pending"
 
 
 def verify_started(edito: Edito, names: list[str], minutes: float) -> dict[str, str]:
@@ -1097,6 +1103,8 @@ def _dead_without_pod(edito, client, job: dict, events, state: str = "pending", 
     if event_state in ("queued", "started"):
         return ""
     where = "service unreadable" if state == "unread" else "no pod"
+    if event_state == QUOTA_EXPIRED:
+        return f"{where} {round(minutes)} min after its start, {QUOTA_EXPIRED_REASON}"
     return f"{where} {round(minutes)} min after its start and nothing written under its shard since" + (
         " (job gave up)" if event_state == "failed" else ""
     )
@@ -1409,10 +1417,15 @@ def _resume_pass(
             changed = False
             for job in _unfinished(listing, manifest):
                 state = observed = _state(edito, job["name"])
+                free = False
                 if state in ("pending", "unread"):
                     reason = _dead_without_pod(edito, client, job, events, state, manifest)
                     if reason:
-                        print(f"{job['name']}: {reason}, counted as dead")
+                        free = reason.endswith(QUOTA_EXPIRED_REASON)
+                        print(
+                            f"{job['name']}: {reason}, "
+                            + ("relaunched without using its budget" if free else "counted as dead")
+                        )
                         state = "gone"
                 if state in LIVE_STATES:
                     print(f"{job['name']}: {state}, left alone")
@@ -1438,7 +1451,11 @@ def _resume_pass(
                     _warn(f"{job['name']}: {stop or 'failed inside the evaluation (failed marker)'}, not relaunched")
                     continue
                 started = _attempt_started(client, job, manifest)
-                spent = _budget_spent(client, job, manifest, watch_cap, start_cap) if watch_cap is not None else ""
+                spent = (
+                    _budget_spent(client, job, manifest, watch_cap, start_cap)
+                    if watch_cap is not None and not free
+                    else ""
+                )
                 if spent:
                     _warn(f"{job['name']}: ended without success, given up {spent}" + (f"; {trace}" if trace else ""))
                     continue
@@ -1451,7 +1468,7 @@ def _resume_pass(
                     client.delete_object(Bucket=BUCKET, Key=failed_key)
                 _wave_pause(arguments, len(relaunched))
                 try:
-                    if _relaunch(edito, job) and watch_cap is not None:
+                    if _relaunch(edito, job) and watch_cap is not None and not free:
                         field = "watch_relaunches" if started else "start_relaunches"
                         job[field] = job.get(field, 0) + 1
                 finally:
@@ -1686,6 +1703,10 @@ def _release_lease(client, base: str, owner: str) -> None:
         if json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read()).get("owner") == owner:
             client.delete_object(Bucket=BUCKET, Key=key)
     except Exception as error:  # noqa: BLE001 (the lease expires by itself)
+        # No lease left (expired and taken over, or deleted): nothing to release.
+        code = ((getattr(error, "response", None) or {}).get("Error") or {}).get("Code", "")
+        if code in ("NoSuchKey", "404") or type(error).__name__ == "NoSuchKey":
+            return
         print(f"lease not released: {error}")
 
 
