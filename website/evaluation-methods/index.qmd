@@ -21,6 +21,7 @@ OceanBench evaluates challengers against the following reference datasets:
 -   [2024 GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030)
 -   [2024 GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024)
 -   2024 in situ and satellite observations from the Copernicus Marine Service, prepared as described in `helper_scripts/observations2024_v2/README.md`: [Argo profiles and surface drifters](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048), [along-track altimetry](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062)
+-   2024 SWOT wide-swath altimetry, from the SWOT L3 KaRIn `LR_SSH_Basic` product, prepared as described in `helper_scripts/swot_zarr/README.md`
 
 You can open and explore these datasets by using the [`oceanbench.datasets.reference`](/documentation/api/datasets/reference/index.qmd) module.
 
@@ -39,6 +40,8 @@ Class IV scores follow the IV-TT CLASS-4 framework ([Hernandez et al., 2009](htt
 Class IV scores the same observations for every challenger, whatever its grid. An observation is kept only when the four quarter degree cells around it are entirely ocean in the ocean mask, at the first mask depth at or below it. This drops observations right at the coast, in narrow straits and below the mask seafloor.
 
 `Observations` gives the number of these observations at the first lead day, and `Missing` how many of them the challenger has no value for; those are left out of the RMSD.
+
+The sea level anomaly is also scored against the wide-swath altimetry of the SWOT mission, in its own column, high resolution sea level anomaly (SWOT). Its observations are the `ssha_filtered` sea level anomaly of the SWOT L3 KaRIn product, flattened from the swath into a list of observations. One observation out of ten is kept, drawn at random once and for all when the observation store is built, so that every challenger is scored on the same observations. As for along-track altimetry, sea level anomalies beyond 2 m in absolute value are left out. Everything else is shared with the along-track sea level anomaly: the same ocean mask selects the observations, and the challenger sea surface height is turned into a sea level anomaly the same way, so the two columns can be compared. Days without SWOT data are skipped, and a challenger whose forecast period has no SWOT data has no score in this column. The SWOT observation store is described in `helper_scripts/swot_zarr/README.md`.
 
 ## Comparison to reanalysis {#evaluation-methods-reanalysis}
 
