@@ -544,7 +544,7 @@ def upload_diagnostics(
     settings: JobSettings, paths: JobPaths, stage: str, peak_bytes: int, history: list[str], client=None
 ) -> None:
     """Write the memory samples, step markers, log tail and heartbeat history of this attempt under the shard's
-    ``diagnostics/`` folder; one small PUT each, the history named after the attempt so a relaunch keeps its own."""
+    ``diagnostics/<job name>/`` folder, one small PUT each, so each attempt keeps its own."""
     history.append(
         edito_job.heartbeat_line(time.time(), settings.job_name, stage, _last_line(paths.step_markers), peak_bytes)
     )
@@ -553,11 +553,12 @@ def upload_diagnostics(
         client or edito_job._s3_client(),
         settings.output_bucket,
         settings.output_prefix,
+        settings.job_name or "job",
         {
             "memory.csv": _read_bytes(paths.memory_csv),
             "step_markers.txt": _read_bytes(paths.step_markers),
             "log-tail.txt": tail.encode(errors="replace"),
-            f"heartbeat-{settings.job_name or 'job'}.txt": "".join(history).encode(),
+            "heartbeat.txt": "".join(history).encode(),
         },
     )
 

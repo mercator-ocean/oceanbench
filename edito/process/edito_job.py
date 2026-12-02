@@ -31,7 +31,8 @@ STALE_HEARTBEAT_MINUTES = 30.0
 NO_HEARTBEAT_HOURS = 3.0
 COMPARISON_FILE_NAME = "comparison-with-main.md"
 # A shard rewrites these every heartbeat so that a job killed mid-run leaves a trace: its memory samples, step
-# markers, the tail of its log and its heartbeat history. The merge skips this folder; clearing a shard deletes it.
+# markers, the tail of its log and its heartbeat history, under diagnostics/<job name>/ so that each attempt keeps
+# its own. The merge skips this folder, and clearing a shard for a relaunch keeps it.
 DIAGNOSTICS_FOLDER = "diagnostics"
 LOG_TAIL_LINES = 500
 # Under the challenger prefix: the shard that wins this claim merges the shards; a failed merge writes the other one.
@@ -210,10 +211,10 @@ def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bo
         print(f"Marker s3://{bucket}/{key} written", flush=True)
 
 
-def put_diagnostics(client, bucket: str, prefix: str, files: dict[str, bytes]) -> None:
-    """Write each of ``files`` (name to content) under ``prefix/diagnostics/``."""
+def put_diagnostics(client, bucket: str, prefix: str, job_name: str, files: dict[str, bytes]) -> None:
+    """Write each of ``files`` (name to content) under ``prefix/diagnostics/<job_name>/``."""
     for name, body in files.items():
-        key = f"{_normalized_prefix(prefix)}/{DIAGNOSTICS_FOLDER}/{name}"
+        key = f"{_normalized_prefix(prefix)}/{DIAGNOSTICS_FOLDER}/{job_name}/{name}"
         client.put_object(Bucket=bucket, Key=key, Body=body, ContentType="text/plain")
 
 
@@ -226,11 +227,12 @@ def heartbeat_line(epoch: float, job_name: str, stage: str, step: str, peak_byte
 def last_trace(client, bucket: str, prefix: str) -> str:
     """The last step and peak memory that the latest attempt of the shard wrote to its heartbeat history, as
     ``attempt <name> last at <time>, stage <stage>, step <step>, peak memory <GB>``; '' when there is none."""
-    folder = f"{_normalized_prefix(prefix)}/{DIAGNOSTICS_FOLDER}/heartbeat-"
+    folder = f"{_normalized_prefix(prefix)}/{DIAGNOSTICS_FOLDER}/"
     entries = [
         entry
         for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=folder)
         for entry in page.get("Contents", [])
+        if entry["Key"].endswith("/heartbeat.txt")
     ]
     if not entries:
         return ""
@@ -258,8 +260,9 @@ def _earlier_attempt(writer: str, job_name: str) -> bool:
 
 
 def clear_shard_output(bucket: str, prefix: str, job_name: str = "") -> None:
-    """Delete everything a previous attempt left under the shard ``prefix`` (its markers and any partial output): a
-    rerun with OVERWRITE starts from an empty shard, so no file of the failed attempt can reach the merge.
+    """Delete what a previous attempt left under the shard ``prefix`` (its markers and any partial output): a rerun
+    with OVERWRITE starts from an empty shard, so no file of the failed attempt can reach the merge. The
+    ``diagnostics/`` folder is kept: it holds the traces of the earlier attempts, and the merge skips it.
 
     It deletes only a dev shard folder (``dev/.../shards/shard-<n>``), never a finished shard, and never one whose
     heartbeat shows another job writing it now. A recent heartbeat of an earlier attempt of the same shard does not
@@ -285,6 +288,7 @@ def clear_shard_output(bucket: str, prefix: str, job_name: str = "") -> None:
         entry["Key"]
         for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix + "/")
         for entry in page.get("Contents", [])
+        if not entry["Key"].startswith(f"{prefix}/{DIAGNOSTICS_FOLDER}/")
     ]
     for key in keys:
         client.delete_object(Bucket=bucket, Key=key)
