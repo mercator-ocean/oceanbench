@@ -599,6 +599,7 @@ def _resume_bucket(now):
     for job in entry["jobs"]:
         job.update(repository="https://x/repo.git", branch="feature")
     s3 = _StubS3()
+    entry["launched_at"] = now - 4 * 3600
     launch._write_manifest(s3, entry)
     manifest_key = f"{entry['prefix']}/_services.json"
     shard_1, shard_2 = (job["inputs"]["OUTPUT_PREFIX"] for job in entry["jobs"])
@@ -999,6 +1000,7 @@ def test_a_refused_relaunch_is_not_counted_and_keeps_its_name(monkeypatch, refus
 
 
 def test_a_successful_relaunch_of_an_attempt_that_existed_counts(monkeypatch):
+    monkeypatch.setattr(launch, "_attempt_started", lambda *_: True)
     now = launch.time.time()
     entry, s3, manifest_key = _resume_bucket(now)
     _pass(monkeypatch, s3, _PutEdito())
@@ -1012,6 +1014,7 @@ def test_the_watch_budget_is_separate_from_the_start_check(monkeypatch):
     entry, s3, manifest_key = _resume_bucket(now)
     manifest = launch.read_manifest(s3, manifest_key)
     name = manifest["jobs"][1]["name"]
+    monkeypatch.setattr(launch, "_attempt_started", lambda *_: True)
     # Four relaunches at start (the launch job) leave the watch its own four.
     manifest["jobs"][1].update(name=f"{name}-r4", dead_names=[name, f"{name}-r1", f"{name}-r2", f"{name}-r3"])
     s3.objects[manifest_key] = launch.json.dumps(manifest).encode()
@@ -1067,7 +1070,89 @@ def test_given_up_only_once_the_last_attempt_is_not_live(monkeypatch):
     s3.objects[manifest_key] = launch.json.dumps(manifest).encode()
     assert launch.run_state(s3, _StubEdito(states={"ob-x-r8": "running"}), "dev/benchmark/test")[1] == "open"
     rows, state = launch.run_state(s3, _StubEdito(states={"ob-x-r8": "failed"}), "dev/benchmark/test")
-    assert state == "ended" and rows[0][1] == "given up: ob-x-r8"
+    assert (
+        state == "ended" and rows[0][1] == "given up: ob-x-r8 (after 4 relaunches of attempts that started computing)"
+    )
+
+
+def test_attempts_that_die_before_starting_have_their_own_larger_budget(monkeypatch, capsys):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    # The heartbeat (2 h old) predates every relaunch, so none of them started: 10 relaunches, not 4.
+    for _ in range(12):
+        _pass(monkeypatch, s3, _PutEdito())
+        job = _shard_2(s3, manifest_key)
+        job_launched = job.get("launched_at")
+        if job_launched:
+            manifest = launch.read_manifest(s3, manifest_key)
+            manifest["jobs"][1]["launched_at"] = now - 3600
+            s3.objects[manifest_key] = launch.json.dumps(manifest).encode()
+    job = _shard_2(s3, manifest_key)
+    assert job["watch_relaunches"] == 1 and job["start_relaunches"] == launch.MAX_START_RELAUNCHES
+    assert "given up after 10 relaunches of attempts that died before starting" in capsys.readouterr().out
+    rows, state = launch.run_state(s3, _StubEdito(), "dev/benchmark/test")
+    assert state == "ended" and "died before starting" in rows[0][1]
+
+
+class _UnreadEdito(_PutEdito):
+    """An EDITO whose app GET fails for every service, like the HTTP 500 of glo12 s1 on t10."""
+
+    def __init__(self, delete_status=200, **kw):
+        super().__init__(**kw)
+        self.deleted, self.delete_status = [], delete_status
+
+    def service_state(self, name):
+        raise RuntimeError("HTTP 500")
+
+    def events(self, **_):
+        return []
+
+    def call(self, method, path, *args, **kw):
+        if method == "DELETE":
+            self.deleted.append(path)
+            if isinstance(self.delete_status, Exception):
+                raise self.delete_status
+            return self.delete_status, b""
+        return super().call(method, path, *args, **kw)
+
+
+@pytest.mark.parametrize("delete_status", [200, 500, RuntimeError("HTTP 500")])
+def test_an_unreadable_dead_shard_is_deleted_and_relaunched(monkeypatch, delete_status):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    name = entry["jobs"][1]["name"]
+    edito = _UnreadEdito(delete_status=delete_status)
+    _pass(monkeypatch, s3, edito)
+    assert edito.put_names == [f"{name}-r1"] and len(edito.deleted) == 1 and name in edito.deleted[0]
+
+
+@pytest.mark.parametrize("case", ["young", "recent output", "fresh heartbeat"])
+def test_an_unreadable_shard_that_may_live_is_left_alone(monkeypatch, case):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    prefix = entry["jobs"][1]["inputs"]["OUTPUT_PREFIX"]
+    if case == "young":
+        manifest = launch.read_manifest(s3, manifest_key)
+        manifest["jobs"][1]["launched_at"] = now - 20 * 60
+        s3.objects[manifest_key] = launch.json.dumps(manifest).encode()
+    elif case == "recent output":
+        s3.objects[f"{prefix}/part.zarr/0"] = b"x"
+        s3.times[f"{prefix}/part.zarr/0"] = now - 5 * 60
+    else:
+        s3.times[f"{prefix}/_SHARD_HEARTBEAT"] = now - 5 * 60
+    edito = _UnreadEdito()
+    _pass(monkeypatch, s3, edito)
+    assert edito.put_names == [] and edito.deleted == []
+    assert launch.run_state(s3, edito, "dev/benchmark/test")[1] == "open"
+
+
+def test_a_larger_max_runtime_hours_extends_the_deadline():
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    base = launch._run_deadline(s3, "dev/benchmark/test")
+    assert launch._run_deadline(s3, "dev/benchmark/test", "1") == base
+    assert launch._run_deadline(s3, "dev/benchmark/test", "48") == now - 4 * 3600 + 49 * 3600
+    assert "larger max_runtime_hours" in launch.WATCH_ENDINGS["deadline"]
 
 
 def test_the_merge_is_not_relaunched_once_it_has_merged_since_the_listing(monkeypatch):

@@ -153,6 +153,10 @@ UNKNOWN = "unknown"
 WATCH_INTERVAL_MINUTES = 10.0
 # Relaunches of one job by the watch, on top of those of the start check: a job hit hard at start still gets them.
 MAX_WATCH_RELAUNCHES = 4
+# Relaunches by the watch of a job whose attempt died before it started computing (no heartbeat since its launch):
+# EDITO-side failures (sandbox, mount, DNS, OutOfcpu on a new node) that cost nothing but a pod, so a larger budget,
+# bounded anyway by the run deadline.
+MAX_START_RELAUNCHES = 10
 WATCH_LEASE_FILE_NAME = "_WATCH_LEASE"
 # A watch pass starts only if this margin plus --max-start-minutes is left before --for-minutes ends.
 WATCH_MARGIN_MINUTES = 5.0
@@ -163,7 +167,7 @@ STATE_LABELS = {
     UNKNOWN: "status unknown, check with report",
 }
 # Pod states of a service that may still write: resume never relaunches them, whatever the heartbeat says.
-LIVE_STATES = ("pending", "running")
+LIVE_STATES = ("pending", "running", "unread")
 # A shard service this long after its start with no pod listed, no fresh heartbeat and no quota or start event is a Job
 # that died and whose pod and events Kubernetes has since removed (events last about 1 hour): Onyxia still lists it
 # as deployed, and its app GET lists no pod (``tasks`` empty) for running jobs too, so the heartbeat decides.
@@ -952,42 +956,91 @@ def _unfinished(listing: dict[str, float], manifest: dict) -> list[dict]:
 
 
 def _state(edito, name: str) -> str:
+    """The pod state of the service, or ``unread`` (counted as live) when EDITO cannot tell."""
     try:
         return edito.service_state(name)
     except RuntimeError as error:
-        print(f"{name}: {error}; counted as live")
-        return "pending"
+        print(f"{name}: {error}; counted as live unless its shard shows it dead")
+        return "unread"
 
 
-def _dead_without_pod(edito, client, job: dict, events) -> str:
-    """Why a job that Onyxia lists with no pod is dead, or '' while it may still start: no pod
-    ``NO_POD_DEAD_MINUTES`` after the service started, no heartbeat of the last ``STALE_HEARTBEAT_MINUTES`` (from any
-    attempt) and no event that it waits for the quota or runs. ``events`` reads the event stream once per pass."""
+def _attempt_launched_at(job: dict, manifest: dict, default: float = 0.0) -> float:
+    """When the current attempt of the job was launched: its own time, else (manifests written before it was
+    recorded) the launch of the challenger."""
+    return float(job.get("launched_at") or manifest.get("launched_at") or default)
+
+
+def _attempt_started(client, job: dict, manifest: dict) -> bool:
+    """Whether the current attempt reached its computation: a shard wrote its heartbeat since the attempt launched.
+    A merge or evaluate job writes none, so it always counts as started."""
+    if job["inputs"].get("MODE") != "shard":
+        return True
+    heartbeat = _last_modified(client, BUCKET, f"{job['inputs']['OUTPUT_PREFIX']}/{HEARTBEAT_MARKER}")
+    return heartbeat is not None and heartbeat >= _attempt_launched_at(job, manifest)
+
+
+def _dead_without_pod(edito, client, job: dict, events, state: str = "pending", manifest: dict | None = None) -> str:
+    """Why a shard that EDITO lists with no pod (``pending``), or whose service cannot be read (``unread``), is dead,
+    or '' while it may still start: ``NO_POD_DEAD_MINUTES`` after the service started (for an unread service: after
+    the attempt was launched, from the manifest), no object written under the shard in the last
+    ``STALE_HEARTBEAT_MINUTES`` (heartbeat included, from any attempt), and no event that it waits for the quota or
+    runs. ``events`` reads the event stream once per pass; when it cannot be read, nothing is counted dead."""
     # Only a shard writes a heartbeat: a merge or evaluate job that runs could not be told from a dead one.
     if job["inputs"].get("MODE") != "shard":
         return ""
-    podless = getattr(edito, "podless_minutes", None)
-    minutes = podless(job["name"]) if podless else None
+    if state == "unread":
+        launched = _attempt_launched_at(job, manifest or {})
+        minutes = (time.time() - launched) / 60 if launched else None
+    else:
+        podless = getattr(edito, "podless_minutes", None)
+        minutes = podless(job["name"]) if podless else None
     if minutes is None or minutes < NO_POD_DEAD_MINUTES:
         return ""
-    heartbeat = _last_modified(client, BUCKET, f"{job['inputs']['OUTPUT_PREFIX']}/{HEARTBEAT_MARKER}")
-    if heartbeat is not None and time.time() - heartbeat < STALE_HEARTBEAT_MINUTES * 60:
+    written = _list(client, job["inputs"]["OUTPUT_PREFIX"])
+    if written and time.time() - max(written.values()) < STALE_HEARTBEAT_MINUTES * 60:
         return ""
     read = events()
     # Without the events a job queued for the quota cannot be told from a dead one: it is left alone.
     if read is None:
         return ""
-    state = job_state(read, job["name"])
-    if state in ("queued", "started"):
+    event_state = job_state(read, job["name"])
+    if event_state in ("queued", "started"):
         return ""
-    return f"no pod {round(minutes)} min after its start and no fresh heartbeat" + (
-        " (job gave up)" if state == "failed" else ""
+    where = "service unreadable" if state == "unread" else "no pod"
+    return f"{where} {round(minutes)} min after its start and nothing written under its shard since" + (
+        " (job gave up)" if event_state == "failed" else ""
     )
 
 
-def _live(edito, client, job: dict, events) -> bool:
+def _delete_unread(edito, name: str) -> None:
+    """Try to delete a service whose status EDITO cannot read before its job is relaunched under the next name. The
+    relaunch goes ahead even when the delete fails. Risk: if that service still had a pod, two pods would write the
+    same shard; it is accepted because the shard has had no heartbeat nor any object written for longer than a live
+    shard ever goes without one (it beats every few minutes), so no pod of it can still compute."""
+    try:
+        status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
+    except Exception as error:  # noqa: BLE001 (the relaunch goes ahead)
+        status = type(error).__name__
+    if status not in (200, 204, 404):
+        _warn(f"{name}: unreadable service not deleted ({status}); relaunched under the next name anyway")
+
+
+def _live(edito, client, job: dict, events, manifest: dict | None = None) -> bool:
     state = _state(edito, job["name"])
-    return state == "running" or (state == "pending" and not _dead_without_pod(edito, client, job, events))
+    return state == "running" or (
+        state in ("pending", "unread") and not _dead_without_pod(edito, client, job, events, state, manifest)
+    )
+
+
+def _budget_spent(client, job: dict, manifest: dict, watch_cap: int, start_cap: int) -> str:
+    """Why the watch gives up the job, or '': its current attempt started computing and it used its ``watch_cap``
+    relaunches of started attempts, or it died before starting and used its ``start_cap`` relaunches of those."""
+    if _attempt_started(client, job, manifest):
+        if job.get("watch_relaunches", 0) >= watch_cap:
+            return f"after {watch_cap} relaunches of attempts that started computing"
+    elif job.get("start_relaunches", 0) >= start_cap:
+        return f"after {start_cap} relaunches of attempts that died before starting"
+    return ""
 
 
 def _pass_events(edito):
@@ -1062,6 +1115,7 @@ def _relaunch(edito, job: dict) -> bool:
     job["inputs"] = {**job["inputs"], "OVERWRITE": "true"}
     # A PUT that raises may still have created the service: the job then keeps the new name, as an attempt that exists.
     job["state"] = UNKNOWN
+    job["launched_at"] = time.time()
     _put_job(edito, job)
     return existed and job.get("state") not in (QUOTA_REFUSED, LAUNCH_FAILED)
 
@@ -1101,11 +1155,19 @@ def _shard_failed(listing: dict[str, float], job: dict) -> bool:
     return False
 
 
-def _resume_pass(arguments: argparse.Namespace, client, edito, base: str, watch_cap: int | None = None) -> list[str]:
+def _resume_pass(
+    arguments: argparse.Namespace,
+    client,
+    edito,
+    base: str,
+    watch_cap: int | None = None,
+    start_cap: int = MAX_START_RELAUNCHES,
+) -> list[str]:
     """One resume over the output prefix; the jobs that did not start.
 
-    With ``watch_cap`` (the watch), a job is relaunched at most that many times by the watch, and a job that failed
-    inside the evaluation (failed marker) is reported, not relaunched. Each manifest is written right after each
+    With ``watch_cap`` (the watch), a job whose attempts started computing is relaunched at most ``watch_cap`` times
+    by the watch, one whose attempts died before starting at most ``start_cap`` times, and a job that failed inside
+    the evaluation (failed marker) is reported, not relaunched. Each manifest is written right after each
     relaunch, so an error in the middle of the pass loses no name."""
     listing = _list(client, base)
     relaunched = []
@@ -1125,10 +1187,12 @@ def _resume_pass(arguments: argparse.Namespace, client, edito, base: str, watch_
             changed = False
             for job in _unfinished(listing, manifest):
                 state = _state(edito, job["name"])
-                if state == "pending":
-                    reason = _dead_without_pod(edito, client, job, events)
+                if state in ("pending", "unread"):
+                    reason = _dead_without_pod(edito, client, job, events, state, manifest)
                     if reason:
                         print(f"{job['name']}: {reason}, counted as dead")
+                        if state == "unread":
+                            _delete_unread(edito, job["name"])
                         state = "gone"
                 if state in LIVE_STATES:
                     print(f"{job['name']}: {state}, left alone")
@@ -1140,13 +1204,16 @@ def _resume_pass(arguments: argparse.Namespace, client, edito, base: str, watch_
                 if watch_cap is not None and _shard_failed(listing, job):
                     _warn(f"{job['name']}: failed inside the evaluation (failed marker), not relaunched")
                     continue
-                if watch_cap is not None and job.get("watch_relaunches", 0) >= watch_cap:
-                    _warn(f"{job['name']}: ended without success after {watch_cap} relaunches by the watch, given up")
+                started = _attempt_started(client, job, manifest)
+                spent = _budget_spent(client, job, manifest, watch_cap, start_cap) if watch_cap is not None else ""
+                if spent:
+                    _warn(f"{job['name']}: ended without success, given up {spent}")
                     continue
                 _wave_pause(arguments, len(relaunched))
                 try:
-                    if _relaunch(edito, job):
-                        job["watch_relaunches"] = job.get("watch_relaunches", 0) + (watch_cap is not None)
+                    if _relaunch(edito, job) and watch_cap is not None:
+                        field = "watch_relaunches" if started else "start_relaunches"
+                        job[field] = job.get(field, 0) + 1
                 finally:
                     changed = True
                     save(key, manifest)
@@ -1197,7 +1264,7 @@ def _resume_pass(arguments: argparse.Namespace, client, edito, base: str, watch_
 
 
 def run_state(
-    client, edito, base: str, watch_cap: int = MAX_WATCH_RELAUNCHES
+    client, edito, base: str, watch_cap: int = MAX_WATCH_RELAUNCHES, start_cap: int = MAX_START_RELAUNCHES
 ) -> tuple[list[tuple[str, str, str]], str]:
     """Each challenger of the run with its state and result path, and the state of the run: ``merged`` (every
     challenger merged), ``ended`` (nothing left that a pass could launch, some challenger failed or given up),
@@ -1219,16 +1286,19 @@ def run_state(
             continue
         failed = [job["name"] for job in unfinished if _shard_failed(listing, job)]
         spent = [
-            job["name"]
+            f"{job['name']} ({reason})"
             for job in unfinished
-            if job["name"] not in failed and job.get("watch_relaunches", 0) >= watch_cap
+            if job["name"] not in failed
+            for reason in [_budget_spent(client, job, manifest, watch_cap, start_cap)]
+            if reason
         ]
-        ended = [*failed, *spent]
+        spent_names = {job["name"] for job in unfinished if any(text.startswith(job["name"] + " (") for text in spent)}
+        ended = [*failed, *spent_names]
         merge_failed = sharded and not unfinished and f"{challenger}/{MERGE_FAILED}" in listing
         if merge_failed or (
             unfinished
             and len(ended) == len(unfinished)
-            and not any(_live(edito, client, job, events) for job in unfinished if job["name"] in ended)
+            and not any(_live(edito, client, job, events, manifest) for job in unfinished if job["name"] in ended)
         ):
             bad = True
             state = "; ".join(
@@ -1256,7 +1326,7 @@ WATCH_ENDINGS = {
     " the jobs the watch gave up or that failed.",
     "empty": "No run under this output prefix (no `_services.json`): check the output prefix, or the launch log.",
     "deadline": "The run is past its deadline (first launch plus max_runtime_hours plus 1 h) with jobs unfinished:"
-    " see the table; action `report` lists them.",
+    " see the table. To go on, run action `watch` on this output prefix with a larger max_runtime_hours.",
     "handover": "This part of the watch reached its time: the next part goes on.",
     "time": "The last part of the watch reached its time with jobs unfinished: run action `watch` on this output"
     " prefix to go on.",
@@ -1286,9 +1356,9 @@ def _set_output(name: str, value: str) -> None:
             output.write(f"{name}={value}\n")
 
 
-def _run_deadline(client, base: str) -> float | None:
-    """The time after which the watch stops: the first launch of the run plus its job runtime and one hour; None
-    with no manifest."""
+def _run_deadline(client, base: str, max_runtime_hours: str | float = "") -> float | None:
+    """The time after which the watch stops: the first launch of the run plus its job runtime (or
+    ``max_runtime_hours`` when larger, so a later watch can extend it) and one hour; None with no manifest."""
     manifests = _manifests(client, _list(client, base))
     if not manifests:
         return None
@@ -1298,6 +1368,7 @@ def _run_deadline(client, base: str) -> float | None:
         for _key, manifest, _ in manifests
         for job in manifest["jobs"]
     )
+    hours = max(hours, float(max_runtime_hours or 0))
     return first + 3600 * (hours + 1)
 
 
@@ -1353,14 +1424,15 @@ def watch(arguments: argparse.Namespace) -> None:
     pass_seconds = 60 * (float(arguments.max_start_minutes) + WATCH_MARGIN_MINUTES)
     stop = time.monotonic() + budget
     cap = int(getattr(arguments, "watch_relaunches", MAX_WATCH_RELAUNCHES))
+    start_cap = int(getattr(arguments, "start_relaunches", MAX_START_RELAUNCHES))
     owner = _watcher_id()
     client, edito, deadline, rows, state, ending = None, None, None, [], "open", None
     while ending is None:
         try:
             client = client or _s3_client()
             edito = edito or Edito(arguments.project, arguments.region)
-            deadline = deadline or _run_deadline(client, base)
-            rows, state = run_state(client, edito, base, cap)
+            deadline = deadline or _run_deadline(client, base, getattr(arguments, "max_runtime_hours", ""))
+            rows, state = run_state(client, edito, base, cap, start_cap)
             if state != "open":
                 ending = state
             elif time.time() > deadline:
@@ -1368,7 +1440,7 @@ def watch(arguments: argparse.Namespace) -> None:
             elif stop - time.monotonic() < pass_seconds:
                 pass
             elif _take_lease(client, base, owner, interval + pass_seconds):
-                failures = _resume_pass(arguments, client, edito, base, watch_cap=cap)
+                failures = _resume_pass(arguments, client, edito, base, watch_cap=cap, start_cap=start_cap)
                 if failures:
                     _warn("not started yet, the next pass checks them again: " + "; ".join(failures))
             else:
@@ -1466,7 +1538,17 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--for-minutes", default="340", help="how long this call watches (a GitHub job: 6 h at most)")
     command.add_argument("--interval-minutes", default=str(WATCH_INTERVAL_MINUTES), help="minutes between passes")
     command.add_argument(
-        "--watch-relaunches", default=str(MAX_WATCH_RELAUNCHES), help="relaunches of a job by the watch"
+        "--watch-relaunches",
+        default=str(MAX_WATCH_RELAUNCHES),
+        help="relaunches by the watch of a job whose attempts started computing",
+    )
+    command.add_argument(
+        "--start-relaunches",
+        default=str(MAX_START_RELAUNCHES),
+        help="relaunches by the watch of a job whose attempts died before starting",
+    )
+    command.add_argument(
+        "--max-runtime-hours", default="", help="extends the run deadline when larger than the launch's runtime"
     )
     command.add_argument("--part", default="1", help="part of the watch (a GitHub job stops at 6 h)")
     command.add_argument("--parts", default="1", help="number of parts; only the last one ends red on its time")
