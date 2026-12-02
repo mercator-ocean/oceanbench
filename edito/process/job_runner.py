@@ -16,6 +16,7 @@ import signal
 import subprocess
 import sys
 import threading
+import re
 import time
 import urllib.request
 from collections import deque
@@ -99,7 +100,7 @@ class JobSettings:
     overwrite: bool = False
     print_scores: bool | None = None
     work_directory: Path = Path("/tmp/oceanbench-job")
-    memory_alert_gigabytes: float = 20.0
+    memory_alert_gigabytes: float = 0.0  # 0: a fraction of the pod memory limit (memory_monitor.alert_bytes)
     mixed_layer_depth_store: str = ""
     ignored_output_bucket: str = ""
     merge_output_prefix: str = ""
@@ -143,7 +144,7 @@ def settings_from_environment(environment: dict) -> JobSettings:
             else parse_boolean("PRINT_SCORES", print_scores_text, False)
         ),
         work_directory=Path(environment.get("WORK_DIR") or "/tmp/oceanbench-job"),
-        memory_alert_gigabytes=float(environment.get("MEMORY_ALERT_GB") or 20),
+        memory_alert_gigabytes=float(environment.get("MEMORY_ALERT_GB") or 0),
         mixed_layer_depth_store=environment.get("OCEANBENCH_MLD_STORE", "").strip(),
         merge_output_prefix=environment.get("MERGE_OUTPUT_PREFIX", "").strip().strip("/"),
         merge_start_count=environment.get("MERGE_START_COUNT", "").strip(),
@@ -231,6 +232,11 @@ class JobPaths:
     @property
     def memory_csv(self) -> Path:
         return self.monitor / "memory.csv"
+
+    @property
+    def pip_freeze(self) -> Path:
+        """The installed versions, written by run-evaluation.sh after the install."""
+        return self.work / "pip-freeze.txt"
 
     @property
     def step_markers(self) -> Path:
@@ -424,6 +430,17 @@ def _start_dates_label(settings: JobSettings) -> str:
     return f"first {settings.start_count}" if settings.start_count else "all"
 
 
+def mld_store_line(step_markers: Path) -> str:
+    """The mixed layer depth store hits and misses summed from the step markers, empty when the store was not used."""
+    hits = misses = 0
+    found = False
+    text = step_markers.read_text() if step_markers.is_file() else ""
+    for match in re.finditer(r" sub mld store ([0-9]+) hits ([0-9]+) misses ", text):
+        found = True
+        hits, misses = hits + int(match.group(1)), misses + int(match.group(2))
+    return f"MLD store: {hits} hits, {misses} misses" if found else ""
+
+
 def summary_lines(
     settings: JobSettings,
     durations: list[tuple[str, int]],
@@ -431,6 +448,7 @@ def summary_lines(
     job_peak: memory_monitor.MemoryPeak,
     kernel_peak: int | None,
     commit: str,
+    mld_store: str = "",
 ) -> list[str]:
     return [
         "BEGIN JOB SUMMARY",
@@ -440,6 +458,7 @@ def summary_lines(
         *[f"    {seconds}\t{name}" for name, seconds in durations],
         f"total wall time: {total_seconds} s",
         memory_monitor.summary_line(job_peak, kernel_peak),
+        *([mld_store] if mld_store else []),
         "END JOB SUMMARY",
     ]
 
@@ -503,15 +522,23 @@ def _partial_label(settings: JobSettings) -> str:
     return f"the first {settings.start_count} start dates" if settings.start_count else ""
 
 
+NOT_COMPARED = edito_job.NOT_COMPARED
+
+
 def compare_with_main(settings: JobSettings, paths: JobPaths) -> None:
-    """Write and log the comparison of the scores with those published by main; a missing main file is noted."""
+    """Write and log the comparison of the scores with those published by main; a missing main file is written as a
+    ``NOT_COMPARED`` warning, which the report lists apart."""
     ours = json.loads((paths.run / scores_file_name(settings)).read_text())
     try:
         url, label = _main_scores_url(settings)
         with urllib.request.urlopen(url, timeout=120) as response:
             lines = edito_job.comparison_lines(ours, json.load(response), f"{label} ({url})", _partial_label(settings))
     except (OSError, ValueError, KeyError) as error:
-        lines = [f"### {challenger_name(settings)} compared with main", "", f"No published scores of main: {error}"]
+        lines = [
+            f"### {challenger_name(settings)} compared with main",
+            "",
+            f"{NOT_COMPARED}: no published scores of main ({error})",
+        ]
     text = "\n".join(lines) + "\n"
     (paths.run / edito_job.COMPARISON_FILE_NAME).write_text(text)
     print("BEGIN COMPARISON WITH MAIN\n" + text + "END COMPARISON WITH MAIN", flush=True)
@@ -544,7 +571,7 @@ def _read_bytes(path: Path) -> bytes:
 def upload_diagnostics(
     settings: JobSettings, paths: JobPaths, stage: str, peak_bytes: int, history: list[str], client=None
 ) -> None:
-    """Write the memory samples, step markers, log tail and heartbeat history of this attempt under the shard's
+    """Write the memory samples, step markers, log tail, heartbeat history and installed versions (pip freeze) of this attempt under the shard's
     ``diagnostics/<job name>/`` folder, one small PUT each, so each attempt keeps its own."""
     history.append(
         edito_job.heartbeat_line(time.time(), settings.job_name, stage, _last_line(paths.step_markers), peak_bytes)
@@ -560,6 +587,7 @@ def upload_diagnostics(
             "step_markers.txt": _read_bytes(paths.step_markers),
             "log-tail.txt": tail.encode(errors="replace"),
             "heartbeat.txt": "".join(history).encode(),
+            "pip-freeze.txt": _read_bytes(paths.pip_freeze),
         },
     )
 
@@ -724,7 +752,7 @@ def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageCloc
 
 def _setup_failure(error: BaseException, clock=None) -> bool:
     """A network or S3 error before the computation began: transient, so the watch may relaunch the shard."""
-    if clock is not None and clock.computing:
+    if isinstance(error, TimeoutError) or (clock is not None and clock.computing):
         return False
     return isinstance(error, (OSError, ConnectionError)) or type(error).__module__.startswith(("botocore", "boto3"))
 
@@ -732,11 +760,15 @@ def _setup_failure(error: BaseException, clock=None) -> bool:
 def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException, clock=None) -> None:
     """Tell the sibling shards and report; not when the destination check refused, since the prefix belongs to another
     run, nor when the shard was already done (merge failed or an S3 error while checking the siblings). A setup
-    failure is marked as such (``edito_job.SETUP_FAILURE``). A ``MODE=merge`` job that fails writes ``_MERGE_FAILED``
+    failure is marked as such (``edito_job.SETUP_FAILURE``), and a stop at MAX_RUNTIME_HOURS as a timeout
+    (``edito_job.TIMEOUT_FAILURE``), so the watch relaunches both. A ``MODE=merge`` job that fails writes ``_MERGE_FAILED``
     next to the merge claim, as the merge run by the last shard does."""
     if stage == "check S3 destination" or isinstance(error, MergeFailed) or (clock is not None and clock.shard_done):
         return
     setup = edito_job.SETUP_FAILURE if _setup_failure(error, clock) else ""
+    if isinstance(error, TimeoutError):
+        setup = edito_job.TIMEOUT_FAILURE
+        log("TIMEOUT: stopped at MAX_RUNTIME_HOURS; marked relaunchable, use more shards or a larger max_runtime_hours")
     try:
         if settings.mode == "merge" and settings.output_bucket:
             edito_job.put_marker(
@@ -760,7 +792,8 @@ def main(environment: dict = os.environ, print_line: Callable[[str], None] = pri
     paths = JobPaths(settings.work_directory)
     for directory in (paths.monitor, paths.run, paths.challenger_directory):
         directory.mkdir(parents=True, exist_ok=True)
-    alert_bytes = int(settings.memory_alert_gigabytes * 1e9)
+    alert_bytes = memory_monitor.alert_bytes(settings.memory_alert_gigabytes)
+    log(f"memory alert above {memory_monitor.gigabytes(alert_bytes)} of anonymous memory")
     with memory_monitor.MemoryMonitor(paths.memory_csv, log, alert_bytes) as monitor:
         clock = StageClock(
             monitor, paths.work, job_start=job_start, durations=[("install", round(time.time() - job_start))]
@@ -787,6 +820,7 @@ def main(environment: dict = os.environ, print_line: Callable[[str], None] = pri
         monitor.job_peak(),
         memory_monitor.kernel_peak_bytes(),
         repository_commit(),
+        mld_store_line(paths.step_markers),
     ):
         print_line(line)
     scores = paths.run / scores_file_name(settings)

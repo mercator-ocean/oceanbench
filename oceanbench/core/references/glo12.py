@@ -35,6 +35,8 @@ def _glo12_1_degree_path(first_day_datetime: numpy.datetime64) -> str:
 
 
 def _glo12_analysis_dataset_1_4(challenger_dataset: Dataset) -> Dataset:
+    # Quarter and 1 degree references are small per-week zarr stores read with their own chunks: chunk_size_limit=0
+    # and chunked_by_field exist for the Copernicus Marine toolbox opening of the 1/12 degree archive (see below).
 
     first_day_datetimes = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
     lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]

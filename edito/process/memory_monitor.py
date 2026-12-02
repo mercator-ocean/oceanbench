@@ -65,6 +65,27 @@ def _statistics(path: Path | None) -> dict[str, int]:
     return {name: int(value) for name, value in (line.split()[:2] for line in lines if len(line.split()) >= 2)}
 
 
+# Without MEMORY_ALERT_GB, the alert is this fraction of the pod memory limit, or FALLBACK_ALERT_BYTES with no limit.
+ALERT_FRACTION_OF_LIMIT = 0.9
+FALLBACK_ALERT_BYTES = 20 * 10**9
+
+
+def memory_limit_bytes(cgroup_directory: Path = CGROUP_DIRECTORY) -> int | None:
+    """The memory limit of the cgroup (v2 ``memory.max`` or v1 ``memory.limit_in_bytes``), None when unlimited."""
+    path = _first_readable(cgroup_directory, "memory.max", "memory/memory.limit_in_bytes")
+    limit = _read_integer(path)
+    # v2 writes "max" when unlimited (read as 0 here); v1 writes a huge number near 2**63.
+    return limit if 0 < limit < 2**60 else None
+
+
+def alert_bytes(alert_gigabytes: float, cgroup_directory: Path = CGROUP_DIRECTORY) -> int:
+    """The memory alert: ``alert_gigabytes`` when set, else ``ALERT_FRACTION_OF_LIMIT`` of the pod limit."""
+    if alert_gigabytes > 0:
+        return int(alert_gigabytes * 1e9)
+    limit = memory_limit_bytes(cgroup_directory)
+    return int(limit * ALERT_FRACTION_OF_LIMIT) if limit else FALLBACK_ALERT_BYTES
+
+
 def read_sample(cgroup_directory: Path = CGROUP_DIRECTORY) -> MemorySample:
     """Memory in use (with page cache) and anonymous memory of the cgroup, v2 or v1; 0 when not exposed."""
     usage = _read_integer(_first_readable(cgroup_directory, "memory.current", "memory/memory.usage_in_bytes"))

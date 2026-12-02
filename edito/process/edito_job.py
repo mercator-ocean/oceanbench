@@ -41,6 +41,11 @@ MERGE_FAILED = "_MERGE_FAILED"
 # A failed marker whose message starts with this tells a setup failure (git fetch, pip, S3 unreachable before the
 # computation): the watch relaunches such a shard under its start budget instead of giving it up.
 SETUP_FAILURE = "setup: "
+# A failed marker whose message starts with this tells a shard stopped at MAX_RUNTIME_HOURS: not an evaluation failure,
+# so the watch relaunches it too, and the report tells to use more shards or a larger max_runtime_hours next time.
+TIMEOUT_FAILURE = "timeout: "
+# The comparison file of a job whose scores could not be compared with main starts its message with this.
+NOT_COMPARED = "WARNING: NOT COMPARED WITH MAIN"
 
 
 def heartbeat_prefix(mode: str, output_prefix: str) -> str:
@@ -50,13 +55,22 @@ def heartbeat_prefix(mode: str, output_prefix: str) -> str:
     return prefix if mode == "shard" else f"{prefix}-heartbeat"
 
 
-def is_setup_failure(body: bytes) -> bool:
-    """Whether a failed marker records a setup failure (see ``SETUP_FAILURE``)."""
+def _marker_message(body: bytes) -> str:
     try:
-        message = str(json.loads(body or b"{}").get("message", ""))
+        return str(json.loads(body or b"{}").get("message", ""))
     except (json.JSONDecodeError, AttributeError, UnicodeDecodeError):
-        return False
-    return message.startswith(SETUP_FAILURE)
+        return ""
+
+
+def is_setup_failure(body: bytes) -> bool:
+    """Whether a failed marker records a failure that is not one of the evaluation and may be relaunched: a setup
+    failure (``SETUP_FAILURE``) or a stop at MAX_RUNTIME_HOURS (``TIMEOUT_FAILURE``)."""
+    return _marker_message(body).startswith((SETUP_FAILURE, TIMEOUT_FAILURE))
+
+
+def is_timeout_failure(body: bytes) -> bool:
+    """Whether a failed marker records a stop at MAX_RUNTIME_HOURS (see ``TIMEOUT_FAILURE``)."""
+    return _marker_message(body).startswith(TIMEOUT_FAILURE)
 
 
 def _s3_client():
@@ -301,7 +315,11 @@ def clear_shard_output(bucket: str, prefix: str, job_name: str = "") -> None:
     block: a relaunch happens only once that attempt is confirmed failed and its service deleted."""
     prefix = _normalized_prefix(prefix)
     if ".." in prefix.split("/") or "" in prefix.split("/") or not re.fullmatch(r"dev/.+/shards/shard-[0-9]+", prefix):
-        sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: only a dev/.../shards/shard-<n> folder is cleared")
+        sys.exit(
+            f"Refusing to clear s3://{bucket}/{prefix}/: a relaunch with OVERWRITE clears only a"
+            " dev/<run>/<challenger>/shards/shard-<n> folder. This output prefix is not one: launch the run under dev/"
+            " (as the workflow does), or delete the shard folder by hand before relaunching it"
+        )
     client = _s3_client()
     if _key_exists(client, bucket, f"{prefix}/{DONE_MARKER}"):
         sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: this shard is already done")

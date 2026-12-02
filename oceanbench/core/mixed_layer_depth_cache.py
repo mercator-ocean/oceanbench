@@ -37,6 +37,15 @@ from oceanbench.core.dataset_utils import Dimension, Variable
 MEMORY_FILE_SYSTEMS = {"tmpfs", "ramfs", "shm"}
 
 logger = logging.getLogger(__name__)
+_STEP_LOGGER = logging.getLogger("oceanbench.steps")
+
+
+def _log_store_use(hits: int, misses: int, seconds: float, why: str = "") -> None:
+    """Log the store hits and misses loudly, and as a step marker that the EDITO job summary counts."""
+    logger.warning("MLD STORE: %d hits, %d misses%s", hits, misses, f" ({why})" if why else "")
+    _STEP_LOGGER.info(
+        "mld store", extra={"step": f"mld store {hits} hits {misses} misses", "event": "sub", "seconds": seconds}
+    )
 
 
 def reuse_enabled() -> bool:
@@ -222,6 +231,7 @@ class MixedLayerDepthCache:
             }
         except Exception as error:  # the store only saves time: any failure computes every date
             logger.warning("store unreadable (%s: %s), computing all %d dates", type(error).__name__, error, len(dates))
+            _log_store_use(0, len(dates), perf_counter() - start, "store unreadable")
             return store_entries, {}
         for date in list(from_store)[: mixed_layer_depth_store.verify_count()]:
             stored_values, computed_values = dask.compute(from_store[date], computed_of[date])
@@ -233,9 +243,11 @@ class MixedLayerDepthCache:
                     len(dates),
                 )
                 self._store_disabled = True
+                _log_store_use(0, len(dates), perf_counter() - start, "store mismatch")
                 return store_entries, {}
             logger.info("recompute check %s: identical", date)
         logger.info("%d of %d dates from the store in %.1f s", len(from_store), len(dates), perf_counter() - start)
+        _log_store_use(len(from_store), len(dates) - len(from_store), perf_counter() - start)
         return store_entries, from_store
 
     def reference_mixed_layer_depth(

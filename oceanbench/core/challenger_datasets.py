@@ -231,13 +231,23 @@ def _prepared_challenger_week_dataset(
     )
 
 
+# The 1/12 degree challengers stored in small tiles (256 x 512 for LangYa, WenHai and XiHe) are opened like the GLO12
+# forecasts and the references, one dask chunk per horizontal field, so their chunks align with the references.
+_FIELD_CHUNKED_CHALLENGERS = frozenset({"langya", "wenhai", "xihe", "glo12_persistence"})
+
+
+def _open_chunks(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> dict | str:
+    name = _challenger_dataset_name(forecast_zarr_path_from_start_datetime)
+    return FIELD_CHUNKS if name in _FIELD_CHUNKED_CHALLENGERS else "auto"
+
+
 def _opened_challenger_week_dataset(
     forecast_zarr_path_from_start_datetime: Callable[[datetime], str],
     first_day_datetime: datetime,
 ) -> xarray.Dataset:
     return open_remote_zarr(
         forecast_zarr_path_from_start_datetime(first_day_datetime),
-        chunks="auto",
+        chunks=_open_chunks(forecast_zarr_path_from_start_datetime),
     )
 
 
@@ -248,6 +258,7 @@ def _remote_multizarr_forecasts_as_challenger_dataset(
 ) -> xarray.Dataset:
     challenger_dataset: xarray.Dataset = open_remote_multizarr(
         list(map(forecast_zarr_path_from_start_datetime, first_day_datetimes)),
+        chunks=_open_chunks(forecast_zarr_path_from_start_datetime),
         preprocess=lambda dataset: _prepared_challenger_week_dataset(
             dataset,
             f"{dataset_name} challenger dataset open",

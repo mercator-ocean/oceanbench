@@ -4,6 +4,7 @@
 
 import contextlib
 import io
+import json
 import subprocess
 import sys
 import threading
@@ -516,6 +517,19 @@ def test_a_failed_merge_marks_the_merge_not_the_shard(monkeypatch, tmp_path):
     assert markers == [edito_job.MERGE_FAILED]
 
 
+def test_a_timeout_marks_the_shard_relaunchable_not_an_evaluation_failure(monkeypatch, tmp_path):
+    messages = []
+    monkeypatch.setattr(job_runner, "_mark_shard", lambda _s, _name, message: messages.append(message))
+    clock = _StubClock()
+    clock.computing, clock.shard_done = True, False
+    error = TimeoutError("python shards.py stopped after MAX_RUNTIME_HOURS")
+    job_runner._mark_failed_shard(_shard(2, tmp_path), "evaluate shard", error, clock)
+    body = json.dumps({"message": messages[0]}).encode()
+    assert messages[0].startswith(edito_job.TIMEOUT_FAILURE)
+    assert edito_job.is_timeout_failure(body) and edito_job.is_setup_failure(body)
+    assert not edito_job.is_timeout_failure(json.dumps({"message": "setup: failed"}).encode())
+
+
 def test_a_dead_shard_has_a_stale_heartbeat_or_none_long_after_its_launch():
     bucket, now = _MarkerBucket(), 1_000_000.0
     assert edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 600) == ""
@@ -537,3 +551,34 @@ def test_a_quick_test_comparison_says_it_is_not_comparable():
     lines = edito_job.comparison_lines({"rows": [row]}, {"rows": [row]}, "main", "the first 4 start dates")
     assert any("Not comparable" in line for line in lines)
     assert not any("Not comparable" in line for line in edito_job.comparison_lines({"rows": []}, {"rows": []}, "m"))
+
+
+def test_the_mld_store_hits_and_misses_are_summed_into_the_summary(tmp_path):
+    markers = tmp_path / "step_markers.txt"
+    assert job_runner.mld_store_line(markers) == ""
+    markers.write_text("1.0 sub mld store 40 hits 2 misses 3.00s\n2.0 begin x 1 1\n3.0 sub mld store 5 hits 0 misses 1.00s\n")
+    assert job_runner.mld_store_line(markers) == "MLD store: 45 hits, 2 misses"
+
+
+def test_the_memory_alert_follows_the_pod_limit(tmp_path):
+    assert memory_monitor.alert_bytes(1.5, tmp_path) == 1_500_000_000
+    assert memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
+    (tmp_path / "memory.max").write_text("max\n")
+    assert memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
+    (tmp_path / "memory.max").write_text(f"{28 * 2**30}\n")
+    assert memory_monitor.alert_bytes(0, tmp_path) == int(28 * 2**30 * 0.9)
+
+
+def test_a_missing_main_file_is_a_visible_warning(monkeypatch, tmp_path):
+    settings = _settings(CHALLENGER="glonet")
+    paths = job_runner.JobPaths(tmp_path)
+    paths.run.mkdir(parents=True, exist_ok=True)
+    (paths.run / job_runner.scores_file_name(settings)).write_text("{}")
+    monkeypatch.setattr(job_runner, "_main_scores_url", lambda _s: (_ for _ in ()).throw(OSError("404")))
+    job_runner.compare_with_main(settings, paths)
+    assert edito_job.NOT_COMPARED in (paths.run / edito_job.COMPARISON_FILE_NAME).read_text()
+
+
+def test_clearing_another_prefix_than_dev_says_why():
+    with pytest.raises(SystemExit, match="clears only a dev/"):
+        edito_job.clear_shard_output("b", "benchmark/run/glonet/shards/shard-1")

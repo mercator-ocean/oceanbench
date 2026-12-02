@@ -67,7 +67,11 @@ done
 export NUMBA_CACHE_DIR="${NUMBA_CACHE_DIR:-$WORK_DIRECTORY/numba-cache}"
 
 log "OceanBench EDITO process job, python $(python3 -c 'import platform; print(platform.python_version())'): installing"
-pip_install "${REPOSITORY_DIRECTORY}"
+# Install exactly the versions of poetry.lock, as the CI samples do, and keep the installed list for the diagnostics.
+mkdir -p "$WORK_DIRECTORY"
+python3 "$REPOSITORY_DIRECTORY/helper_scripts/lock_constraints.py" "$REPOSITORY_DIRECTORY/poetry.lock" >"$WORK_DIRECTORY/constraints.txt"
+pip_install --constraint "$WORK_DIRECTORY/constraints.txt" "${REPOSITORY_DIRECTORY}"
+python3 -m pip freeze >"$WORK_DIRECTORY/pip-freeze.txt"
 
 cd "$PROCESS_DIRECTORY"
 trap - EXIT

@@ -85,7 +85,7 @@ def _read_json(path: Path):
 
 class StepMarkers(logging.Handler):
     """
-    Appends "epoch begin|end step tasks computes" lines to a file at each step of ``evaluate_metrics``, so memory
+    Appends "epoch begin|end step tasks computes" lines (and "epoch sub step seconds" for timed sub-steps) to a file at each step of ``evaluate_metrics``, so memory
     samples can be matched to the metric running; tasks is the sum of the dask graph sizes computed in the step.
     """
 
@@ -103,6 +103,13 @@ class StepMarkers(logging.Handler):
 
     def emit(self, record: logging.LogRecord) -> None:
         event = getattr(record, "event", None)
+        if event == "sub":
+            # A timed part of the running step (the Lagrangian sub-steps): its duration, the step counts unchanged.
+            line = f"{time.time():.1f} sub {record.step} {record.seconds:.2f}s"
+            with self.markers_file.open("a") as file:
+                file.write(line + "\n")
+            print(f"[step marker] {line}", flush=True)
+            return
         if event not in ("begin", "end"):
             return
         if event == "begin":

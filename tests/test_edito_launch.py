@@ -52,7 +52,7 @@ def test_all_leaves_out_the_reference_rows():
 def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
     (entry,) = _plan()
     shards = entry["jobs"]
-    assert [job["starts"] for job in shards] == [4] * 13
+    assert [job["starts"] for job in shards] == [8] * 5 + [6, 6]
     assert {job["inputs"]["MODE"] for job in shards} == {"shard"}
     assert ",".join(job["inputs"]["START_DATES"] for job in shards) == ",".join(launch.START_DATES)
     assert {job["inputs"]["LAGRANGIAN_SEEDING_START_DATE"] for job in shards} == {"2024-01-03"}
@@ -68,35 +68,42 @@ def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
 @pytest.mark.parametrize(
     "challenger, sizes",
     [
-        ("glo12", [4] * 13),
-        ("wenhai", [6] * 8 + [4]),
-        ("xihe", [6] * 8 + [4]),
-        ("langya", [8] * 5 + [6, 6]),
-        ("glonet", [14, 14, 12, 12]),
-        ("hclimrep", [14, 14, 12, 12]),
-        ("glo12_1_degree", [26, 26]),
+        ("glo12", [8] * 5 + [6, 6]),
+        ("wenhai", [2] * 26),
+        ("xihe", [2] * 26),
+        ("langya", [2] * 26),
+        ("glonet", [18, 18, 16]),
+        ("hclimrep", [12, 10, 10, 10, 10]),
+        ("glo12_1_degree", [6] * 8 + [4]),
+        ("glonet_1_degree", [18, 18, 16]),
     ],
 )
 def test_auto_shards_last_about_an_hour(challenger, sizes):
     (entry,) = _plan(challengers=challenger)
     assert [len(job["inputs"]["START_DATES"].split(",")) for job in entry["jobs"]] == sizes
     assert all(size % 2 == 0 for size in sizes[:-1])
-    assert max(sizes) * launch.minutes_per_start(challenger) <= 70
+    # Whole start date pairs: a pair of the slowest 1/12 degree challengers alone is 76 to 78 minutes.
+    assert max(sizes) * launch.minutes_per_start(challenger) <= 80
 
 
-@pytest.mark.parametrize("challenger", ["langya", "wenhai", "xihe", "glo12_1_degree"])
-def test_auto_shards_fit_the_runtime_with_the_measured_t10_speed(challenger):
-    measured = launch.MEASURED_T10_MINUTES_PER_START
-    per_start = measured.get(challenger, measured["1_degree"])
-    (entry,) = _plan(challengers=challenger)
-    largest = max(job["starts"] for job in entry["jobs"])
-    assert largest * per_start / 60 + launch.SHARD_OVERHEAD_HOURS <= 12
+def test_every_challenger_of_the_workflow_has_its_own_minutes_per_start():
+    workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github/workflows/evaluate-on-edito.yml").read_text())
+    options = workflow[True]["workflow_dispatch"]["inputs"]["challenger"]["options"]
+    assert {option for option in options if option != "all"} == set(launch.MINUTES_PER_START)
+    assert launch.minutes_per_start("unknown_model") == max(launch.MINUTES_PER_START.values())
+
+
+@pytest.mark.parametrize(
+    "challenger, measured_top", [("glo12", 8.0), ("langya", 39.0), ("wenhai", 38.0), ("xihe", 38.0), ("glonet", 2.5)]
+)
+def test_minutes_per_start_cover_the_t10_measured_range(challenger, measured_top):
+    assert launch.minutes_per_start(challenger) >= measured_top
 
 
 def test_the_runtime_guard_counts_setup_and_merge():
     with pytest.raises(SystemExit):
-        _plan(challengers="glonet", shards="1", max_runtime_hours="3.9")
-    (entry,) = _plan(challengers="glonet", shards="1", max_runtime_hours="4")
+        _plan(challengers="glonet", shards="1", max_runtime_hours="2.6")
+    (entry,) = _plan(challengers="glonet", shards="1", max_runtime_hours="2.7")
     assert len(entry["jobs"]) == 1
 
 
@@ -105,10 +112,13 @@ def test_an_explicit_shard_count_overrides_auto():
     assert [job["starts"] for job in entry["jobs"]] == [26, 26]
 
 
-def test_a_quick_test_is_one_job_with_auto_shards():
-    for challenger in ("glo12", "glonet", "wenhai"):
+def test_a_quick_test_is_one_job_with_auto_shards_unless_a_start_pair_takes_an_hour():
+    for challenger in ("glo12", "glonet", "glo12_1_degree"):
         (entry,) = _plan(challengers=challenger, scope="quick")
         assert [job["inputs"]["MODE"] for job in entry["jobs"]] == ["evaluate"]
+    # Two shards and a merge: the quick test of the slow challengers also runs the full-year path.
+    (entry,) = _plan(challengers="wenhai", scope="quick")
+    assert [job["inputs"]["MODE"] for job in entry["jobs"]] == ["shard", "shard"]
 
 
 def test_a_quick_test_takes_the_first_four_start_dates():
@@ -543,7 +553,7 @@ def test_a_racing_launch_loses_the_conditional_claim():
 
 def test_a_twelfth_degree_year_in_one_job_is_refused():
     with pytest.raises(SystemExit, match="choose more shards"):
-        _plan(shards="1")
+        _plan(challengers="langya", shards="1")
 
 
 @pytest.mark.parametrize("prefix", ["ob_", "1ob-", "a-very-long-prefix-"])
@@ -777,6 +787,17 @@ def test_a_setup_failure_marker_is_relaunched_under_the_start_budget(monkeypatch
     edito = _PutEdito()
     _pass(monkeypatch, s3, edito)
     assert edito.put_names == []
+
+
+def test_a_timed_out_shard_is_relaunched_and_reported(monkeypatch, capsys):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    prefix = entry["jobs"][1]["inputs"]["OUTPUT_PREFIX"]
+    del s3.objects[f"{prefix}/_SHARD_HEARTBEAT"]
+    s3.objects[f"{prefix}/_SHARD_FAILED"] = json.dumps({"message": "timeout: failed in stage x: TimeoutError"}).encode()
+    _pass(monkeypatch, s3, _PutEdito())
+    assert _shard_2(s3, manifest_key)["name"].endswith("-r1")
+    assert "TIMED OUT at MAX_RUNTIME_HOURS" in capsys.readouterr().out
 
 
 def test_resume_saves_the_names_of_its_retries(monkeypatch):
@@ -1505,6 +1526,7 @@ def test_a_shard_uploads_its_diagnostics_with_its_heartbeat_history(monkeypatch,
     paths.monitor.mkdir(parents=True)
     paths.memory_csv.write_text("epoch,current_bytes\n1,5\n")
     paths.step_markers.write_text("step 1\nstep 2 compute rmse\n")
+    paths.pip_freeze.write_text("xarray==2025.1.2\n")
     s3 = _StubS3()
     monkeypatch.setattr(job_runner.sys, "stdout", job_runner.LogTail(job_runner.sys.stdout, lines=2))
     print("line a\nline b\nline c")
@@ -1514,8 +1536,9 @@ def test_a_shard_uploads_its_diagnostics_with_its_heartbeat_history(monkeypatch,
     name = settings.job_name
     folder = f"dev/t/glo12/shards/shard-1/diagnostics/{name}"
     assert sorted(s3.objects) == sorted(
-        f"{folder}/{file}" for file in ("memory.csv", "step_markers.txt", "log-tail.txt", "heartbeat.txt")
+        f"{folder}/{file}" for file in ("memory.csv", "step_markers.txt", "log-tail.txt", "heartbeat.txt", "pip-freeze.txt")
     )
+    assert s3.objects[f"{folder}/pip-freeze.txt"] == b"xarray==2025.1.2\n"
     assert s3.objects[f"{folder}/log-tail.txt"] == b"line b\nline c\n"
     lines = s3.objects[f"{folder}/heartbeat.txt"].decode().splitlines()
     assert len(lines) == 2 and lines[-1].endswith(f"\t{name}\toceanbench evaluate shard\tstep 2 compute rmse\t4.00 GB")
@@ -1658,3 +1681,9 @@ def test_a_planned_challenger_without_manifest_is_not_launched_and_red():
     launch._add_planned(s3, "dev/benchmark/test", ["dev/benchmark/test/glonet"])
     rows, state = launch.run_state(s3, _StubEdito(), "dev/benchmark/test")
     assert state != "empty" and any("not launched" in row[1] for row in rows)
+
+
+def test_the_launch_start_dates_are_those_of_the_challengers():
+    from oceanbench.core.challenger_datasets import _default_first_day_datetimes
+
+    assert launch.START_DATES == tuple(date.strftime("%Y-%m-%d") for date in _default_first_day_datetimes())

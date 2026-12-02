@@ -84,8 +84,8 @@ permissions:
 jobs:
   evaluate-on-edito:
     runs-on: ubuntu-latest
-    # Launching every challenger (73 jobs) and watching them start takes up to --max-start-minutes (45) plus the
-    # launches themselves.
+    # Launching every challenger (151 jobs with shards=auto) and watching them start takes up to --max-start-minutes (45)
+    # plus the launches themselves.
     timeout-minutes: 120
     outputs:
       output_prefix: ${{ steps.prefix.outputs.output_prefix }}

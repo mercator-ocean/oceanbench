@@ -7,6 +7,8 @@ from datetime import datetime, timedelta
 from functools import partial
 import gc
 import hashlib
+from contextlib import contextmanager
+from time import perf_counter
 import uuid
 import dask
 import numpy
@@ -40,6 +42,20 @@ import logging
 logger = logging.getLogger("parcels.tools.loggers")
 logger.setLevel(level=logging.WARNING)
 import warnings
+
+# Same logger as the steps of evaluate_metrics: the shard step markers also record these sub-steps, with their duration.
+_STEP_LOGGER = logging.getLogger("oceanbench.steps")
+
+
+@contextmanager
+def _timed_sub_step(name: str):
+    """Log the duration of one part of the Lagrangian step (a ``sub`` event of the step markers), timing only."""
+    start = perf_counter()
+    try:
+        yield
+    finally:
+        seconds = perf_counter() - start
+        _STEP_LOGGER.info("lagrangian %s %.2f s", name, seconds, extra={"step": f"lagrangian {name}", "event": "sub", "seconds": seconds})
 
 warnings.filterwarnings(
     "ignore",
@@ -92,9 +108,11 @@ def deviation_of_lagrangian_trajectories(
     with ``surface_ocean_mask`` (see ``seeding_surface_ocean_mask``), on that mask regridded to the challenger grid by
     nearest point. With ``keep_start_deviations``, the deviations of each start date are returned too.
     """
+    with _timed_sub_step("reference cull"):
+        reference_currents = _culled_surface_currents(_harmonise_dataset(reference_dataset))
     table, start_deviations = _deviation_of_lagrangian_trajectories(
         _harmonise_dataset(challenger_dataset),
-        _culled_surface_currents(_harmonise_dataset(reference_dataset)),
+        reference_currents,
         particle_count,
         surface_ocean_mask,
     )
@@ -179,13 +197,14 @@ def _deviation_of_lagrangian_trajectories(
     surface_ocean_mask: xarray.DataArray | None,
 ) -> tuple[pandas.DataFrame, LagrangianStartDeviations]:
     lead_day_stop = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
-    latitudes, longitudes = _get_random_ocean_points_from_file(
-        challenger_dataset,
-        variable_name=Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(),
-        n=particle_count,
-        seed=123,
-        surface_ocean_mask=surface_ocean_mask,
-    )
+    with _timed_sub_step("seeding"):
+        latitudes, longitudes = _get_random_ocean_points_from_file(
+            challenger_dataset,
+            variable_name=Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(),
+            n=particle_count,
+            seed=123,
+            surface_ocean_mask=surface_ocean_mask,
+        )
     by_start = tuple(
         numpy.asarray(deviations)
         for deviations in _all_deviation_of_lagrangian_trajectories(
@@ -246,8 +265,9 @@ def _particle_positions_releasing_field_set(
     dataset: xarray.Dataset,
     latitudes: numpy.ndarray,
     longitudes: numpy.ndarray,
+    side: str = "",
 ) -> xarray.Dataset:
-    positions = _get_all_particles_positions(dataset=dataset, latitudes=latitudes, longitudes=longitudes)
+    positions = _get_all_particles_positions(dataset=dataset, latitudes=latitudes, longitudes=longitudes, side=side)
     # The parcels field set and particle set are kept alive by reference cycles: without a collection here, the
     # velocity fields of every simulation stay in memory until Python runs a full collection, which in a long
     # evaluation can be several starts later (about 1.4 GB per start at 1/12 degree).
@@ -265,15 +285,18 @@ def _one_deviation_of_lagrangian_trajectories(
         dataset=surface_current_dataset(challenger_dataset),
         latitudes=latitudes,
         longitudes=longitudes,
+        side="challenger",
     )
 
     reference_trajectories = _particle_positions_releasing_field_set(
         dataset=surface_current_dataset(reference_dataset),
         latitudes=latitudes,
         longitudes=longitudes,
+        side="reference",
     )
 
-    euclideandistance = euclidean_distance(challenger_trajectories, reference_trajectories)
+    with _timed_sub_step("scoring"):
+        euclideandistance = euclidean_distance(challenger_trajectories, reference_trajectories)
     return euclideandistance
 
 
@@ -317,14 +340,18 @@ def _get_all_particles_positions(
     dataset: xarray.Dataset,
     latitudes: numpy.ndarray,
     longitudes: numpy.ndarray,
+    side: str = "",
 ) -> xarray.Dataset:
+    prefix = f"{side} " if side else ""
     assert latitudes.shape == longitudes.shape, "latitudes and longitudes must be the same shape"
     variables = {
         "U": Variable.EASTWARD_SEA_WATER_VELOCITY.key(),
         "V": Variable.NORTHWARD_SEA_WATER_VELOCITY.key(),
     }
     dimensions = {"lat": "latitude", "lon": "longitude", "time": "time"}
-    field_set = FieldSet.from_xarray_dataset(dataset, variables, dimensions)
+    # Parcels reads the currents into memory when it builds the field set: this is where they load (or compute).
+    with _timed_sub_step(f"{prefix}currents load"):
+        field_set = FieldSet.from_xarray_dataset(dataset, variables, dimensions)
     is_global = is_global_longitude_grid(dataset.longitude.values)
     if is_global:
         field_set.add_constant("first_longitude", float(dataset.longitude.values[0]))
@@ -348,9 +375,9 @@ def _get_all_particles_positions(
     ]
 
     runtime_days = len(dataset.time) - 1
-    output_path = _run_simulation(particle_set, kernels, runtime_days)
-
-    particle_latitudes, particle_longitudes, particle_ids = _read_output_file(output_path)
+    with _timed_sub_step(f"{prefix}advection"):
+        output_path = _run_simulation(particle_set, kernels, runtime_days)
+        particle_latitudes, particle_longitudes, particle_ids = _read_output_file(output_path)
 
     particle_latitudes, particle_longitudes = _reorder_particles_by_pid(
         particle_latitudes, particle_longitudes, particle_ids

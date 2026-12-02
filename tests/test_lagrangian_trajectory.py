@@ -221,3 +221,19 @@ def test_lagrangian_deviation_is_the_same_with_a_lazy_reference() -> None:
     assert deviation_of_lagrangian_trajectories(challenger_dataset, lazy_reference_dataset, particle_count=1).equals(
         deviation_of_lagrangian_trajectories(challenger_dataset, reference_dataset, particle_count=1)
     )
+
+
+def test_the_lagrangian_sub_steps_are_timed_into_the_step_markers(tmp_path) -> None:
+    from oceanbench.core import sharding
+
+    dataset = _eastward_current_dataset(numpy.arange(-20.0, 20.5, 1.0), days=4)
+    markers_file = tmp_path / "markers.txt"
+    with sharding.StepMarkers(markers_file):
+        _get_all_particles_positions(dataset, numpy.array([0.0]), numpy.array([0.0]), side="challenger")
+
+    lines = markers_file.read_text().splitlines()
+    assert [line.split()[1:-1] for line in lines] == [
+        ["sub", "lagrangian", "challenger", "currents", "load"],
+        ["sub", "lagrangian", "challenger", "advection"],
+    ]
+    assert all(line.endswith("s") and float(line.split()[-1][:-1]) >= 0 for line in lines)

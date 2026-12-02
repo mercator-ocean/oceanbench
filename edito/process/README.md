@@ -50,7 +50,7 @@ Only `CHALLENGER` is required; leave the others out to use their default.
 | `OVERWRITE` | `false` | The job stops before computing anything if the prefix already holds objects, unless this is `true` |
 | `DASK_NUM_WORKERS` | `16` | Dask threads. By default twice the CPU limit, at most 32 (the threads mostly wait on remote reads) |
 | `OMP_NUM_THREADS` | `1` | Also `MKL_NUM_THREADS`, `OPENBLAS_NUM_THREADS` and `NUMBA_NUM_THREADS`. By default 1 with the Dask threads scheduler (the Dask threads already use every CPU), else the CPU limit |
-| `MEMORY_ALERT_GB` | `20` | Every 5 s memory sample whose anonymous memory is above this is logged as a `[memory high]` line (the minute `[memory]` line also gives the maximum of the 5 s samples since the previous line) |
+| `MEMORY_ALERT_GB` | 90% of the pod memory limit (20 GB when none is exposed) | Every 5 s memory sample whose anonymous memory is above this is logged as a `[memory high]` line (the minute `[memory]` line also gives the maximum of the 5 s samples since the previous line) |
 | `MODE` | `shard` | `evaluate` (default), `shard`, `merge` or `mld-store`, see "Year in several jobs". `mld-store` computes the global reference mixed layer depths of the challenger start dates and writes them to `OCEANBENCH_MLD_STORE` (`s3://bucket/prefix`); it uploads nothing under `OUTPUT_PREFIX` and takes no `REGION` but `global`. The button runs `evaluate`, `shard` and `merge` only |
 | `SHARD_PREFIXES` | `dev/x/glonet/shard-1,dev/x/glonet/shard-2` | With `MODE=merge`: the `OUTPUT_PREFIX` of each shard job in `OUTPUT_BUCKET`, in start date order. With `MODE=shard` (and `MERGE_OUTPUT_PREFIX`): the same list, which holds the job's own `OUTPUT_PREFIX`; the shard that finds every sibling done merges them, see "Year in several jobs" |
 | `MERGE_OUTPUT_PREFIX` | `dev/x/glonet/merged` | With `MODE=shard` and `SHARD_PREFIXES`: the `OUTPUT_PREFIX` of the merge run by the last shard |
@@ -152,19 +152,21 @@ EDITO usually removes finished job services by itself; action `cleanup` with the
 ## Size
 
 GLONET (1/4 degree), two starts, 7.2 CPUs and 28 GB: 8 minutes in all (environment and install 1 minute, evaluation 6.5 minutes, upload 8 seconds), peak memory 5.7 GB.
-A full year (52 starts) of a 1/12 degree model is about 18 hours in one job.
+A full year (52 starts) in one job takes about 7 hours for glo12 and 33 hours for langya, wenhai or xihe (t10 speeds below).
 
 `shards=auto` cuts a challenger into shards of about one hour of evaluation, a whole number of start date pairs each, from the minutes per start date of `MINUTES_PER_START` in `launch.py`.
-These come from the step markers of the clean shard test, 2 starts per shard on 7.2 CPUs: glo12 1983 s and 1664 s (about 16 min per start), glonet 477 s and 438 s (about 4 min); wenhai, xihe and langya are scaled from glo12 by their CI run times, hclimrep is taken as glonet and every 1 degree challenger as 2 min.
-The fixed setup of a job (pod start, clone and install) is 2 to 3 minutes, about 5% of a shard.
+These are the top of the range measured per shard in the full-year t10 run of 2026-12-01 (global region, read from S3 without staging, 7.2 CPUs); entries marked "not measured" in `launch.py` are conservative guesses, and IBI uses the global values.
+A pair of start dates of langya, wenhai or xihe already takes 76 to 78 minutes, so their shards hold 2 start dates.
+The fixed setup of a job (pod start, clone and install) is 2 to 3 minutes.
 
 | Challenger | min per start | Shards for 52 starts | Start dates per shard | Evaluation per shard |
 |---|---|---|---|---|
-| glo12, glo12_persistence | 16 | 13 | 4 | about 64 min |
-| wenhai | 11.4 | 9 | 6 (last 4) | about 68 min |
-| xihe | 9.5 | 9 | 6 (last 4) | about 57 min |
-| langya | 8 | 7 | 8 (last two 6) | about 64 min |
-| glonet, hclimrep | 4 | 4 | 14, 14, 12, 12 | about 56 min |
-| every `*_1_degree` | 2 | 2 | 26, 26 | about 52 min |
+| glo12, glo12_persistence (not measured) | 8 | 7 | 8 (last two 6) | about 64 min |
+| langya, wenhai, xihe | 39, 38, 38 | 26 | 2 | about 78 min |
+| glonet | 2.5 | 3 | 18, 18, 16 | about 45 min |
+| hclimrep (not measured) | 5 | 5 | 12, then 10 | about 60 min |
+| 1 degree variants of the 1/12 degree models | 10.3 (measured for xihe_1_degree only) | 9 | 6 (last 4) | about 62 min |
+| glonet_1_degree, hclimrep_1_degree | 3 (not measured; hclimrep_1_degree 0.9) | 3 | 18, 18, 16 | about 54 min |
 
-A quick test (4 starts) is one job for every challenger. An explicit number of shards still works; `launch.py` refuses one whose largest shard would pass `max_runtime_hours`.
+A quick test (4 starts) is one job, except for langya, wenhai and xihe, whose quick test is 2 shards and a merge.
+An explicit number of shards still works; `launch.py` refuses one whose largest shard would pass `max_runtime_hours`.

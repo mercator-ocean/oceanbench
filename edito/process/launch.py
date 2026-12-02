@@ -36,6 +36,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from edito_job import (  # noqa: E402
     COMPARISON_FILE_NAME,
+    NOT_COMPARED,
     DONE_MARKER,
     FAILED_MARKER,
     HEARTBEAT_MARKER,
@@ -49,6 +50,7 @@ from edito_job import (  # noqa: E402
     dead_shard_reason,
     heartbeat_prefix,
     is_setup_failure,
+    is_timeout_failure,
     last_trace,
     shard_sizes,
 )
@@ -128,24 +130,30 @@ START_DATES = tuple(
 QUICK_TEST_START_COUNT = 4
 MAX_SERVICE_NAME_LENGTH = 50
 MAX_JOB_PREFIX_LENGTH = 12
-# Minutes of evaluation per start date in one 7.2 CPU job. Measured from the step markers of the clean shard test:
-# about 16 min for glo12 at 1/12 degree (1983 s and 1664 s for 2 starts), about 4 min for glonet at 1/4 degree
-# (477 s and 438 s). wenhai, xihe and langya are scaled from glo12 by their CI run times; hclimrep is taken as
-# glonet; every 1 degree challenger as 2 min. The full year t10 run of 2026-12-01 measured 3 to 4 times more on
-# EDITO (about 28 min per start for langya, wenhai and xihe, 5 to 10 min for the 1 degree challengers, read from
-# S3 without staging); these stay until a run with staging is measured. MEASURED_T10_MINUTES_PER_START keeps the
-# measured ones so a test checks that auto shards still fit max_runtime_hours with them.
+# Minutes of evaluation per start date in one 7.2 CPU job, global region, read from S3 without staging. Measured from
+# the step markers of the full-year t10 run of 2026-12-01 (range over its shards): glo12 5.5 to 8.0, langya 26 to 39,
+# wenhai 22 to 38, xihe 23 to 38, glonet 1.9 to 2.5, 1 degree challengers 0.9 (hclimrep_1_degree) to 10.3
+# (xihe_1_degree). Each value is the top of its range, a margin so that auto shards stay near one hour. The 1 degree
+# variants read their full-resolution parent and interpolate it, so they cost like the parent's reads: the three
+# 1/12 degree ones take xihe_1_degree's 10.3. Not measured: glo12_persistence (taken as glo12, same grid and size),
+# hclimrep (conservative 5.0, about twice glonet), the other 1 degree variants, and every IBI run (IBI uses the
+# global values, an upper bound for a smaller region). A challenger not listed takes the largest value.
 MINUTES_PER_START = {
-    "glo12": 16.0,
-    "glo12_persistence": 16.0,
-    "wenhai": 11.4,
-    "xihe": 9.5,
-    "langya": 8.0,
-    "glonet": 4.0,
-    "hclimrep": 4.0,
+    "glo12": 8.0,
+    "glo12_persistence": 8.0,  # not measured
+    "wenhai": 38.0,
+    "xihe": 38.0,
+    "langya": 39.0,
+    "glonet": 2.5,
+    "hclimrep": 5.0,  # not measured
+    "glo12_1_degree": 10.3,  # not measured, taken as xihe_1_degree
+    "glo12_persistence_1_degree": 10.3,  # not measured, taken as xihe_1_degree
+    "wenhai_1_degree": 10.3,  # not measured, taken as xihe_1_degree
+    "xihe_1_degree": 10.3,
+    "langya_1_degree": 10.3,  # not measured, taken as xihe_1_degree
+    "glonet_1_degree": 3.0,  # not measured, conservative (hclimrep_1_degree measured 0.9)
+    "hclimrep_1_degree": 3.0,  # measured 0.9, conservative like glonet_1_degree
 }
-ONE_DEGREE_MINUTES_PER_START = 2.0
-MEASURED_T10_MINUTES_PER_START = {"langya": 28.5, "wenhai": 29.0, "xihe": 28.0, "1_degree": 10.4}
 # Setup before the evaluation and the merge of the last shard, counted in the max_runtime_hours guard.
 SHARD_OVERHEAD_HOURS = 0.5
 # auto: shards of about this many minutes of evaluation, so the 2 to 3 min of fixed setup stay near 5%.
@@ -397,9 +405,7 @@ def _service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) ->
 
 
 def minutes_per_start(challenger: str) -> float:
-    if challenger.endswith("_1_degree"):
-        return ONE_DEGREE_MINUTES_PER_START
-    return MINUTES_PER_START.get(challenger, MINUTES_PER_START["glo12"])
+    return MINUTES_PER_START.get(challenger, max(MINUTES_PER_START.values()))
 
 
 def auto_shard_count(challenger: str, start_count: int) -> int:
@@ -937,7 +943,21 @@ def report(arguments: argparse.Namespace) -> None:
     header = f"## Evaluate on EDITO: comparison with main\n\n`s3://{BUCKET}/{base}/`, {len(keys)} challengers done.\n\n"
     failed = sorted(key for key in listing if key.endswith("/" + FAILED_MARKER))
     if failed:
+        timed_out = [key for key in failed if _timed_out(client, key)]
         header += "Failed shards: " + ", ".join(f"`{key}`" for key in failed) + "\n\n"
+        if timed_out:
+            header += (
+                "**Timed out at MAX_RUNTIME_HOURS** (not an evaluation failure, relaunched by resume): "
+                + ", ".join(f"`{key}`" for key in timed_out)
+                + ". Next run: more shards or a larger max_runtime_hours.\n\n"
+            )
+    not_compared = [key for key, section in zip(keys, sections) if NOT_COMPARED in section]
+    if not_compared:
+        header += (
+            f"**{NOT_COMPARED}** (no published scores of main found): "
+            + ", ".join(f"`{key.split('/merged/')[0]}`" for key in not_compared)
+            + "\n\n"
+        )
     manifests = _manifests(client, listing)
     edito = Edito(arguments.project, arguments.region) if manifests else None
     now = time.time()
@@ -953,7 +973,7 @@ def report(arguments: argparse.Namespace) -> None:
                 reason = dead_shard_reason(client, BUCKET, job["inputs"]["OUTPUT_PREFIX"], now, launched_at)
                 if reason:
                     beating_late.append(f"`{job['name']}` ({reason})")
-        merge = _merge_to_resume(listing, edito, manifest, key)
+        merge = _merge_to_resume(listing, client, manifest, key)
         if merge:
             merges.append(f"`{key.rsplit('/', 1)[0]}` ({merge})")
     if dead:
@@ -1197,6 +1217,16 @@ def _setup_failed(client, key: str) -> bool:
         return False
 
 
+def _timed_out(client, key: str) -> bool:
+    """Whether the failed marker at ``key`` records a stop at MAX_RUNTIME_HOURS."""
+    if client is None:
+        return False
+    try:
+        return is_timeout_failure(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+    except Exception:  # noqa: BLE001 (unread: no timeout warning)
+        return False
+
+
 def _merge_to_resume(listing: dict[str, float], client, manifest: dict, manifest_key: str) -> str:
     """Why the merge of a sharded challenger must run again ('stalled' or 'failed'), or '' when it must not: every
     shard is done, there is no merged comparison, no merge job is in the manifest (resume relaunches that one as any
@@ -1347,6 +1377,13 @@ def _resume_pass(
                 if watch_cap is not None and _shard_failed(listing, job, client):
                     _warn(f"{job['name']}: failed inside the evaluation (failed marker), not relaunched")
                     continue
+                if job["inputs"].get("MODE") == "shard" and _timed_out(
+                    client, f"{job['inputs']['OUTPUT_PREFIX']}/{FAILED_MARKER}"
+                ):
+                    _warn(
+                        f"{job['name']}: TIMED OUT at MAX_RUNTIME_HOURS (not an evaluation failure), relaunched; "
+                        "next run: more shards or a larger max_runtime_hours"
+                    )
                 started = _attempt_started(client, job, manifest)
                 spent = _budget_spent(client, job, manifest, watch_cap, start_cap) if watch_cap is not None else ""
                 if spent:
