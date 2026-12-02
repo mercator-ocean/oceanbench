@@ -126,3 +126,23 @@ def test_retries_log_at_info_and_never_at_warning(attempts_count, parent_request
 def test_backoff_doubles_and_is_capped_so_default_retries_ride_out_a_minute() -> None:
     assert [_retry_backoff_seconds(attempt) for attempt in range(1, 7)] == [4, 8, 16, 32, 32, 32]
     assert sum(_retry_backoff_seconds(attempt) for attempt in range(1, DEFAULT_REMOTE_HTTP_RETRIES)) == 60
+
+
+def test_a_store_that_challenger_code_opens_itself_retries_a_server_disconnect(attempts_count, parent_request) -> None:
+    import fsspec
+
+    import oceanbench  # noqa: F401
+
+    calls = parent_request("_cat_file", [aiohttp.ServerDisconnectedError()] * 2, PAYLOAD)
+    mapper = fsspec.get_mapper("https://remote.test/store.zarr")
+
+    assert isinstance(mapper.fs, RetryingHTTPFileSystem)
+    assert mapper.getitems(["zos/0.0"]) == {"zos/0.0": PAYLOAD}
+    assert len(calls) == 3
+
+
+def test_metadata_requests_retry_a_server_disconnect(attempts_count, parent_request) -> None:
+    calls = parent_request("_info", [aiohttp.ServerDisconnectedError()], {"name": URL, "size": 1, "type": "file"})
+
+    assert RetryingHTTPFileSystem().info(URL)["size"] == 1
+    assert len(calls) == 2

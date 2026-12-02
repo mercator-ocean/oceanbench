@@ -6,6 +6,7 @@
 This module exposes the package python API to evaluate a challenger.
 """
 
+from .core import remote_http  # noqa: F401  (makes every http(s) read retry transient errors)
 from . import metrics
 from . import datasets
 from . import regions

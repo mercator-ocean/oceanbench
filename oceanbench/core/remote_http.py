@@ -10,6 +10,7 @@ import asyncio
 import logging
 
 import aiohttp
+import fsspec
 import xarray
 import zarr
 from fsspec.implementations.http import HTTPFileSystem
@@ -68,6 +69,16 @@ async def _request_with_retries(url: str, request: Callable[[], Awaitable[CALLBA
 class RetryingHTTPFileSystem(HTTPFileSystem):
     async def _cat_file(self, url, start=None, end=None, **kwargs):
         return await _request_with_retries(url, partial(super()._cat_file, url, start=start, end=end, **kwargs))
+
+    async def _info(self, url, **kwargs):
+        return await _request_with_retries(url, partial(super()._info, url, **kwargs))
+
+
+# Challenger code opens its stores itself (xarray.open_mfdataset on an https URL), so the retries must apply to every
+# http(s) file system that fsspec builds, not only to the stores that OceanBench opens: a transient
+# ServerDisconnectedError while reading a chunk then retries with backoff instead of failing the evaluation.
+fsspec.register_implementation("http", RetryingHTTPFileSystem, clobber=True)
+fsspec.register_implementation("https", RetryingHTTPFileSystem, clobber=True)
 
 
 def require_remote_dataset_dimensions(
