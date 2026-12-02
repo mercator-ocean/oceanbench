@@ -36,6 +36,7 @@ import zarr
 
 from oceanbench.core import runtime_configuration
 from oceanbench.core import mixed_layer_depth
+from oceanbench.core.s3_client import s3_client, s3_endpoint_url
 
 STORE_VERSION = 1
 # Code hash of the mixed layer depth algorithm per ALGORITHM_VERSION, as written in the stored entries.
@@ -127,15 +128,11 @@ def entry_key(prefix: str, date: str) -> str:
 
 
 def _endpoint_url() -> str:
-    endpoint = os.environ.get("BOTO3_ENDPOINT_URL") or os.environ["AWS_S3_ENDPOINT"]
-    return endpoint if endpoint.startswith(("http://", "https://")) else f"https://{endpoint}"
+    return s3_endpoint_url()
 
 
 def _client():
-    import boto3
-
-    endpoint_url = _endpoint_url()
-    return boto3.client("s3", endpoint_url=endpoint_url)
+    return s3_client()
 
 
 def _download(client, bucket: str, key_prefix: str, local: str) -> bool:

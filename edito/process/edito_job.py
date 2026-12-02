@@ -78,13 +78,19 @@ def is_timeout_failure(body: bytes) -> bool:
     return _marker_message(body).startswith(TIMEOUT_FAILURE)
 
 
-def _s3_client():
-    import boto3
-    from botocore.config import Config
+def _shared_s3_client_module():
+    # Loaded by path: the workflow that runs launch.py installs boto3 only, not OceanBench and its dependencies.
+    import importlib.util
 
-    endpoint = os.environ.get("BOTO3_ENDPOINT_URL") or os.environ["AWS_S3_ENDPOINT"]
-    endpoint_url = endpoint if endpoint.startswith(("http://", "https://")) else f"https://{endpoint}"
-    return boto3.client("s3", endpoint_url=endpoint_url, config=Config(max_pool_connections=UPLOAD_THREADS))
+    path = Path(__file__).resolve().parents[2] / "oceanbench" / "core" / "s3_client.py"
+    specification = importlib.util.spec_from_file_location("oceanbench_s3_client", path)
+    module = importlib.util.module_from_spec(specification)
+    specification.loader.exec_module(module)
+    return module
+
+
+def _s3_client():
+    return _shared_s3_client_module().s3_client(max_pool_connections=UPLOAD_THREADS)
 
 
 def _normalized_prefix(prefix: str) -> str:
