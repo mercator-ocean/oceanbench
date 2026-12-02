@@ -85,7 +85,8 @@ def _read_json(path: Path):
 
 class StepMarkers(logging.Handler):
     """
-    Appends "epoch begin|end step tasks computes" lines (and "epoch sub step seconds" for timed sub-steps) to a file at each step of ``evaluate_metrics``, so memory
+    Appends "epoch begin|end step tasks computes" lines (and "epoch sub step seconds" for timed sub-steps)
+    to a file at each step of ``evaluate_metrics``, so memory
     samples can be matched to the metric running; tasks is the sum of the dask graph sizes computed in the step.
     """
 

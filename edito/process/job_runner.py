@@ -571,7 +571,8 @@ def _read_bytes(path: Path) -> bytes:
 def upload_diagnostics(
     settings: JobSettings, paths: JobPaths, stage: str, peak_bytes: int, history: list[str], client=None
 ) -> None:
-    """Write the memory samples, step markers, log tail, heartbeat history and installed versions (pip freeze) of this attempt under the shard's
+    """Write the memory samples, step markers, log tail, heartbeat history and installed versions (pip freeze)
+    of this attempt under the shard's
     ``diagnostics/<job name>/`` folder, one small PUT each, so each attempt keeps its own."""
     history.append(
         edito_job.heartbeat_line(time.time(), settings.job_name, stage, _last_line(paths.step_markers), peak_bytes)
@@ -761,7 +762,8 @@ def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException, 
     """Tell the sibling shards and report; not when the destination check refused, since the prefix belongs to another
     run, nor when the shard was already done (merge failed or an S3 error while checking the siblings). A setup
     failure is marked as such (``edito_job.SETUP_FAILURE``), and a stop at MAX_RUNTIME_HOURS as a timeout
-    (``edito_job.TIMEOUT_FAILURE``), so the watch relaunches both. A ``MODE=merge`` job that fails writes ``_MERGE_FAILED``
+    (``edito_job.TIMEOUT_FAILURE``), so the watch relaunches both.
+    A ``MODE=merge`` job that fails writes ``_MERGE_FAILED``
     next to the merge claim, as the merge run by the last shard does."""
     if stage == "check S3 destination" or isinstance(error, MergeFailed) or (clock is not None and clock.shard_done):
         return

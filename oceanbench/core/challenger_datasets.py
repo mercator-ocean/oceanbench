@@ -12,10 +12,10 @@ from collections.abc import Callable
 
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.start_date_selection import selected_first_day_datetimes
-from oceanbench.core.dataset_utils import FIELD_CHUNKS, LEAD_DAYS_COUNT
+from oceanbench.core.dataset_utils import LEAD_DAYS_COUNT, chunked_by_field
 from oceanbench.core.remote_http import (
-    open_remote_multizarr,
-    open_remote_zarr,
+    open_field_multizarr,
+    open_field_zarr,
     remote_zarr_store,
     require_remote_dataset_dimensions,
 )
@@ -63,8 +63,8 @@ def _open_glo12_forecast_week(first_day_datetime: datetime) -> xarray.Dataset:
     forecast_url = _glo12_dataset_path(first_day_datetime)
     forecast_week_dataset = xarray.merge(
         [
-            xarray.open_zarr(
-                remote_zarr_store(forecast_url), group=variable_name, consolidated=True, chunks=FIELD_CHUNKS
+            chunked_by_field(
+                xarray.open_zarr(remote_zarr_store(forecast_url), group=variable_name, consolidated=True, chunks=None)
             )[[variable_name]]
             for variable_name in _GLO12_FORECAST_VARIABLE_NAMES
         ]
@@ -101,15 +101,12 @@ def _glo36v1_dataset_path(start_datetime: datetime) -> str:
 
 
 def _open_glo36v1_forecast_week(first_day_datetime: datetime) -> xarray.Dataset:
-    return open_remote_zarr(
-        _glo36v1_dataset_path(first_day_datetime),
-        chunks="auto",
-    ).rename({"lat": "latitude", "lon": "longitude"})
+    return open_field_zarr(_glo36v1_dataset_path(first_day_datetime)).rename({"lat": "latitude", "lon": "longitude"})
 
 
 def _remote_glo36v1_dataset(first_day_datetimes: list[datetime]) -> xarray.Dataset:
     return (
-        open_remote_multizarr(
+        open_field_multizarr(
             list(map(_glo36v1_dataset_path, first_day_datetimes)),
             combine="nested",
             concat_dim="first_day_datetime",
@@ -231,24 +228,11 @@ def _prepared_challenger_week_dataset(
     )
 
 
-# The 1/12 degree challengers stored in small tiles (256 x 512 for LangYa, WenHai and XiHe) are opened like the GLO12
-# forecasts and the references, one dask chunk per horizontal field, so their chunks align with the references.
-_FIELD_CHUNKED_CHALLENGERS = frozenset({"langya", "wenhai", "xihe", "glo12_persistence"})
-
-
-def _open_chunks(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> dict | str:
-    name = _challenger_dataset_name(forecast_zarr_path_from_start_datetime)
-    return FIELD_CHUNKS if name in _FIELD_CHUNKED_CHALLENGERS else "auto"
-
-
 def _opened_challenger_week_dataset(
     forecast_zarr_path_from_start_datetime: Callable[[datetime], str],
     first_day_datetime: datetime,
 ) -> xarray.Dataset:
-    return open_remote_zarr(
-        forecast_zarr_path_from_start_datetime(first_day_datetime),
-        chunks=_open_chunks(forecast_zarr_path_from_start_datetime),
-    )
+    return open_field_zarr(forecast_zarr_path_from_start_datetime(first_day_datetime))
 
 
 def _remote_multizarr_forecasts_as_challenger_dataset(
@@ -256,9 +240,8 @@ def _remote_multizarr_forecasts_as_challenger_dataset(
     forecast_zarr_path_from_start_datetime: Callable[[datetime], str],
     first_day_datetimes: list[datetime],
 ) -> xarray.Dataset:
-    challenger_dataset: xarray.Dataset = open_remote_multizarr(
+    challenger_dataset: xarray.Dataset = open_field_multizarr(
         list(map(forecast_zarr_path_from_start_datetime, first_day_datetimes)),
-        chunks=_open_chunks(forecast_zarr_path_from_start_datetime),
         preprocess=lambda dataset: _prepared_challenger_week_dataset(
             dataset,
             f"{dataset_name} challenger dataset open",

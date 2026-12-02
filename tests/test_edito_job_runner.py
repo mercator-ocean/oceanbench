@@ -556,7 +556,9 @@ def test_a_quick_test_comparison_says_it_is_not_comparable():
 def test_the_mld_store_hits_and_misses_are_summed_into_the_summary(tmp_path):
     markers = tmp_path / "step_markers.txt"
     assert job_runner.mld_store_line(markers) == ""
-    markers.write_text("1.0 sub mld store 40 hits 2 misses 3.00s\n2.0 begin x 1 1\n3.0 sub mld store 5 hits 0 misses 1.00s\n")
+    markers.write_text(
+        "1.0 sub mld store 40 hits 2 misses 3.00s\n2.0 begin x 1 1\n3.0 sub mld store 5 hits 0 misses 1.00s\n"
+    )
     assert job_runner.mld_store_line(markers) == "MLD store: 45 hits, 2 misses"
 
 

@@ -55,7 +55,13 @@ def _timed_sub_step(name: str):
         yield
     finally:
         seconds = perf_counter() - start
-        _STEP_LOGGER.info("lagrangian %s %.2f s", name, seconds, extra={"step": f"lagrangian {name}", "event": "sub", "seconds": seconds})
+        _STEP_LOGGER.info(
+            "lagrangian %s %.2f s",
+            name,
+            seconds,
+            extra={"step": f"lagrangian {name}", "event": "sub", "seconds": seconds},
+        )
+
 
 warnings.filterwarnings(
     "ignore",

@@ -82,15 +82,44 @@ DEPTH_LABELS: dict[DepthLevel, str] = {
 
 LEAD_DAYS_COUNT = 10
 
-# One dask chunk per horizontal field (one day, one depth) for the 1/12 degree datasets read remotely: their native
-# zarr tiles (512 x 2048 for the references, 640 x 1280 for the GLO12 forecasts) give 30 times more dask tasks per
-# start date, and the two tilings do not align, so every comparison rechunks.
-FIELD_CHUNKS = {"time": 1, "depth": 1, "latitude": -1, "longitude": -1}
+# Every challenger and reference is opened with one dask chunk per horizontal field (one variable, one day, one
+# depth): the native zarr tiles (512 x 2048 for the references, 640 x 1280 for the GLO12 forecasts, 256 x 512 for
+# LangYa, WenHai and XiHe) give many more dask tasks per start date, and tilings that differ between a challenger and
+# its reference make every comparison rechunk.
+HORIZONTAL_DIMENSIONS = ("latitude", "longitude", "lat", "lon")
+
+
+def _stored_chunks(variable) -> dict[str, int]:
+    """The chunk sizes of the store a variable was read from, by dimension, from its own encoding (zarr metadata)."""
+    preferred = variable.encoding.get("preferred_chunks")
+    if isinstance(preferred, dict):
+        return {name: int(size) for name, size in preferred.items() if isinstance(size, int)}
+    stored = variable.encoding.get("chunks")
+    if isinstance(stored, (tuple, list)) and len(stored) == len(variable.dims):
+        return {name: int(size) for name, size in zip(variable.dims, stored)}
+    return {}
+
+
+def field_chunks(variable) -> dict[str, int]:
+    """One chunk per horizontal field; along any other dimension 1, unless the store's chunks hold several steps
+    there, in which case the store's chunk size, so that no stored chunk is read twice."""
+    stored = _stored_chunks(variable)
+    return {
+        name: -1 if name in HORIZONTAL_DIMENSIONS else max(1, min(stored.get(name, 1), variable.sizes[name]))
+        for name in variable.dims
+    }
 
 
 def chunked_by_field(dataset):
-    chunks = {**FIELD_CHUNKS, "lat": -1, "lon": -1}
-    return dataset.chunk({name: size for name, size in chunks.items() if name in dataset.dims})
+    """The dataset with every gridded variable chunked by ``field_chunks``; the shared chunking of every challenger
+    and reference opening. Variables with no horizontal dimension (coordinates, scalars) are left as they are."""
+    return dataset.assign(
+        {
+            name: variable.chunk(field_chunks(variable))
+            for name, variable in dataset.data_vars.items()
+            if any(dimension in HORIZONTAL_DIMENSIONS for dimension in variable.dims)
+        }
+    )
 
 
 # For class IV validation :

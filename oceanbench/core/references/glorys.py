@@ -15,7 +15,7 @@ from oceanbench.core.reference_depths import (
     reference_depth_grid_stage_variant,
     with_reference_depth_grid_metadata,
 )
-from oceanbench.core.remote_http import open_remote_multizarr, open_remote_zarr
+from oceanbench.core.remote_http import open_field_multizarr, open_field_zarr
 from oceanbench.core.weekly_stage import maybe_stage_weekly_dataset, prepare_reference_week_dataset
 
 logger = logging.getLogger("copernicusmarine")
@@ -39,8 +39,6 @@ def _glorys_1_degree_path(first_day_datetime: numpy.datetime64) -> str:
 
 
 def _glorys_reanalysis_dataset_1_4(challenger_dataset: Dataset) -> Dataset:
-    # Quarter and 1 degree references are small per-week zarr stores read with their own chunks: chunk_size_limit=0
-    # and chunked_by_field exist for the Copernicus Marine toolbox opening of the 1/12 degree archive (see below).
     first_day_datetimes = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
     lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
     return maybe_stage_weekly_dataset(
@@ -50,11 +48,11 @@ def _glorys_reanalysis_dataset_1_4(challenger_dataset: Dataset) -> Dataset:
         first_day_datetimes=first_day_datetimes,
         lead_days_count=lead_days_count,
         open_week_dataset=lambda first_day_datetime: prepare_reference_week_dataset(
-            open_remote_zarr(_glorys_1_4_path(first_day_datetime)),
+            open_field_zarr(_glorys_1_4_path(first_day_datetime)),
             lead_days_count=lead_days_count,
             operation_name="GLORYS quarter-degree dataset open",
         ),
-        open_remote_dataset=lambda: open_remote_multizarr(
+        open_remote_dataset=lambda: open_field_multizarr(
             list(map(_glorys_1_4_path, first_day_datetimes)),
             preprocess=lambda dataset: prepare_reference_week_dataset(
                 dataset,
@@ -147,11 +145,11 @@ def _glorys_reanalysis_dataset_1_degree(challenger_dataset: Dataset) -> Dataset:
         first_day_datetimes=first_day_datetimes,
         lead_days_count=lead_days_count,
         open_week_dataset=lambda first_day_datetime: prepare_reference_week_dataset(
-            open_remote_zarr(_glorys_1_degree_path(first_day_datetime)),
+            open_field_zarr(_glorys_1_degree_path(first_day_datetime)),
             lead_days_count=lead_days_count,
             operation_name="GLORYS one-degree dataset open",
         ),
-        open_remote_dataset=lambda: open_remote_multizarr(
+        open_remote_dataset=lambda: open_field_multizarr(
             list(map(_glorys_1_degree_path, first_day_datetimes)),
             preprocess=lambda dataset: prepare_reference_week_dataset(
                 dataset,

@@ -114,6 +114,29 @@ def open_remote_zarr(
     )
 
 
+def open_field_zarr(url: str, **open_dataset_keyword_arguments: Any) -> xarray.Dataset:
+    """A challenger or reference zarr store, opened lazily and chunked by ``dataset_utils.chunked_by_field``."""
+    from oceanbench.core.dataset_utils import chunked_by_field
+
+    return chunked_by_field(open_remote_zarr(url, chunks=None, **open_dataset_keyword_arguments))
+
+
+def open_field_multizarr(
+    urls: Sequence[str],
+    preprocess: Callable[[xarray.Dataset], xarray.Dataset] | None = None,
+    **open_mfdataset_keyword_arguments: Any,
+) -> xarray.Dataset:
+    """Several challenger or reference zarr stores, each chunked by ``dataset_utils.chunked_by_field`` from its own
+    metadata before ``preprocess``, then combined."""
+    from oceanbench.core.dataset_utils import chunked_by_field
+
+    def chunked(dataset: xarray.Dataset) -> xarray.Dataset:
+        dataset = chunked_by_field(dataset)
+        return preprocess(dataset) if preprocess is not None else dataset
+
+    return open_remote_multizarr(urls, chunks=None, preprocess=chunked, **open_mfdataset_keyword_arguments)
+
+
 def open_remote_multizarr(
     urls: Sequence[str],
     storage_options: dict[str, Any] | None = None,

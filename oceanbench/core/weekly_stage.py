@@ -10,7 +10,7 @@ import numpy
 import xarray
 
 from oceanbench.core.dataset_source import with_dataset_source
-from oceanbench.core.dataset_utils import Dimension
+from oceanbench.core.dataset_utils import Dimension, chunked_by_field
 from oceanbench.core.local_stage import (
     ensure_local_stage,
     local_stage_directory,
@@ -87,6 +87,8 @@ def staged_weekly_dataset(
     staged_dataset = xarray.open_mfdataset(
         [str(stage_path) for stage_path in stage_paths],
         engine="zarr",
+        chunks=None,
+        preprocess=chunked_by_field,
         combine="nested",
         concat_dim=Dimension.FIRST_DAY_DATETIME.key(),
         parallel=False,

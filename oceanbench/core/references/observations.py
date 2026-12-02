@@ -23,7 +23,7 @@ from oceanbench.core.local_stage import (
 from oceanbench.core.remote_http import (
     IncompleteRemoteDatasetError,
     open_remote_multizarr,
-    open_remote_zarr,
+    open_field_zarr,
     require_remote_dataset_dimensions,
 )
 
@@ -65,9 +65,8 @@ def _build_staged_mean_dynamic_topography_dataset(
     mean_dynamic_topography_url: str,
     stage_path: Path,
 ) -> None:
-    mean_dynamic_topography_dataset = open_remote_zarr(
+    mean_dynamic_topography_dataset = open_field_zarr(
         mean_dynamic_topography_url,
-        chunks="auto",
         consolidated=True,
     )
     try:
@@ -80,9 +79,8 @@ def load_mean_dynamic_topography(resolution: str) -> Dataset:
     def open_mean_dynamic_topography_dataset() -> Dataset:
         mean_dynamic_topography_url = _mean_dynamic_topography_zarr_url(resolution)
         if not should_stage_locally(LOCAL_STAGE_OBSERVATIONS_KEY):
-            return open_remote_zarr(
+            return open_field_zarr(
                 mean_dynamic_topography_url,
-                chunks="auto",
                 consolidated=True,
             )
         local_stage_path = _mean_dynamic_topography_stage_path(resolution)

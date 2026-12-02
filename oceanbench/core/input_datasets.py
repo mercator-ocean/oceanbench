@@ -14,7 +14,7 @@ import xarray
 import zarr
 
 from oceanbench.core.datetime_utils import generate_dates
-from oceanbench.core.remote_http import open_remote_zarr, remote_zarr_store
+from oceanbench.core.remote_http import open_field_zarr, remote_zarr_store
 
 
 _ADDITIONAL_DATA_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/additionnal-data"
@@ -72,11 +72,7 @@ def _open_grouped_zarr_dataset(dataset_path: str) -> xarray.Dataset:
 
 
 def _open_zarr_group_dataset(dataset_path: str, group: str) -> xarray.Dataset:
-    dataset = open_remote_zarr(
-        dataset_path,
-        group=group,
-        chunks={},
-    )
+    dataset = open_field_zarr(dataset_path, group=group)
     return _deduplicate_indexed_dimensions(dataset)
 
 

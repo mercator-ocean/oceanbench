@@ -1536,7 +1536,8 @@ def test_a_shard_uploads_its_diagnostics_with_its_heartbeat_history(monkeypatch,
     name = settings.job_name
     folder = f"dev/t/glo12/shards/shard-1/diagnostics/{name}"
     assert sorted(s3.objects) == sorted(
-        f"{folder}/{file}" for file in ("memory.csv", "step_markers.txt", "log-tail.txt", "heartbeat.txt", "pip-freeze.txt")
+        f"{folder}/{file}"
+        for file in ("memory.csv", "step_markers.txt", "log-tail.txt", "heartbeat.txt", "pip-freeze.txt")
     )
     assert s3.objects[f"{folder}/pip-freeze.txt"] == b"xarray==2025.1.2\n"
     assert s3.objects[f"{folder}/log-tail.txt"] == b"line b\nline c\n"
