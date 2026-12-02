@@ -675,10 +675,16 @@ def is_quota_refusal(status: int, payload) -> bool:
 
 def _put_job(edito: Edito, job: dict) -> None:
     """Launch one job with its own repository and branch. A refusal is recorded on the job, never raised: a quota
-    refusal waits for resume, any other is listed as a launch failure."""
-    status, payload = edito.call(
-        "PUT", "/my-lab/app", _launch_body(job["name"], job["inputs"], job["repository"], job["branch"])
-    )
+    refusal waits for resume, any other is listed as a launch failure. A connection error is not retried, since the
+    service may exist: the job stays unknown and the start check reads its status, so the other jobs still launch."""
+    try:
+        status, payload = edito.call(
+            "PUT", "/my-lab/app", _launch_body(job["name"], job["inputs"], job["repository"], job["branch"])
+        )
+    except OSError as error:
+        job["state"] = UNKNOWN
+        _warn(f"{job['name']}: the launch call failed ({error}); the service may exist, its status is checked next")
+        return
     if is_quota_refusal(status, payload):
         job["state"] = QUOTA_REFUSED
         print(f"{job['name']}: refused by EDITO for the quota (HTTP {status}); run action resume once jobs end")

@@ -503,6 +503,34 @@ def test_a_launch_failure_is_recorded_in_the_manifest_not_raised(monkeypatch):
     assert [job["state"] for job in manifest["jobs"]] == [launch.LAUNCH_FAILED]
 
 
+def test_a_connection_reset_on_a_launch_call_does_not_stop_the_other_challengers(monkeypatch):
+    import urllib.error
+
+    puts = []
+
+    class _Resetting(_StubEdito):
+        def call(self, method, path, body=None):
+            if method == "PUT":
+                puts.append(path)
+                if len(puts) == 1:
+                    raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
+            return 200, {}
+
+    checked = []
+    s3 = _StubS3()
+    monkeypatch.setattr(launch, "Edito", lambda *_: _Resetting())
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, *_: checked.extend(jobs) or [])
+    monkeypatch.setattr(launch, "_summary", lambda *_: None)
+    monkeypatch.setattr(launch, "_launch_body", lambda *_: {})
+    launch.launch(_launch_arguments(challengers="glonet,xihe", scope="quick", **START_ARGUMENTS))
+    manifests = [json.loads(s3.objects[f"dev/benchmark/test/{c}/_services.json"]) for c in ("glonet", "xihe")]
+    states = [job.get("state") for manifest in manifests for job in manifest["jobs"]]
+    # The reset job stays unknown for the start check; every other job of both challengers was still launched.
+    assert len(puts) == len(states) == len(checked) == 3
+    assert states.count(launch.UNKNOWN) == 1, states
+
+
 def test_a_job_refused_by_edito_for_the_quota_is_recorded_not_fatal(monkeypatch):
     class _Refusing(_StubEdito):
         def call(self, method, path, body=None):
@@ -1219,8 +1247,7 @@ def test_the_manifest_keeps_a_relaunch_when_a_later_put_raises(monkeypatch):
     entry, s3, manifest_key = _resume_bucket(now)
     s3.objects.pop(f"{entry['jobs'][0]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE")
     first, second = entry["jobs"][0]["name"], entry["jobs"][1]["name"]
-    with pytest.raises(OSError):
-        _pass(monkeypatch, s3, _PutEdito(puts=[200, OSError("connection reset")]))
+    _pass(monkeypatch, s3, _PutEdito(puts=[200, OSError("connection reset")]))
     jobs = launch.read_manifest(s3, manifest_key)["jobs"]
     assert jobs[0]["name"] == first + "-r1" and jobs[0]["dead_names"] == [first]
     # The PUT that raised may have created the service: its new name is kept, as an attempt that exists.
