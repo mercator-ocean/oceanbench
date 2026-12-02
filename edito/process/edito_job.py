@@ -7,6 +7,7 @@ scores summary for the log."""
 
 import argparse
 import base64
+import datetime
 import gzip
 import json
 import math
@@ -29,6 +30,10 @@ HEARTBEAT_MINUTES = 5.0
 STALE_HEARTBEAT_MINUTES = 30.0
 NO_HEARTBEAT_HOURS = 3.0
 COMPARISON_FILE_NAME = "comparison-with-main.md"
+# A shard rewrites these every heartbeat so that a job killed mid-run leaves a trace: its memory samples, step
+# markers, the tail of its log and its heartbeat history. The merge skips this folder; clearing a shard deletes it.
+DIAGNOSTICS_FOLDER = "diagnostics"
+LOG_TAIL_LINES = 500
 # Under the challenger prefix: the shard that wins this claim merges the shards; a failed merge writes the other one.
 MERGE_CLAIM = "_MERGE_CLAIM"
 MERGE_FAILED = "_MERGE_FAILED"
@@ -117,7 +122,7 @@ def download_shard(bucket: str, prefix: str, destination: Path) -> None:
         entry["Key"]
         for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix)
         for entry in page.get("Contents", [])
-        if not entry["Key"].endswith("/")
+        if not entry["Key"].endswith("/") and not entry["Key"].startswith(f"{prefix}{DIAGNOSTICS_FOLDER}/")
     ]
     if not keys:
         print(f"No shard at s3://{bucket}/{prefix}", file=sys.stderr)
@@ -203,6 +208,39 @@ def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bo
     _s3_client().put_object(Bucket=bucket, Key=key, Body=body.encode(), ContentType="application/json")
     if not quiet:
         print(f"Marker s3://{bucket}/{key} written", flush=True)
+
+
+def put_diagnostics(client, bucket: str, prefix: str, files: dict[str, bytes]) -> None:
+    """Write each of ``files`` (name to content) under ``prefix/diagnostics/``."""
+    for name, body in files.items():
+        key = f"{_normalized_prefix(prefix)}/{DIAGNOSTICS_FOLDER}/{name}"
+        client.put_object(Bucket=bucket, Key=key, Body=body, ContentType="text/plain")
+
+
+def heartbeat_line(epoch: float, job_name: str, stage: str, step: str, peak_bytes: int) -> str:
+    """One line of the heartbeat history of an attempt."""
+    when = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc)
+    return f"{when:%Y-%m-%dT%H:%M:%SZ}\t{job_name}\t{stage}\t{step}\t{peak_bytes / 1e9:.2f} GB\n"
+
+
+def last_trace(client, bucket: str, prefix: str) -> str:
+    """The last step and peak memory that the latest attempt of the shard wrote to its heartbeat history, as
+    ``attempt <name> last at <time>, stage <stage>, step <step>, peak memory <GB>``; '' when there is none."""
+    folder = f"{_normalized_prefix(prefix)}/{DIAGNOSTICS_FOLDER}/heartbeat-"
+    entries = [
+        entry
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=folder)
+        for entry in page.get("Contents", [])
+    ]
+    if not entries:
+        return ""
+    latest = max(entries, key=lambda entry: entry["LastModified"])
+    lines = client.get_object(Bucket=bucket, Key=latest["Key"])["Body"].read().decode(errors="replace").splitlines()
+    fields = (lines[-1].split("\t") + [""] * 5)[:5] if lines else []
+    if not fields or not fields[0]:
+        return ""
+    when, name, stage, step, peak = fields
+    return f"attempt {name} last at {when}, stage {stage}, step {step or 'none'}, peak memory {peak}"
 
 
 def _attempt(name: str) -> tuple[str, int]:

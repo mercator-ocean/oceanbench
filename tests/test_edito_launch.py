@@ -1396,3 +1396,74 @@ def test_a_podless_merge_or_evaluate_job_is_never_counted_dead():
     for mode in ("merge", "evaluate"):
         job = {"name": "j", "inputs": {"MODE": mode, "OUTPUT_PREFIX": "p"}}
         assert launch._dead_without_pod(edito, _StubS3(), job, lambda: []) == ""
+
+
+def _diagnostics_settings(tmp_path):
+    import job_runner
+
+    settings = job_runner.settings_from_environment(
+        {
+            "MODE": "shard",
+            "CHALLENGER": "glo12",
+            "OUTPUT_BUCKET": "bucket",
+            "OUTPUT_PREFIX": "dev/t/glo12/shards/shard-1",
+            "JOB_NAME": "ob-glo12-s1-r2",
+            "WORK_DIR": str(tmp_path),
+        }
+    )
+    return job_runner, settings, job_runner.JobPaths(tmp_path)
+
+
+def test_a_shard_uploads_its_diagnostics_with_its_heartbeat_history(monkeypatch, tmp_path):
+    job_runner, settings, paths = _diagnostics_settings(tmp_path)
+    paths.monitor.mkdir(parents=True)
+    paths.memory_csv.write_text("epoch,current_bytes\n1,5\n")
+    paths.step_markers.write_text("step 1\nstep 2 compute rmse\n")
+    s3 = _StubS3()
+    monkeypatch.setattr(job_runner.sys, "stdout", job_runner.LogTail(job_runner.sys.stdout, lines=2))
+    print("line a\nline b\nline c")
+    history: list[str] = []
+    job_runner.upload_diagnostics(settings, paths, "oceanbench evaluate shard", 3_000_000_000, history, s3)
+    job_runner.upload_diagnostics(settings, paths, "oceanbench evaluate shard", 4_000_000_000, history, s3)
+    folder = "dev/t/glo12/shards/shard-1/diagnostics"
+    name = settings.job_name
+    assert sorted(s3.objects) == sorted(
+        f"{folder}/{file}" for file in ("memory.csv", "step_markers.txt", "log-tail.txt", f"heartbeat-{name}.txt")
+    )
+    assert s3.objects[f"{folder}/log-tail.txt"] == b"line b\nline c\n"
+    lines = s3.objects[f"{folder}/heartbeat-{name}.txt"].decode().splitlines()
+    assert len(lines) == 2 and lines[-1].endswith(f"\t{name}\toceanbench evaluate shard\tstep 2 compute rmse\t4.00 GB")
+    trace = launch.last_trace(s3, "bucket", "dev/t/glo12/shards/shard-1")
+    assert trace.startswith(f"attempt {name} last at ") and "step step 2 compute rmse, peak memory 4.00 GB" in trace
+
+
+def test_the_merge_skips_diagnostics_and_clearing_removes_them(monkeypatch, tmp_path):
+    import edito_job
+
+    prefix = "dev/t/glo12/shards/shard-1"
+    s3 = _StubS3({f"{prefix}/results/a.json": b"{}", f"{prefix}/diagnostics/memory.csv": b"x"})
+    s3.download_file = lambda bucket, key, path: Path(path).write_bytes(s3.objects[key])
+    monkeypatch.setattr(edito_job, "_s3_client", lambda: s3)
+    edito_job.download_shard("bucket", prefix, tmp_path)
+    assert (tmp_path / "results/a.json").is_file() and not (tmp_path / "diagnostics").exists()
+    edito_job.clear_shard_output("bucket", prefix)
+    assert s3.objects == {}
+
+
+def test_the_watch_and_report_show_the_last_trace_of_a_dead_shard(monkeypatch, tmp_path, capsys):
+    import edito_job
+
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    job = entry["jobs"][1]
+    line = edito_job.heartbeat_line(now - 7200, job["name"], "oceanbench evaluate shard", "step 4", 61_000_000_000)
+    s3.objects[f"{job['inputs']['OUTPUT_PREFIX']}/diagnostics/heartbeat-{job['name']}.txt"] = line.encode()
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito())
+    with pytest.raises(SystemExit):
+        launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    assert "step step 4, peak memory 61.00 GB" in summary.read_text()
+    _pass(monkeypatch, s3, _PutEdito())
+    assert f"{job['name']}: last trace: attempt {job['name']}" in capsys.readouterr().out

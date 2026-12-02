@@ -46,6 +46,7 @@ from edito_job import (  # noqa: E402
     _s3_client,
     claim_once,
     dead_shard_reason,
+    last_trace,
     shard_sizes,
 )
 
@@ -898,7 +899,8 @@ def report(arguments: argparse.Namespace) -> None:
         for job in _unfinished(listing, manifest):
             state = _state(edito, job["name"])
             if state not in LIVE_STATES:
-                dead.append(f"`{job['name']}` (service {state}, no success object)")
+                trace = _trace(client, job)
+                dead.append(f"`{job['name']}` (service {state}, no success object" + (f"; {trace})" if trace else ")"))
             elif state == "running" and job["inputs"].get("MODE") == "shard":
                 reason = dead_shard_reason(client, BUCKET, job["inputs"]["OUTPUT_PREFIX"], now, launched_at)
                 if reason:
@@ -1010,6 +1012,17 @@ def _dead_without_pod(edito, client, job: dict, events, state: str = "pending", 
     return f"{where} {round(minutes)} min after its start and nothing written under its shard since" + (
         " (job gave up)" if event_state == "failed" else ""
     )
+
+
+def _trace(client, job: dict) -> str:
+    """The last step and peak memory a shard wrote to its diagnostics before it died, or ''."""
+    if job["inputs"].get("MODE") != "shard":
+        return ""
+    try:
+        trace = last_trace(client, BUCKET, job["inputs"]["OUTPUT_PREFIX"])
+    except Exception as error:  # noqa: BLE001 (a missing trace never blocks a relaunch)
+        return f"last trace not read ({type(error).__name__})"
+    return f"last trace: {trace}" if trace else "no trace in diagnostics/"
 
 
 def _delete_unread(edito, name: str) -> None:
@@ -1201,13 +1214,16 @@ def _resume_pass(
                 if _key_exists(client, BUCKET, job["success_key"]):
                     print(f"{job['name']}: finished since the listing, left alone")
                     continue
+                trace = _trace(client, job)
+                if trace:
+                    print(f"{job['name']}: {trace}")
                 if watch_cap is not None and _shard_failed(listing, job):
                     _warn(f"{job['name']}: failed inside the evaluation (failed marker), not relaunched")
                     continue
                 started = _attempt_started(client, job, manifest)
                 spent = _budget_spent(client, job, manifest, watch_cap, start_cap) if watch_cap is not None else ""
                 if spent:
-                    _warn(f"{job['name']}: ended without success, given up {spent}")
+                    _warn(f"{job['name']}: ended without success, given up {spent}" + (f"; {trace}" if trace else ""))
                     continue
                 _wave_pause(arguments, len(relaunched))
                 try:

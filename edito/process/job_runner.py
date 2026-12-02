@@ -18,6 +18,7 @@ import sys
 import threading
 import time
 import urllib.request
+from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
@@ -51,6 +52,30 @@ class JobInputError(ValueError):
 
 class MergeFailed(RuntimeError):
     """The merge run by the last shard failed: its own shard is done, only the merge is marked failed."""
+
+
+class LogTail:
+    """Standard output that also keeps its last lines, so the heartbeat can upload the tail of the job's log."""
+
+    def __init__(self, stream, lines: int = edito_job.LOG_TAIL_LINES):
+        self.stream, self.lines, self._partial = stream, deque(maxlen=lines), ""
+        self._lock = threading.Lock()
+
+    def write(self, text: str) -> int:
+        with self._lock:
+            *complete, self._partial = (self._partial + text).split("\n")
+            self.lines.extend(complete)
+        return self.stream.write(text)
+
+    def flush(self) -> None:
+        self.stream.flush()
+
+    def text(self) -> str:
+        with self._lock:
+            return "".join(line + "\n" for line in self.lines) + self._partial
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
 
 
 def log(message: str) -> None:
@@ -500,14 +525,53 @@ def _mark_shard(settings: JobSettings, name: str, message: str = "") -> None:
         edito_job.put_marker(settings.output_bucket, settings.output_prefix, name, message)
 
 
+def _last_line(path: Path) -> str:
+    try:
+        lines = path.read_text(errors="replace").strip().splitlines()
+    except OSError:
+        return ""
+    return lines[-1].replace("\t", " ") if lines else ""
+
+
+def _read_bytes(path: Path) -> bytes:
+    try:
+        return path.read_bytes()
+    except OSError:
+        return b""
+
+
+def upload_diagnostics(
+    settings: JobSettings, paths: JobPaths, stage: str, peak_bytes: int, history: list[str], client=None
+) -> None:
+    """Write the memory samples, step markers, log tail and heartbeat history of this attempt under the shard's
+    ``diagnostics/`` folder; one small PUT each, the history named after the attempt so a relaunch keeps its own."""
+    history.append(
+        edito_job.heartbeat_line(time.time(), settings.job_name, stage, _last_line(paths.step_markers), peak_bytes)
+    )
+    tail = sys.stdout.text() if isinstance(sys.stdout, LogTail) else ""
+    edito_job.put_diagnostics(
+        client or edito_job._s3_client(),
+        settings.output_bucket,
+        settings.output_prefix,
+        {
+            "memory.csv": _read_bytes(paths.memory_csv),
+            "step_markers.txt": _read_bytes(paths.step_markers),
+            "log-tail.txt": tail.encode(errors="replace"),
+            f"heartbeat-{settings.job_name or 'job'}.txt": "".join(history).encode(),
+        },
+    )
+
+
 @contextmanager
-def _heartbeat(settings: JobSettings) -> Iterator[None]:
+def _heartbeat(settings: JobSettings, paths: JobPaths | None = None, clock=None) -> Iterator[None]:
     """While a shard job runs, rewrite its heartbeat marker every few minutes: ``launch.py report`` takes a shard whose
-    heartbeat stopped for a dead one (killed before it could write the failed marker) and suggests ``resume``."""
+    heartbeat stopped for a dead one (killed before it could write the failed marker) and suggests ``resume``. Each
+    beat also uploads the diagnostics of the attempt, so a job killed mid-run leaves its last step and memory."""
     if settings.mode != "shard" or not settings.output_bucket:
         yield
         return
     stop = threading.Event()
+    history: list[str] = []
 
     def beat() -> None:
         while True:
@@ -521,6 +585,12 @@ def _heartbeat(settings: JobSettings) -> Iterator[None]:
                 )
             except Exception as error:
                 log(f"could not write the heartbeat: {type(error).__name__}")
+            if paths is not None:
+                try:
+                    peak = clock.monitor.job_peak().usage_bytes if clock is not None else 0
+                    upload_diagnostics(settings, paths, getattr(clock, "current", ""), peak, history)
+                except Exception as error:
+                    log(f"could not write the diagnostics: {type(error).__name__}")
             if stop.wait(edito_job.HEARTBEAT_MINUTES * 60):
                 return
 
@@ -542,7 +612,7 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
         _require(len(set(commits.values())) <= 1, f"the shards were built from different commits: {commits}")
     if settings.mode == "shard" and settings.output_bucket:
         edito_job.clear_shard_output(settings.output_bucket, settings.output_prefix, settings.job_name)
-    with _heartbeat(settings):
+    with _heartbeat(settings, paths, clock):
         _compute_and_upload(settings, paths, clock, environment)
     _mark_shard(settings, edito_job.DONE_MARKER, settings.commit)
     clock.shard_done = True
@@ -703,4 +773,5 @@ def main(environment: dict = os.environ, print_line: Callable[[str], None] = pri
 
 
 if __name__ == "__main__":
+    sys.stdout = LogTail(sys.stdout)
     sys.exit(main())
