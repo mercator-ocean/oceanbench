@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
+**Scores:** the comparison to observations gains a high resolution sea level anomaly (SWOT) column; every other score is unchanged vs 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
 
 ### Changed
 
@@ -31,9 +31,12 @@ and the affected reports are re-published (never silently overwritten).
 - The http(s) stores that OceanBench opens retry transient errors (disconnects, timeouts, 429 and 5xx) with backoff.
 - A chunk from these stores that arrives damaged (`error during blosc decompression`) is read again up to two times. A chunk still damaged raises the same error as before.
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`.
+- The Class IV observation cache is released after each score table, so a table's observations no longer stay in memory for the rest of the run.
 
 ### Added
 
+- **High resolution sea level anomaly (SWOT)** column in the comparison to observations: the Class IV RMSD of the sea level anomaly against SWOT L3 KaRIn wide-swath altimetry, with the same ocean mask and the same challenger sea level anomaly as along-track altimetry. The observations are daily stores built by `helper_scripts/swot_zarr/convert_swot_passes_to_daily_zarr.py`: one observation out of ten, with sea level anomalies bounded at 2 m as for along-track altimetry.
+- `oceanbench stage` also downloads the SWOT observations, with the other observations.
 - `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates when they are set. The scores file then lists the evaluated start dates in `selected_start_dates`. Unset, every start date is evaluated, as before.
 - The EDITO evaluation can split an evaluation into shards of start dates and merge them into the scores file one evaluation writes. The code, in `oceanbench.core.sharding`, is internal and used by the EDITO evaluation. It adds no public command or export.
 - `OCEANBENCH_MIXED_LAYER_DEPTH_STORE` reads the reference mixed layer depth fields from a store built ahead of time instead of computing them. A field stored with another `gsw` version or mixed layer depth code is computed as before.
