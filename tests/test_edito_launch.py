@@ -427,6 +427,17 @@ def test_cleanup_keeps_every_service_of_a_failed_merge(monkeypatch):
     assert _cleanup(monkeypatch, entry, s3) == []
 
 
+def test_cleanup_of_a_cancelled_run_deletes_every_service_running_or_not(monkeypatch):
+    entry, s3 = _cleanup_bucket()
+    names = [job["name"] for job in entry["jobs"]]
+    edito = _StubEdito(services=names, states={names[0]: "running", names[1]: "failed"})
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "Edito", lambda *_: edito)
+    arguments = launch._parser().parse_args(["cleanup", "--cancelled", "--output-prefix", "dev/benchmark/test"])
+    launch.cleanup(arguments)
+    assert edito.deleted == names
+
+
 def test_report_gathers_comparisons_and_names_failed_shards(monkeypatch, tmp_path):
     base = "dev/benchmark/test"
     s3 = _StubS3(
@@ -1147,6 +1158,7 @@ def test_every_job_is_told_its_own_name(monkeypatch):
     body = launch._launch_body("ob-a-r1", {"MODE": "shard"}, "https://x/repo.git", "b")
     inputs = {item["name"]: item["value"] for item in body["options"]["processInputs"]}
     assert inputs == {"MODE": "shard", "JOB_NAME": "ob-a-r1"}
+    assert body["options"]["catalogType"] == "Process"
 
 
 class _PutEdito(_StubEdito):

@@ -661,6 +661,8 @@ def friendly_name(name: str, actor: str) -> str:
 def _launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
     """The generic process clones ``branch``; run-evaluation.sh then checks out ``COMMIT`` when given."""
     options = {
+        # EDITO lists a service under My processes, not My applications, by this key, as its Process catalog sets it.
+        "catalogType": "Process",
         "configuration": {
             "source": "My code is based on a Python or Shell script",
             "script": {
@@ -824,9 +826,10 @@ def _put_job(edito: Edito, job: dict) -> None:
 def _start_with_retries(
     edito: Edito, jobs: list[dict], arguments: argparse.Namespace, on_change=None, client=None
 ) -> list[str]:
-    """A pod on a node that the cluster just added can die in its git clone: launch such a job again under a new name.
+    """A pod can die before its process starts, for example when its kube-root-ca.crt mount fails about 14 s after
+    the start, often on a node that the cluster just added: launch such a job again under a new name.
 
-    DNS does not work on a new node for its first minutes, so wait before each relaunch. All the checks and waits
+    Such deaths come in bursts, so wait before each relaunch. All the checks and waits
     together stay within --max-start-minutes. The failed service stays on EDITO with its events. The job dicts are
     updated with the name that runs, and ``on_change`` saves them after each relaunch. With ``client``, the events of
     each job that died are saved to its ``events.txt`` before anything else, as its service and events go away with
@@ -857,7 +860,7 @@ def _start_with_retries(
             )
             break
         print(
-            f"{len(died)} job(s) died before their process started, probably DNS not ready on a new node:"
+            f"{len(died)} job(s) died before their process started (the cause is in their events.txt):"
             f" waiting {wait_minutes:g} min before relaunch {attempt} of {arguments.max_relaunches}",
             flush=True,
         )
@@ -2174,14 +2177,15 @@ def watch(arguments: argparse.Namespace) -> None:
 
 def cleanup(arguments: argparse.Namespace) -> None:
     """Delete the services of a challenger once its merged comparison exists; keep every service otherwise, with
-    its logs."""
+    its logs. With ``cancelled`` (the run was cancelled), delete every service of the run, running or not."""
+    cancelled = bool(getattr(arguments, "cancelled", False))
     base = _dev_prefix(arguments.output_prefix)
     edito = Edito(arguments.project, arguments.region)
     client = _s3_client()
     existing = {service.get("id") for service in edito.services()}
     for key, manifest, _launched_at in _manifests(client, _list(client, base)):
         sharded = any(job["inputs"].get("MODE") == "shard" for job in manifest["jobs"])
-        done = (
+        done = cancelled or (
             _key_exists(client, BUCKET, key.rsplit("/", 1)[0] + f"/merged/{COMPARISON_FILE_NAME}")
             if sharded
             else all(_key_exists(client, BUCKET, job["success_key"]) for job in manifest["jobs"])
@@ -2190,7 +2194,7 @@ def cleanup(arguments: argparse.Namespace) -> None:
             for name in [*job.get("dead_names", []), job["name"]]:
                 if name not in existing:
                     continue
-                if done and _state(edito, name) == "running":
+                if done and not cancelled and _state(edito, name) == "running":
                     print(f"kept service {name}: its pod still runs")
                 elif done:
                     status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
@@ -2266,8 +2270,10 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--part", default="1", help="part of the watch (a GitHub job stops at 6 h)")
     command.add_argument("--parts", default="1", help="number of parts; only the last one ends red on its time")
     _start_arguments(command, verify_minutes="5", max_start_minutes="15")
-    for name in ("report", "cleanup"):
-        commands.add_parser(name).add_argument("--output-prefix", required=True)
+    commands.add_parser("report").add_argument("--output-prefix", required=True)
+    command = commands.add_parser("cleanup")
+    command.add_argument("--output-prefix", required=True)
+    command.add_argument("--cancelled", action="store_true", help="the run was cancelled: delete all its services")
     return parser
 
 

@@ -199,3 +199,24 @@ jobs:
         # 320 min of passes, each ending before then, plus setup, within the 355 min timeout.
         run: >-
           python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part "$PART" --parts 3 --deadline-hours "$DEADLINE_HOURS"
+  cleanup-on-cancel:
+    # A cancelled launch leaves its jobs running or dead on EDITO, counting on the project quota: delete them all.
+    needs: [evaluate-on-edito, watch]
+    if: ${{ cancelled() && inputs.action == 'launch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Install boto3
+        run: python3 -m pip install --quiet boto3
+      - name: Delete the services of the run
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          OUTPUT_PREFIX: ${{ inputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
+        run: >-
+          python3 edito/process/launch.py cleanup --cancelled --output-prefix "$OUTPUT_PREFIX"
