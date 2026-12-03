@@ -50,8 +50,12 @@ NOT_PUT = (QUOTA_REFUSED, LAUNCH_FAILED, WAITING)
 # Relaunches of one job by the watch after an attempt that counts: one that started computing (it wrote its
 # heartbeat) or wrote a failed marker, setup failures included. An attempt that died before that (the repository
 # clone failing on DNS on a node that just joined, OutOfcpu on a new node, a pod never placed, the quota wait given up)
-# costs nothing but a pod: it is relaunched for free, and only the run deadline bounds those relaunches.
+# costs nothing but a pod: it is relaunched for free, up to ``MAX_START_DEATHS`` times in a row.
 MAX_RELAUNCHES = 4
+# Free relaunches of one job in a row after attempts that died before computing: past them the job never starts
+# (a node that cannot run it, a broken image or mount), and the watch gives it up instead of relaunching it every
+# few minutes until the run deadline. An attempt that counts resets it.
+MAX_START_DEATHS = 6
 # A shard service this long after its start with no pod listed, no fresh heartbeat and no quota or start event is a Job
 # that died and whose pod and events Kubernetes has since removed (events last about 1 hour): Onyxia still lists it
 # as deployed, and its app GET lists no pod (``tasks`` empty) for running jobs too, so the heartbeat decides.
@@ -266,9 +270,13 @@ def counts_against_budget(client, job: dict, manifest: dict) -> bool:
 
 
 def budget_spent(client, job: dict, manifest: dict, cap: int = MAX_RELAUNCHES) -> str:
-    """Why the watch gives up the job, or '': its current attempt counts and it already used its ``cap`` relaunches."""
-    if job.get("relaunches", 0) >= cap and counts_against_budget(client, job, manifest):
+    """Why the watch gives up the job, or '': its current attempt counts and it already used its ``cap`` relaunches,
+    or it died before computing after ``MAX_START_DEATHS`` free relaunches in a row."""
+    counted = counts_against_budget(client, job, manifest)
+    if job.get("relaunches", 0) >= cap and counted:
         return f"after {cap} relaunches"
+    if job.get("start_deaths", 0) >= MAX_START_DEATHS and not counted:
+        return f"the job never started, {MAX_START_DEATHS + 1} attempts in a row died before computing"
     return ""
 
 

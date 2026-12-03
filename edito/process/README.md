@@ -152,7 +152,7 @@ After the launch, the `watch` job of the same workflow run takes over, so one cl
 
 | Case | What the watch does | Limit |
 |---|---|---|
-| Job died before computing (clone failed on DNS, `OutOfcpu` on a new node, no pod for 45 minutes, no heartbeat) | relaunches it, free of budget | the run deadline |
+| Job died before computing (clone failed on DNS, `OutOfcpu` on a new node, no pod for 45 minutes, no heartbeat) | relaunches it, free of budget | 6 in a row, then the job is given up: "the job never started" with its last events |
 | Job died after it started computing (it wrote a heartbeat), or wrote a failed marker | relaunches it | 4 relaunches per job (`MAX_RELAUNCHES` in `run_state.py`) |
 | Setup failure (marker message starting `setup: `: clone, install or setup) | relaunches it, counted as above | stops at once when the same setup message comes twice (wrong commit, pip conflict) |
 | `_SHARD_FAILED` or `_MERGE_FAILED` during the evaluation | reports it, no relaunch | |

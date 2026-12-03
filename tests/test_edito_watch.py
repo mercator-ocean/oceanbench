@@ -395,6 +395,50 @@ def test_free_relaunches_leave_the_budget_whole(monkeypatch):
     assert job["relaunches"] == run_state.MAX_RELAUNCHES and job["name"].endswith("-r8")
 
 
+class StartDeathEdito(PutEdito):
+    """EDITO where every attempt of a job dies before computing, with a mount failure among its events."""
+
+    def events(self, **_):
+        return [
+            {"involvedObject": {"name": name}, "reason": "FailedMount", "message": "kube-root-ca.crt not registered"}
+            for name in self.names
+        ]
+
+
+def test_the_watch_gives_up_a_job_that_never_starts(monkeypatch, capsys):
+    patch_edito(monkeypatch, "attempt_started", lambda *_: False)
+    now = time.time()
+    entry, s3, manifest_key = resume_bucket(now)
+    edito = StartDeathEdito()
+    edito.names = [shard_2(s3, manifest_key)["name"]]
+    for _ in range(run_state.MAX_START_DEATHS):
+        run_pass(monkeypatch, s3, edito)
+        edito.names.append(shard_2(s3, manifest_key)["name"])
+    job = shard_2(s3, manifest_key)
+    assert job["start_deaths"] == run_state.MAX_START_DEATHS and job.get("relaunches", 0) == 0
+    assert len(edito.put_names) == run_state.MAX_START_DEATHS
+    run_pass(monkeypatch, s3, edito)
+    assert len(edito.put_names) == run_state.MAX_START_DEATHS
+    assert "the job never started (7 attempts in a row died before computing), given up: FailedMount" in (
+        capsys.readouterr().out
+    )
+    rows, state = run_state.run_state(s3, edito, "dev/benchmark/test")
+    assert state == "ended" and "the job never started" in rows[0][1]
+
+
+def test_an_attempt_that_computed_resets_the_start_deaths(monkeypatch):
+    patch_edito(monkeypatch, "attempt_started", lambda *_: True)
+    now = time.time()
+    entry, s3, manifest_key = resume_bucket(now)
+    manifest = run_state.read_manifest(s3, manifest_key)
+    manifest["jobs"][1]["start_deaths"] = run_state.MAX_START_DEATHS
+    s3.objects[manifest_key] = json.dumps(manifest).encode()
+    edito = PutEdito()
+    run_pass(monkeypatch, s3, edito)
+    job = shard_2(s3, manifest_key)
+    assert len(edito.put_names) == 1 and job["start_deaths"] == 0 and job["relaunches"] == 1
+
+
 def test_the_watch_does_not_relaunch_a_shard_that_failed_in_the_evaluation(monkeypatch):
     now = time.time()
     entry, s3, manifest_key = resume_bucket(now)
@@ -443,8 +487,9 @@ def test_given_up_only_once_the_last_attempt_is_not_live(monkeypatch):
 def test_attempts_that_die_before_starting_are_relaunched_without_using_the_budget(monkeypatch, capsys):
     now = time.time()
     entry, s3, manifest_key = resume_bucket(now)
-    # The heartbeat (2 h old) follows only the first launch: the 11 later attempts never started and cost nothing.
-    for _ in range(12):
+    # The heartbeat (2 h old) follows only the first launch: the later attempts never started and cost nothing,
+    # up to MAX_START_DEATHS of them in a row.
+    for _ in range(run_state.MAX_START_DEATHS):
         run_pass(monkeypatch, s3, PutEdito())
         job = shard_2(s3, manifest_key)
         job_launched = job.get("launched_at")
@@ -453,8 +498,8 @@ def test_attempts_that_die_before_starting_are_relaunched_without_using_the_budg
             manifest["jobs"][1]["launched_at"] = now - 3600
             s3.objects[manifest_key] = json.dumps(manifest).encode()
     job = shard_2(s3, manifest_key)
-    assert job["relaunches"] == 1 and job["name"].endswith("-r12")
-    assert "given up" not in capsys.readouterr().out
+    assert job["relaunches"] == 1 and job["name"].endswith(f"-r{run_state.MAX_START_DEATHS}")
+    assert job["start_deaths"] == run_state.MAX_START_DEATHS - 1 and "given up" not in capsys.readouterr().out
     rows, state = run_state.run_state(s3, StubEdito(), "dev/benchmark/test")
     assert state == "open"
 

@@ -33,9 +33,11 @@ from edito_client import (
     PassView,
     delete_service,
     mask,
+    own_events,
     pass_events,
     read_service_state,
     warn,
+    without_secrets,
 )
 from planning import (
     BUCKET,
@@ -45,6 +47,7 @@ from planning import (
 )
 from run_state import (
     MAX_RELAUNCHES,
+    MAX_START_DEATHS,
     NOT_PUT,
     UNKNOWN,
     WAITING,
@@ -238,10 +241,10 @@ def _resume_pass(
 
     With ``cap`` (the watch), a job is relaunched at most ``cap`` times after an attempt that started computing or
     wrote its failed marker (``counts_against_budget``); an attempt that died before starting (a failed clone, a pod
-    never scheduled) is relaunched without using the budget, until the run deadline. A job that failed inside the
-    evaluation (failed marker) is reported, not relaunched. The pass first reads every job, then launches as many
-    as the free room of the project quota holds (``jobs_to_launch``): dead jobs first, then merges, then the jobs
-    waiting for room in their order. A launch left out for lack of room costs no budget and waits for a later pass.
+    never scheduled) is relaunched without using the budget, ``MAX_START_DEATHS`` times in a row. A job that failed
+    inside the evaluation (failed marker) is reported, not relaunched. The pass first reads every job, then launches
+    as many as the free room of the project quota holds (``jobs_to_launch``): dead jobs first, then merges, then the
+    jobs waiting for room in their order. A launch left out for lack of room costs no budget and waits for a later pass.
     Each manifest is written right after each launch, so an error in the middle of the pass loses no name."""
     listing = list_keys(client, base)
     relaunched: list[dict] = []
@@ -340,6 +343,13 @@ def _dead_job_action(client, edito, events, listing, key: str, manifest: dict, j
     if spent:
         warn(f"{job['name']}: ended without success, given up {spent}" + (f"; {trace}" if trace else ""))
         return False
+    start_deaths = job.get("start_deaths", 0)
+    if cap is not None and not counted and start_deaths >= MAX_START_DEATHS:
+        warn(
+            f"{job['name']}: the job never started ({start_deaths + 1} attempts in a row died before computing),"
+            f" given up: {_last_events(events, job)}"
+        )
+        return False
 
     def relaunch(save) -> dict | None:
         if not _delete_old(edito, client, job, observed):
@@ -350,13 +360,26 @@ def _dead_job_action(client, edito, events, listing, key: str, manifest: dict, j
             # A stale merge failed marker would end the run while the relaunched merge computes.
             client.delete_object(Bucket=BUCKET, Key=failed_key)
         try:
-            if relaunch_job(edito, job) and counted:
-                job["relaunches"] = job.get("relaunches", 0) + 1
+            if relaunch_job(edito, job):
+                job["relaunches"] = job.get("relaunches", 0) + (1 if counted else 0)
+                job["start_deaths"] = 0 if counted else start_deaths + 1
         finally:
             save(key, manifest)
         return job
 
     return relaunch
+
+
+def _last_events(events, job: dict, count: int = 3) -> str:
+    """The reasons and messages of the last ``count`` Kubernetes events of the current attempt of ``job``."""
+    read = events()
+    if not read:
+        return "no events read"
+    lines = [
+        f"{event.get('reason', '')} {' '.join(str(event.get('message', '')).split())}".strip()
+        for event in own_events(read, job["name"])
+    ]
+    return "; ".join(without_secrets(lines[-count:])) or "no events of this attempt (see events.txt in diagnostics/)"
 
 
 def _merge_action(client, edito, listing, key: str, manifest: dict, cap):
