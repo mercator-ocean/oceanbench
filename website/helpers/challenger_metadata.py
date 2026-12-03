@@ -92,6 +92,8 @@ _GLOW_NEXTGEN_21M = {
         " is applied after inference. Forecasts start from the previous day's inputs and cover lead days 1-9 only."
         " Deviations in 2024: Jason-3 is absent from 1 January to 6 May; HY-2B (until 20 December) and Sentinel-6A"
         " LR use reprocessed (multi-year) tracks delayed to near-real-time latency; SWOT is excluded."
+        " 2024 inputs not strictly real time: reprocessed sea level for HY-2B and Sentinel-6, Argo from the current"
+        " archive and greylist. Clean rerun pending."
     ),
     "method": "ML-based",
     "forecast_type": "Deterministic",
