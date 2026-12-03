@@ -97,10 +97,18 @@ def write_launch_summary(arguments, challengers, launched, refused) -> None:
         "",
         "The scores file and `comparison-with-main.md` of each challenger end up under"
         " `<output prefix>/<challenger>/merged/`.",
-        "The watch job of this workflow run follows the jobs, relaunches the dead ones and deletes their services.",
-        f"Action `report` with output prefix `{arguments.output_prefix}` gathers the comparisons with main.",
+        "The watch job of this workflow run follows the jobs, relaunches the dead ones, deletes their services and"
+        " shows the comparisons with main in its summary.",
     ]
     _write_summary("\n".join(lines) + "\n")
+
+
+def comparison_keys(listing) -> list[str]:
+    return sorted(key for key in listing if key.endswith(f"/merged/{COMPARISON_FILE_NAME}"))
+
+
+def comparison_sections(client, keys: list[str]) -> list[str]:
+    return [client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode() for key in keys]
 
 
 def report(arguments: argparse.Namespace) -> None:
@@ -109,8 +117,8 @@ def report(arguments: argparse.Namespace) -> None:
     base = dev_prefix(arguments.output_prefix)
     client = s3_client()
     listing = list_keys(client, base)
-    keys = sorted(key for key in listing if key.endswith(f"/merged/{COMPARISON_FILE_NAME}"))
-    sections = [client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode() for key in keys]
+    keys = comparison_keys(listing)
+    sections = comparison_sections(client, keys)
     header = f"## Evaluate on EDITO: comparison with main\n\n`s3://{BUCKET}/{base}/`, {len(keys)} challengers done.\n\n"
     failed = sorted(key for key in listing if key.endswith("/" + FAILED_MARKER))
     if failed:
@@ -284,7 +292,13 @@ WATCH_ENDINGS = {
 }
 
 
-def watch_summary(base: str, rows: list[tuple[str, str, str]], ending: str, failures: list[str] = ()) -> None:
+def watch_summary(
+    base: str,
+    rows: list[tuple[str, str, str]],
+    ending: str,
+    failures: list[str] = (),
+    comparisons: list[str] = (),
+) -> None:
     lines = [
         "## Evaluate on EDITO: watch",
         "",
@@ -294,8 +308,10 @@ def watch_summary(base: str, rows: list[tuple[str, str, str]], ending: str, fail
         "|---|---|---|",
         *(f"| `{challenger}` | {state} | `{path}` |" for challenger, state, path in rows),
         *failures,
+        *(["", "### Comparison with main", ""] if comparisons else []),
+        *comparisons,
         "",
-        f"Action `report` with output prefix `{base}` gathers the comparisons with main; `cleanup` then deletes the"
-        " services.",
+        "The watch deletes the services of the ended jobs of this run: no `cleanup` is needed. Action `report` with"
+        f" output prefix `{base}` shows the comparisons with main again.",
     ]
     _write_summary("\n".join(lines) + "\n")

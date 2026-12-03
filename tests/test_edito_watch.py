@@ -582,7 +582,7 @@ def test_watch_survives_errors_and_ends_green_once_every_challenger_has_merged(m
         raise RuntimeError("EDITO 503")
 
     def merges():
-        s3.objects[merged] = b"{}"
+        s3.objects[merged] = b"#### glonet: every score matches main"
         return []
 
     def exits():
@@ -591,6 +591,8 @@ def test_watch_survives_errors_and_ends_green_once_every_challenger_has_merged(m
     error, summary, _ = run_watch(monkeypatch, s3, tmp_path, iter([broken, exits, merges]))
     assert error is None and "Every challenger has merged" in summary
     assert f"s3://{planning.BUCKET}/{entry['prefix']}/merged/" in summary and "| merged |" in summary
+    assert "### Comparison with main" in summary and "glonet: every score matches main" in summary
+    assert "no `cleanup` is needed" in summary
     assert "dev/benchmark/test/_WATCH_LEASE" not in s3.objects
 
 

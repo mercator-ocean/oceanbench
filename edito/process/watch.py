@@ -75,6 +75,8 @@ from job_launch import (
 )
 from report import (
     WATCH_ENDINGS,
+    comparison_keys,
+    comparison_sections,
     failure_details,
     failure_sections,
     report_failures,
@@ -569,7 +571,7 @@ def watch(arguments: argparse.Namespace) -> None:
             ending = "handover" if int(arguments.part) < int(arguments.parts) else "time"
         if ending is None:
             time.sleep(wait)
-    failures = []
+    failures, comparisons = [], []
     if client is not None and edito is not None and ending in ("merged", "ended", "deadline"):
         try:
             _final_sweep(client, edito, base)
@@ -580,10 +582,13 @@ def watch(arguments: argparse.Namespace) -> None:
         if ending != "handover":
             post_waiting(client, base, 0)
         try:
-            failures = failure_sections(failure_details(client, list_keys(client, base)))
+            listing = list_keys(client, base)
+            failures = failure_sections(failure_details(client, listing))
+            if ending != "handover":
+                comparisons = comparison_sections(client, comparison_keys(listing))
         except Exception as error:  # noqa: BLE001 (the table is written without them)
-            warn(f"failures not read: {type(error).__name__}")
-    watch_summary(base, rows, ending, failures)
+            warn(f"failures or comparisons not read: {type(error).__name__}")
+    watch_summary(base, rows, ending, failures, comparisons)
     print(f"watch: {WATCH_ENDINGS[ending]}")
     if ending not in ("merged", "handover"):
         sys.exit(WATCH_ENDINGS[ending])
