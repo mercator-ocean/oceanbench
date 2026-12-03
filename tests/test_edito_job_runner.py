@@ -340,7 +340,6 @@ def test_run_with_timestamps_stops_a_command_after_its_time(tmp_path):
 @pytest.mark.parametrize(
     "environment",
     [
-        {"COMPARE_WITH_MAIN": "true", "MODE": "shard"},
         {"MERGE_OUTPUT_PREFIX": "p/merged"},
         {"MODE": "merge", "SHARD_PREFIXES": "p/s1", "MERGE_START_COUNT": "4"},
     ],
@@ -350,10 +349,10 @@ def test_button_inputs_are_refused_in_other_modes(environment):
         job_runner.validate(_settings(**environment), {})
 
 
-def test_the_comparison_with_main_is_uploaded():
-    bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run", "COMPARE_WITH_MAIN": "true"}
+def test_the_scores_file_is_uploaded_first():
+    bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run", "CHALLENGER": "glonet"}
     sources = job_runner.upload_sources(_settings(**bucket), PATHS)
-    assert sources[0] == PATHS.run / edito_job.COMPARISON_FILE_NAME
+    assert sources == [PATHS.run / "glonet.global.scores.json"]
 
 
 @pytest.mark.parametrize(
@@ -362,29 +361,6 @@ def test_the_comparison_with_main_is_uploaded():
 )
 def test_shards_hold_pairs_of_start_dates(start_count, shard_count, sizes):
     assert edito_job.shard_sizes(start_count, shard_count) == sizes
-
-
-def test_comparison_with_main_matches_rows_and_averages_lead_days():
-    def row(lead_day, value, metric="rmsd"):
-        return {
-            "metric": metric,
-            "reference": "glorys",
-            "variable": "thetao",
-            "depth": 0,
-            "lead_day": lead_day,
-            "value": value,
-        }
-
-    ours = {
-        "challenger": "glo12",
-        "region": {"id": "global", "display_name": "Global"},
-        "rows": [row(1, 1.0), row(2, 3.0), row(1, 5.0, "bias")],
-    }
-    main = {"rows": [row(1, 2.0), row(2, 2.0), row(3, 9.0)]}
-    lines = edito_job.comparison_lines(ours, main, "published 0.6.0")
-    assert lines[0] == "### glo12 (Global) compared with main"
-    assert "2 rows in both files, 1 only in this branch, 1 only in main" in lines[2]
-    assert lines[-1] == "| rmsd | glorys | thetao | 0 | 2 | 2 | +0.00% |"
 
 
 class _MarkerBucket:
@@ -434,7 +410,6 @@ SHARD_ENVIRONMENT = {
     "OUTPUT_BUCKET": "b",
     "SHARD_PREFIXES": "p/shards/shard-1,p/shards/shard-2",
     "MERGE_OUTPUT_PREFIX": "p/merged",
-    "COMPARE_WITH_MAIN": "true",
     "LAGRANGIAN_SEEDING_START_DATE": "2024-01-03",
     "LAST_START_DATE": "2024-01-24",
 }
@@ -509,16 +484,11 @@ def test_a_failed_sibling_means_no_merge(monkeypatch, tmp_path):
 
 def test_the_merge_inputs_are_those_of_a_merge_job(tmp_path):
     merge = job_runner.merge_settings(_shard(2, tmp_path))
-    assert (merge.mode, merge.output_prefix, merge.start_dates, merge.compare_with_main) == (
-        "merge",
-        "p/merged",
-        "",
-        True,
-    )
+    assert (merge.mode, merge.output_prefix, merge.start_dates) == ("merge", "p/merged", "")
     assert merge.work_directory == tmp_path / "shard-2" / "merge"
     job_runner.validate(merge, SHARD_ENVIRONMENT)
     assert job_runner.upload_sources(merge, job_runner.JobPaths(merge.work_directory))[0].name == (
-        edito_job.COMPARISON_FILE_NAME
+        job_runner.scores_file_name(merge)
     )
 
 
@@ -567,13 +537,6 @@ def test_a_marker_key_is_matched_exactly():
     assert not edito_job.key_exists(bucket, "b", "p/s1/_SHARD_DONE")
 
 
-def test_a_quick_test_comparison_says_it_is_not_comparable():
-    row = {"metric": "rmsd", "reference": "glorys", "variable": "t", "depth": "0", "lead_day": 1, "value": 1.0}
-    lines = edito_job.comparison_lines({"rows": [row]}, {"rows": [row]}, "main", "the first 4 start dates")
-    assert any("Not comparable" in line for line in lines)
-    assert not any("Not comparable" in line for line in edito_job.comparison_lines({"rows": []}, {"rows": []}, "m"))
-
-
 def test_the_mld_store_hits_and_misses_are_summed_into_the_summary(tmp_path):
     markers = tmp_path / "step_markers.txt"
     assert job_runner.mld_store_line(markers) == ""
@@ -590,16 +553,6 @@ def test_the_memory_alert_follows_the_pod_limit(tmp_path):
     assert memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
     (tmp_path / "memory.max").write_text(f"{28 * 2**30}\n")
     assert memory_monitor.alert_bytes(0, tmp_path) == int(28 * 2**30 * 0.8)
-
-
-def test_a_missing_main_file_is_a_visible_warning(monkeypatch, tmp_path):
-    settings = _settings(CHALLENGER="glonet")
-    paths = job_runner.JobPaths(tmp_path)
-    paths.run.mkdir(parents=True, exist_ok=True)
-    (paths.run / job_runner.scores_file_name(settings)).write_text("{}")
-    monkeypatch.setattr(job_runner, "_main_scores_url", lambda _s: (_ for _ in ()).throw(OSError("404")))
-    job_runner.compare_with_main(settings, paths)
-    assert edito_job.NOT_COMPARED in (paths.run / edito_job.COMPARISON_FILE_NAME).read_text()
 
 
 def test_clearing_another_prefix_than_dev_says_why():

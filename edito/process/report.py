@@ -11,10 +11,8 @@ import sys
 import time
 
 from edito_job import (
-    COMPARISON_FILE_NAME,
     FAILED_MARKER,
     MERGE_FAILED,
-    NOT_COMPARED,
     dead_shard_reason,
     s3_client,
 )
@@ -30,6 +28,7 @@ from planning import (
     dev_prefix,
     starts_label,
 )
+from publish import SCORES_SUFFIX, reports_prefix, site_url
 from run_state import (
     LAUNCH_FAILED,
     PLANNED_FILE_NAME,
@@ -95,31 +94,22 @@ def write_launch_summary(arguments, challengers, launched, refused) -> None:
         ]
     lines += [
         "",
-        "The scores file and `comparison-with-main.md` of each challenger end up under"
-        " `<output prefix>/<challenger>/merged/`.",
-        "The watch job of this workflow run follows the jobs, relaunches the dead ones, deletes their services and"
-        " shows the comparisons with main in its summary.",
+        "The scores file of each challenger ends up under `<output prefix>/<challenger>/merged/`.",
+        "The watch job of this workflow run follows the jobs, relaunches the dead ones, deletes their services,"
+        " then publishes the merged scores to the dev website of the branch and ends its summary with its link.",
     ]
     _write_summary("\n".join(lines) + "\n")
 
 
-def comparison_keys(listing) -> list[str]:
-    return sorted(key for key in listing if key.endswith(f"/merged/{COMPARISON_FILE_NAME}"))
-
-
-def comparison_sections(client, keys: list[str]) -> list[str]:
-    return [client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode() for key in keys]
-
-
 def report(arguments: argparse.Namespace) -> None:
-    """Gather the comparisons with main written under the output prefix into the step summary, and list the jobs
-    and merges that resume would launch again. The bucket is listed once."""
+    """Write the merged scores files of the output prefix to the step summary, and list the jobs and merges that
+    resume would launch again. The bucket is listed once."""
     base = dev_prefix(arguments.output_prefix)
     client = s3_client()
     listing = list_keys(client, base)
-    keys = comparison_keys(listing)
-    sections = comparison_sections(client, keys)
-    header = f"## Evaluate on EDITO: comparison with main\n\n`s3://{BUCKET}/{base}/`, {len(keys)} challengers done.\n\n"
+    manifests = read_manifests(client, listing)
+    keys = merged_scores_keys(listing)
+    header = f"## Evaluate on EDITO: report\n\n`s3://{BUCKET}/{base}/`, {len(keys)} challengers merged.\n\n"
     failed = sorted(key for key in listing if key.endswith("/" + FAILED_MARKER))
     if failed:
         timed_out = [key for key in failed if stopped_at_time_limit(client, key)]
@@ -130,14 +120,6 @@ def report(arguments: argparse.Namespace) -> None:
                 + ", ".join(f"`{key}`" for key in timed_out)
                 + ". timeout: rerun with more shards.\n\n"
             )
-    not_compared = [key for key, section in zip(keys, sections) if NOT_COMPARED in section]
-    if not_compared:
-        header += (
-            f"**{NOT_COMPARED}** (no published scores of main found): "
-            + ", ".join(f"`{key.split('/merged/')[0]}`" for key in not_compared)
-            + "\n\n"
-        )
-    manifests = read_manifests(client, listing)
     edito = (
         Edito(arguments.project, arguments.region) if manifests or f"{base}/{PLANNED_FILE_NAME}" in listing else None
     )
@@ -188,7 +170,7 @@ def report(arguments: argparse.Namespace) -> None:
             + f". Run action `resume` with output prefix `{base}`: it launches a `MODE=merge` job.\n\n"
         )
     rows, state = run_state(client, edito, base) if edito is not None else ([], "empty")
-    _write_summary(header + _report_state(rows, state) + "\n".join(sections))
+    _write_summary(header + _report_state(rows, state) + "\n".join(_scores_lines(manifests, keys)))
     ending = REPORT_ENDINGS[state]
     if state == "ended" or (state == "empty" and not keys):
         sys.exit(ending)
@@ -196,13 +178,31 @@ def report(arguments: argparse.Namespace) -> None:
 
 
 REPORT_ENDINGS = {
-    "merged": "Every challenger has merged: the comparisons with main are below.",
+    "merged": "Every challenger has merged: its scores files are below.",
     "open": "The run is still in progress: the table says what is merged and what still runs. Run `report` again"
     " once the watch has ended.",
     "ended": "The run has ended, but not every challenger merged: see the table and the failures. Action `resume`"
     " relaunches by hand the jobs the watch gave up or that failed.",
     "empty": "No run under this output prefix (no `_services.json`): check the output prefix, or the launch log.",
 }
+
+
+def merged_scores_keys(listing) -> list[str]:
+    return sorted(key for key in listing if re.search(rf"/merged/[^/]+{re.escape(SCORES_SUFFIX)}$", key))
+
+
+def _scores_lines(manifests, keys: list[str]) -> list[str]:
+    """The merged scores files, and the dev website of the branch that the watch publishes them to."""
+    lines = [f"- `s3://{BUCKET}/{key}`" for key in keys]
+    branches = {manifest["jobs"][0].get("branch", "") for _, manifest, _ in manifests}
+    branch = branches.pop() if len(branches) == 1 else ""
+    if keys and branch and reports_prefix(branch):
+        lines += [
+            "",
+            f"The watch publishes them to `s3://{BUCKET}/{reports_prefix(branch)}/`, read by the dev website of the"
+            f" branch: {site_url(branch)}",
+        ]
+    return ["### Scores", "", *lines, ""] if lines else []
 
 
 def _report_state(rows: list[tuple[str, str, str]], state: str) -> str:
@@ -297,7 +297,7 @@ def watch_summary(
     rows: list[tuple[str, str, str]],
     ending: str,
     failures: list[str] = (),
-    comparisons: list[str] = (),
+    scores: list[str] = (),
 ) -> None:
     lines = [
         "## Evaluate on EDITO: watch",
@@ -308,10 +308,9 @@ def watch_summary(
         "|---|---|---|",
         *(f"| `{challenger}` | {state} | `{path}` |" for challenger, state, path in rows),
         *failures,
-        *(["", "### Comparison with main", ""] if comparisons else []),
-        *comparisons,
         "",
         "The watch deletes the services of the ended jobs of this run: no `cleanup` is needed. Action `report` with"
-        f" output prefix `{base}` shows the comparisons with main again.",
+        f" output prefix `{base}` shows the state of the run again.",
+        *scores,
     ]
     _write_summary("\n".join(lines) + "\n")

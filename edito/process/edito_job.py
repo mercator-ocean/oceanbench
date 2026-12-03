@@ -29,7 +29,6 @@ HEARTBEAT_MINUTES = 5.0
 # was killed (out of memory, node lost, git clone failed) before it could write _SHARD_FAILED.
 STALE_HEARTBEAT_MINUTES = 30.0
 NO_HEARTBEAT_HOURS = 3.0
-COMPARISON_FILE_NAME = "comparison-with-main.md"
 # A shard rewrites these every heartbeat so that a job killed mid-run leaves a trace: its memory samples, step
 # markers, the tail of its log and its heartbeat history, under diagnostics/<job name>/ so that each attempt keeps
 # its own. The merge skips this folder, and clearing a shard for a relaunch keeps it.
@@ -44,8 +43,6 @@ SETUP_FAILURE = "setup: "
 # A failed marker whose message starts with this tells a shard stopped at MAX_RUNTIME_HOURS: not an evaluation failure,
 # the same size would time out again, so the watch reports it (rerun with more shards) and does not relaunch it.
 TIMEOUT_FAILURE = "timeout: "
-# The comparison file of a job whose scores could not be compared with main starts its message with this.
-NOT_COMPARED = "WARNING: NOT COMPARED WITH MAIN"
 
 
 def heartbeat_prefix(mode: str, output_prefix: str) -> str:
@@ -429,57 +426,14 @@ def claim_once(client, bucket: str, key: str, owner: str) -> bool:
     return True
 
 
-def _comparison_key(row: dict) -> tuple:
-    return tuple(str(row.get(name)) for name in ("metric", "reference", "variable", "depth", "lead_day"))
+def scores_file_name(challenger: str, region: str) -> str:
+    """The name of the scores file of a challenger (a name or a file path) in a region."""
+    return f"{Path(challenger.rsplit('/', 1)[-1]).stem}.{(region or 'global').lower()}.scores.json"
 
 
-def _finite_values(scores: dict) -> dict[tuple, float]:
-    return {
-        _comparison_key(row): float(row["value"])
-        for row in scores.get("rows", [])
-        if isinstance(row.get("value"), (int, float)) and math.isfinite(row["value"])
-    }
-
-
-def _region_name(scores: dict) -> str:
-    region = scores.get("region", "global")
-    return str(region.get("display_name") or region.get("id")) if isinstance(region, dict) else str(region)
-
-
-def comparison_lines(ours: dict, main: dict, main_label: str, partial_label: str = "") -> list[str]:
-    """Markdown table of the mean over lead days of every metric, reference, variable and depth found in both scores
-    files (rows matched on these and the lead day), with the relative difference to main. ``partial_label`` names
-    the start dates of a run that does not cover main's year, whose differences are then expected."""
-    our_values, main_values = _finite_values(ours), _finite_values(main)
-    common = sorted(set(our_values) & set(main_values))
-    groups: dict[tuple, list[tuple]] = {}
-    for key in common:
-        groups.setdefault(key[:4], []).append(key)
-    partial = (
-        [
-            f"**Not comparable: this run scores {partial_label} only, main the full year.** The differences below"
-            " come from the start dates, not from the code; only a full year run checks the code.",
-            "",
-        ]
-        if partial_label
-        else []
-    )
-    lines = [
-        f"### {ours.get('challenger', '?')} ({_region_name(ours)}) compared with main",
-        "",
-        *partial,
-        f"Main: {main_label}. {len(common)} rows in both files, {len(our_values) - len(common)} only in this branch,"
-        f" {len(main_values) - len(common)} only in main. Means over the lead days.",
-        "",
-        "| Metric | Reference | Variable | Depth | Branch | Main | Relative difference |",
-        "|---|---|---|---|---|---|---|",
-    ]
-    for group, keys in groups.items():
-        our_mean = sum(our_values[key] for key in keys) / len(keys)
-        main_mean = sum(main_values[key] for key in keys) / len(keys)
-        relative = (our_mean - main_mean) / abs(main_mean) if main_mean else float("nan")
-        lines.append(f"| {' | '.join(group)} | {our_mean:.6g} | {main_mean:.6g} | {relative:+.2%} |")
-    return lines
+def merged_scores_key(prefix: str, inputs: dict) -> str:
+    """The merged scores file of the challenger prefix whose jobs have these inputs: the marker that it merged."""
+    return f"{prefix}/merged/{scores_file_name(inputs['CHALLENGER'], inputs.get('REGION', ''))}"
 
 
 def mark_failed_shard(message: str) -> None:

@@ -16,7 +16,6 @@ import traceback
 import botocore.exceptions
 
 from edito_job import (
-    COMPARISON_FILE_NAME,
     MERGE_CLAIM,
     MERGE_FAILED,
     SETUP_FAILURE,
@@ -62,6 +61,7 @@ from run_state import (
     list_keys,
     marker_text,
     merge_to_resume,
+    merged_key,
     post_waiting,
     read_manifests,
     run_state,
@@ -76,10 +76,9 @@ from job_launch import (
     save_events,
     wave_pause,
 )
+from publish import publish
 from report import (
     WATCH_ENDINGS,
-    comparison_keys,
-    comparison_sections,
     failure_details,
     failure_sections,
     report_failures,
@@ -173,7 +172,7 @@ def service_to_delete(client, listing: dict[str, float], manifest_key: str, mani
     if job["inputs"].get("MODE") != "shard":
         return "finished"
     challenger = manifest_key.rsplit("/", 1)[0]
-    if f"{challenger}/merged/{COMPARISON_FILE_NAME}" in listing or f"{challenger}/{MERGE_FAILED}" in listing:
+    if merged_key(manifest_key, manifest) in listing or f"{challenger}/{MERGE_FAILED}" in listing:
         return "done, its challenger merged or the merge ended"
     claim = f"{challenger}/{MERGE_CLAIM}"
     if claim in listing:
@@ -397,7 +396,7 @@ def _merge_action(client, edito, listing, key: str, manifest: dict, cap):
         return None
     if not why:
         return None
-    if key_exists(client, BUCKET, f"{challenger}/merged/{COMPARISON_FILE_NAME}"):
+    if key_exists(client, BUCKET, merged_key(key, manifest)):
         print(f"{challenger}: merged since the listing, left alone")
         return None
 
@@ -415,7 +414,7 @@ def _merge_action(client, edito, listing, key: str, manifest: dict, cap):
             "name_parts": name_parts,
             "dead_names": [],
             "inputs": merge_job_inputs(shard["inputs"]),
-            "success_key": f"{challenger}/merged/{COMPARISON_FILE_NAME}",
+            "success_key": merged_key(key, manifest),
             "launched_at": time.time(),
         }
         print(f"{challenger}: merge {why}, launching {merge['name']}")
@@ -594,7 +593,7 @@ def watch(arguments: argparse.Namespace) -> None:
             ending = "handover" if int(arguments.part) < int(arguments.parts) else "time"
         if ending is None:
             time.sleep(wait)
-    failures, comparisons = [], []
+    failures, scores = [], []
     if client is not None and edito is not None and ending in ("merged", "ended", "deadline"):
         try:
             _final_sweep(client, edito, base)
@@ -605,13 +604,12 @@ def watch(arguments: argparse.Namespace) -> None:
         if ending != "handover":
             post_waiting(client, base, 0)
         try:
-            listing = list_keys(client, base)
-            failures = failure_sections(failure_details(client, listing))
-            if ending != "handover":
-                comparisons = comparison_sections(client, comparison_keys(listing))
+            failures = failure_sections(failure_details(client, list_keys(client, base)))
         except Exception as error:  # noqa: BLE001 (the table is written without them)
-            warn(f"failures or comparisons not read: {type(error).__name__}")
-    watch_summary(base, rows, ending, failures, comparisons)
+            warn(f"failures not read: {type(error).__name__}")
+        if ending in ("merged", "ended", "deadline"):
+            scores = publish(client, base)
+    watch_summary(base, rows, ending, failures, scores)
     print(f"watch: {WATCH_ENDINGS[ending]}")
     if ending not in ("merged", "handover"):
         sys.exit(WATCH_ENDINGS[ending])

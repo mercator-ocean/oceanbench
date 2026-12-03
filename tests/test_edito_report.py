@@ -27,11 +27,12 @@ from edito_fakes import (  # noqa: E402
 )
 
 
-def test_report_gathers_comparisons_and_names_failed_shards(monkeypatch, tmp_path):
+def test_report_lists_the_merged_scores_and_names_failed_shards(monkeypatch, tmp_path):
     base = "dev/benchmark/test"
     s3 = StubS3(
         {
-            f"{base}/glonet/merged/comparison-with-main.md": b"### glonet compared with main\n",
+            f"{base}/glonet/merged/glonet.global.scores.json": b"{}",
+            f"{base}/glonet/merged/diagnostics/x/glonet.global.scores.json": b"{}",
             f"{base}/glo12/shards/shard-2/_SHARD_FAILED": b"{}",
         }
     )
@@ -40,7 +41,11 @@ def test_report_gathers_comparisons_and_names_failed_shards(monkeypatch, tmp_pat
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     report.report(argparse.Namespace(output_prefix=base, project="p", region="r"))
     text = summary.read_text()
-    assert "1 challengers done" in text and "### glonet compared with main" in text
+    assert (
+        "1 challengers merged" in text
+        and f"- `s3://oceanbench-bucket/{base}/glonet/merged/glonet.global.scores.json`" in text
+    )
+    assert "merged/diagnostics/" not in text
     assert "glo12/shards/shard-2/_SHARD_FAILED" in text
 
 

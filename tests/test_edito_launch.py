@@ -40,7 +40,7 @@ from edito_fakes import (  # noqa: E402
 def test_cleanup_deletes_the_services_only_once_the_merge_is_written(monkeypatch):
     entry, s3 = cleanup_bucket()
     assert run_cleanup(monkeypatch, entry, s3) == []
-    entry, s3 = cleanup_bucket("merged/comparison-with-main.md")
+    entry, s3 = cleanup_bucket("merged/glo12.global.scores.json")
     assert run_cleanup(monkeypatch, entry, s3) == [job["name"] for job in entry["jobs"]]
 
 

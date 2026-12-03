@@ -5,12 +5,12 @@
 """Launch OceanBench evaluations as EDITO "generic process" jobs, for the "Evaluate on EDITO" workflow.
 
 For each challenger: one ``MODE=shard`` job per shard of start dates. Each shard writes its done marker, then reads
-those of its siblings: the last one to finish wins the merge claim, merges the shards and compares the scores with
-those published by main, in the same job. A challenger in one shard runs as one ``MODE=evaluate`` job. ``launch``
+those of its siblings: the last one to finish wins the merge claim, merges the shards into the scores file of the
+challenger, in the same job. A challenger in one shard runs as one ``MODE=evaluate`` job. ``launch``
 only creates the jobs that fit in the project quota and returns; ``watch`` launches the others, relaunches the jobs
 that die (at start or later) and deletes the services of finished jobs.
 
-``report`` gathers the comparisons with main of an output prefix and lists the dead jobs; ``resume`` launches again
+``report`` lists the merged scores files of an output prefix and the dead jobs; ``resume`` launches again
 every job of an output prefix that has no success object and whose service has ended or is gone (the chart's Job has
 ``backoffLimit: 0``, so Kubernetes never retries one), even while its siblings run, and a merge as a ``MODE=merge``
 job once every shard is done and no job of the challenger is live. A pending or running pod is never relaunched,
@@ -32,7 +32,6 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from edito_job import (  # noqa: E402
-    COMPARISON_FILE_NAME,
     key_exists,
     s3_client,
 )
@@ -59,6 +58,7 @@ from run_state import (  # noqa: E402
     add_planned,
     claim_prefix,
     list_keys,
+    merged_key,
     post_waiting,
     read_manifests,
     write_manifest,
@@ -143,7 +143,7 @@ def _set_output(name: str, value: str) -> None:
 
 
 def cleanup(arguments: argparse.Namespace) -> None:
-    """Delete the services of a challenger once its merged comparison exists; keep every service otherwise, with
+    """Delete the services of a challenger once its merged scores file exists; keep every service otherwise, with
     its logs. With ``cancelled`` (the run was cancelled), delete every service of the run, running or not, but only
     those of the jobs launched with the run id ``run_id`` (other runs may share the output prefix), and take the run
     off the waiting board. A failed delete fails the command, so that it shows red."""
@@ -160,7 +160,7 @@ def cleanup(arguments: argparse.Namespace) -> None:
     for key, manifest, _launched_at in read_manifests(client, list_keys(client, base)):
         sharded = any(job["inputs"].get("MODE") == "shard" for job in manifest["jobs"])
         done = cancelled or (
-            key_exists(client, BUCKET, key.rsplit("/", 1)[0] + f"/merged/{COMPARISON_FILE_NAME}")
+            key_exists(client, BUCKET, merged_key(key, manifest))
             if sharded
             else all(key_exists(client, BUCKET, job["success_key"]) for job in manifest["jobs"])
         )
@@ -185,7 +185,7 @@ def cleanup(arguments: argparse.Namespace) -> None:
                         failures.append(name)
                         print(f"service {name} NOT deleted ({status})")
                 else:
-                    print(f"kept service {name}: no merged comparison yet")
+                    print(f"kept service {name}: no merged scores yet")
     if cancelled and owned:
         post_waiting(client, base, 0)
     if failures:

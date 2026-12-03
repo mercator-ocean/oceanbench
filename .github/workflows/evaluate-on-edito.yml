@@ -49,7 +49,7 @@ on:
           - global
           - ibi
       action:
-        description: 'launch the jobs, then watch them: a resume pass every 10 min relaunches the jobs that died until every challenger has merged; watch only watches an output prefix; report gathers the comparisons with main of an output prefix and lists dead shards; resume launches again the jobs of an output prefix with no marker and no live service; cleanup deletes the services of an output prefix that succeeded.'
+        description: 'launch the jobs, then watch them: a resume pass every 10 min relaunches the jobs that died until every challenger has merged; watch only watches an output prefix; report lists the merged scores files of an output prefix and the dead shards; resume launches again the jobs of an output prefix with no marker and no live service; cleanup deletes the services of an output prefix that succeeded.'
         required: false
         default: launch
         type: choice

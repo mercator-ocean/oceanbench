@@ -59,7 +59,7 @@ def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
         inputs = job["inputs"]
         assert inputs["SHARD_PREFIXES"].split(",") == [other["inputs"]["OUTPUT_PREFIX"] for other in shards]
         assert inputs["MERGE_OUTPUT_PREFIX"] == f"{entry['prefix']}/merged"
-        assert inputs["COMPARE_WITH_MAIN"] == "true" and "MERGE_START_COUNT" not in inputs
+        assert "COMPARE_WITH_MAIN" not in inputs and "MERGE_START_COUNT" not in inputs
         assert "WAIT_FOR_SHARDS_HOURS" not in inputs and inputs["MAX_RUNTIME_HOURS"] == "12"
 
 

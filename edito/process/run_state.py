@@ -9,7 +9,6 @@ import json
 import time
 
 from edito_job import (
-    COMPARISON_FILE_NAME,
     DONE_MARKER,
     FAILED_MARKER,
     HEARTBEAT_MARKER,
@@ -24,6 +23,7 @@ from edito_job import (
     last_modified,
     last_trace,
     marker_message,
+    merged_scores_key,
 )
 from edito_client import (
     QUOTA_EXPIRED,
@@ -128,7 +128,12 @@ def _manifest_key(prefix: str) -> str:
 def _success_key(prefix: str, job: dict) -> str:
     if job["inputs"]["MODE"] == "shard":
         return f"{job['inputs']['OUTPUT_PREFIX']}/{DONE_MARKER}"
-    return f"{prefix}/merged/{COMPARISON_FILE_NAME}"
+    return merged_scores_key(prefix, job["inputs"])
+
+
+def merged_key(manifest_key: str, manifest: dict) -> str:
+    """The merged scores file of the challenger of a manifest, the marker that it merged."""
+    return merged_scores_key(manifest_key.rsplit("/", 1)[0], manifest["jobs"][0]["inputs"])
 
 
 def write_manifest(client, entry: dict) -> None:
@@ -320,7 +325,7 @@ def failed_marker_key(job: dict) -> str:
 
 def merge_to_resume(listing: dict[str, float], client, manifest: dict, manifest_key: str) -> str:
     """Why the merge of a sharded challenger must run again ('stalled' or 'failed'), or '' when it must not: every
-    shard is done, there is no merged comparison, no merge job is in the manifest (resume relaunches that one as any
+    shard is done, there is no merged scores file, no merge job is in the manifest (resume relaunches that one as any
     other job), and the merge itself shows it stopped, from its own markers, not from the shard services: its failed
     marker, or its claim with a heartbeat stale for ``STALE_HEARTBEAT_MINUTES`` (with no heartbeat: a claim older
     than the job runtime plus 1 h), or no claim that long after the last shard finished."""
@@ -330,7 +335,7 @@ def merge_to_resume(listing: dict[str, float], client, manifest: dict, manifest_
     if not all(job["success_key"] in listing for job in shards):
         return ""
     challenger = manifest_key.rsplit("/", 1)[0]
-    if f"{challenger}/merged/{COMPARISON_FILE_NAME}" in listing:
+    if merged_key(manifest_key, manifest) in listing:
         return ""
     # The job runner writes the merge failed marker next to the merge claim, in the challenger prefix.
     failed = f"{challenger}/{MERGE_FAILED}"
@@ -391,7 +396,7 @@ def run_state(client, edito, base: str, cap: int = MAX_RELAUNCHES) -> tuple[list
     for key, manifest, _launched_at in manifests:
         challenger = key.rsplit("/", 1)[0]
         sharded = any(job["inputs"].get("MODE") == "shard" for job in manifest["jobs"])
-        merged = f"{challenger}/merged/{COMPARISON_FILE_NAME}"
+        merged = merged_key(key, manifest)
         unfinished = unfinished_jobs(listing, manifest)
         if merged in listing or (not sharded and not unfinished):
             rows.append((challenger, "merged", f"s3://{BUCKET}/{challenger}/merged/"))

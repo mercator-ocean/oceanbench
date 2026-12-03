@@ -15,6 +15,7 @@ sys.path.insert(0, str(REPOSITORY_DIRECTORY / "edito" / "process"))
 
 import edito_client  # noqa: E402
 import planning  # noqa: E402
+import publish  # noqa: E402
 import run_state  # noqa: E402
 import job_launch  # noqa: E402
 import report  # noqa: E402
@@ -272,7 +273,9 @@ def shard_2_deletions(edito, entry) -> list[str]:
     return [deleted for deleted in edito.deleted if entry["jobs"][0]["name"] not in deleted]
 
 
-def run_watch(monkeypatch, s3, tmp_path, passes, part="1", parts="1", edito=None):
+def run_watch(monkeypatch, s3, tmp_path, passes, part="1", parts="1", edito=None, sites=None):
+    sites = [] if sites is None else sites
+    monkeypatch.setattr(publish, "update_site", lambda branch, prefix: sites.append((branch, prefix)) or (True, "ok"))
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     patch_edito(monkeypatch, "Edito", lambda *_: edito or StubEdito())
     patch_edito(monkeypatch, "_resume_pass", lambda *_a, **_k: next(passes)())

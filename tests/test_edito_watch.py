@@ -147,7 +147,7 @@ def test_resume_relaunches_a_stalled_or_failed_merge(monkeypatch, failed):
         s3.objects[f"{entry['prefix']}/_MERGE_FAILED"] = b"{}"
     ((job, _),) = run_resume(monkeypatch, s3)
     assert job["inputs"]["MODE"] == "merge" and job["inputs"]["OVERWRITE"] == "true"
-    assert job["success_key"] == f"{entry['prefix']}/merged/comparison-with-main.md"
+    assert job["success_key"] == f"{entry['prefix']}/merged/glo12.global.scores.json"
     assert f"{entry['prefix']}/_MERGE_FAILED" not in s3.objects
     assert len(run_state.read_manifest(s3, manifest_key)["jobs"]) == 3
     settings = merge_inputs_pass_the_job_runner(job["inputs"])
@@ -573,7 +573,7 @@ def test_the_merge_is_not_relaunched_once_it_has_merged_since_the_listing(monkey
     now = time.time()
     entry, s3, _ = resume_bucket(now)
     s3.objects[f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = b"{}"
-    merged = f"{entry['prefix']}/merged/{edito_job.COMPARISON_FILE_NAME}"
+    merged = f"{entry['prefix']}/merged/glo12.global.scores.json"
     patch_edito(monkeypatch, "key_exists", lambda _c, _b, key: key == merged)
     edito = PutEdito()
     run_pass(monkeypatch, s3, edito, cap=None)
@@ -621,23 +621,27 @@ def test_resume_refuses_a_prefix_held_by_a_watch(monkeypatch):
 def test_watch_survives_errors_and_ends_green_once_every_challenger_has_merged(monkeypatch, tmp_path):
     now = time.time()
     entry, s3, _ = resume_bucket(now)
-    merged = f"{entry['prefix']}/merged/{edito_job.COMPARISON_FILE_NAME}"
+    merged = f"{entry['prefix']}/merged/glo12.global.scores.json"
+    sites = []
 
     def broken():
         raise RuntimeError("EDITO 503")
 
     def merges():
-        s3.objects[merged] = b"#### glonet: every score matches main"
+        s3.objects[merged] = json.dumps({"oceanbench_version": "0.7.0"}).encode()
         return []
 
     def exits():
         raise OSError("S3 down")
 
-    error, summary, _ = run_watch(monkeypatch, s3, tmp_path, iter([broken, exits, merges]))
+    error, summary, _ = run_watch(monkeypatch, s3, tmp_path, iter([broken, exits, merges]), sites=sites)
     assert error is None and "Every challenger has merged" in summary
     assert f"s3://{planning.BUCKET}/{entry['prefix']}/merged/" in summary and "| merged |" in summary
-    assert "### Comparison with main" in summary and "glonet: every score matches main" in summary
+    reports = "dev/benchmark/feature/evaluation-reports"
+    assert sites == [("feature", reports)] and f"{reports}/0.7.0/glo12.global.scores.json" in s3.objects
+    assert json.loads(s3.objects[f"{reports}/index.json"])["versions"] == {"0.7.0": {"challengers": ["glo12"]}}
     assert "no `cleanup` is needed" in summary
+    assert summary.rstrip().endswith("https://oceanbench-feature.lab.dive.edito.eu")
     assert "dev/benchmark/test/_WATCH_LEASE" not in s3.objects
 
 
@@ -655,7 +659,7 @@ def test_watch_stops_on_an_error_that_is_not_transient(monkeypatch, tmp_path):
 def test_watch_deletes_the_services_left_once_the_run_merged_but_keeps_a_live_pod(monkeypatch, tmp_path):
     now = time.time()
     entry, s3, manifest_key = resume_bucket(now)
-    s3.objects[f"{entry['prefix']}/merged/{edito_job.COMPARISON_FILE_NAME}"] = b"{}"
+    s3.objects[f"{entry['prefix']}/merged/glo12.global.scores.json"] = b"{}"
     first, second = (job["name"] for job in entry["jobs"])
     edito = StubEdito(services=[first, second], states={first: "succeeded", second: "running"})
     error, summary, _ = run_watch(monkeypatch, s3, tmp_path, iter([]), edito=edito)
@@ -960,13 +964,13 @@ def test_a_done_shard_keeps_its_service_within_the_grace(monkeypatch):
     now = time.time()
     entry, s3, _ = resume_bucket(now)
     done_shard_1(s3, entry, watch.SERVICE_DELETE_GRACE_MINUTES / 2, now)
-    s3.objects[f"{entry['prefix']}/merged/{edito_job.COMPARISON_FILE_NAME}"] = b"x"
+    s3.objects[f"{entry['prefix']}/merged/glo12.global.scores.json"] = b"x"
     edito = PutEdito()
     run_pass(monkeypatch, s3, edito)
     assert entry["jobs"][0]["name"] not in edito.deleted
 
 
-@pytest.mark.parametrize("marker", [f"merged/{edito_job.COMPARISON_FILE_NAME}", edito_job.MERGE_FAILED])
+@pytest.mark.parametrize("marker", ["merged/glo12.global.scores.json", edito_job.MERGE_FAILED])
 def test_a_done_shard_is_deleted_once_its_challenger_merged_or_the_merge_ended(monkeypatch, marker):
     now = time.time()
     entry, s3, manifest_key = resume_bucket(now)

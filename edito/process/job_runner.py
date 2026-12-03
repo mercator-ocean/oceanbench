@@ -9,7 +9,6 @@ prints a summary. Never log the environment: it holds credentials.
 """
 
 import datetime
-import json
 import os
 import shutil
 import signal
@@ -18,7 +17,6 @@ import sys
 import threading
 import re
 import time
-import urllib.request
 from collections import deque
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
@@ -40,7 +38,6 @@ STAGE_NAMES = {
     "merge": "merge shards",
     "mld-store": "build reference mixed layer depth store",
 }
-MAIN_REPORTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/evaluation-reports"
 MLD_STORE_CODE = (
     "import logging, sys; from oceanbench.core import mixed_layer_depth_store;"
     " logging.basicConfig(level=logging.INFO); mixed_layer_depth_store.build(open(sys.argv[1]).read())"
@@ -106,7 +103,6 @@ class JobSettings:
     merge_output_prefix: str = ""
     merge_start_count: str = ""
     max_runtime_hours: float = 0.0
-    compare_with_main: bool = False
     commit: str = ""
 
 
@@ -149,7 +145,6 @@ def settings_from_environment(environment: dict) -> JobSettings:
         merge_output_prefix=environment.get("MERGE_OUTPUT_PREFIX", "").strip().strip("/"),
         merge_start_count=environment.get("MERGE_START_COUNT", "").strip(),
         max_runtime_hours=float(environment.get("MAX_RUNTIME_HOURS") or 0),
-        compare_with_main=_boolean(environment, "COMPARE_WITH_MAIN", False),
         commit=environment.get("COMMIT", "").strip(),
     )
 
@@ -189,12 +184,6 @@ def validate(settings: JobSettings, environment: dict) -> None:
     _require(
         not (settings.merge_output_prefix or settings.merge_start_count) or settings.mode == "shard",
         "MERGE_OUTPUT_PREFIX and MERGE_START_COUNT are only for MODE=shard",
-    )
-    _require(
-        not settings.compare_with_main
-        or settings.mode in ("evaluate", "merge")
-        or (settings.mode == "shard" and bool(settings.shard_prefixes)),
-        "COMPARE_WITH_MAIN=true needs MODE=evaluate, MODE=merge or MODE=shard with SHARD_PREFIXES",
     )
     if settings.output_bucket:
         _require(bool(settings.output_prefix), "OUTPUT_PREFIX is not set: the job never writes at the root of a bucket")
@@ -256,7 +245,7 @@ def challenger_name(settings: JobSettings) -> str:
 
 
 def scores_file_name(settings: JobSettings) -> str:
-    return f"{challenger_name(settings)}.{(settings.region or 'global').lower()}.scores.json"
+    return edito_job.scores_file_name(challenger_name(settings), settings.region)
 
 
 def _region_arguments(settings: JobSettings) -> list[str]:
@@ -309,12 +298,8 @@ def upload_sources(settings: JobSettings, paths: JobPaths) -> list[Path]:
     """What the mode uploads under ``OUTPUT_PREFIX``; nothing for ``mld-store``, which writes its own store."""
     if not settings.output_bucket or settings.mode == "mld-store":
         return []
-    comparison = (
-        [paths.run / edito_job.COMPARISON_FILE_NAME] if settings.compare_with_main and settings.mode != "shard" else []
-    )
-    scores = comparison + [paths.run / scores_file_name(settings)]
     shard = [paths.merge_inputs, paths.memory_csv, paths.step_markers] if settings.mode == "shard" else []
-    return scores + shard
+    return [paths.run / scores_file_name(settings), *shard]
 
 
 def should_print_scores(settings: JobSettings) -> bool:
@@ -506,42 +491,6 @@ def _fetch_shards(settings: JobSettings, paths: JobPaths) -> list[Path]:
     for prefix, directory in zip(settings.shard_prefixes, directories):
         edito_job.download_shard(settings.output_bucket, prefix, directory)
     return directories
-
-
-def _main_scores_url(settings: JobSettings) -> tuple[str, str]:
-    """The published scores file of the same challenger and region in the default version of main, and its label."""
-    with urllib.request.urlopen(f"{MAIN_REPORTS_URL}/index.json", timeout=60) as response:
-        version = json.load(response)["default"]
-    return f"{MAIN_REPORTS_URL}/{version}/{scores_file_name(settings)}", f"published scores of version {version}"
-
-
-def _partial_label(settings: JobSettings) -> str:
-    """The start dates of a run that scores part of the year (quick test), empty for a full year."""
-    if settings.start_dates:
-        return f"{len(settings.start_dates.split(','))} start dates"
-    return f"the first {settings.start_count} start dates" if settings.start_count else ""
-
-
-NOT_COMPARED = edito_job.NOT_COMPARED
-
-
-def compare_with_main(settings: JobSettings, paths: JobPaths) -> None:
-    """Write and log the comparison of the scores with those published by main; a missing main file is written as a
-    ``NOT_COMPARED`` warning, which the report lists apart."""
-    ours = json.loads((paths.run / scores_file_name(settings)).read_text())
-    try:
-        url, label = _main_scores_url(settings)
-        with urllib.request.urlopen(url, timeout=120) as response:
-            lines = edito_job.comparison_lines(ours, json.load(response), f"{label} ({url})", _partial_label(settings))
-    except (OSError, ValueError, KeyError) as error:
-        lines = [
-            f"### {challenger_name(settings)} compared with main",
-            "",
-            f"{NOT_COMPARED}: no published scores of main ({error})",
-        ]
-    text = "\n".join(lines) + "\n"
-    (paths.run / edito_job.COMPARISON_FILE_NAME).write_text(text)
-    print("BEGIN COMPARISON WITH MAIN\n" + text + "END COMPARISON WITH MAIN", flush=True)
 
 
 def _remaining_seconds(settings: JobSettings, job_start: float) -> float | None:
@@ -752,9 +701,6 @@ def _compute_and_upload(settings: JobSettings, paths: JobPaths, clock: StageCloc
             child_environment(environment, settings),
             _remaining_seconds(settings, float(environment.get("OCEANBENCH_JOB_START_SECONDS") or clock.job_start)),
         )
-    if settings.compare_with_main and settings.mode != "shard":
-        with clock.stage("compare with main"):
-            compare_with_main(settings, paths)
     sources = upload_sources(settings, paths)
     if sources:
         with clock.stage("upload results"):

@@ -221,7 +221,7 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             common.update(OCEANBENCH_MLD_STORE=mld_store, OCEANBENCH_MLD_STORE_VERIFY="1")
         jobs = []
         if len(sizes) == 1:
-            inputs = {**common, "MODE": "evaluate", "OUTPUT_PREFIX": f"{prefix}/merged", "COMPARE_WITH_MAIN": "true"}
+            inputs = {**common, "MODE": "evaluate", "OUTPUT_PREFIX": f"{prefix}/merged"}
             if start_count:
                 inputs["START_COUNT"] = str(start_count)
             jobs.append({"name_parts": [name_prefix, challenger, arguments.run_id, "all"], "inputs": inputs})
@@ -230,7 +230,6 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             merge_inputs = {
                 "SHARD_PREFIXES": ",".join(shard_prefixes),
                 "MERGE_OUTPUT_PREFIX": f"{prefix}/merged",
-                "COMPARE_WITH_MAIN": "true",
             }
             if start_count:
                 merge_inputs["MERGE_START_COUNT"] = str(start_count)
