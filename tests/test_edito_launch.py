@@ -466,7 +466,7 @@ def _run_launch(monkeypatch, edito, s3, **arguments):
     monkeypatch.setattr(launch, "Edito", lambda *_: edito)
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
     monkeypatch.setattr(launch, "_put_job", lambda _edito, job: launched.append(job["name"]))
-    monkeypatch.setattr(launch, "_start_with_retries", lambda _edito, jobs, _arguments, _on_change=None: [])
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _edito, jobs, _arguments, _on_change=None, **_k: [])
     monkeypatch.setattr(launch, "_summary", lambda *_: None)
     launch.launch(_launch_arguments(**arguments))
     return launched
@@ -524,7 +524,7 @@ def test_a_connection_reset_on_a_launch_call_does_not_stop_the_other_challengers
     s3 = _StubS3()
     monkeypatch.setattr(launch, "Edito", lambda *_: _Resetting())
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
-    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, *_: checked.extend(jobs) or [])
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, *_a, **_k: checked.extend(jobs) or [])
     monkeypatch.setattr(launch, "_summary", lambda *_: None)
     monkeypatch.setattr(launch, "_launch_body", lambda *_: {})
     launch.launch(_launch_arguments(challengers="glonet,xihe", scope="quick", **START_ARGUMENTS))
@@ -678,7 +678,7 @@ def _resume(monkeypatch, s3, services=(), states=None):
     monkeypatch.setattr(launch, "Edito", lambda *_: edito)
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
     monkeypatch.setattr(launch, "_put_job", lambda _e, job: put.append((dict(job), job["branch"])))
-    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a, _on_change=None: [])
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a, _on_change=None, **_k: [])
     launch.resume(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
     return put
 
@@ -921,7 +921,7 @@ def test_resume_saves_the_names_of_its_retries(monkeypatch):
     now = launch.time.time()
     entry, s3, manifest_key = _resume_bucket(now)
 
-    def retried(_e, jobs, _a, on_change=None):
+    def retried(_e, jobs, _a, on_change=None, **_k):
         jobs[0]["name"] += "-again"
         on_change()
         return []
@@ -1106,7 +1106,7 @@ def test_resume_leaves_a_shard_that_finished_since_the_listing(monkeypatch):
     monkeypatch.setattr(launch, "Edito", lambda *_: _FinishesWhileRead(services=[job["name"]]))
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
     monkeypatch.setattr(launch, "_put_job", lambda _e, relaunched: put.append(relaunched["name"]))
-    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a, _on_change=None: [])
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a, _on_change=None, **_k: [])
     launch.resume(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
     assert put == []
 
@@ -1170,7 +1170,7 @@ class _PutEdito(_StubEdito):
 
 
 def _pass(monkeypatch, s3, edito, watch_cap=launch.MAX_WATCH_RELAUNCHES):
-    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a, _on_change=None: [])
+    monkeypatch.setattr(launch, "_start_with_retries", lambda _e, jobs, _a, _on_change=None, **_k: [])
     monkeypatch.setattr(launch, "_launch_body", lambda name, *_: {"name": name})
     arguments = argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r")
     return launch._resume_pass(arguments, s3, edito, "dev/benchmark/test", watch_cap=watch_cap)
@@ -2122,4 +2122,41 @@ def test_the_events_of_each_job_are_appended_without_repeats_or_secrets():
     assert lines == [
         f"2026-12-03T10:00:00Z\tPod/{name}-ab1cd\tScheduled\tassigned to node-1",
         launch.HIDDEN_LINE,
+    ]
+
+
+def test_the_start_check_saves_the_events_of_a_job_that_died_before_its_relaunch(monkeypatch):
+    entry, s3, _ = _resume_bucket(launch.time.time())
+    job = {**entry["jobs"][1], "state": "launched"}
+    name = job["name"]
+    mount = {**_event(f"{name}-ab1cd", "FailedMount", "kube-root-ca.crt not registered"), "lastTimestamp": "t1"}
+    gave_up = {
+        **_event(name, "BackoffLimitExceeded", "Job has reached the backoff limit", "Job"),
+        "lastTimestamp": "t2",
+    }
+    saved_before_relaunch = []
+
+    class _Edito(_StubEdito):
+        def events(self, seconds):
+            return [mount, gave_up, _event("ob-other-s1-ab1cd", "Scheduled")]
+
+    def relaunch(_edito, relaunched):
+        saved_before_relaunch.append(f"{job['inputs']['OUTPUT_PREFIX']}/diagnostics/{name}/events.txt" in s3.objects)
+        relaunched["name"] += "-r1"
+        return True
+
+    outcomes = iter(["failed", "started"])
+    monkeypatch.setattr(launch.time, "sleep", lambda _: None)
+    monkeypatch.setattr(launch, "_relaunch", relaunch)
+    monkeypatch.setattr(launch, "verify_started", lambda _edito, names, _minutes: {n: next(outcomes) for n in names})
+    arguments = argparse.Namespace(
+        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
+    )
+    edito = _Edito(states={name: "failed"})
+    assert launch._start_with_retries(edito, [job], arguments, client=s3) == []
+    key = f"{job['inputs']['OUTPUT_PREFIX']}/diagnostics/{name}/events.txt"
+    assert saved_before_relaunch == [True]
+    assert s3.objects[key].decode().splitlines() == [
+        f"t1\tPod/{name}-ab1cd\tFailedMount\tkube-root-ca.crt not registered",
+        f"t2\tJob/{name}\tBackoffLimitExceeded\tJob has reached the backoff limit",
     ]

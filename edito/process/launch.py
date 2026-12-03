@@ -778,7 +778,7 @@ def launch(arguments: argparse.Namespace) -> None:
                 launched.append((entry["challenger"], job))
             _write_manifest(client, entry)
         _post_waiting(client, base, len(waiting))
-        failures = _start_with_retries(edito, [job for _, job in launched], arguments, write_manifests)
+        failures = _start_with_retries(edito, [job for _, job in launched], arguments, write_manifests, client=client)
     finally:
         write_manifests()
     _summary(arguments, challengers, [*launched, *waiting], refused)
@@ -818,13 +818,16 @@ def _put_job(edito: Edito, job: dict) -> None:
     print(f"launched {job['name']}: {job['inputs']['MODE']} {_starts_label(job['inputs'])}", flush=True)
 
 
-def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Namespace, on_change=None) -> list[str]:
+def _start_with_retries(
+    edito: Edito, jobs: list[dict], arguments: argparse.Namespace, on_change=None, client=None
+) -> list[str]:
     """A pod on a node that the cluster just added can die in its git clone: launch such a job again under a new name.
 
     DNS does not work on a new node for its first minutes, so wait before each relaunch. All the checks and waits
     together stay within --max-start-minutes. The failed service stays on EDITO with its events. The job dicts are
-    updated with the name that runs, and ``on_change`` saves them after each relaunch. Jobs refused for the quota
-    are not checked and are no failure: resume launches them.
+    updated with the name that runs, and ``on_change`` saves them after each relaunch. With ``client``, the events of
+    each job that died are saved to its ``events.txt`` before anything else, as its service and events go away with
+    the relaunch. Jobs refused for the quota are not checked and are no failure: resume launches them.
     """
     deadline = time.monotonic() + 60 * float(arguments.max_start_minutes)
     wait_minutes = float(arguments.relaunch_wait_minutes)
@@ -841,6 +844,8 @@ def _start_with_retries(edito: Edito, jobs: list[dict], arguments: argparse.Name
             if job["state"] == "failed":
                 job["state"] = _confirmed_failure(edito, job["name"])
         died = [job for job in to_check if job["state"] == "failed"]
+        if died and client is not None:
+            _save_events(client, _pass_events(edito), died)
         if not died or attempt > int(arguments.max_relaunches):
             break
         if (deadline - time.monotonic()) / 60 < wait_minutes + 1:
@@ -1696,7 +1701,9 @@ def _resume_pass(
         start_arguments = (
             arguments if watch_cap is None else argparse.Namespace(**{**vars(arguments), "max_relaunches": "0"})
         )
-        failures = _start_with_retries(edito, relaunched, start_arguments, save_manifests) if relaunched else []
+        failures = (
+            _start_with_retries(edito, relaunched, start_arguments, save_manifests, client=client) if relaunched else []
+        )
     finally:
         save_manifests()
     print(f"{len(relaunched)} job(s) launched under {base}/")
