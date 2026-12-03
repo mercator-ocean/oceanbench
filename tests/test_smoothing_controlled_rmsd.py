@@ -711,3 +711,87 @@ def test_the_cached_ocean_weights_give_the_gaussian_means_bit_for_bit() -> None:
         uncached,
         equal_nan=True,
     )
+
+
+def test_the_smoothed_anomaly_takes_the_climatology_at_the_observation_time() -> None:
+    """
+    A forecast equal to the January climatology, under a climatology that only shifts by a constant from month to
+    month, has an anomaly that is uniform in space at any time, so its Gaussian means at an observation must equal
+    the point anomaly at the observation time, at every width. The second lead day crosses mid January, where the
+    monthly interpolation changes months.
+    """
+    first_day = numpy.datetime64("2024-01-15", "ns")
+    latitudes, longitudes = _grid(1 / 12)
+    field = _climatology_field(latitudes, longitudes)
+    challenger = xarray.Dataset(
+        {
+            TEMPERATURE: (
+                [
+                    Dimension.FIRST_DAY_DATETIME.key(),
+                    Dimension.LEAD_DAY_INDEX.key(),
+                    Dimension.DEPTH.key(),
+                    Dimension.LATITUDE.key(),
+                    Dimension.LONGITUDE.key(),
+                ],
+                numpy.broadcast_to(field, (1, LEAD_DAYS_COUNT, len(MODEL_DEPTHS)) + field.shape).copy(),
+            )
+        },
+        coords={
+            Dimension.FIRST_DAY_DATETIME.key(): [first_day],
+            Dimension.LEAD_DAY_INDEX.key(): numpy.arange(LEAD_DAYS_COUNT),
+            Dimension.DEPTH.key(): MODEL_DEPTHS,
+            Dimension.LATITUDE.key(): latitudes,
+            Dimension.LONGITUDE.key(): longitudes,
+        },
+    )
+    climatology = _climatology()
+    month_shifts = 0.5 * numpy.arange(12)
+    climatology[TEMPERATURE] = climatology[TEMPERATURE] + xarray.DataArray(month_shifts, dims=Dimension.TIME.key())
+    generator = numpy.random.default_rng(3)
+    records = []
+    for lead in range(LEAD_DAYS_COUNT):
+        hours = numpy.linspace(1.0, 23.0, OBSERVATIONS_PER_DAY)
+        observation_latitudes = generator.uniform(FIRST_LATITUDE + 2, FIRST_LATITUDE + 8, OBSERVATIONS_PER_DAY)
+        observation_longitudes = generator.uniform(FIRST_LONGITUDE + 2, FIRST_LONGITUDE + 8, OBSERVATIONS_PER_DAY)
+        records.append(
+            pandas.DataFrame(
+                {
+                    Dimension.TIME.key(): first_day
+                    + numpy.timedelta64(lead, "D")
+                    + (hours * 3600).astype("timedelta64[s]"),
+                    Dimension.LATITUDE.key(): observation_latitudes,
+                    Dimension.LONGITUDE.key(): observation_longitudes,
+                    Dimension.FIRST_DAY_DATETIME.key(): first_day,
+                    Dimension.DEPTH.key(): 0.0,
+                    TEMPERATURE: _climatology_values(observation_latitudes, observation_longitudes)
+                    + generator.standard_normal(OBSERVATIONS_PER_DAY),
+                }
+            )
+        )
+    dataframe = pandas.concat(records, ignore_index=True)
+    observations = xarray.Dataset({column: ("observation", dataframe[column].values) for column in dataframe.columns})
+    ocean_mask = _ocean_mask()
+    ocean_mask[:, :, ocean_mask[Dimension.LONGITUDE.key()].values > -45.0] = False
+    captured = []
+    original = smoothing_controlled_rmsd.score_smoothing_controlled_rmsd
+    smoothing_controlled_rmsd.score_smoothing_controlled_rmsd = lambda statistics: captured.append(
+        statistics
+    ) or original(statistics)
+    try:
+        smoothing_controlled_rmsd_class4_validation(
+            challenger_dataset=challenger,
+            reference_dataset=observations,
+            ocean_mask=ocean_mask,
+            variables=[Variable.SEA_WATER_POTENTIAL_TEMPERATURE],
+            climatology_dataset=climatology,
+        )
+    finally:
+        smoothing_controlled_rmsd.score_smoothing_controlled_rmsd = original
+
+    statistics = captured[0]
+    assert (statistics.groupby("lead_day")["count"].first() > 0).all()
+    for column in ("sum_aa", "sum_ya", "sum_a"):
+        by_width = statistics.pivot_table(index=["lead_day", "depth_bin"], columns="width_km", values=column)
+        numpy.testing.assert_allclose(
+            by_width.values, numpy.repeat(by_width[[0.0]].values, by_width.shape[1], axis=1), rtol=1e-9
+        )

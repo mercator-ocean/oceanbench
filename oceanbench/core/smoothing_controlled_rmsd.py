@@ -578,14 +578,22 @@ def climatology_on_model_grid(climatology_variable: xarray.DataArray, model_data
     )
 
 
-def _climatology_months_at_date(
+def _month_weights(times: numpy.ndarray, months: list[int]) -> numpy.ndarray:
+    """The weight of each of ``months`` in the monthly climatology at each time, linear in time between mid months."""
+    lower_months, upper_months, upper_weights = _monthly_interpolation(times)
+    month_array = numpy.asarray(months)[:, None]
+    return (month_array == lower_months) * (1.0 - upper_weights) + (month_array == upper_months) * upper_weights
+
+
+def _climatology_months_at_dates(
     climatology_on_grid: xarray.DataArray,
-    date: numpy.datetime64,
+    dates: numpy.ndarray,
     month_cache: dict,
     load_month=None,
-) -> tuple[xarray.DataArray, xarray.DataArray, float]:
-    lower_months, upper_months, upper_weights = _monthly_interpolation(numpy.array([date]))
-    needed_months = {int(lower_months[0]), int(upper_months[0])}
+) -> dict[int, xarray.DataArray]:
+    """The fields of the climatology months the monthly interpolation at ``dates`` uses, other months dropped."""
+    lower_months, upper_months, _ = _monthly_interpolation(dates)
+    needed_months = set(numpy.concatenate([lower_months, upper_months]).tolist())
     for cached_month in [cached_month for cached_month in month_cache if cached_month not in needed_months]:
         del month_cache[cached_month]
     for month in needed_months - set(month_cache):
@@ -596,7 +604,7 @@ def _climatology_months_at_date(
             if load_month is None
             else load_month(month)
         )
-    return month_cache[int(lower_months[0])], month_cache[int(upper_months[0])], float(upper_weights[0])
+    return {month: month_cache[month] for month in sorted(needed_months)}
 
 
 def prepare_climatology_variable(
@@ -658,8 +666,11 @@ def sufficient_statistics_for_first_day(
     ``point_climatology`` has one value per row of ``first_day_group``. ``climatology_on_grid`` and
     ``model_ocean_mask`` are on the grid of ``model_data`` (see climatology_on_model_grid and
     ocean_mask_on_model_grid): the forecast anomaly is taken on that grid, set to land outside the common ocean mask,
-    and smoothed once. Observations whose point value or climatology is missing are not counted, as the plain RMSD
-    leaves out observations without a point value.
+    and smoothed once. The climatology of the smoothed anomaly is taken at the time of each observation, as the point
+    climatology is: the anomaly is smoothed with the climatology at the start of the lead day, and the smoothed change
+    of the climatology from then to the observation time is taken off, with the same weights, since the smoothing is
+    linear. Observations whose point value or climatology is missing are not counted, as the plain RMSD leaves out
+    observations without a point value.
     With ``point_value_extent`` (minimum and maximum latitude and longitude), observations outside it have no point
     value, as on a challenger cut to that extent. One lead day of the forecast is held in memory at a time.
     """
@@ -671,22 +682,43 @@ def sufficient_statistics_for_first_day(
     group_positions = pandas.Series(numpy.arange(len(first_day_group)), index=first_day_group.index)
     for lead_day, lead_day_group in first_day_group.groupby("lead_day", sort=True):
         time_slice = first_day_data.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]}).compute()
-        lower_climatology, upper_climatology, upper_weight = _climatology_months_at_date(
+        lead_day_start = numpy.datetime64(first_day, "ns") + numpy.timedelta64(int(lead_day), "D")
+        observation_times = lead_day_group[Dimension.TIME.key()].values.astype("datetime64[ns]")
+        climatology_months = _climatology_months_at_dates(
             climatology_on_grid,
-            first_day + numpy.timedelta64(int(lead_day), "D"),
+            numpy.concatenate([[lead_day_start], observation_times]),
             climatology_month_cache,
             load_climatology_month,
         )
+        months = list(climatology_months)
+        start_weights = _month_weights(numpy.array([lead_day_start]), months)[:, 0]
 
-        def anomaly_of_levels(level_indices: numpy.ndarray) -> xarray.DataArray:
+        def masked_levels(level_indices: numpy.ndarray) -> tuple[xarray.DataArray, list[numpy.ndarray], numpy.ndarray]:
             levels = {Dimension.DEPTH.key(): level_indices}
             level_depths = {Dimension.DEPTH.key(): model_depths[level_indices]}
-            lower, upper = lower_climatology.sel(level_depths), upper_climatology.sel(level_depths)
             time_slice_levels = time_slice.isel(levels)
-            climatology_field = lower + upper_weight * (upper - lower)
-            return (time_slice_levels - climatology_field.transpose(*time_slice_levels.dims).values).where(
-                model_ocean_mask.isel(levels).transpose(*time_slice_levels.dims).values
+            month_values = [
+                climatology_months[month].sel(level_depths).transpose(*time_slice_levels.dims).values
+                for month in months
+            ]
+            is_kept = model_ocean_mask.isel(levels).transpose(*time_slice_levels.dims).values & numpy.isfinite(
+                time_slice_levels.values
             )
+            for values in month_values:
+                is_kept &= numpy.isfinite(values)
+            return time_slice_levels, month_values, is_kept
+
+        def anomaly_of_levels(level_indices: numpy.ndarray) -> xarray.DataArray:
+            time_slice_levels, month_values, is_kept = masked_levels(level_indices)
+            climatology_field = sum(weight * values for weight, values in zip(start_weights, month_values))
+            return (time_slice_levels - climatology_field).where(is_kept)
+
+        def month_change_of_levels(month_index: int):
+            def change_of_levels(level_indices: numpy.ndarray) -> xarray.DataArray:
+                time_slice_levels, month_values, is_kept = masked_levels(level_indices)
+                return time_slice_levels.copy(data=month_values[month_index] - month_values[0]).where(is_kept)
+
+            return change_of_levels
 
         depth_bins, observation_groups = zip(*lead_day_group.groupby("depth_bin", sort=True))
         smoothed_anomalies = _gaussian_means_at_observation_groups(
@@ -696,6 +728,24 @@ def sufficient_statistics_for_first_day(
             first_day_group[Dimension.DEPTH.key()].values,
             weights_cache,
         )
+        weight_changes = [
+            _month_weights(group[Dimension.TIME.key()].values.astype("datetime64[ns]"), months) - start_weights[:, None]
+            for group in observation_groups
+        ]
+        for month_index in range(1, len(months)):
+            if not any(numpy.any(changes[month_index] != 0.0) for changes in weight_changes):
+                continue
+            smoothed_changes = _gaussian_means_at_observation_groups(
+                month_change_of_levels(month_index),
+                model_depths,
+                list(observation_groups),
+                first_day_group[Dimension.DEPTH.key()].values,
+                weights_cache,
+            )
+            smoothed_anomalies = [
+                anomalies - changes[month_index] * month_changes
+                for anomalies, changes, month_changes in zip(smoothed_anomalies, weight_changes, smoothed_changes)
+            ]
         for depth_bin, observation_group, group_smoothed_anomalies in zip(
             depth_bins, observation_groups, smoothed_anomalies
         ):
