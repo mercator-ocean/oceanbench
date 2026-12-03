@@ -656,15 +656,16 @@ def test_watch_stops_on_an_error_that_is_not_transient(monkeypatch, tmp_path):
         run_watch(monkeypatch, s3, tmp_path, iter([bug]))
 
 
-def test_watch_deletes_the_services_left_once_the_run_merged_but_keeps_a_live_pod(monkeypatch, tmp_path):
+def test_watch_deletes_every_service_left_once_the_run_merged_even_a_live_pod(monkeypatch, tmp_path):
     now = time.time()
     entry, s3, manifest_key = resume_bucket(now)
     s3.objects[f"{entry['prefix']}/merged/glo12.global.scores.json"] = b"{}"
     first, second = (job["name"] for job in entry["jobs"])
-    edito = StubEdito(services=[first, second], states={first: "succeeded", second: "running"})
+    edito = StubEdito(services=[first, second, "ob-someone-else"], states={first: "succeeded", second: "running"})
     error, summary, _ = run_watch(monkeypatch, s3, tmp_path, iter([]), edito=edito)
-    assert error is None and edito.deleted == [first]
-    assert run_state.read_manifest(s3, manifest_key)["jobs"][0]["service_deleted"] == first
+    assert error is None and edito.deleted == [first, second]
+    assert [job["service_deleted"] for job in run_state.read_manifest(s3, manifest_key)["jobs"]] == [first, second]
+    assert "Every service of this run is deleted" in summary
 
 
 def test_watch_ends_red_on_an_empty_prefix(monkeypatch, tmp_path):
@@ -1038,3 +1039,32 @@ def test_a_failed_marker_from_an_earlier_attempt_does_not_delete_the_current_one
     edito = PutEdito(services=[entry["jobs"][1]["name"]])
     run_pass(monkeypatch, s3, edito)
     assert entry["jobs"][1]["name"] not in edito.deleted
+
+
+@pytest.mark.parametrize("state, kept", [("merged", False), ("failed: glo12-s2", False), ("running, 1 of 2", True)])
+def test_the_final_sweep_deletes_every_service_a_finished_challenger_left(monkeypatch, state, kept):
+    now = time.time()
+    entry, s3, manifest_key = resume_bucket(now)
+    shard_1, shard_2 = entry["jobs"]
+    manifest = run_state.read_manifest(s3, manifest_key)
+    manifest["jobs"][1].update(name=f"{shard_2['name']}-r3", dead_names=[f"{shard_2['name']}-r2"])
+    s3.objects[manifest_key] = json.dumps(manifest).encode()
+    retry, leftover = f"{shard_2['name']}-r3", f"{shard_2['name']}-r2"
+    services = [shard_1["name"], leftover, retry, "ob-someone-else"]
+    edito = EventsEdito(services=services, states={shard_1["name"]: "succeeded", leftover: "failed", retry: "pending"})
+    left = watch._final_sweep(s3, edito, "dev/benchmark/test", [(entry["prefix"], state, "")])
+    assert sorted(edito.deleted) == sorted([shard_1["name"], leftover] + ([] if kept else [retry]))
+    assert left == ([retry] if kept else [])
+    assert run_state.read_manifest(s3, manifest_key)["jobs"][1].get("service_deleted") == (None if kept else retry)
+
+
+@pytest.mark.parametrize(
+    "left, text",
+    [([], "Every service of this run is deleted"), (["julien-x-r3"], "**Services left in place**: `julien-x-r3`")],
+)
+def test_the_watch_summary_says_no_cleanup_only_when_no_service_is_left(monkeypatch, tmp_path, left, text):
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    report.watch_summary("dev/benchmark/test", [], "merged", left=left)
+    written = summary.read_text()
+    assert text in written and ("no `cleanup` is needed" in written) == (not left)

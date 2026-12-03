@@ -522,34 +522,56 @@ def _release_lease(client, base: str, owner: str) -> None:
         print(f"lease not released: {error}")
 
 
-def _final_sweep(client, edito, base: str) -> None:
-    """At the end of a watch (merged, ended or past its deadline), delete the service of every job whose pod is
-    neither pending nor running, after saving its events: no later pass deletes it. A live pod is kept."""
+def _sweep_targets(edito, existing: set, manifest: dict, finished: bool) -> list[dict]:
+    """The services of the jobs of a challenger to delete at the end of the watch, as jobs named after them: every
+    service of a challenger that merged or failed for good, whatever its state (a leftover retry, a pod still pending
+    for a challenger that no longer needs it), and the services of the other challengers whose pod is not live."""
+    return [
+        {**job, "name": name}
+        for job in manifest["jobs"]
+        for name in dict.fromkeys([*job.get("dead_names", []), job["name"]])
+        if name in existing
+        and not (name == job["name"] and job.get("service_deleted") == name)
+        and (finished or name != job["name"] or read_service_state(edito, name) not in LIVE_STATES)
+    ]
+
+
+def _final_sweep(client, edito, base: str, rows: list[tuple[str, str, str]]) -> list[str]:
+    """At the end of a watch (merged, ended or past its deadline), delete the services of the run that no longer
+    compute anything, after saving their events: no later pass deletes them. Only the live pod of a challenger
+    still running is kept. Returns the services of the run left in place."""
     existing = {service.get("id") for service in edito.services()}
+    finished = {challenger for challenger, state, _path in rows if not state.startswith("running")}
     listing = list_keys(client, base)
     events = pass_events(edito)
+    left = []
     for key, manifest, _launched_at in read_manifests(client, listing):
-        ended = [
-            job
-            for job in manifest["jobs"]
-            if job["name"] in existing
-            and job.get("service_deleted") != job["name"]
-            and read_service_state(edito, job["name"]) not in LIVE_STATES
-        ]
-        if not ended:
-            continue
-        save_events(client, events, ended)
-        for job in ended:
+        targets = _sweep_targets(edito, existing, manifest, key.rsplit("/", 1)[0] in finished)
+        if targets:
+            save_events(client, events, targets)
+        for target in targets:
             try:
-                status = delete_service(edito, job["name"])
+                status = delete_service(edito, target["name"])
             except Exception as error:  # noqa: BLE001 (cleanup stays the safety net)
                 status = type(error).__name__
             if status in DELETED:
-                job["service_deleted"] = job["name"]
-                print(f"{job['name']}: ended with the run, service deleted after its events were saved")
+                print(f"{target['name']}: ended with the run, service deleted after its events were saved")
             else:
-                warn(f"{job['name']}: service not deleted at the end of the watch ({status})")
-        client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(manifest, indent=2).encode())
+                left.append(target["name"])
+                warn(f"{target['name']}: service not deleted at the end of the watch ({status})")
+        deleted = {target["name"] for target in targets if target["name"] not in left}
+        for job in manifest["jobs"]:
+            if job["name"] in deleted:
+                job["service_deleted"] = job["name"]
+        if targets:
+            client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(manifest, indent=2).encode())
+        left += [
+            name
+            for job in manifest["jobs"]
+            for name in dict.fromkeys([*job.get("dead_names", []), job["name"]])
+            if name in existing and name not in deleted and name not in left and job.get("service_deleted") != name
+        ]
+    return left
 
 
 def watch(arguments: argparse.Namespace) -> None:
@@ -593,10 +615,10 @@ def watch(arguments: argparse.Namespace) -> None:
             ending = "handover" if int(arguments.part) < int(arguments.parts) else "time"
         if ending is None:
             time.sleep(wait)
-    failures, scores = [], []
+    failures, scores, left = [], [], None
     if client is not None and edito is not None and ending in ("merged", "ended", "deadline"):
         try:
-            _final_sweep(client, edito, base)
+            left = _final_sweep(client, edito, base, rows)
         except Exception as error:  # noqa: BLE001 (cleanup stays the safety net)
             warn(f"services left at the end not deleted: {type(error).__name__}: {error}")
     if client is not None:
@@ -609,7 +631,7 @@ def watch(arguments: argparse.Namespace) -> None:
             warn(f"failures not read: {type(error).__name__}")
         if ending in ("merged", "ended", "deadline"):
             scores = publish(client, base)
-    watch_summary(base, rows, ending, failures, scores)
+    watch_summary(base, rows, ending, failures, scores, left)
     print(f"watch: {WATCH_ENDINGS[ending]}")
     if ending not in ("merged", "handover"):
         sys.exit(WATCH_ENDINGS[ending])

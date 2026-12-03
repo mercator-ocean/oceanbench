@@ -292,13 +292,29 @@ WATCH_ENDINGS = {
 }
 
 
+def _cleanup_line(base: str, ending: str, left: list[str] | None) -> str:
+    if ending == "empty":
+        return "No service to delete."
+    if ending in ("handover", "time"):
+        return "The watch deletes the services of the ended jobs of this run as it goes."
+    if left is None:
+        return f"**The services of this run may not all be deleted**: run action `cleanup` on output prefix `{base}`."
+    if left:
+        names = ", ".join(f"`{name}`" for name in left)
+        return f"**Services left in place**: {names}. Run action `cleanup` on output prefix `{base}` once they end."
+    return "Every service of this run is deleted: no `cleanup` is needed."
+
+
 def watch_summary(
     base: str,
     rows: list[tuple[str, str, str]],
     ending: str,
     failures: list[str] = (),
     scores: list[str] = (),
+    left: list[str] | None = (),
 ) -> None:
+    """The watch summary. ``left``: the services of the run still in place after the final sweep, None when the
+    sweep did not run to its end."""
     lines = [
         "## Evaluate on EDITO: watch",
         "",
@@ -309,8 +325,8 @@ def watch_summary(
         *(f"| `{challenger}` | {state} | `{path}` |" for challenger, state, path in rows),
         *failures,
         "",
-        "The watch deletes the services of the ended jobs of this run: no `cleanup` is needed. Action `report` with"
-        f" output prefix `{base}` shows the state of the run again.",
+        _cleanup_line(base, ending, left),
+        f"Action `report` with output prefix `{base}` shows the state of the run again.",
         *scores,
     ]
     _write_summary("\n".join(lines) + "\n")
