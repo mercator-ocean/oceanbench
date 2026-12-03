@@ -203,7 +203,7 @@ jobs:
     # A cancelled launch leaves its jobs running or dead on EDITO, counting on the project quota: delete them all,
     # only those of this run (another run may use the same output prefix), on the prefix the launch job used.
     needs: [evaluate-on-edito, watch]
-    if: ${{ cancelled() && inputs.action == 'launch' }}
+    if: ${{ cancelled() && inputs.action == 'launch' && needs.evaluate-on-edito.outputs.claimed == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:

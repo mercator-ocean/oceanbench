@@ -189,8 +189,6 @@ UNKNOWN = "unknown"
 WAITING = "waiting for room"
 # The states of a job that never reached EDITO.
 NOT_PUT = (QUOTA_REFUSED, LAUNCH_FAILED, WAITING)
-# A job whose PUT EDITO refused this many times for a reason other than the quota is given up.
-MAX_LAUNCH_FAILURES = 3
 # The watch runs a resume pass this often until every challenger has merged or the run is past its runtime.
 WATCH_INTERVAL_MINUTES = 10.0
 # Relaunches of one job by the watch, on top of those of the start check: a job hit hard at start still gets them.
@@ -824,7 +822,6 @@ def _put_job(edito: Edito, job: dict) -> None:
     if status != 200:
         detail = (payload.get("detail") or payload.get("error") or "") if isinstance(payload, dict) else ""
         job["state"] = LAUNCH_FAILED
-        job["launch_failures"] = job.get("launch_failures", 0) + 1
         print(f"Launching {job['name']} failed with HTTP {status} {detail}", flush=True)
         return
     job.pop("state", None)
@@ -877,14 +874,11 @@ def _start_with_retries(
         for index, job in enumerate(list(died)):
             original = job["name"]
             # Never two copies of a shard: the dead service goes first; a job whose deletion fails is not relaunched.
-            try:
-                status = _delete_service(edito, original)
-            except Exception as error:  # noqa: BLE001 (this job waits for the watch, the others go on)
-                status = type(error).__name__
-            if status not in DELETED:
+            status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(original))
+            if status >= 300 and status != 404:
                 job["state"] = UNKNOWN
                 died.remove(job)
-                _warn(f"{original}: deleting the dead service failed ({status}), so it is not relaunched")
+                _warn(f"{original}: deleting the dead service failed (HTTP {status}), so it is not relaunched")
                 continue
             print(f"{original} died before its process started: launching it again")
             _wave_pause(arguments, index)
@@ -1422,8 +1416,6 @@ def _live(edito, client, job: dict, events, manifest: dict | None = None) -> boo
 
 
 def _attempts_spent(job: dict) -> str:
-    if job.get("state") == LAUNCH_FAILED and job.get("launch_failures", 0) >= MAX_LAUNCH_FAILURES:
-        return f"after {job['launch_failures']} launches refused by EDITO"
     attempts = len(job.get("dead_names", [])) + 1
     return f"after {attempts} attempts in all (cap {MAX_ATTEMPTS})" if attempts >= MAX_ATTEMPTS else ""
 

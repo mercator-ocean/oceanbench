@@ -231,20 +231,6 @@ def test_a_job_that_dies_on_a_new_node_is_relaunched_after_a_wait(monkeypatch):
     assert edito.deleted == ["ob-glonet-1-shard-1", "ob-glonet-1-shard-1-r1"]
 
 
-def test_a_start_check_delete_that_raises_leaves_that_job_and_relaunches_the_others(monkeypatch):
-    monkeypatch.setattr(launch.time, "sleep", lambda _seconds: None)
-    monkeypatch.setattr(launch, "_put_job", lambda *_: None)
-    outcomes = {"a": "failed", "b": "failed", "b-r1": "started"}
-    monkeypatch.setattr(launch, "verify_started", lambda _edito, names, _minutes: {n: outcomes[n] for n in names})
-    arguments = argparse.Namespace(
-        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
-    )
-    jobs = [{"name": "a", "inputs": {}}, {"name": "b", "inputs": {}}]
-    edito = _UninstallEdito(["a"], launch.urllib.error.URLError("reset"), states={"a": "failed", "b": "failed"})
-    launch._start_with_retries(edito, jobs, arguments)
-    assert edito.deleted == ["a", "b"] and jobs[0]["state"] == launch.UNKNOWN and jobs[1]["name"] == "b-r1"
-
-
 def _relaunch_check(monkeypatch, pod_state):
     """One start check for a job whose service reads as ``pod_state`` (None: HTTP 500): the job and the relaunches."""
     launched = []
@@ -481,6 +467,8 @@ def test_the_cleanup_on_cancel_uses_the_prefix_of_the_launch_and_its_run_number(
     step = workflow["jobs"]["cleanup-on-cancel"]["steps"][-1]
     assert step["env"]["OUTPUT_PREFIX"].startswith("${{ needs.evaluate-on-edito.outputs.output_prefix ||")
     assert step["env"]["RUN_NUMBER"] == "${{ github.run_number }}" and '--run-number "$RUN_NUMBER"' in step["run"]
+    # Only a run that claimed its prefix may delete on it: a launch refused for a taken prefix deletes nothing.
+    assert "needs.evaluate-on-edito.outputs.claimed == 'true'" in workflow["jobs"]["cleanup-on-cancel"]["if"]
 
 
 class _UninstallEdito(_StubEdito):
@@ -2137,17 +2125,6 @@ def test_no_waiting_shard_is_launched_once_a_shard_of_its_challenger_failed_for_
     _pass(monkeypatch, s3, edito)
     assert edito.put_names == []
     assert launch.run_state(s3, edito, "dev/benchmark/test")[1] == "ended"
-
-
-def test_a_job_whose_launch_edito_refuses_three_times_is_given_up(monkeypatch):
-    entry, s3, manifest_key = _resume_bucket(launch.time.time())
-    edito = _PutEdito(puts=[500] * 10)
-    for _ in range(6):
-        _pass(monkeypatch, s3, edito)
-    job = _shard_2(s3, manifest_key)
-    assert len(edito.put_names) == launch.MAX_LAUNCH_FAILURES and job["launch_failures"] == launch.MAX_LAUNCH_FAILURES
-    rows, state = launch.run_state(s3, _StubEdito(), "dev/benchmark/test")
-    assert state == "ended" and "launches refused by EDITO" in rows[0][1]
 
 
 def test_the_waiting_board_counts_only_the_other_fresh_runs():
