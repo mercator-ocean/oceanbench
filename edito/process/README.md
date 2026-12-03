@@ -127,6 +127,7 @@ sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64
 ## Evaluate on EDITO button
 
 The GitHub workflow "Evaluate on EDITO" (Actions tab, "Run workflow", choose the branch) launches these jobs for anyone with write access to the repository.
+It runs the workflow and `launch.py` from the branch it is pressed on, not from `main`: a branch made before the current button code only gets the current watch, relaunches and reports once it is rebased on `main`.
 Inputs: the challenger (`glonet` by default; `all` launches every challenger), the scope (`full year`, or `quick test` for the first 4 start dates) and the shards (`auto`, see "Size", or a number of jobs per challenger).
 For each challenger, `launch.py` starts the shard jobs; the last one to finish merges them and compares the scores with main.
 A challenger in one shard runs as one `MODE=evaluate` job with the same comparison.

@@ -1115,7 +1115,9 @@ def report(arguments: argparse.Namespace) -> None:
             + "\n\n"
         )
     manifests = _manifests(client, listing)
-    edito = Edito(arguments.project, arguments.region) if manifests else None
+    edito = (
+        Edito(arguments.project, arguments.region) if manifests or f"{base}/{PLANNED_FILE_NAME}" in listing else None
+    )
     now = time.time()
     dead, beating_late, merges, relaunches, waiting = [], [], [], [], []
     for key, manifest, launched_at in manifests:
@@ -1162,9 +1164,29 @@ def report(arguments: argparse.Namespace) -> None:
             + ", ".join(merges)
             + f". Run action `resume` with output prefix `{base}`: it launches a `MODE=merge` job.\n\n"
         )
-    _write_summary(header + "\n".join(sections))
-    if not keys:
-        sys.exit("No comparison yet: the jobs are still running or failed (see their logs on EDITO)")
+    rows, state = run_state(client, edito, base) if edito is not None else ([], "empty")
+    _write_summary(header + _report_state(rows, state) + "\n".join(sections))
+    ending = REPORT_ENDINGS[state]
+    if state == "ended" or (state == "empty" and not keys):
+        sys.exit(ending)
+    print(ending)
+
+
+REPORT_ENDINGS = {
+    "merged": "Every challenger has merged: the comparisons with main are below.",
+    "open": "The run is still in progress: the table says what is merged and what still runs. Run `report` again"
+    " once the watch has ended.",
+    "ended": "The run has ended, but not every challenger merged: see the table and the failures. Action `resume`"
+    " relaunches by hand the jobs the watch gave up or that failed.",
+    "empty": "No run under this output prefix (no `_services.json`): check the output prefix, or the launch log.",
+}
+
+
+def _report_state(rows: list[tuple[str, str, str]], state: str) -> str:
+    """The state of the run for the report: one line, then each challenger with its state (``run_state``)."""
+    table = ["| Challenger | State | Results |", "|---|---|---|"] if rows else []
+    table += [f"| `{challenger}` | {text} | `{path}` |" for challenger, text, path in rows]
+    return "\n".join([REPORT_ENDINGS[state], "", *table, "", ""])
 
 
 def _list(client, base: str) -> dict[str, float]:

@@ -961,14 +961,12 @@ def test_report_lists_dead_shards_and_suggests_resume(monkeypatch, tmp_path):
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
     monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito(services=[entry["jobs"][1]["name"]]))
-    with pytest.raises(SystemExit):
-        launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
     text = summary.read_text()
     assert entry["jobs"][1]["name"] in text and "last heartbeat 120 min ago" in text and "never touches" in text
     assert entry["jobs"][0]["name"] not in text
     monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito())
-    with pytest.raises(SystemExit):
-        launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
     assert "ended without success" in summary.read_text() and "launches them again now" in summary.read_text()
 
 
@@ -1043,9 +1041,8 @@ def test_report_shows_how_many_relaunches_each_job_needed(monkeypatch, tmp_path)
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
     monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito(states={name + "-r3": "pending"}))
-    with pytest.raises(SystemExit):
-        launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
-    assert f"`{name}-r3` 3" in summary.read_text()
+    launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    assert f"`{name}-r3` 3" in summary.read_text() and "still in progress" in summary.read_text()
 
 
 def test_a_running_pod_is_never_relaunched_even_if_an_event_says_failed(monkeypatch):
@@ -1756,8 +1753,7 @@ def test_the_watch_and_report_show_the_last_trace_of_a_dead_shard(monkeypatch, t
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
     monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito())
-    with pytest.raises(SystemExit):
-        launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    launch.report(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
     assert "step step 4, peak memory 61.00 GB" in summary.read_text()
     _pass(monkeypatch, s3, _PutEdito())
     assert f"{job['name']}: last trace: attempt {job['name']}" in capsys.readouterr().out
@@ -2280,3 +2276,27 @@ def test_the_room_comes_from_the_quota_usage_finished_pods_included():
     edito = launch.Edito.__new__(launch.Edito)
     edito.call = lambda method, path, body=None: (200, quota)
     assert edito.room()[1] == 0
+
+
+@pytest.mark.parametrize("failed", [False, True])
+def test_report_ends_red_only_when_the_run_ended_without_merging(monkeypatch, tmp_path, failed):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    job = entry["jobs"][1]
+    if failed:
+        del s3.objects[f"{job['inputs']['OUTPUT_PREFIX']}/_SHARD_HEARTBEAT"]
+        s3.objects[f"{job['inputs']['OUTPUT_PREFIX']}/_SHARD_FAILED"] = json.dumps(
+            {"message": "timeout: failed in stage x: TimeoutError"}
+        ).encode()
+    summary = tmp_path / "summary.md"
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "Edito", lambda *_: _StubEdito() if failed else _StubEdito(services=[job["name"]]))
+    arguments = argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r")
+    if failed:
+        with pytest.raises(SystemExit, match="has ended, but not every challenger merged"):
+            launch.report(arguments)
+    else:
+        launch.report(arguments)
+    text = summary.read_text()
+    assert ("still in progress" in text) != failed and f"| `{entry['prefix']}` |" in text
