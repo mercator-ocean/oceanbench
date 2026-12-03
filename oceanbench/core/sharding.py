@@ -59,10 +59,18 @@ from oceanbench.core.scores import (
     LAGRANGIAN_METRIC_FUNCTION_NAMES,
     METRIC_FUNCTION_NAMES,
     SCORES_SCHEMA_VERSION,
+    SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME,
     score_rows,
     scores_document,
     scores_file_name,
     write_scores_file,
+)
+from oceanbench.core.smoothing_controlled_rmsd import (
+    SUFFICIENT_STATISTICS_ATTRIBUTE,
+    class4_validation_table_from_statistics,
+    merged_sufficient_statistics,
+    read_sufficient_statistics,
+    write_sufficient_statistics,
 )
 from oceanbench.core.start_date_selection import StartDateSelection
 
@@ -71,6 +79,7 @@ START_DATES_FILE = "start-dates.json"
 GRIDDED_DIRECTORY = "gridded-start-scores"
 LAGRANGIAN_FILE = "lagrangian-deviations.json"
 CLASS4_LAST_START_DATE_FILE = "class4-last-start-date.json"
+SMOOTHING_STATISTICS_FILE = "smoothing-controlled-statistics.npz"
 MATCHUPS_DIRECTORY = "class4-matchups"
 MATCHUPS_INDEX_FILE = "index.json"
 EDDY_CENSUS_FILENAME = "eddies.json"
@@ -257,6 +266,11 @@ def write_merge_inputs(
         },
         merge_inputs_directory / LAGRANGIAN_FILE,
     )
+    smoothing_table = results.tables.get(SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME)
+    if smoothing_table is not None and SUFFICIENT_STATISTICS_ATTRIBUTE in smoothing_table.attrs:
+        write_sufficient_statistics(
+            smoothing_table.attrs[SUFFICIENT_STATISTICS_ATTRIBUTE], merge_inputs_directory / SMOOTHING_STATISTICS_FILE
+        )
 
 
 def write_eddy_census(
@@ -345,6 +359,7 @@ class _Shard:
     class4_last_start_date: str
     matchups_index: dict
     insights: Path
+    smoothing_statistics: dict[str, pandas.DataFrame] | None
 
     @property
     def merge_inputs(self) -> Path:
@@ -367,6 +382,11 @@ def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _S
         class4_last_start_date=_read_json(merge_inputs / CLASS4_LAST_START_DATE_FILE),
         matchups_index=_read_json(merge_inputs / MATCHUPS_DIRECTORY / MATCHUPS_INDEX_FILE),
         insights=_insights_directory(directory / "viewer", challenger_name, region),
+        smoothing_statistics=(
+            read_sufficient_statistics(merge_inputs / SMOOTHING_STATISTICS_FILE)
+            if (merge_inputs / SMOOTHING_STATISTICS_FILE).exists()
+            else None
+        ),
     )
 
 
@@ -533,6 +553,21 @@ def _class4_rows(matchups: Class4Matchups | None, shards: list[_Shard], lead_day
     )
 
 
+def _smoothing_controlled_rows(shards: list[_Shard], lead_days_count: int) -> list[dict]:
+    if any(shard.smoothing_statistics is None for shard in shards):
+        raise ValueError(
+            f"{SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME}: a shard has no {SMOOTHING_STATISTICS_FILE} to merge"
+        )
+    table = class4_validation_table_from_statistics(
+        merged_sufficient_statistics(
+            [shard.smoothing_statistics for shard in shards],
+            [variable.key() for variable in CLASS4_VARIABLES],
+        ),
+        lead_days_count,
+    )
+    return [] if table.empty else score_rows(SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME, table)
+
+
 def _merged_timings(shards: list[_Shard]) -> dict[str, float]:
     timings: dict[str, float] = {}
     for shard in shards:
@@ -550,6 +585,10 @@ def _merged_rows(shards: list[_Shard], start_tables: dict, matchups, lead_days_c
             rows += _class4_rows(matchups, shards, lead_days_count)
         elif name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
             rows += _lagrangian_rows(name, shards, lead_days_count)
+        elif name == SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME and any(
+            f"{row['metric']}_compared_to_{row['reference']}" == name for row in shards[0].document["rows"]
+        ):
+            rows += _smoothing_controlled_rows(shards, lead_days_count)
         elif any(f"{row['metric']}_compared_to_{row['reference']}" == name for row in shards[0].document["rows"]):
             raise ValueError(f"{name}: the shards hold scores of this metric, but the merge does not know it")
     return rows

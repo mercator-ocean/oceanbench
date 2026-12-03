@@ -58,6 +58,16 @@ function getPaletteColors() {
 let selectedDepths = new Set();
 let showAllMode = true;
 let showPercentDiff = false;
+// The RMSD tables show the smoothing-controlled RMSD in place of the RMSD as issued.
+let showControlled = false;
+// The RMSD tables show the activity of the smoothing-controlled RMSD, a diagnostic that is not ranked.
+let showActivity = false;
+const ACTIVITY_LABEL = "Activity (forecast variability \u00f7 observed)";
+// The activity is indicative only: no colour scale and no ranking.
+const ACTIVITY_HELP =
+  "Indicative. Ratio of forecast to observed variability; unstable near the surface (surface and 0-5 m"
+  + " temperature, salinity above 100 m, currents), where observed variability changes through the year.";
+
 let parsedData = null;
 let challengerLabels = {};
 let challengerNotes = {};
@@ -76,6 +86,11 @@ let defaultRegionValue = null;
 let defaultBaselineValue = null;
 
 const SECTION_ORDER = ["observations", "reanalysis", "analysis"];
+
+// Sections scored on the Class IV observations, laid out by observation depth groups without the depth toggle.
+const OBSERVATION_SECTIONS = new Set(["observations"]);
+
+const SECTION_LABELS = {};
 
 const SECTION_ID_MAP = {
   observations: "comparison-to-observations",
@@ -315,9 +330,11 @@ function standardNameHtml(standardName) {
   return `<span class="standard-name"${titleAttribute}>${standardName}</span>`;
 }
 
-function formatVariableHeader(variable, unit, standardName, metricKey, sensor) {
+function formatVariableHeader(variable, unit, standardName, metricKey, sensor, isActivity = false) {
   const displayName = `${titleCase(variable)}${sensorIconHtml(sensor)}`;
-  const metricLabel = metricKey.startsWith("rmsd") ? `RMSD (${unit})` : `(${unit})`;
+  const metricLabel = isActivity ? "Activity" : metricKey.startsWith("rmsd") || metricKey.startsWith("smoothing_controlled_rmsd")
+    ? `RMSD (${unit})`
+    : `(${unit})`;
   let header = `${displayName}<br><span class="metric-label">${metricLabel}</span>`;
   if (standardName && standardName !== "unknown") {
     header += `<br>${standardNameHtml(standardName)}`;
@@ -476,13 +493,86 @@ function requestViewerManifests(names) {
   ).then(renderTablesOnly);
 }
 
-function cellTooltip(variable, unit, day, value, referenceValue, isBaseline, baselineName) {
+function cellTooltip(variable, unit, day, value, referenceValue, isBaseline, baselineName, fit = null) {
   const unitSuffix = unit ? ` ${unit}` : "";
   let tooltip = `${titleCase(variable)}, lead day ${day}\nValue: ${value.toFixed(2)}${unitSuffix}`;
   if (!isBaseline && referenceValue !== null) {
     tooltip += `\nvs ${displayName(baselineName)}: ${formatPercentDiff(referenceValue, value)}`;
   }
+  if (fit) tooltip += `\n${formatFit(fit)}`;
   return tooltip;
+}
+
+function formatFit({ width, slope, activity = null }) {
+  const parts = [];
+  if (width !== null) parts.push(`fitted width ${Math.round(width)} km`);
+  if (slope !== null) parts.push(`slope ${slope.toFixed(2)}`);
+  if (activity !== null) parts.push(`activity ${activity.toFixed(2)}`);
+  return parts.join(", ");
+}
+
+// The fitted smoothing width and anomaly slope of a cell of the smoothing-controlled RMSD, or null.
+function getFit(score, depth, variable, day) {
+  if (!score?.fits) return null;
+  const width = score.fits.width ? getValue(score.fits.width, depth, variable, day) : null;
+  const slope = score.fits.slope ? getValue(score.fits.slope, depth, variable, day) : null;
+  const activity = score.fits.activity ? getValue(score.fits.activity, depth, variable, day) : null;
+  return width === null && slope === null && activity === null ? null : { width, slope, activity };
+}
+
+// The smoothing-controlled RMSD laid out like the RMSD as issued, empty where a challenger has no controlled rows.
+// With ``isActivity``, the cells hold the activity instead (null in files written before it was stored).
+function controlledScore(plainScore, controlled, width, slope, activity = undefined, isActivity = false) {
+  const layout = plainScore || controlled;
+  if (!layout) return undefined;
+  const depths = {};
+  for (const [depth, depthScore] of Object.entries(layout.depths)) {
+    const variables = {};
+    for (const [variable, variableScore] of Object.entries(depthScore.variables)) {
+      const data = {};
+      for (const day of Object.keys(variableScore.data)) {
+        const source = isActivity ? activity : controlled;
+        data[day] = source ? getValue(source, depth, variable, day) : null;
+      }
+      variables[variable] = { ...variableScore, data };
+    }
+    depths[depth] = { variables };
+  }
+  return { name: layout.name, depths, fits: { width, slope, activity }, activity: isActivity };
+}
+
+// A section takes the switch only when one of the shown challengers has smoothing-controlled RMSD rows for it.
+function hasControlledRows(challengers, challengerNames, sectionConfig) {
+  const metricKey = sectionConfig.controlled_metrics?.value;
+  if (!metricKey) return false;
+  return challengerNames.some((name) => Object.keys(challengers[name]?.[metricKey]?.depths || {}).length > 0);
+}
+
+function isSectionControlled(challengers, challengerNames, sectionConfig) {
+  return (showControlled || showActivity) && hasControlledRows(challengers, challengerNames, sectionConfig);
+}
+
+// The challengers with the depth metric of a section switched to its smoothing-controlled RMSD when the switch is on.
+function sectionChallengers(challengers, challengerNames, sectionConfig) {
+  const controlledMetrics = sectionConfig.controlled_metrics;
+  if (!isSectionControlled(challengers, challengerNames, sectionConfig)) return challengers;
+  const depthMetric = sectionConfig.depth_metric;
+  return Object.fromEntries(
+    Object.entries(challengers).map(([name, metrics]) => [
+      name,
+      {
+        ...metrics,
+        [depthMetric]: controlledScore(
+          metrics[depthMetric],
+          metrics[controlledMetrics.value],
+          metrics[controlledMetrics.width],
+          metrics[controlledMetrics.slope],
+          controlledMetrics.activity ? metrics[controlledMetrics.activity] : undefined,
+          showActivity,
+        ),
+      },
+    ]),
+  );
 }
 
 function buildDataRows(
@@ -518,6 +608,10 @@ function buildDataRows(
       }
       for (const day of leadDays) {
         const value = getValue(score, depth, variable, day);
+        if (score.activity) {
+          rows += activityCell(variable, day, value, getFit(score, depth, variable, day));
+          continue;
+        }
         const referenceValue = referenceValues[day];
         let style = "";
         if (!isBaseline && value !== null && referenceValue !== null) {
@@ -532,7 +626,9 @@ function buildDataRows(
           }
         }
         const title = value !== null
-          ? cellTooltip(variable, unit, day, value, referenceValue, isBaseline, baseline)
+          ? cellTooltip(
+            variable, unit, day, value, referenceValue, isBaseline, baseline, getFit(score, depth, variable, day),
+          )
           : "";
         const emptyClass = value === null ? " no-value-cell" : "";
         const href = value !== null ? viewerCellHref(name, regionId, metricKey, depth, variable, day, baseline) : null;
@@ -546,6 +642,15 @@ function buildDataRows(
     rows += "</tr>";
   }
   return rows;
+}
+
+function activityCell(variable, day, value, fit) {
+  if (value === null) {
+    return `<td class="score-value-cell no-value-cell" title="${titleCase(variable)}, lead day ${day}\nNo activity in this scores file">\u2013</td>`;
+  }
+  const fitText = fit && fit.width !== null ? `\nfitted width ${Math.round(fit.width)} km` : "";
+  const title = `${titleCase(variable)}, lead day ${day}\nActivity: ${value.toFixed(2)}${fitText}\n${ACTIVITY_HELP}`;
+  return `<td class="score-value-cell" title="${title}">${value.toFixed(2)}</td>`;
 }
 
 function buildCombinedDataRows(
@@ -628,7 +733,7 @@ function setActiveSection(sectionKey, options = {}) {
   activeSection = sectionKey;
   const depthToggle = document.getElementById("depth-toggle");
   if (depthToggle) {
-    if (activeSection === "observations") {
+    if (OBSERVATION_SECTIONS.has(activeSection)) {
       depthToggle.setAttribute("hidden", "");
       depthToggle.setAttribute("aria-hidden", "true");
     } else {
@@ -741,7 +846,7 @@ function buildTabsInnerHtml(sections) {
   let markup = "";
   for (const sectionKey of orderedSectionKeys(sections)) {
     const isActive = sectionKey === activeSection;
-    markup += `<a class="score-tab score-track-link${isActive ? " active" : ""}" data-section="${sectionKey}" href="#${SECTION_ID_MAP[sectionKey]}"${isActive ? ' aria-current="page"' : ""}>${titleCase(sectionKey)}${SECTION_ICONS_HTML[sectionKey] || ""}</a>`;
+    markup += `<a class="score-tab score-track-link${isActive ? " active" : ""}" data-section="${sectionKey}" href="#${SECTION_ID_MAP[sectionKey]}"${isActive ? ' aria-current="page"' : ""}>${SECTION_LABELS[sectionKey] || titleCase(sectionKey)}${SECTION_ICONS_HTML[sectionKey] || ""}</a>`;
   }
   return markup;
 }
@@ -757,7 +862,7 @@ function attachTabListeners() {
   });
 }
 
-function buildControlsInnerHtml(challengerNames, baseline, depths) {
+function buildControlsInnerHtml(challengerNames, baseline, depths, hasControlled = false) {
   let markup = "";
 
   markup += '<label>Baseline: <select id="baseline-select">';
@@ -780,6 +885,14 @@ function buildControlsInnerHtml(challengerNames, baseline, depths) {
   markup += `<button class="display-toggle-btn${!showPercentDiff ? " active" : ""}" data-display="values">Values</button>`;
   markup += `<button class="display-toggle-btn${showPercentDiff ? " active" : ""}" data-display="percent-diff">% diff</button>`;
   markup += '</span>';
+
+  if (hasControlled) {
+    markup += '<span class="display-toggle rmsd-toggle">';
+    markup += `<button class="display-toggle-btn${!showControlled && !showActivity ? " active" : ""}" data-rmsd="as-issued">RMSD</button>`;
+    markup += `<button class="display-toggle-btn${showControlled ? " active" : ""}" data-rmsd="controlled" title="RMSD after the best spatial smoothing and rescaling of each challenger. Differences under 2% are not meaningful. Gridded scores depend on the reference family.">Smoothing-controlled RMSD</button>`;
+    markup += `<button class="display-toggle-btn${showActivity ? " active" : ""}" data-rmsd="activity" title="${ACTIVITY_HELP}">Activity</button>`;
+    markup += '</span>';
+  }
 
   markup += '<div id="color-legend" class="color-legend"></div>';
 
@@ -1478,7 +1591,7 @@ function renderDepthGroup(
     ) || referenceDepth;
     const unit = getUnit(baselineScore, sourceDepth, variable);
     const standardName = getStandardName(baselineScore, sourceDepth, variable);
-    thead += `<th class="var-header" colspan="${leadDays.length}">${formatVariableHeader(variable, unit, standardName, metricKey, variableSensors[variable])}</th>`;
+    thead += `<th class="var-header" colspan="${leadDays.length}">${formatVariableHeader(variable, unit, standardName, metricKey, variableSensors[variable], baselineScore.activity)}</th>`;
   }
   thead += `</tr><tr><th class="model-col lead-day-label">Lead days</th>`;
   for (const variable of variables) {
@@ -1584,6 +1697,7 @@ function renderMetricSection(
   metricTitles,
   unifyVariables,
   depthGroups,
+  controlled = false,
 ) {
   const container = document.getElementById(containerId);
   if (!container) return;
@@ -1591,7 +1705,8 @@ function renderMetricSection(
   let markup = "";
 
   markup += '<div class="depth-section">';
-  markup += `<h3>${metricTitles[depthMetric]}</h3>`;
+  const controlledTitle = showActivity ? ACTIVITY_LABEL : "Smoothing-controlled RMSD";
+  markup += `<h3>${controlled ? controlledTitle : metricTitles[depthMetric]}</h3>`;
   markup += renderDepthMetric(
     challengers,
     challengerNames,
@@ -1638,6 +1753,11 @@ function updateColorLegend() {
   const legend = document.getElementById("color-legend");
   if (!legend) return;
 
+  if (showActivity) {
+    legend.innerHTML = activityLegendHtml();
+    return;
+  }
+
   const binCount = colorScaleEdges.length - 1;
 
   let binsHtml = "";
@@ -1660,6 +1780,10 @@ function updateColorLegend() {
       `<span class="legend-ticks">${ticksHtml}</span>` +
     `</span>` +
     `<span class="legend-label">Better</span>`;
+}
+
+function activityLegendHtml() {
+  return `<span class="legend-label" style="white-space: normal">${ACTIVITY_HELP}</span>`;
 }
 
 function setupCellHighlight() {
@@ -1872,9 +1996,17 @@ function attachControlListeners() {
     baselineSelect.addEventListener("change", renderAllTables);
   }
 
-  document.querySelectorAll(".display-toggle-btn").forEach((button) => {
+  document.querySelectorAll(".display-toggle-btn[data-display]").forEach((button) => {
     button.addEventListener("click", () => {
       showPercentDiff = button.dataset.display === "percent-diff";
+      renderAllTables();
+    });
+  });
+
+  document.querySelectorAll(".display-toggle-btn[data-rmsd]").forEach((button) => {
+    button.addEventListener("click", () => {
+      showControlled = button.dataset.rmsd === "controlled";
+      showActivity = button.dataset.rmsd === "activity";
       renderAllTables();
     });
   });
@@ -2111,13 +2243,14 @@ function renderTablesOnly() {
       `${sectionKey}-scores`,
       sectionConfig.depth_metric,
       sectionConfig.flat_metrics,
-      challengers,
+      sectionChallengers(challengers, visibleChallengerNames, sectionConfig),
       visibleChallengerNames,
       activeRegion,
       baseline,
       metricTitles,
-      sectionKey !== "observations",
+      !OBSERVATION_SECTIONS.has(sectionKey),
       sectionConfig.depth_groups || null,
+      isSectionControlled(challengers, visibleChallengerNames, sectionConfig),
     );
   }
 
@@ -2157,13 +2290,14 @@ function renderAllTables() {
       `${sectionKey}-scores`,
       sectionConfig.depth_metric,
       sectionConfig.flat_metrics,
-      challengers,
+      sectionChallengers(challengers, visibleChallengerNames, sectionConfig),
       visibleChallengerNames,
       activeRegion,
       baseline,
       metricTitles,
-      sectionKey !== "observations",
+      !OBSERVATION_SECTIONS.has(sectionKey),
       sectionConfig.depth_groups || null,
+      isSectionControlled(challengers, visibleChallengerNames, sectionConfig),
     );
   }
 
@@ -2172,7 +2306,10 @@ function renderAllTables() {
   const versionTracks = getVersionTracks(getActiveVersionData(data));
 
   const controlsElement = ensureHeaderElement();
-  controlsElement.innerHTML = buildControlsInnerHtml(trackChallengerNames, baseline, availableDepths);
+  const hasControlled = Object.values(sections).some((sectionConfig) =>
+    hasControlledRows(challengers, visibleChallengerNames, sectionConfig),
+  );
+  controlsElement.innerHTML = buildControlsInnerHtml(trackChallengerNames, baseline, availableDepths, hasControlled);
   renderRegionSelector(regionIds, versionTracks, availableTracks);
   renderVersionSelector(getVersions(data));
 
@@ -2220,6 +2357,9 @@ function applyUrlStateFromLocation() {
   const displayParameter = parameters.get("display");
   if (displayParameter) showPercentDiff = displayParameter === "percent";
 
+  showControlled = parameters.get("rmsd") === "controlled";
+  showActivity = parameters.get("rmsd") === "activity";
+
   const depthsParameter = parameters.get("depths");
   if (depthsParameter) {
     if (depthsParameter === "all") {
@@ -2261,6 +2401,12 @@ function writeUrlState() {
   }
   if (showPercentDiff) {
     parameters.set("display", "percent");
+  }
+  if (showControlled) {
+    parameters.set("rmsd", "controlled");
+  }
+  if (showActivity) {
+    parameters.set("rmsd", "activity");
   }
   if (!showAllMode && selectedDepths.size > 0) {
     const orderedDepths = [...selectedDepths].sort((first, second) => Number(first) - Number(second));

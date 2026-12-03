@@ -7,7 +7,27 @@
   const YOUR_SCORES_KEY_PREFIX = "your__";
   const UNSAFE_KEY_CHARACTERS = /[^a-z0-9_]+/g;
   const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/;
-  const DEPTH_METRIC_KEYS = new Set(["rmsd_variables_glorys", "rmsd_variables_glo12", "rmsd_variables_observations"]);
+  // The smoothing-controlled RMSD of each reference and its diagnostics, read from the fields of its rows:
+  // [diagnostic key prefix, row field, unit].
+  const CONTROLLED_SUFFIXES = { glorys_reanalysis: "glorys", glo12_analysis: "glo12", observations: "observations" };
+  const DIAGNOSTIC_FIELDS = [
+    ["smoothing_width", "smoothing_width_km", "km"],
+    ["smoothing_slope", "smoothing_slope", "1"],
+    ["activity", "activity", "1"],
+  ];
+  const DIAGNOSTIC_METRICS = Object.fromEntries(
+    Object.values(CONTROLLED_SUFFIXES).map((suffix) => [
+      `smoothing_controlled_rmsd_variables_${suffix}`,
+      DIAGNOSTIC_FIELDS.map(([prefix, field, unit]) => [`${prefix}_${suffix}`, field, unit]),
+    ]),
+  );
+  const DEPTH_METRIC_KEYS = new Set([
+    "rmsd_variables_glorys",
+    "rmsd_variables_glo12",
+    "rmsd_variables_observations",
+    ...Object.keys(DIAGNOSTIC_METRICS),
+    ...Object.values(DIAGNOSTIC_METRICS).flatMap((diagnostics) => diagnostics.map(([key]) => key)),
+  ]);
   const FLAT_DEPTH_KEY = "flat";
 
   const METRIC_KEYS = {
@@ -20,6 +40,12 @@
     "rmsd_of_geostrophic_currents:glo12_analysis": "rmsd_geostrophic_glo12",
     "deviation_of_lagrangian_trajectories:glo12_analysis": "lagrangian_glo12",
     "rmsd_of_variables:observations": "rmsd_variables_observations",
+    ...Object.fromEntries(
+      Object.entries(CONTROLLED_SUFFIXES).map(([reference, suffix]) => [
+        `smoothing_controlled_rmsd_of_variables:${reference}`,
+        `smoothing_controlled_rmsd_variables_${suffix}`,
+      ]),
+    ),
   };
 
   const isObject = (value) => typeof value === "object" && value !== null && !Array.isArray(value);
@@ -84,11 +110,18 @@
 
   function addRow(depthsByMetric, row) {
     const metricKey = METRIC_KEYS[`${row.metric}:${row.reference}`];
+    const withValue = addValue(depthsByMetric, metricKey, row, row.unit, row.value);
+    return (DIAGNOSTIC_METRICS[metricKey] || [])
+      .filter(([, field]) => field in row)
+      .reduce((scores, [diagnosticKey, field, unit]) => addValue(scores, diagnosticKey, row, unit, row[field]), withValue);
+  }
+
+  function addValue(depthsByMetric, metricKey, row, unit, value) {
     const depths = depthsByMetric[metricKey] || {};
     const depth = depths[depthKey(metricKey, row.depth)] || { variables: {} };
     const variable = depth.variables[row.variable] || {
       standard_name: row.standard_name || "",
-      unit: row.unit,
+      unit,
       data: {},
     };
     return {
@@ -98,7 +131,7 @@
         [depthKey(metricKey, row.depth)]: {
           variables: {
             ...depth.variables,
-            [row.variable]: { ...variable, data: { ...variable.data, [String(row.lead_day)]: row.value } },
+            [row.variable]: { ...variable, data: { ...variable.data, [String(row.lead_day)]: value } },
           },
         },
       },

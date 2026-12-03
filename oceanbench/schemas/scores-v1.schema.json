@@ -117,11 +117,13 @@
       ],
       "properties": {
         "metric": {
+          "description": "Metric of the row. smoothing_controlled_rmsd_of_variables against glorys_reanalysis or glo12_analysis depends on the reference family: a challenger close to the reference gains against it.",
           "enum": [
             "rmsd_of_variables",
             "rmsd_of_mixed_layer_depth",
             "rmsd_of_geostrophic_currents",
-            "deviation_of_lagrangian_trajectories"
+            "deviation_of_lagrangian_trajectories",
+            "smoothing_controlled_rmsd_of_variables"
           ]
         },
         "reference": {
@@ -173,6 +175,27 @@
         "missing": {
           "type": [
             "integer",
+            "null"
+          ]
+        },
+        "smoothing_width_km": {
+          "description": "Gaussian smoothing width fitted on all forecast initialization days, smoothing-controlled RMSD only.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "smoothing_slope": {
+          "description": "Anomaly slope fitted on all forecast initialization days, smoothing-controlled RMSD only.",
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "activity": {
+          "description": "Centred amplitude of the unsmoothed forecast anomaly over that of the observed anomaly, on all forecast initialization days, smoothing-controlled RMSD only. A diagnostic, not a ranked score: 1 is the right amount of variability, below 1 too smooth or weak, above 1 too strong.",
+          "type": [
+            "number",
             "null"
           ]
         }

@@ -43,6 +43,7 @@ from oceanbench.core.scores import (
     LAGRANGIAN_METRIC_FUNCTION_NAMES,
     SCORES_SCHEMA_VERSION,
     METRIC_FUNCTION_NAMES,
+    SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME,
     scores_document,
     scores_file_name,
     write_scores_file,
@@ -260,6 +261,14 @@ def _metric_result(
     if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
         return core_metrics.class4_rmsd_and_matchups_compared_to_observations(
             challenger_dataset, region, last_start_date=class4_last_start_date
+        )
+    if class4_last_start_date is not None and metric_function_name == SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME:
+        # Same observations as the Class IV RMSD of a shard: capped at the last start date of the evaluation.
+        return (
+            core_metrics.smoothing_controlled_rmsd_of_variables_compared_to_observations(
+                challenger_dataset, region, last_start_date=class4_last_start_date
+            ),
+            None,
         )
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
         return getattr(core_metrics, metric_function_name)(challenger_dataset, region=region, keep_start_tables=True)
