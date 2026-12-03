@@ -109,6 +109,18 @@ CATALOG_ENTRIES = (
         ),
         temporal_extent=TemporalExtent(date(2023, 1, 3), date(2025, 12, 31)),
     ),
+    CatalogEntry(
+        identifier="input-ifs-nowcasts",
+        collection=Collection.INPUTS,
+        title="IFS atmospheric nowcasts",
+        description="ECMWF IFS atmospheric nowcasts for the 52 Tuesdays of 2024, one store per Tuesday.",
+        library_functions=("oceanbench.datasets.input.ifs_nowcasts",),
+        source=BucketStores(
+            "public/ifs-nowcast-corrected/20240102.zarr",
+            "public/ifs-nowcast-corrected/{first_day}.zarr",
+        ),
+        temporal_extent=TemporalExtent(date(2024, 1, 2), date(2024, 12, 24)),
+    ),
     _challenger(
         "glo12",
         "GLO12 forecasts",
