@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       challenger:
-        description: 'Challenger to evaluate. "all" launches every challenger; jobs beyond the free project quota wait in the Kubernetes queue.'
+        description: 'Challenger to evaluate. "all" plans every challenger; the launch starts the jobs that fit in the free project quota and the watch starts the others as room frees, sharing the quota evenly with other runs.'
         required: true
         default: glonet
         type: choice
@@ -89,8 +89,8 @@ permissions:
 jobs:
   evaluate-on-edito:
     runs-on: ubuntu-latest
-    # Launching every challenger (151 jobs with shards=auto) and watching them start takes up to --max-start-minutes (45)
-    # plus the launches themselves.
+    # The launch starts only the jobs that fit in the free project quota (17 at most), checks they start within
+    # --max-start-minutes (45) and leaves the others waiting for the watch.
     timeout-minutes: 120
     outputs:
       output_prefix: ${{ steps.prefix.outputs.output_prefix }}
@@ -159,10 +159,13 @@ jobs:
                 --repository "$REPOSITORY" --branch "$BRANCH" --commit "$COMMIT" ;;
           esac
   watch:
-    # A resume pass every 10 min relaunches the jobs that died (at start or later) until every challenger has merged
-    # or the run is past its deadline (deadline_hours, 48 by default, plus 1 h); each job is relaunched 4 times at most after it started computing, 10 times at most when it died before; a
-    # timed-out shard is reported (rerun with more shards), never relaunched, and a setup failure is relaunched twice at
-    # most and stops at once when its message repeats. A GitHub job
+    # A resume pass every 10 min launches the jobs waiting for room as the project quota frees (a fair share when other
+    # runs wait too) and relaunches the jobs that died (at start or later) until every challenger has merged or the run
+    # is past its deadline (deadline_hours, 48 by default, plus 1 h); each job is relaunched 4 times at most after it
+    # started computing, 10 times at most when it died before, 15 attempts in all at most; a waiting job is no attempt.
+    # A timed-out shard is reported (rerun with more shards), never relaunched, and a setup failure is relaunched twice
+    # at most and stops at once when its message repeats. Each failed shard or merge is shown in the summary with its
+    # step and log tail, secrets hidden, and each pass saves the events of each job to its diagnostics/ folder. A GitHub job
     # stops at 6 h, so the watch runs in parts one after the other; a part that finds the run ended stops at once. It
     # also runs after a launch that failed once the launch claimed a prefix (some jobs may have started), never on a
     # prefix that the launch refused. A lease object in the prefix keeps a second watcher from acting there. Only a
