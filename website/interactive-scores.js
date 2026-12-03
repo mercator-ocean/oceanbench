@@ -62,9 +62,11 @@ let showPercentDiff = false;
 let showControlled = false;
 // The RMSD tables show the activity of the smoothing-controlled RMSD, a diagnostic that is not ranked.
 let showActivity = false;
-const ACTIVITY_LABEL = "Activity (forecast variability \u00f7 observed; 1 = right, below 1 = too smooth)";
-// Activity colour steps on |log2| of the activity, the same on both sides of 1: blue below, red above.
-const ACTIVITY_LOG2_STEPS = [0.15, 0.5, 1];
+const ACTIVITY_LABEL = "Activity (forecast variability \u00f7 observed)";
+// The activity is indicative only: no colour scale and no ranking.
+const ACTIVITY_HELP =
+  "Indicative. Ratio of forecast to observed variability; unstable near the surface (surface and 0-5 m"
+  + " temperature, salinity above 100 m, currents), where observed variability changes through the year.";
 
 let parsedData = null;
 let challengerLabels = {};
@@ -142,21 +144,6 @@ function getBinColor(binIndex) {
   const segment = Math.min(Math.floor(normalized * segmentCount), segmentCount - 1);
   const localRatio = normalized * segmentCount - segment;
   return interpolateColor(palette[segment], palette[segment + 1], localRatio);
-}
-
-function getActivityColor(activity) {
-  const palette = getPaletteColors();
-  const logRatio = Math.log2(Math.max(activity, 1e-6));
-  const level = ACTIVITY_LOG2_STEPS.filter((step) => Math.abs(logRatio) >= step).length;
-  const side = logRatio < 0 ? [palette[2], palette[1], palette[0]] : [palette[2], palette[3], palette[4]];
-  const position = (level * 2) / ACTIVITY_LOG2_STEPS.length;
-  const segment = Math.min(Math.floor(position), 1);
-  return interpolateColor(side[segment], side[segment + 1], position - segment);
-}
-
-function getActivityStyle(activity) {
-  const color = getActivityColor(activity);
-  return `background-color:rgb(${color[0]}, ${color[1]}, ${color[2]}); color: ${textColorForBackground(color)}`;
 }
 
 function getCellStyle(referenceValue, comparedValue) {
@@ -662,8 +649,8 @@ function activityCell(variable, day, value, fit) {
     return `<td class="score-value-cell no-value-cell" title="${titleCase(variable)}, lead day ${day}\nNo activity in this scores file">\u2013</td>`;
   }
   const fitText = fit && fit.width !== null ? `\nfitted width ${Math.round(fit.width)} km` : "";
-  const title = `${titleCase(variable)}, lead day ${day}\nActivity: ${value.toFixed(2)}${fitText}`;
-  return `<td class="score-value-cell" style="${getActivityStyle(value)}" title="${title}">${value.toFixed(2)}</td>`;
+  const title = `${titleCase(variable)}, lead day ${day}\nActivity: ${value.toFixed(2)}${fitText}\n${ACTIVITY_HELP}`;
+  return `<td class="score-value-cell" title="${title}">${value.toFixed(2)}</td>`;
 }
 
 function buildCombinedDataRows(
@@ -903,7 +890,7 @@ function buildControlsInnerHtml(challengerNames, baseline, depths, hasControlled
     markup += '<span class="display-toggle rmsd-toggle">';
     markup += `<button class="display-toggle-btn${!showControlled && !showActivity ? " active" : ""}" data-rmsd="as-issued">RMSD</button>`;
     markup += `<button class="display-toggle-btn${showControlled ? " active" : ""}" data-rmsd="controlled" title="RMSD after the best spatial smoothing and rescaling of each challenger. Differences under 2% are not meaningful. Gridded scores depend on the reference family.">Smoothing-controlled RMSD</button>`;
-    markup += `<button class="display-toggle-btn${showActivity ? " active" : ""}" data-rmsd="activity" title="${ACTIVITY_LABEL}. A diagnostic, not a ranking.">Activity</button>`;
+    markup += `<button class="display-toggle-btn${showActivity ? " active" : ""}" data-rmsd="activity" title="${ACTIVITY_HELP}">Activity</button>`;
     markup += '</span>';
   }
 
@@ -1796,15 +1783,7 @@ function updateColorLegend() {
 }
 
 function activityLegendHtml() {
-  const samples = [0.4, 0.6, 0.8, 1, 1.25, 1.6, 2.5];
-  const binsHtml = samples
-    .map((activity) => `<span class="legend-bin" style="background:${formatRgb(getActivityColor(activity))}"></span>`)
-    .join("");
-  return (
-    `<span class="legend-label">${ACTIVITY_LABEL}: 0.5</span>` +
-    `<span class="legend-bar-wrapper"><span class="legend-bar">${binsHtml}</span></span>` +
-    `<span class="legend-label">2</span>`
-  );
+  return `<span class="legend-label" style="white-space: normal">${ACTIVITY_HELP}</span>`;
 }
 
 function setupCellHighlight() {
