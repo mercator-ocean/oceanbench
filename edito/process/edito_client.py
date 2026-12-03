@@ -76,6 +76,8 @@ class Edito:
             with urllib.request.urlopen(urllib.request.Request(AUTH_URL, data=data, method="POST"), timeout=30) as r:
                 self._token = json.load(r)["access_token"]
         except urllib.error.HTTPError as error:
+            if error.code >= 500:
+                raise RuntimeError(f"EDITO token exchange failed with HTTP {error.code}") from error
             sys.exit(f"EDITO token exchange failed with HTTP {error.code}")
         self._token_time = time.monotonic()
         mask(self._token)
@@ -199,9 +201,10 @@ class Edito:
         return jobs_that_fit(quota["spec"]), jobs_that_fit(quota["spec"], quota.get("usage") or {})
 
     def services(self) -> list[dict]:
+        """The services of the project; RuntimeError when they cannot be listed."""
         status, payload = self.call("GET", "/my-lab/services")
         if status != 200 or not isinstance(payload, dict):
-            sys.exit(f"Cannot list the services (HTTP {status})")
+            raise RuntimeError(f"Cannot list the services (HTTP {status})")
         return payload.get("apps", [])
 
 

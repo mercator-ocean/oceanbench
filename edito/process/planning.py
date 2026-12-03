@@ -85,38 +85,36 @@ START_DATES = tuple(
 )
 QUICK_TEST_START_COUNT = 4
 MAX_JOB_PREFIX_LENGTH = 12
-# Minutes of evaluation per start date in one 7.2 CPU job, global region, read from S3 without staging. Measured from
-# the step markers of the full-year t10 run of 2026-12-01 (range over its shards): glo12 5.5 to 8.0, langya 26 to 39,
-# wenhai 22 to 38, xihe 23 to 38, glonet 1.9 to 2.5, 1 degree challengers 0.9 (hclimrep_1_degree) to 10.3
-# (xihe_1_degree). Each value is the top of its range, a margin so that auto shards stay near one hour. The 1 degree
-# variants read their full-resolution parent and interpolate it, so they cost like the parent's reads: the three
-# 1/12 degree ones take xihe_1_degree's 10.3. Not measured: glo12_persistence (taken as glo12, same grid and size),
-# hclimrep (conservative 5.0, about twice glonet), the other 1 degree variants, and every IBI run (IBI uses the
-# global values, an upper bound for a smaller region). A challenger not listed takes the largest value.
+# Minutes of evaluation per start date in one job, global region: the largest value measured on finished shards of
+# the code since b7b9468 (one shared field chunking), plus about 10%. glo12 assumes the reference mixed layer depth
+# store hits (about 15.5 when it misses). Not measured: wenhai, xihe and langya at more than 2 starts per shard or
+# with store hits, every challenger but glo12 with store hits, and every IBI challenger but glonet (1.2). IBI runs use
+# these global values, an upper bound for a smaller region. Nodes differ by up to 1.5 times in speed, so a shard
+# planned at one hour can take about 85 minutes on a slow pod. A challenger not listed takes the largest value.
 MINUTES_PER_START = {
-    "glo12": 8.0,
-    "glo12_persistence": 8.0,  # not measured
-    "wenhai": 38.0,
-    "xihe": 38.0,
-    "langya": 39.0,
+    "glo12": 7.0,
+    "glo12_persistence": 14.5,
+    "wenhai": 17.0,
+    "xihe": 18.0,
+    "langya": 16.0,
     "glonet": 2.5,
-    "hclimrep": 5.0,  # not measured
-    "glo12_1_degree": 10.3,  # not measured, taken as xihe_1_degree
-    "glo12_persistence_1_degree": 10.3,  # not measured, taken as xihe_1_degree
-    "wenhai_1_degree": 10.3,  # not measured, taken as xihe_1_degree
-    "xihe_1_degree": 10.3,
-    "langya_1_degree": 10.3,  # not measured, taken as xihe_1_degree
-    "glonet_1_degree": 3.0,  # not measured, conservative (hclimrep_1_degree measured 0.9)
-    "hclimrep_1_degree": 3.0,  # measured 0.9, conservative like glonet_1_degree
+    "hclimrep": 2.0,
+    "glo12_1_degree": 5.0,
+    "glo12_persistence_1_degree": 6.5,
+    "wenhai_1_degree": 10.0,
+    "xihe_1_degree": 8.5,
+    "langya_1_degree": 7.5,
+    "glonet_1_degree": 2.5,
+    "hclimrep_1_degree": 2.0,
 }
 # Setup before the evaluation and the merge of the last shard, counted in the max_runtime_hours guard.
 SHARD_OVERHEAD_HOURS = 0.5
 # auto: shards of about this many minutes of evaluation, so the 2 to 3 min of fixed setup stay near 5%.
 TARGET_SHARD_MINUTES = 60.0
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
+DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
 # The reference mixed layer depths of the full year, built once by a MODE=mld-store job: every job reads them, and
 # checks one date against a fresh computation (VERIFY), never writes them.
-DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
 DEFAULT_MLD_STORE = "s3://oceanbench-bucket/public/benchmark/mld-store"
 
 
@@ -318,6 +316,14 @@ def launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
     }
 
 
+def starts_label(inputs: dict) -> str:
+    dates = inputs.get("START_DATES", "")
+    if dates:
+        first, *_, last = dates.split(",") if "," in dates else (dates, dates)
+        return f"{len(dates.split(','))} from {first} to {last}"
+    return f"first {inputs['START_COUNT']}" if "START_COUNT" in inputs else "all"
+
+
 def _retry_name(job: dict, attempt: int) -> str:
     """The name of a relaunch: the run id and suffix stay whole, only the challenger is shortened to fit."""
     suffix = f"-r{attempt}"
@@ -326,14 +332,6 @@ def _retry_name(job: dict, attempt: int) -> str:
         return service_name(prefix, challenger, run_id, f"{job_suffix}{suffix}")
     stem = re.sub(r"-r[0-9]+$", "", job["name"])
     return f"{stem[: MAX_SERVICE_NAME_LENGTH - len(suffix)].rstrip('-')}{suffix}"
-
-
-def starts_label(inputs: dict) -> str:
-    dates = inputs.get("START_DATES", "")
-    if dates:
-        first, *_, last = dates.split(",") if "," in dates else (dates, dates)
-        return f"{len(dates.split(','))} from {first} to {last}"
-    return f"first {inputs['START_COUNT']}" if "START_COUNT" in inputs else "all"
 
 
 def next_retry_name(job: dict) -> str:

@@ -795,10 +795,10 @@ def _failure_prefix(error: BaseException, clock=None, merge_stage: str | None = 
 def _mark_failed_shard(settings: JobSettings, stage: str, error: BaseException, clock=None) -> None:
     """Tell the sibling shards and report; not when the destination check refused, since the prefix belongs to another
     run, nor when the shard was already done (merge failed or an S3 error while checking the siblings). A setup
-    failure is marked as such (``edito_job.SETUP_FAILURE``, relaunched by the watch twice at most), and a stop at
-    MAX_RUNTIME_HOURS as a timeout (``edito_job.TIMEOUT_FAILURE``, reported, not relaunched at the same size).
-    A ``MODE=merge`` job that fails writes ``_MERGE_FAILED``
-    next to the merge claim, as the merge run by the last shard does."""
+    failure is marked as such (``edito_job.SETUP_FAILURE``, relaunched by the watch until its message repeats), and a
+    stop at MAX_RUNTIME_HOURS as a timeout (``edito_job.TIMEOUT_FAILURE``, reported, not relaunched at the same size).
+    A ``MODE=merge`` job that fails writes ``_MERGE_FAILED`` next to the merge claim, as the merge run by the last
+    shard does."""
     if stage == "check S3 destination" or isinstance(error, MergeFailed) or (clock is not None and clock.shard_done):
         return
     setup = _failure_prefix(error, clock)

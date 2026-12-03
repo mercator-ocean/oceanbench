@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 """Memory of the job from its cgroup, sampled by a background thread to a CSV file, with the peaks of the job and
-of the current stage. The CSV file is never printed: the log gets a line per minute and a summary."""
+of the current stage. The CSV file is never printed: the log gets a line per minute, with the CPU used and the
+network bytes received since the previous line, and a summary."""
 
 import threading
 import time
@@ -12,6 +13,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 CGROUP_DIRECTORY = Path("/sys/fs/cgroup")
+NETWORK_STATISTICS = Path("/proc/net/dev")
 SAMPLE_SECONDS = 5.0
 SAMPLES_PER_LOG_LINE = 12
 CSV_HEADER = "epoch,current_bytes,anon_bytes,events_high,events_max,events_oom,events_oom_kill\n"
@@ -96,6 +98,40 @@ def read_sample(cgroup_directory: Path = CGROUP_DIRECTORY) -> MemorySample:
     return MemorySample(int(time.time()), usage, anonymous, event_counts)
 
 
+@dataclass(frozen=True)
+class Activity:
+    epoch: float
+    cpu_microseconds: int
+    received_bytes: int
+
+
+def _received_bytes(network_statistics: Path) -> int:
+    """Bytes received by every interface of the pod but the loopback, 0 when not readable."""
+    try:
+        lines = network_statistics.read_text().splitlines()[2:]
+    except OSError:
+        return 0
+    interfaces = (line.split(":", 1) for line in lines if ":" in line)
+    return sum(int(counters.split()[0]) for name, counters in interfaces if name.strip() != "lo")
+
+
+def read_activity(cgroup_directory: Path = CGROUP_DIRECTORY, network_statistics: Path = NETWORK_STATISTICS) -> Activity:
+    """CPU time used by the cgroup (v2 ``cpu.stat`` usage_usec, or v1 ``cpuacct.usage`` in ns) and bytes received."""
+    usage = _statistics(_first_readable(cgroup_directory, "cpu.stat")).get("usage_usec")
+    if usage is None:
+        usage = _read_integer(_first_readable(cgroup_directory, "cpuacct/cpuacct.usage", "cpuacct.usage")) // 1000
+    return Activity(time.time(), usage, _received_bytes(network_statistics))
+
+
+def activity_text(previous: Activity, current: Activity) -> str:
+    seconds = current.epoch - previous.epoch
+    if seconds <= 0:
+        return "CPU and network not measured yet"
+    cores = (current.cpu_microseconds - previous.cpu_microseconds) / 1e6 / seconds
+    megabytes_per_second = (current.received_bytes - previous.received_bytes) / 1e6 / seconds
+    return f"CPU {cores:.2f} cores, network received {megabytes_per_second:.1f} MB/s"
+
+
 def kernel_peak_bytes(cgroup_directory: Path = CGROUP_DIRECTORY) -> int | None:
     path = _first_readable(cgroup_directory, "memory.peak", "memory/memory.max_usage_in_bytes")
     return _read_integer(path) if path else None
@@ -111,12 +147,15 @@ class MemoryMonitor:
         alert_bytes: int,
         read: Callable[[], MemorySample] = read_sample,
         sample_seconds: float = SAMPLE_SECONDS,
+        read_activity: Callable[[], Activity] = read_activity,
     ):
         self._csv_path = csv_path
         self._log = log
         self._alert_bytes = alert_bytes
         self._read = read
         self._sample_seconds = sample_seconds
+        self._read_activity = read_activity
+        self._activity: Activity | None = None
         self._lock = threading.Lock()
         self._stop = threading.Event()
         self._thread: threading.Thread | None = None
@@ -160,10 +199,14 @@ class MemoryMonitor:
             self._log(f"[memory high] {current.text()}")
         if log_line:
             high, maximum, oom, oom_kill = sample.events
+            activity = self._read_activity()
+            since_last_line = activity_text(self._activity or activity, activity)
+            self._activity = activity
             self._log(
                 f"[memory] {MemoryPeak(sample.usage_bytes, sample.anonymous_bytes).text()};"
                 f" events high {high} max {maximum} oom {oom} oom_kill {oom_kill};"
-                f" max of the samples since the last line: {minute_peak.text()}"
+                f" max of the samples since the last line: {minute_peak.text()};"
+                f" since the last line: {since_last_line}"
             )
         return sample
 

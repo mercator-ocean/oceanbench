@@ -67,12 +67,14 @@ def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
     "challenger, sizes",
     [
         ("glo12", [8] * 5 + [6, 6]),
-        ("wenhai", [2] * 26),
-        ("xihe", [2] * 26),
-        ("langya", [2] * 26),
+        ("glo12_persistence", [4] * 13),
+        ("wenhai", [4] * 13),
+        ("xihe", [4] * 13),
+        ("langya", [4] * 13),
         ("glonet", [18, 18, 16]),
-        ("hclimrep", [12, 10, 10, 10, 10]),
-        ("glo12_1_degree", [6] * 8 + [4]),
+        ("hclimrep", [26, 26]),
+        ("glo12_1_degree", [12, 10, 10, 10, 10]),
+        ("wenhai_1_degree", [6] * 8 + [4]),
         ("glonet_1_degree", [18, 18, 16]),
     ],
 )
@@ -80,8 +82,8 @@ def test_auto_shards_last_about_an_hour(challenger, sizes):
     (entry,) = plan_of(challengers=challenger)
     assert [len(job["inputs"]["START_DATES"].split(",")) for job in entry["jobs"]] == sizes
     assert all(size % 2 == 0 for size in sizes[:-1])
-    # Whole start date pairs: a pair of the slowest 1/12 degree challengers alone is 76 to 78 minutes.
-    assert max(sizes) * planning.minutes_per_start(challenger) <= 80
+    # Whole start date pairs: two pairs of the slowest 1/12 degree challengers take 64 to 72 minutes.
+    assert max(sizes) * planning.minutes_per_start(challenger) <= 75
 
 
 def test_every_challenger_of_the_workflow_has_its_own_minutes_per_start():
@@ -89,13 +91,6 @@ def test_every_challenger_of_the_workflow_has_its_own_minutes_per_start():
     options = workflow[True]["workflow_dispatch"]["inputs"]["challenger"]["options"]
     assert {option for option in options if option != "all"} == set(planning.MINUTES_PER_START)
     assert planning.minutes_per_start("unknown_model") == max(planning.MINUTES_PER_START.values())
-
-
-@pytest.mark.parametrize(
-    "challenger, measured_top", [("glo12", 8.0), ("langya", 39.0), ("wenhai", 38.0), ("xihe", 38.0), ("glonet", 2.5)]
-)
-def test_minutes_per_start_cover_the_t10_measured_range(challenger, measured_top):
-    assert planning.minutes_per_start(challenger) >= measured_top
 
 
 def test_the_runtime_guard_counts_setup_and_merge():
@@ -110,13 +105,10 @@ def test_an_explicit_shard_count_overrides_auto():
     assert [job["starts"] for job in entry["jobs"]] == [26, 26]
 
 
-def test_a_quick_test_is_one_job_with_auto_shards_unless_a_start_pair_takes_an_hour():
-    for challenger in ("glo12", "glonet", "glo12_1_degree"):
+def test_a_quick_test_is_one_job_with_auto_shards():
+    for challenger in ("glo12", "glonet", "glo12_1_degree", "wenhai"):
         (entry,) = plan_of(challengers=challenger, scope="quick")
         assert [job["inputs"]["MODE"] for job in entry["jobs"]] == ["evaluate"]
-    # Two shards and a merge: the quick test of the slow challengers also runs the full-year path.
-    (entry,) = plan_of(challengers="wenhai", scope="quick")
-    assert [job["inputs"]["MODE"] for job in entry["jobs"]] == ["shard", "shard"]
 
 
 def test_a_quick_test_takes_the_first_four_start_dates():

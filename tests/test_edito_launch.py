@@ -22,7 +22,6 @@ import run_state  # noqa: E402
 import job_launch  # noqa: E402
 import launch  # noqa: E402
 from edito_fakes import (  # noqa: E402
-    START_ARGUMENTS,
     StubEdito,
     StubS3,
     UninstallEdito,
@@ -32,76 +31,10 @@ from edito_fakes import (  # noqa: E402
     event,
     launch_arguments,
     patch_edito,
-    relaunch_check,
     resume_bucket,
     run_cleanup,
     run_launch,
 )
-
-
-def test_a_job_that_dies_on_a_new_node_is_relaunched_after_a_wait(monkeypatch):
-    sleeps, outcomes = [], iter(["failed", "failed", "started"])
-    monkeypatch.setattr(time, "sleep", sleeps.append)
-    patch_edito(monkeypatch, "put_job", lambda *_: None)
-    patch_edito(monkeypatch, "verify_started", lambda _edito, names, _minutes: {n: next(outcomes) for n in names})
-    arguments = argparse.Namespace(
-        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
-    )
-    job = {"name": "ob-glonet-1-shard-1", "inputs": {}}
-    edito = StubEdito(states={"ob-glonet-1-shard-1": "failed", "ob-glonet-1-shard-1-r1": "failed"})
-    assert job_launch.start_with_retries(edito, [job], arguments) == []
-    assert sleeps == [180, 180] and job["name"].endswith("-r2")
-    assert edito.deleted == ["ob-glonet-1-shard-1", "ob-glonet-1-shard-1-r1"]
-
-
-def test_a_pod_pending_on_nodes_never_relaunches(monkeypatch):
-    job, launched, deleted, failures = relaunch_check(monkeypatch, "pending")
-    assert (job["state"], launched, deleted, failures) == ("pending", [], [], [])
-
-
-def test_a_failed_clone_is_deleted_then_relaunched(monkeypatch):
-    order = []
-    monkeypatch.setattr(StubEdito, "call", lambda self, m, p, b=None: order.append(m) or (200, {}))
-    monkeypatch.setattr(time, "sleep", lambda _: None)
-    patch_edito(monkeypatch, "put_job", lambda _edito, job: order.append("PUT " + job["name"]))
-    outcomes = iter(["failed", "started"])
-    patch_edito(monkeypatch, "verify_started", lambda _edito, names, _minutes: {n: next(outcomes) for n in names})
-    arguments = argparse.Namespace(
-        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="1", max_start_minutes="45"
-    )
-    job = {"name": "ob-a", "inputs": {}}
-    assert job_launch.start_with_retries(StubEdito(states={"ob-a": "failed"}), [job], arguments) == []
-    assert order == ["DELETE", "PUT ob-a-r1"] and job["dead_names"] == ["ob-a"]
-
-
-def test_a_status_never_read_is_a_warning_not_a_failure(monkeypatch, capsys):
-    class _Unreadable:
-        def service_status(self, name):
-            return "HTTP 500"
-
-        def events(self, seconds):
-            return []
-
-    monkeypatch.setattr(time, "sleep", lambda _: None)
-    arguments = argparse.Namespace(
-        verify_minutes="0", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
-    )
-    job = {"name": "ob-glonet-1-shard-1", "inputs": {}}
-    assert job_launch.start_with_retries(_Unreadable(), [job], arguments) == []
-    assert job["state"] == run_state.UNKNOWN and "check it with action report" in capsys.readouterr().out
-
-
-def test_a_status_read_later_in_the_check_replaces_unknown(monkeypatch):
-    class _Late:
-        answers = iter(["HTTP 503", "deployed"])
-
-        def service_status(self, name):
-            return next(self.answers)
-
-        def events(self, seconds):
-            return [{"involvedObject": {"name": "ob-a-x1y2z"}, "reason": "Started", "message": "process"}]
-
-    assert job_launch.verify_started(_Late(), ["ob-a"], 1) == {"ob-a": "started"}
 
 
 def test_cleanup_deletes_the_services_only_once_the_merge_is_written(monkeypatch):
@@ -130,19 +63,20 @@ def test_cleanup_of_a_cancelled_run_deletes_every_service_running_or_not(monkeyp
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     patch_edito(monkeypatch, "Edito", lambda *_: edito)
     arguments = launch._parser().parse_args(
-        ["cleanup", "--cancelled", "--output-prefix", "dev/benchmark/test", "--run-number", "7"]
+        ["cleanup", "--cancelled", "--output-prefix", "dev/benchmark/test", "--run-id", "7"]
     )
     launch.cleanup(arguments)
     assert edito.deleted == names
 
 
-def test_the_cleanup_on_cancel_uses_the_prefix_of_the_launch_and_its_run_number():
+def test_the_cleanup_on_cancel_uses_the_prefix_of_the_launch_and_its_run_id():
     workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/evaluate-on-edito.yml").read_text())
     step = workflow["jobs"]["cleanup-on-cancel"]["steps"][-1]
     assert step["env"]["OUTPUT_PREFIX"].startswith("${{ needs.evaluate-on-edito.outputs.output_prefix ||")
-    assert step["env"]["RUN_NUMBER"] == "${{ github.run_number }}" and '--run-number "$RUN_NUMBER"' in step["run"]
-    # Only a run that claimed its prefix may delete on it: a launch refused for a taken prefix deletes nothing.
-    assert "needs.evaluate-on-edito.outputs.claimed == 'true'" in workflow["jobs"]["cleanup-on-cancel"]["if"]
+    assert step["env"]["RUN_ATTEMPT"] == "${{ github.run_attempt }}"
+    assert '--run-id "$RUN_NUMBER-$RUN_ATTEMPT"' in step["run"]
+    # A cancelled job may not set its outputs: the cleanup reads the manifests, and deletes only this run's services.
+    assert "claimed" not in workflow["jobs"]["cleanup-on-cancel"]["if"]
 
 
 @pytest.mark.parametrize("answer", [(200, {"success": False}), (500, {}), OSError("reset")])
@@ -169,11 +103,9 @@ def test_a_launch_failure_is_recorded_in_the_manifest_not_raised(monkeypatch):
     s3 = StubS3()
     patch_edito(monkeypatch, "Edito", lambda *_: _Broken())
     patch_edito(monkeypatch, "s3_client", lambda: s3)
-    patch_edito(monkeypatch, "verify_started", lambda *_: pytest.fail("a failed launch is not watched"))
     patch_edito(monkeypatch, "write_launch_summary", lambda *_: None)
     patch_edito(monkeypatch, "launch_body", lambda *_: {})
-    with pytest.raises(SystemExit, match="launch failed"):
-        launch.launch(launch_arguments(challengers="glonet", scope="quick", **START_ARGUMENTS))
+    launch.launch(launch_arguments(challengers="glonet", scope="quick"))
     manifest = json.loads(s3.objects["dev/benchmark/test/glonet/_services.json"])
     assert [job["state"] for job in manifest["jobs"]] == [run_state.LAUNCH_FAILED]
 
@@ -191,18 +123,16 @@ def test_a_connection_reset_on_a_launch_call_does_not_stop_the_other_challengers
                     raise urllib.error.URLError(ConnectionResetError(104, "Connection reset by peer"))
             return 200, {}
 
-    checked = []
     s3 = StubS3()
     patch_edito(monkeypatch, "Edito", lambda *_: _Resetting())
     patch_edito(monkeypatch, "s3_client", lambda: s3)
-    patch_edito(monkeypatch, "start_with_retries", lambda _e, jobs, *_a, **_k: checked.extend(jobs) or [])
     patch_edito(monkeypatch, "write_launch_summary", lambda *_: None)
     patch_edito(monkeypatch, "launch_body", lambda *_: {})
-    launch.launch(launch_arguments(challengers="glonet,xihe", scope="quick", **START_ARGUMENTS))
+    launch.launch(launch_arguments(challengers="glonet,xihe", scope="quick"))
     manifests = [json.loads(s3.objects[f"dev/benchmark/test/{c}/_services.json"]) for c in ("glonet", "xihe")]
     states = [job.get("state") for manifest in manifests for job in manifest["jobs"]]
-    # The reset job stays unknown for the start check; every other job of both challengers was still launched.
-    assert len(puts) == len(states) == len(checked) == 3
+    # The reset job stays unknown for the watch; every other job of both challengers was still launched.
+    assert len(puts) == len(states) == 2
     assert states.count(run_state.UNKNOWN) == 1, states
 
 
@@ -214,10 +144,9 @@ def test_a_job_refused_by_edito_for_the_quota_is_recorded_not_fatal(monkeypatch)
     s3 = StubS3()
     patch_edito(monkeypatch, "Edito", lambda *_: _Refusing())
     patch_edito(monkeypatch, "s3_client", lambda: s3)
-    patch_edito(monkeypatch, "verify_started", lambda *_: pytest.fail("a refused job is not watched"))
     patch_edito(monkeypatch, "write_launch_summary", lambda *_: None)
     patch_edito(monkeypatch, "launch_body", lambda *_: {})
-    launch.launch(launch_arguments(challengers="glonet", scope="quick", **START_ARGUMENTS))
+    launch.launch(launch_arguments(challengers="glonet", scope="quick"))
     manifest = json.loads(s3.objects["dev/benchmark/test/glonet/_services.json"])
     assert [job["state"] for job in manifest["jobs"]] == [run_state.QUOTA_REFUSED]
     assert manifest["version"] == 2 and manifest["jobs"][0]["inputs"]["CHALLENGER"] == "glonet"
@@ -227,54 +156,6 @@ def test_a_claimed_prefix_is_refused(monkeypatch):
     s3 = StubS3({"dev/benchmark/test/glonet/_LAUNCH_CLAIM": b"run 6\n"})
     with pytest.raises(SystemExit):
         run_launch(monkeypatch, StubEdito(), s3, challengers="glonet")
-
-
-def test_a_job_still_pending_is_a_warning_not_a_failure(monkeypatch, capsys):
-    patch_edito(monkeypatch, "verify_started", lambda _edito, names, _minutes: {n: "pending" for n in names})
-    arguments = argparse.Namespace(
-        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
-    )
-    assert job_launch.start_with_retries(None, [{"name": "ob-x"}], arguments) == []
-    assert "warning" in capsys.readouterr().out
-
-
-def test_a_relaunch_at_start_overwrites_the_failed_marker_of_its_first_attempt(monkeypatch):
-    states = iter([{"ob-x": "failed"}, {"ob-x-r1": "started"}])
-    patch_edito(monkeypatch, "verify_started", lambda _edito, _names, _minutes: next(states))
-    monkeypatch.setattr(time, "sleep", lambda _s: None)
-    put = []
-    patch_edito(monkeypatch, "put_job", lambda _e, job: put.append(dict(job["inputs"])))
-    arguments = argparse.Namespace(
-        verify_minutes="1", relaunch_wait_minutes="0", max_relaunches="4", max_start_minutes="45"
-    )
-    job = {"name": "ob-x", "inputs": {"MODE": "shard"}}
-    assert job_launch.start_with_retries(StubEdito(states={"ob-x": "failed"}), [job], arguments) == []
-    assert put == [{"MODE": "shard", "OVERWRITE": "true"}] and job["name"] == "ob-x-r1"
-
-
-def test_replayed_events_are_counted_once(monkeypatch):
-    event = {"metadata": {"uid": "u1"}, "involvedObject": {"name": "ob-x"}, "reason": "Scheduled"}
-    seen = []
-
-    class _Edito:
-        def service_status(self, _name):
-            return "deployed"
-
-        def events(self, seconds):
-            seen.append(seconds)
-            return [event, dict(event)]
-
-    captured = []
-    patch_edito(monkeypatch, "job_state", lambda events, _name: captured.append(len(events)) or "pending")
-    clock = iter([0.0, 0.0, 10.0, 20.0, 999.0])
-    monkeypatch.setattr(time, "monotonic", lambda: next(clock))
-    job_launch.verify_started(_Edito(), ["ob-x"], 1)
-    assert captured and set(captured) == {1}
-
-
-def test_a_running_pod_is_never_relaunched_even_if_an_event_says_failed(monkeypatch):
-    job, launched, deleted, failures = relaunch_check(monkeypatch, "running")
-    assert (job["state"], launched, deleted, failures) == ("started", [], [], [])
 
 
 def test_a_relaunched_shard_starts_from_an_empty_prefix(monkeypatch):
@@ -477,41 +358,4 @@ def test_the_events_of_each_job_are_appended_without_repeats_or_secrets():
     assert lines == [
         f"2026-12-03T10:00:00Z\tPod/{name}-ab1cd\tScheduled\tassigned to node-1",
         edito_client.HIDDEN_LINE,
-    ]
-
-
-def test_the_start_check_saves_the_events_of_a_job_that_died_before_its_relaunch(monkeypatch):
-    entry, s3, _ = resume_bucket(time.time())
-    job = {**entry["jobs"][1], "state": "launched"}
-    name = job["name"]
-    mount = {**event(f"{name}-ab1cd", "FailedMount", "kube-root-ca.crt not registered"), "lastTimestamp": "t1"}
-    gave_up = {
-        **event(name, "BackoffLimitExceeded", "Job has reached the backoff limit", "Job"),
-        "lastTimestamp": "t2",
-    }
-    saved_before_relaunch = []
-
-    class _Edito(StubEdito):
-        def events(self, seconds):
-            return [mount, gave_up, event("ob-other-s1-ab1cd", "Scheduled")]
-
-    def relaunch(_edito, relaunched):
-        saved_before_relaunch.append(f"{job['inputs']['OUTPUT_PREFIX']}/diagnostics/{name}/events.txt" in s3.objects)
-        relaunched["name"] += "-r1"
-        return True
-
-    outcomes = iter(["failed", "started"])
-    monkeypatch.setattr(time, "sleep", lambda _: None)
-    patch_edito(monkeypatch, "relaunch_job", relaunch)
-    patch_edito(monkeypatch, "verify_started", lambda _edito, names, _minutes: {n: next(outcomes) for n in names})
-    arguments = argparse.Namespace(
-        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
-    )
-    edito = _Edito(states={name: "failed"})
-    assert job_launch.start_with_retries(edito, [job], arguments, client=s3) == []
-    key = f"{job['inputs']['OUTPUT_PREFIX']}/diagnostics/{name}/events.txt"
-    assert saved_before_relaunch == [True]
-    assert s3.objects[key].decode().splitlines() == [
-        f"t1\tPod/{name}-ab1cd\tFailedMount\tkube-root-ca.crt not registered",
-        f"t2\tJob/{name}\tBackoffLimitExceeded\tJob has reached the backoff limit",
     ]

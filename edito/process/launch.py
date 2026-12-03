@@ -6,15 +6,16 @@
 
 For each challenger: one ``MODE=shard`` job per shard of start dates. Each shard writes its done marker, then reads
 those of its siblings: the last one to finish wins the merge claim, merges the shards and compares the scores with
-those published by main, in the same job. A challenger in one shard runs as one ``MODE=evaluate`` job. Nothing has to
-wait on the GitHub side: this script launches the jobs and returns.
+those published by main, in the same job. A challenger in one shard runs as one ``MODE=evaluate`` job. ``launch``
+only creates the jobs that fit in the project quota and returns; ``watch`` launches the others, relaunches the jobs
+that die (at start or later) and deletes the services of finished jobs.
 
 ``report`` gathers the comparisons with main of an output prefix and lists the dead jobs; ``resume`` launches again
 every job of an output prefix that has no success object and whose service has ended or is gone (the chart's Job has
 ``backoffLimit: 0``, so Kubernetes never retries one), even while its siblings run, and a merge as a ``MODE=merge``
 job once every shard is done and no job of the challenger is live. A pending or running pod is never relaunched,
 whatever its heartbeat. ``cleanup`` deletes the services of an output prefix that succeeded, and keeps the failed
-ones so their logs stay visible.
+ones so their logs stay visible; with ``--cancelled`` and ``--run-id`` it deletes every service of that run.
 
 Environment: ``EDITO_OFFLINE_TOKEN`` (EDITO account of project-oceanbench), ``AWS_ACCESS_KEY_ID``,
 ``AWS_SECRET_ACCESS_KEY``, ``AWS_S3_ENDPOINT``, ``AWS_DEFAULT_REGION`` (of the bucket: the jobs write with these),
@@ -53,8 +54,6 @@ from planning import (  # noqa: E402
 )
 from run_state import (  # noqa: E402
     LAUNCH_FAILED,
-    MAX_START_RELAUNCHES,
-    MAX_WATCH_RELAUNCHES,
     UNKNOWN,
     WAITING,
     add_planned,
@@ -67,7 +66,6 @@ from run_state import (  # noqa: E402
 from job_launch import (  # noqa: E402
     put_job,
     room_now,
-    start_with_retries,
     wave_pause,
 )
 from report import (  # noqa: E402
@@ -97,11 +95,6 @@ def launch(arguments: argparse.Namespace) -> None:
     base = dev_prefix(arguments.output_prefix)
     room = room_now(edito, client, base, sum(len(entry["jobs"]) for entry in challengers), 0)
     launched, waiting, refused, claimed = [], [], [], []
-
-    def write_manifests() -> None:
-        for entry in claimed:
-            write_manifest(client, entry)
-
     try:
         for entry in challengers:
             clashes = [job["name"] for job in entry["jobs"] if job["name"] in existing]
@@ -133,12 +126,11 @@ def launch(arguments: argparse.Namespace) -> None:
                 launched.append((entry["challenger"], job))
             write_manifest(client, entry)
         post_waiting(client, base, len(waiting))
-        failures = start_with_retries(edito, [job for _, job in launched], arguments, write_manifests, client=client)
     finally:
-        write_manifests()
+        # A PUT that raised leaves its job unknown: the manifest records it before the error goes up.
+        for entry in claimed:
+            write_manifest(client, entry)
     write_launch_summary(arguments, challengers, [*launched, *waiting], refused)
-    if failures:
-        sys.exit("Jobs that did not start:\n" + "\n".join(failures))
     if refused or not (launched or waiting):
         sys.exit(1)
 
@@ -153,12 +145,12 @@ def _set_output(name: str, value: str) -> None:
 def cleanup(arguments: argparse.Namespace) -> None:
     """Delete the services of a challenger once its merged comparison exists; keep every service otherwise, with
     its logs. With ``cancelled`` (the run was cancelled), delete every service of the run, running or not, but only
-    those of the jobs launched by the workflow run ``run_number`` (other runs may share the output prefix), and take
-    the run off the waiting board. A failed delete fails the command, so that it shows red."""
+    those of the jobs launched with the run id ``run_id`` (other runs may share the output prefix), and take the run
+    off the waiting board. A failed delete fails the command, so that it shows red."""
     cancelled = bool(getattr(arguments, "cancelled", False))
-    run_number = str(getattr(arguments, "run_number", "") or "")
-    if cancelled and not run_number:
-        raise SystemExit("cleanup --cancelled needs --run-number: it deletes only the services of that run")
+    run_id = str(getattr(arguments, "run_id", "") or "")
+    if cancelled and not run_id:
+        raise SystemExit("cleanup --cancelled needs --run-id: it deletes only the services of that run")
     base = dev_prefix(arguments.output_prefix)
     edito = Edito(arguments.project, arguments.region)
     client = s3_client()
@@ -174,8 +166,7 @@ def cleanup(arguments: argparse.Namespace) -> None:
         )
         for job in manifest["jobs"]:
             if cancelled:
-                job_run = str((job.get("name_parts") or ["", "", ""])[2]).split("-")[0]
-                if job_run != run_number:
+                if job["name_parts"][2] != run_id:
                     continue
                 owned += 1
             for name in [*job.get("dead_names", []), job["name"]]:
@@ -201,15 +192,9 @@ def cleanup(arguments: argparse.Namespace) -> None:
         raise SystemExit(f"{len(failures)} service(s) not deleted: {', '.join(failures)}")
 
 
-def _start_arguments(command: argparse.ArgumentParser, verify_minutes="20", max_start_minutes="45") -> None:
-    command.add_argument("--verify-minutes", default=verify_minutes, help="how long to watch that the jobs start")
-    command.add_argument("--relaunch-wait-minutes", default="3", help="wait before relaunching a job that died")
-    command.add_argument(
-        "--max-relaunches", default="4", help="relaunches of a job that died before its process, in one start check"
-    )
+def _wave_arguments(command: argparse.ArgumentParser) -> None:
     command.add_argument("--wave-size", default="10", help="jobs launched before each pause")
     command.add_argument("--wave-pause-seconds", default="45", help="pause between two waves of launches")
-    command.add_argument("--max-start-minutes", default=max_start_minutes, help="bound on the start checks and waits")
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -235,37 +220,25 @@ def _parser() -> argparse.ArgumentParser:
             default=DEFAULT_MLD_STORE,
             help="S3 prefix of the stored reference mixed layer depth fields (empty: compute them in each job)",
         )
-        _start_arguments(command)
+        _wave_arguments(command)
     command = commands.add_parser("resume")
     command.add_argument("--output-prefix", required=True)
-    _start_arguments(command)
+    _wave_arguments(command)
     command = commands.add_parser("watch")
     command.add_argument("--output-prefix", required=True)
-    command.add_argument("--for-minutes", default="340", help="how long this call watches (a GitHub job: 6 h at most)")
+    command.add_argument("--for-minutes", default="320", help="how long this call watches (a GitHub job: 6 h at most)")
     command.add_argument("--interval-minutes", default=str(WATCH_INTERVAL_MINUTES), help="minutes between passes")
-    command.add_argument(
-        "--watch-relaunches",
-        default=str(MAX_WATCH_RELAUNCHES),
-        help="relaunches by the watch of a job whose attempts started computing",
-    )
-    command.add_argument(
-        "--start-relaunches",
-        default=str(MAX_START_RELAUNCHES),
-        help="relaunches by the watch of a job whose attempts died before starting",
-    )
     command.add_argument(
         "--deadline-hours", default="", help="run deadline after the first launch (empty: DEFAULT_DEADLINE_HOURS)"
     )
     command.add_argument("--part", default="1", help="part of the watch (a GitHub job stops at 6 h)")
     command.add_argument("--parts", default="1", help="number of parts; only the last one ends red on its time")
-    _start_arguments(command, verify_minutes="5", max_start_minutes="15")
+    _wave_arguments(command)
     commands.add_parser("report").add_argument("--output-prefix", required=True)
     command = commands.add_parser("cleanup")
     command.add_argument("--output-prefix", required=True)
     command.add_argument("--cancelled", action="store_true", help="the run was cancelled: delete all its services")
-    command.add_argument(
-        "--run-number", default="", help="with --cancelled: the GitHub run number whose jobs to delete"
-    )
+    command.add_argument("--run-id", default="", help="with --cancelled: the run id whose jobs to delete")
     return parser
 
 

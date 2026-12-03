@@ -20,7 +20,6 @@ from edito_job import (
     TIMEOUT_FAILURE,
     claim_once,
     heartbeat_prefix,
-    is_setup_failure,
     is_timeout_failure,
     last_modified,
     last_trace,
@@ -48,20 +47,11 @@ UNKNOWN = "unknown"
 WAITING = "waiting for room"
 # The states of a job that never reached EDITO.
 NOT_PUT = (QUOTA_REFUSED, LAUNCH_FAILED, WAITING)
-# Relaunches of one job by the watch, on top of those of the start check: a job hit hard at start still gets them.
-MAX_WATCH_RELAUNCHES = 4
-# Relaunches by the watch of a job whose attempt died before it started computing (no heartbeat since its launch):
-# EDITO-side failures (the repository clone failing on DNS on a node that just joined, OutOfcpu on a new node) that
-# cost nothing but a pod, so a budget of their own, apart from that of attempts that computed, larger and
-# bounded anyway by the run deadline.
-MAX_START_RELAUNCHES = 10
-# Relaunches of a job whose failed marker records a setup failure (network or S3 before the computation). The same
-# message twice means a deterministic cause (wrong commit, pip conflict): the watch stops at once and reports it.
-MAX_SETUP_RELAUNCHES = 2
-# Attempts of one job in all, whatever their kind: the launch start check, the watch, relaunches that used no budget
-# (quota expired, quota refused) and every name the job ever had (its dead names plus the current one). A hard cap,
-# so the free relaunches and the uncounted ones cannot add up past the first attempt plus both budgets.
-MAX_ATTEMPTS = 1 + MAX_START_RELAUNCHES + MAX_WATCH_RELAUNCHES
+# Relaunches of one job by the watch after an attempt that counts: one that started computing (it wrote its
+# heartbeat) or wrote a failed marker, setup failures included. An attempt that died before that (the repository
+# clone failing on DNS on a node that just joined, OutOfcpu on a new node, a pod never placed, the quota wait given up)
+# costs nothing but a pod: it is relaunched for free, and only the run deadline bounds those relaunches.
+MAX_RELAUNCHES = 4
 # A shard service this long after its start with no pod listed, no fresh heartbeat and no quota or start event is a Job
 # that died and whose pod and events Kubernetes has since removed (events last about 1 hour): Onyxia still lists it
 # as deployed, and its app GET lists no pod (``tasks`` empty) for running jobs too, so the heartbeat decides.
@@ -265,33 +255,21 @@ def is_live(edito, client, job: dict, events, manifest: dict | None = None) -> b
     )
 
 
-def attempts_spent(job: dict) -> str:
-    attempts = len(job.get("dead_names", [])) + 1
-    return f"after {attempts} attempts in all (cap {MAX_ATTEMPTS})" if attempts >= MAX_ATTEMPTS else ""
-
-
-def budget_spent(client, job: dict, manifest: dict, watch_cap: int, start_cap: int) -> str:
-    """Why the watch gives up the job, or '': it had ``MAX_ATTEMPTS`` attempts in all, or its current attempt started
-    computing and it used its ``watch_cap`` relaunches of started attempts, or it died before starting and used its
-    ``start_cap`` relaunches of those."""
-    if attempts_spent(job):
-        return attempts_spent(job)
+def counts_against_budget(client, job: dict, manifest: dict) -> bool:
+    """Whether the current attempt of the job uses one of its ``MAX_RELAUNCHES``: it started computing, or it wrote
+    its failed marker since it was launched."""
     if attempt_started(client, job, manifest):
-        if job.get("watch_relaunches", 0) >= watch_cap:
-            return f"after {watch_cap} relaunches of attempts that started computing"
-    elif job.get("start_relaunches", 0) >= start_cap:
-        return f"after {start_cap} relaunches of attempts that died before starting"
+        return True
+    key = failed_marker_key(job)
+    written = last_modified(client, BUCKET, key) if key else None
+    return written is not None and written >= attempt_launched_at(job, manifest)
+
+
+def budget_spent(client, job: dict, manifest: dict, cap: int = MAX_RELAUNCHES) -> str:
+    """Why the watch gives up the job, or '': its current attempt counts and it already used its ``cap`` relaunches."""
+    if job.get("relaunches", 0) >= cap and counts_against_budget(client, job, manifest):
+        return f"after {cap} relaunches"
     return ""
-
-
-def _setup_failed(client, key: str) -> bool:
-    """Whether the failed marker at ``key`` records a setup failure (relaunched under the start budget)."""
-    if client is None:
-        return False
-    try:
-        return is_setup_failure(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
-    except Exception:  # noqa: BLE001 (unread: counted as a failure inside the evaluation)
-        return False
 
 
 def stopped_at_time_limit(client, key: str) -> bool:
@@ -315,11 +293,10 @@ def marker_text(client, key: str) -> str:
 
 
 def setup_stop(message: str, seen: list[str]) -> str:
-    """Why a setup failure with ``message`` is not relaunched given the messages of those already relaunched, or ''."""
+    """Why a setup failure with ``message`` is not relaunched given the messages of those already relaunched, or '':
+    the same message twice means a deterministic cause. Other setup failures use the relaunch budget."""
     if message in seen:
         return f"the same setup failure again, deterministic (wrong commit, pip conflict?): {message}"
-    if len(seen) >= MAX_SETUP_RELAUNCHES:
-        return f"after {MAX_SETUP_RELAUNCHES} relaunches of setup failures, last: {message}"
     return ""
 
 
@@ -386,9 +363,7 @@ def has_failed_shard(client, listing, manifest: dict) -> bool:
     )
 
 
-def run_state(
-    client, edito, base: str, watch_cap: int = MAX_WATCH_RELAUNCHES, start_cap: int = MAX_START_RELAUNCHES
-) -> tuple[list[tuple[str, str, str]], str]:
+def run_state(client, edito, base: str, cap: int = MAX_RELAUNCHES) -> tuple[list[tuple[str, str, str]], str]:
     """Each challenger of the run with its state and result path, and the state of the run: ``merged`` (every
     challenger merged), ``ended`` (nothing left that a pass could launch, some challenger failed or given up),
     ``open`` (something still runs or can be relaunched) or ``empty`` (no manifest under the prefix). A job is
@@ -415,14 +390,15 @@ def run_state(
             continue
         waiting = [job for job in unfinished if job.get("state") == WAITING]
         failed = [job["name"] for job in unfinished if job not in waiting and shard_failed(listing, job, client)]
-        spent = [
-            f"{job['name']} ({reason})"
+        reasons = {
+            job["name"]: reason
             for job in unfinished
             if job["name"] not in failed and job not in waiting
-            for reason in [budget_spent(client, job, manifest, watch_cap, start_cap)]
+            for reason in [budget_spent(client, job, manifest, cap)]
             if reason
-        ]
-        spent_names = {job["name"] for job in unfinished if any(text.startswith(job["name"] + " (") for text in spent)}
+        }
+        spent = [f"{name} ({reason})" for name, reason in reasons.items()]
+        spent_names = set(reasons)
         # A sharded challenger with a shard failed for good cannot merge: its waiting shards are never launched.
         never = [job["name"] for job in waiting] if sharded and failed else []
         ended = [*failed, *spent_names, *never]

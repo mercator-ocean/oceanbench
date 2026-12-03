@@ -47,9 +47,9 @@ def test_report_gathers_comparisons_and_names_failed_shards(monkeypatch, tmp_pat
 def test_the_summary_shows_queued_jobs(monkeypatch, tmp_path):
     summary = tmp_path / "summary.md"
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(summary))
-    job = {"name": "ob-x", "state": "queued", "inputs": {"MODE": "evaluate", "OUTPUT_PREFIX": "dev/x"}}
+    job = {"name": "ob-x", "state": run_state.WAITING, "inputs": {"MODE": "evaluate", "OUTPUT_PREFIX": "dev/x"}}
     report.write_launch_summary(launch_arguments(), [], [("glonet", job)], [])
-    assert "queued (waiting for quota)" in summary.read_text()
+    assert "1 job(s) wait for the project quota" in summary.read_text()
 
 
 def test_report_lists_dead_shards_and_suggests_resume(monkeypatch, tmp_path):

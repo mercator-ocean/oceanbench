@@ -31,8 +31,10 @@ from planning import (
     starts_label,
 )
 from run_state import (
+    LAUNCH_FAILED,
     PLANNED_FILE_NAME,
     QUOTA_REFUSED,
+    UNKNOWN,
     WAITING,
     job_trace,
     list_keys,
@@ -43,14 +45,18 @@ from run_state import (
     stopped_at_time_limit,
     unfinished_jobs,
 )
-from job_launch import (
-    STATE_LABELS,
-)
 
 
 # Lines of the log tail of a failed shard or merge written to the summary and the log.
 FAILURE_LOG_LINES = 20
 CODE_FENCE = "`" * 3
+STATE_LABELS = {
+    "": "launched, the watch follows it",
+    UNKNOWN: "launch call failed, the service may exist, the watch reads it",
+    QUOTA_REFUSED: "refused for the quota, the watch launches it again",
+    LAUNCH_FAILED: "launch failed, the watch launches it again",
+    WAITING: "waiting for room in the project quota, the watch launches it",
+}
 
 
 def _write_summary(text: str) -> None:
@@ -72,14 +78,14 @@ def write_launch_summary(arguments, challengers, launched, refused) -> None:
     ]
     for challenger, job in launched:
         inputs = job["inputs"]
-        state = job.get("state", "not checked")
+        state = job.get("state", "")
         lines.append(
             f"| {challenger} | `{job['name']}` | {inputs['MODE']} | {starts_label(inputs)} "
             f"| {STATE_LABELS.get(state, state)} | `s3://{BUCKET}/{inputs['OUTPUT_PREFIX']}/` |"
         )
     for challenger, reason in refused:
         lines.append(f"| {challenger} | not launched: {reason} | | | | |")
-    waiting = [job["name"] for _, job in launched if job.get("state") in ("queued", QUOTA_REFUSED, WAITING)]
+    waiting = [job["name"] for _, job in launched if job.get("state") in (QUOTA_REFUSED, WAITING)]
     if waiting:
         lines += [
             "",
@@ -91,8 +97,8 @@ def write_launch_summary(arguments, challengers, launched, refused) -> None:
         "",
         "The scores file and `comparison-with-main.md` of each challenger end up under"
         " `<output prefix>/<challenger>/merged/`.",
-        f"Once the jobs are done, run this workflow with action `report` and output prefix `{arguments.output_prefix}`"
-        " to gather the comparisons with main, then with action `cleanup` to delete the services that succeeded.",
+        "The watch job of this workflow run follows the jobs, relaunches the dead ones and deletes their services.",
+        f"Action `report` with output prefix `{arguments.output_prefix}` gathers the comparisons with main.",
     ]
     _write_summary("\n".join(lines) + "\n")
 

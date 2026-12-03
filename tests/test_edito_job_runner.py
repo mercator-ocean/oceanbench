@@ -209,7 +209,11 @@ def _fake_reads(values):
 def test_memory_monitor_keeps_stage_and_job_peaks(tmp_path):
     lines = []
     monitor = memory_monitor.MemoryMonitor(
-        tmp_path / "memory.csv", lines.append, alert_bytes=50, read=_fake_reads([(10, 5), (90, 60), (20, 8)])
+        tmp_path / "memory.csv",
+        lines.append,
+        alert_bytes=50,
+        read=_fake_reads([(10, 5), (90, 60), (20, 8)]),
+        read_activity=lambda: memory_monitor.Activity(0.0, 0, 0),
     )
     (tmp_path / "memory.csv").write_text(memory_monitor.CSV_HEADER)
     monitor.sample()
@@ -235,6 +239,23 @@ def test_memory_monitor_thread_stops_and_never_prints_the_csv(tmp_path, capsys):
         pass
     assert not any(thread.name == "memory-monitor" for thread in threading.enumerate())
     assert "epoch," not in capsys.readouterr().out and "epoch," not in "".join(lines)
+
+
+def test_read_activity_reads_cgroup_cpu_and_network_without_loopback(tmp_path):
+    (tmp_path / "cpu.stat").write_text("usage_usec 5000000\nuser_usec 4000000\n")
+    network = tmp_path / "dev"
+    network.write_text(
+        "Inter-| Receive\n face |bytes packets\n    lo: 900 1 0 0 0 0 0 0 900 1\n  eth0: 3000000 7 0 0 0 0 0 0 10 1\n"
+    )
+    activity = memory_monitor.read_activity(tmp_path, network)
+    assert (activity.cpu_microseconds, activity.received_bytes) == (5000000, 3000000)
+
+
+def test_activity_text_gives_cores_and_network_rate():
+    previous = memory_monitor.Activity(100.0, 0, 0)
+    current = memory_monitor.Activity(160.0, 120 * 10**6, 600 * 10**6)
+    assert memory_monitor.activity_text(previous, current) == "CPU 2.00 cores, network received 10.0 MB/s"
+    assert "not measured" in memory_monitor.activity_text(current, current)
 
 
 def test_memory_summary_line():

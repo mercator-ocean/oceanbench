@@ -48,29 +48,6 @@ def event(name, reason, message="", kind="Pod"):
     return {"involvedObject": {"name": name, "kind": kind}, "reason": reason, "message": message}
 
 
-def relaunch_check(monkeypatch, pod_state):
-    """One start check for a job whose service reads as ``pod_state`` (None: HTTP 500): the job and the relaunches."""
-    launched = []
-    monkeypatch.setattr(time, "sleep", lambda _: None)
-    patch_edito(monkeypatch, "put_job", lambda _edito, job: launched.append(job["name"]))
-    event_state = "pending" if pod_state == "pending" else "failed"
-    patch_edito(monkeypatch, "verify_started", lambda _edito, names, _minutes: {n: event_state for n in names})
-    arguments = argparse.Namespace(
-        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="0", max_start_minutes="45"
-    )
-    edito = StubEdito(services=["ob-a"], states={"ob-a": pod_state} if pod_state else {})
-    if pod_state is None:
-
-        def unreadable(name):
-            raise RuntimeError("Reading the service ob-a failed with HTTP 500")
-
-        edito.service_state = unreadable
-    job = {"name": "ob-a", "inputs": {}}
-    arguments.max_relaunches = "1"
-    failures = job_launch.start_with_retries(edito, [job], arguments)
-    return job, launched, edito.deleted, failures
-
-
 class StubS3:
     """An in-memory bucket with the calls launch.py makes."""
 
@@ -153,11 +130,11 @@ def run_cleanup(monkeypatch, entry, s3, state="succeeded"):
     return edito.deleted
 
 
-def cancel(monkeypatch, s3, edito, run_number):
+def cancel(monkeypatch, s3, edito, run_id):
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     patch_edito(monkeypatch, "Edito", lambda *_: edito)
     command = ["cleanup", "--cancelled", "--output-prefix", "dev/benchmark/test"]
-    launch.cleanup(launch._parser().parse_args([*command, "--run-number", run_number] if run_number else command))
+    launch.cleanup(launch._parser().parse_args([*command, "--run-id", run_id] if run_id else command))
 
 
 class UninstallEdito(StubEdito):
@@ -198,13 +175,9 @@ def run_launch(monkeypatch, edito, s3, **arguments):
     patch_edito(monkeypatch, "Edito", lambda *_: edito)
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     patch_edito(monkeypatch, "put_job", lambda _edito, job: launched.append(job["name"]))
-    patch_edito(monkeypatch, "start_with_retries", lambda _edito, jobs, _arguments, _on_change=None, **_k: [])
     patch_edito(monkeypatch, "write_launch_summary", lambda *_: None)
     launch.launch(launch_arguments(**arguments))
     return launched
-
-
-START_ARGUMENTS = {"verify_minutes": "1", "relaunch_wait_minutes": "0", "max_relaunches": "1", "max_start_minutes": "5"}
 
 
 def resume_bucket(now):
@@ -228,7 +201,6 @@ def run_resume(monkeypatch, s3, services=(), states=None):
     patch_edito(monkeypatch, "Edito", lambda *_: edito)
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     patch_edito(monkeypatch, "put_job", lambda _e, job: put.append((dict(job), job["branch"])))
-    patch_edito(monkeypatch, "start_with_retries", lambda _e, jobs, _a, _on_change=None, **_k: [])
     watch.resume(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
     return put
 
@@ -263,11 +235,10 @@ class PutEdito(StubEdito):
         return answer, ({"detail": "exceeded quota"} if answer == 403 else {})
 
 
-def run_pass(monkeypatch, s3, edito, watch_cap=run_state.MAX_WATCH_RELAUNCHES):
-    patch_edito(monkeypatch, "start_with_retries", lambda _e, jobs, _a, _on_change=None, **_k: [])
+def run_pass(monkeypatch, s3, edito, cap=run_state.MAX_RELAUNCHES):
     patch_edito(monkeypatch, "launch_body", lambda name, *_: {"name": name})
     arguments = argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r")
-    return watch._resume_pass(arguments, s3, edito, "dev/benchmark/test", watch_cap=watch_cap)
+    return watch._resume_pass(arguments, s3, edito, "dev/benchmark/test", cap=cap)
 
 
 def shard_2(s3, manifest_key):

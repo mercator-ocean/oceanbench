@@ -4,7 +4,6 @@
 
 """Tests of the EDITO client: token, calls, pod states and quota."""
 
-import argparse
 import json
 import sys
 import time
@@ -18,13 +17,11 @@ REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_DIRECTORY / "edito" / "process"))
 
 import edito_client  # noqa: E402
-import job_launch  # noqa: E402
 from edito_fakes import (  # noqa: E402
     CountingEdito,
     StubEdito,
     UninstallEdito,
     event,
-    patch_edito,
 )
 
 
@@ -83,18 +80,12 @@ def test_a_delete_answered_200_with_success_false_is_a_failed_uninstall():
     assert edito_client.delete_service(StubEdito(), "x") == 200
 
 
-def test_a_job_waiting_for_quota_is_queued_not_failed(monkeypatch):
+def test_a_job_waiting_for_quota_is_queued_not_failed():
     blocked = event("ob-x", "FailedCreate", 'Error creating: pods "ob-x-ab1cd" is forbidden: exceeded quota: q')
     assert edito_client.job_state([blocked], "ob-x") == "queued"
     assert edito_client.job_state([blocked, event("ob-x-ab1cd", "Started", "container execute-process")], "ob-x") == (
         "started"
     )
-    patch_edito(monkeypatch, "verify_started", lambda _edito, names, _minutes: {n: "queued" for n in names})
-    arguments = argparse.Namespace(
-        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
-    )
-    job = {"name": "ob-x"}
-    assert job_launch.start_with_retries(None, [job], arguments) == [] and job["state"] == "queued"
 
 
 def test_quota_memory_units():

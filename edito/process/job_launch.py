@@ -2,23 +2,18 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""Put jobs on EDITO, check that they start, relaunch them, and save their events."""
+"""Put jobs on EDITO, relaunch them, and save their events."""
 
 import argparse
-import json
 import math
-import re
 import time
-import urllib.parse
 
 from edito_job import (
     heartbeat_prefix,
 )
 from edito_client import (
     Edito,
-    job_state,
     own_events,
-    pass_events,
     warn,
     without_secrets,
 )
@@ -33,18 +28,8 @@ from run_state import (
     NOT_PUT,
     QUOTA_REFUSED,
     UNKNOWN,
-    WAITING,
     other_waiting_runs,
 )
-
-
-STATE_LABELS = {
-    "queued": "queued (waiting for quota)",
-    "pending": "not started yet, no quota event seen (check with report)",
-    QUOTA_REFUSED: "not launched (quota), run resume",
-    WAITING: "waiting for room in the project quota, the watch launches it",
-    UNKNOWN: "status unknown, check with report",
-}
 
 
 def jobs_to_launch(capacity: int, free: int, waiting: int, own_live: int, other_runs: int) -> int:
@@ -78,20 +63,20 @@ def is_quota_refusal(status: int, payload) -> bool:
 
 
 def put_job(edito: Edito, job: dict) -> None:
-    """Launch one job with its own repository and branch. A refusal is recorded on the job, never raised: a quota
-    refusal waits for resume, any other is listed as a launch failure. A connection error is not retried, since the
-    service may exist: the job stays unknown and the start check reads its status, so the other jobs still launch."""
+    """Launch one job with its own repository and branch. A refusal is recorded on the job, never raised: the watch
+    launches a refused job again. A connection error is not retried, since the service may exist: the job stays
+    unknown and the watch reads its status, so the other jobs still launch."""
     try:
         status, payload = edito.call(
             "PUT", "/my-lab/app", launch_body(job["name"], job["inputs"], job["repository"], job["branch"])
         )
     except OSError as error:
         job["state"] = UNKNOWN
-        warn(f"{job['name']}: the launch call failed ({error}); the service may exist, its status is checked next")
+        warn(f"{job['name']}: the launch call failed ({error}); the service may exist, the watch reads its status")
         return
     if is_quota_refusal(status, payload):
         job["state"] = QUOTA_REFUSED
-        print(f"{job['name']}: refused by EDITO for the quota (HTTP {status}); run action resume once jobs end")
+        print(f"{job['name']}: refused by EDITO for the quota (HTTP {status}); the watch launches it again")
         return
     if status != 200:
         detail = (payload.get("detail") or payload.get("error") or "") if isinstance(payload, dict) else ""
@@ -100,131 +85,6 @@ def put_job(edito: Edito, job: dict) -> None:
         return
     job.pop("state", None)
     print(f"launched {job['name']}: {job['inputs']['MODE']} {starts_label(job['inputs'])}", flush=True)
-
-
-def start_with_retries(
-    edito: Edito, jobs: list[dict], arguments: argparse.Namespace, on_change=None, client=None
-) -> list[str]:
-    """A pod can die before its process starts, mostly when its repository clone fails because DNS cannot resolve
-    github.com on a node that the cluster just added: launch such a job again under a new name.
-
-    Such deaths come in bursts, so wait before each relaunch. All the checks and waits
-    together stay within --max-start-minutes. The failed service stays on EDITO with its events. The job dicts are
-    updated with the name that runs, and ``on_change`` saves them after each relaunch. With ``client``, the events of
-    each job that died are saved to its ``events.txt`` before anything else, as its service and events go away with
-    the relaunch. Jobs refused for the quota are not checked and are no failure: resume launches them.
-    """
-    deadline = time.monotonic() + 60 * float(arguments.max_start_minutes)
-    wait_minutes = float(arguments.relaunch_wait_minutes)
-    to_check = [job for job in jobs if job.get("state") not in NOT_PUT]
-    for attempt in range(1, int(arguments.max_relaunches) + 2):
-        if not to_check:
-            break
-        remaining = (deadline - time.monotonic()) / 60
-        states = verify_started(
-            edito, [job["name"] for job in to_check], min(float(arguments.verify_minutes), remaining)
-        )
-        for job in to_check:
-            job["state"] = states[job["name"]]
-            if job["state"] == "failed":
-                job["state"] = _confirmed_failure(edito, job["name"])
-        died = [job for job in to_check if job["state"] == "failed"]
-        if died and client is not None:
-            save_events(client, pass_events(edito), died)
-        if not died or attempt > int(arguments.max_relaunches):
-            break
-        if (deadline - time.monotonic()) / 60 < wait_minutes + 1:
-            print(
-                f"Not relaunching {len(died)} dead job(s): the {arguments.max_start_minutes} min start budget is spent"
-            )
-            break
-        print(
-            f"{len(died)} job(s) died before their process started (usually the repository clone failed at start:"
-            " DNS could not resolve github.com on a node that just joined; the events are in events.txt):"
-            f" waiting {wait_minutes:g} min before relaunch {attempt} of {arguments.max_relaunches}",
-            flush=True,
-        )
-        time.sleep(60 * wait_minutes)
-        for index, job in enumerate(list(died)):
-            original = job["name"]
-            # Never two copies of a shard: the dead service goes first; a job whose deletion fails is not relaunched.
-            status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(original))
-            if status >= 300 and status != 404:
-                job["state"] = UNKNOWN
-                died.remove(job)
-                warn(f"{original}: deleting the dead service failed (HTTP {status}), so it is not relaunched")
-                continue
-            print(f"{original} died before its process started: launching it again")
-            wave_pause(arguments, index)
-            relaunch_job(edito, job)
-        if on_change:
-            on_change()
-        to_check = [job for job in died if job.get("state") not in NOT_PUT]
-    for job in jobs:
-        if job.get("state") == UNKNOWN:
-            warn(f"{job['name']}: EDITO did not return its status during the start check: check it with action report")
-    # A pending job is most likely queued for the quota without an event seen yet: Kubernetes starts it later.
-    for job in jobs:
-        if job.get("state") == "pending":
-            warn(
-                f"{job['name']}: not started after the {arguments.verify_minutes} min check and no quota event seen;"
-                " it stays queued in Kubernetes, check it later with action report"
-            )
-    return [
-        f"{job['name']}: {job.get('state', 'not checked')}"
-        for job in jobs
-        if job.get("state") not in ("started", "queued", "pending", UNKNOWN, QUOTA_REFUSED, WAITING)
-    ]
-
-
-def _confirmed_failure(edito: Edito, name: str) -> str:
-    """Check a job the events call failed against its service before relaunching it: a shard must never run twice."""
-    try:
-        state = edito.service_state(name)
-    except RuntimeError:
-        return UNKNOWN
-    # A Job past its backoff limit may have no pod left: only a live pod or an unreadable status stops the relaunch.
-    return "started" if state in ("running", "succeeded") else "failed"
-
-
-def verify_started(edito: Edito, names: list[str], minutes: float) -> dict[str, str]:
-    """The state of each launched service: started, pending (no node yet), failed before its process, missing, or
-    unknown when its status could not be read until the end of the check."""
-
-    def from_status(status: str) -> str:
-        if status == "deployed":
-            return "pending"
-        unread = status == "HTTP 0" or re.fullmatch(r"HTTP 5[0-9][0-9]", status)
-        return UNKNOWN if unread else f"service status {status}"
-
-    states = {name: from_status(edito.service_status(name)) for name in names}
-    deadline = time.monotonic() + 60 * minutes
-    # The event stream replays recent events on each connection: keep each event once.
-    seen: dict[str, dict] = {}
-    while any(state in ("pending", UNKNOWN) for state in states.values()) and time.monotonic() < deadline:
-        states = {
-            name: from_status(edito.service_status(name)) if state == UNKNOWN else state
-            for name, state in states.items()
-        }
-        try:
-            read = edito.events(seconds=30)
-        except RuntimeError as error:
-            # The check goes on to its deadline; a failed read waits as long as a read would have taken.
-            print(f"events not read: {error}")
-            time.sleep(max(0.0, min(30.0, deadline - time.monotonic())))
-            read = []
-        for event in read:
-            seen.setdefault(_event_key(event), event)
-        events = list(seen.values())
-        states = {name: job_state(events, name) if state == "pending" else state for name, state in states.items()}
-    for name, state in states.items():
-        print(f"{name}: {STATE_LABELS.get(state, state)}")
-    return states
-
-
-def _event_key(event: dict) -> str:
-    uid = (event.get("metadata") or {}).get("uid")
-    return uid or json.dumps(event, sort_keys=True)
 
 
 def relaunch_job(edito, job: dict) -> bool:
