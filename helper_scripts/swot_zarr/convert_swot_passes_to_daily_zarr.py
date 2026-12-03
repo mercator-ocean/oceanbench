@@ -59,14 +59,10 @@ TIME_ENCODING_KEYS = ("units", "calendar", "dtype")
 
 logger = logging.getLogger("convert_swot_passes_to_daily_zarr")
 
-CF_KEY="822e65e6201f487597fc5ffdabd514a6"
-CF_SECRET="6907f2d1cada4c8ba3f4af813be58ceb"
 
 def _storage_options() -> dict:
-    key="822e65e6201f487597fc5ffdabd514a6"
-    secret = "6907f2d1cada4c8ba3f4af813be58ceb"
-    #key = os.environ.get("CF_KEY") or os.environ.get("AWS_ACCESS_KEY_ID")
-    #secret = os.environ.get("CF_SECRET") or os.environ.get("AWS_SECRET_ACCESS_KEY")
+    key = os.environ.get("CF_KEY") or os.environ.get("AWS_ACCESS_KEY_ID")
+    secret = os.environ.get("CF_SECRET") or os.environ.get("AWS_SECRET_ACCESS_KEY")
     if not key or not secret:
         raise SystemExit(
             "Missing credentials: set CF_KEY and CF_SECRET, or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY."
@@ -74,7 +70,10 @@ def _storage_options() -> dict:
     return {
         "key": key,
         "secret": secret,
-        "client_kwargs": {"endpoint_url": CLOUDFERRO_ENDPOINT, "region_name": CLOUDFERRO_REGION},
+        "client_kwargs": {
+            "endpoint_url": CLOUDFERRO_ENDPOINT,
+            "region_name": CLOUDFERRO_REGION,
+        },
         "config_kwargs": {
             "s3": {"addressing_style": "path"},
             "max_pool_connections": 64,
@@ -87,13 +86,19 @@ def _days_covered_by_pass(pass_path: str) -> frozenset[datetime.date]:
     pass_datetimes = PASS_DATETIME_PATTERN.findall(os.path.basename(pass_path))
     if not pass_datetimes:
         raise ValueError(f"No date found in the pass file name: {pass_path}")
-    return frozenset(pandas.date_range(pass_datetimes[0], pass_datetimes[-1], freq="D").date)
+    return frozenset(
+        pandas.date_range(pass_datetimes[0], pass_datetimes[-1], freq="D").date
+    )
 
 
-def _days_covered_by_pass_path(file_system: s3fs.S3FileSystem, processing_mode: str) -> dict:
+def _days_covered_by_pass_path(
+    file_system: s3fs.S3FileSystem, processing_mode: str
+) -> dict:
     pass_paths = file_system.find(f"{BUCKET_NAME}/{SOURCE_PREFIX}/{processing_mode}")
     return {
-        pass_path: _days_covered_by_pass(pass_path) for pass_path in sorted(pass_paths) if pass_path.endswith(".nc")
+        pass_path: _days_covered_by_pass(pass_path)
+        for pass_path in sorted(pass_paths)
+        if pass_path.endswith(".nc")
     }
 
 
@@ -104,7 +109,9 @@ def _processing_mode_and_pass_paths_of_day(
     for processing_mode in PROCESSING_MODES_BY_PRIORITY:
         pass_paths = [
             pass_path
-            for pass_path, covered_days in days_covered_by_pass_path_by_processing_mode[processing_mode].items()
+            for pass_path, covered_days in days_covered_by_pass_path_by_processing_mode[
+                processing_mode
+            ].items()
             if day in covered_days
         ]
         if pass_paths:
@@ -114,25 +121,40 @@ def _processing_mode_and_pass_paths_of_day(
 
 def _longitude_on_minus_180_to_180(longitude: xarray.DataArray) -> xarray.DataArray:
     is_outside_range = (longitude < -180.0) | (longitude >= 180.0)
-    return xarray.where(is_outside_range, ((longitude + 180.0) % 360.0) - 180.0, longitude)
+    return xarray.where(
+        is_outside_range, ((longitude + 180.0) % 360.0) - 180.0, longitude
+    )
 
 
-def _flattened_values(pass_dataset: xarray.Dataset, variable_name: str) -> numpy.ndarray:
+def _flattened_values(
+    pass_dataset: xarray.Dataset, variable_name: str
+) -> numpy.ndarray:
     sea_surface_height = pass_dataset[SOURCE_SEA_SURFACE_HEIGHT_VARIABLE]
     broadcast_variable = pass_dataset[variable_name].broadcast_like(sea_surface_height)
     return broadcast_variable.transpose(*sea_surface_height.dims).values.ravel()
 
 
-def _loaded_pass_dataset(file_system: s3fs.S3FileSystem, pass_path: str) -> xarray.Dataset:
-    source_variables = [SOURCE_SEA_SURFACE_HEIGHT_VARIABLE, LATITUDE_VARIABLE, LONGITUDE_VARIABLE, TIME_VARIABLE]
+def _loaded_pass_dataset(
+    file_system: s3fs.S3FileSystem, pass_path: str
+) -> xarray.Dataset:
+    source_variables = [
+        SOURCE_SEA_SURFACE_HEIGHT_VARIABLE,
+        LATITUDE_VARIABLE,
+        LONGITUDE_VARIABLE,
+        TIME_VARIABLE,
+    ]
     try:
         with file_system.open(pass_path, mode="rb") as pass_file:
-            return xarray.open_dataset(pass_file, engine="h5netcdf")[source_variables].load()
+            return xarray.open_dataset(pass_file, engine="h5netcdf")[
+                source_variables
+            ].load()
     except Exception as error:
         raise ValueError(f"Cannot read the SWOT pass file {pass_path}") from error
 
 
-def _observations_of_pass(file_system: s3fs.S3FileSystem, pass_path: str) -> xarray.Dataset:
+def _observations_of_pass(
+    file_system: s3fs.S3FileSystem, pass_path: str
+) -> xarray.Dataset:
     pass_dataset = _loaded_pass_dataset(file_system, pass_path)
     target_variable_by_source_variable = {
         SOURCE_SEA_SURFACE_HEIGHT_VARIABLE: SEA_SURFACE_HEIGHT_VARIABLE,
@@ -142,19 +164,27 @@ def _observations_of_pass(file_system: s3fs.S3FileSystem, pass_path: str) -> xar
     }
     observations = xarray.Dataset(
         {
-            target_variable: (OBSERVATION_DIMENSION, _flattened_values(pass_dataset, source_variable))
+            target_variable: (
+                OBSERVATION_DIMENSION,
+                _flattened_values(pass_dataset, source_variable),
+            )
             for source_variable, target_variable in target_variable_by_source_variable.items()
         }
     )
     has_every_value = observations.notnull().to_array().all("variable")
     is_within_sea_level_anomaly_bound = (
-        abs(observations[SEA_SURFACE_HEIGHT_VARIABLE]) <= MAXIMUM_ABSOLUTE_SEA_LEVEL_ANOMALY_IN_METERS
+        abs(observations[SEA_SURFACE_HEIGHT_VARIABLE])
+        <= MAXIMUM_ABSOLUTE_SEA_LEVEL_ANOMALY_IN_METERS
     )
     is_valid_observation = has_every_value & is_within_sea_level_anomaly_bound
-    return observations.isel({OBSERVATION_DIMENSION: numpy.flatnonzero(is_valid_observation.values)})
+    return observations.isel(
+        {OBSERVATION_DIMENSION: numpy.flatnonzero(is_valid_observation.values)}
+    )
 
 
-def _observations_of_day(file_system: s3fs.S3FileSystem, day: datetime.date, pass_paths: list[str]) -> xarray.Dataset:
+def _observations_of_day(
+    file_system: s3fs.S3FileSystem, day: datetime.date, pass_paths: list[str]
+) -> xarray.Dataset:
     observations_of_passes = xarray.concat(
         [_observations_of_pass(file_system, pass_path) for pass_path in pass_paths],
         dim=OBSERVATION_DIMENSION,
@@ -163,30 +193,54 @@ def _observations_of_day(file_system: s3fs.S3FileSystem, day: datetime.date, pas
     day_end = day_start + numpy.timedelta64(1, "D")
     observation_times = observations_of_passes[TIME_VARIABLE].values
     is_within_day = (observation_times >= day_start) & (observation_times < day_end)
-    observations_within_day = observations_of_passes.isel({OBSERVATION_DIMENSION: numpy.flatnonzero(is_within_day)})
+    observations_within_day = observations_of_passes.isel(
+        {OBSERVATION_DIMENSION: numpy.flatnonzero(is_within_day)}
+    )
     return observations_within_day.assign(
-        {LONGITUDE_VARIABLE: _longitude_on_minus_180_to_180(observations_within_day[LONGITUDE_VARIABLE])}
+        {
+            LONGITUDE_VARIABLE: _longitude_on_minus_180_to_180(
+                observations_within_day[LONGITUDE_VARIABLE]
+            )
+        }
     )
 
 
-def _subsampled_observations(observations: xarray.Dataset, day: datetime.date, subsample_factor: int) -> xarray.Dataset:
+def _subsampled_observations(
+    observations: xarray.Dataset, day: datetime.date, subsample_factor: int
+) -> xarray.Dataset:
     random_generator = numpy.random.default_rng(seed=int(day.strftime("%Y%m%d")))
-    is_kept_observation = random_generator.random(observations.sizes[OBSERVATION_DIMENSION]) < 1.0 / subsample_factor
-    return observations.isel({OBSERVATION_DIMENSION: numpy.flatnonzero(is_kept_observation)})
+    is_kept_observation = (
+        random_generator.random(observations.sizes[OBSERVATION_DIMENSION])
+        < 1.0 / subsample_factor
+    )
+    return observations.isel(
+        {OBSERVATION_DIMENSION: numpy.flatnonzero(is_kept_observation)}
+    )
 
 
 def _packed_or_single_precision_encoding(source_encoding: dict) -> dict:
     is_packed_as_signed_integers = (
-        "scale_factor" in source_encoding and numpy.dtype(source_encoding.get("dtype", "float64")).kind == "i"
+        "scale_factor" in source_encoding
+        and numpy.dtype(source_encoding.get("dtype", "float64")).kind == "i"
     )
     if is_packed_as_signed_integers:
-        packing_encoding = {key: source_encoding[key] for key in PACKING_ENCODING_KEYS if key in source_encoding}
-        return {"_FillValue": numpy.iinfo(packing_encoding["dtype"]).min} | packing_encoding
+        packing_encoding = {
+            key: source_encoding[key]
+            for key in PACKING_ENCODING_KEYS
+            if key in source_encoding
+        }
+        return {
+            "_FillValue": numpy.iinfo(packing_encoding["dtype"]).min
+        } | packing_encoding
     return SINGLE_PRECISION_ENCODING
 
 
 def _time_encoding(source_encoding: dict) -> dict:
-    return {key: source_encoding[key] for key in TIME_ENCODING_KEYS if key in source_encoding}
+    return {
+        key: source_encoding[key]
+        for key in TIME_ENCODING_KEYS
+        if key in source_encoding
+    }
 
 
 def _target_encoding(file_system: s3fs.S3FileSystem, pass_path: str) -> dict:
@@ -196,8 +250,12 @@ def _target_encoding(file_system: s3fs.S3FileSystem, pass_path: str) -> dict:
             SEA_SURFACE_HEIGHT_VARIABLE: _packed_or_single_precision_encoding(
                 pass_dataset[SOURCE_SEA_SURFACE_HEIGHT_VARIABLE].encoding
             ),
-            LATITUDE_VARIABLE: _packed_or_single_precision_encoding(pass_dataset[LATITUDE_VARIABLE].encoding),
-            LONGITUDE_VARIABLE: _packed_or_single_precision_encoding(pass_dataset[LONGITUDE_VARIABLE].encoding),
+            LATITUDE_VARIABLE: _packed_or_single_precision_encoding(
+                pass_dataset[LATITUDE_VARIABLE].encoding
+            ),
+            LONGITUDE_VARIABLE: _packed_or_single_precision_encoding(
+                pass_dataset[LONGITUDE_VARIABLE].encoding
+            ),
             TIME_VARIABLE: _time_encoding(pass_dataset[TIME_VARIABLE].encoding),
         }
 
@@ -217,16 +275,18 @@ def _with_metadata(
         subsample_factor=subsample_factor,
     ).assign(
         {
-            SEA_SURFACE_HEIGHT_VARIABLE: observations[SEA_SURFACE_HEIGHT_VARIABLE].assign_attrs(
-                standard_name=SEA_SURFACE_HEIGHT_VARIABLE, units="m"
-            ),
+            SEA_SURFACE_HEIGHT_VARIABLE: observations[
+                SEA_SURFACE_HEIGHT_VARIABLE
+            ].assign_attrs(standard_name=SEA_SURFACE_HEIGHT_VARIABLE, units="m"),
             LATITUDE_VARIABLE: observations[LATITUDE_VARIABLE].assign_attrs(
                 standard_name="latitude", units="degrees_north"
             ),
             LONGITUDE_VARIABLE: observations[LONGITUDE_VARIABLE].assign_attrs(
                 standard_name="longitude", units="degrees_east"
             ),
-            TIME_VARIABLE: observations[TIME_VARIABLE].assign_attrs(standard_name="time"),
+            TIME_VARIABLE: observations[TIME_VARIABLE].assign_attrs(
+                standard_name="time"
+            ),
         }
     )
 
@@ -241,7 +301,9 @@ def _pass_file_names(pass_paths: list[str]) -> list[str]:
 
 def _converted_day_attributes(file_system: s3fs.S3FileSystem, target_path: str) -> dict:
     try:
-        consolidated_metadata = json.loads(file_system.cat_file(f"{target_path}/.zmetadata"))
+        consolidated_metadata = json.loads(
+            file_system.cat_file(f"{target_path}/.zmetadata")
+        )
     except FileNotFoundError:
         return {}
     return consolidated_metadata["metadata"][".zattrs"]
@@ -275,12 +337,18 @@ def _convert_day(
     if not pass_paths:
         return "no pass"
     pass_file_names = _pass_file_names(pass_paths)
-    if not overwrite and _is_up_to_date(file_system, target_path, pass_file_names, subsample_factor):
+    if not overwrite and _is_up_to_date(
+        file_system, target_path, pass_file_names, subsample_factor
+    ):
         return "already up to date"
-    observations = _subsampled_observations(_observations_of_day(file_system, day, pass_paths), day, subsample_factor)
+    observations = _subsampled_observations(
+        _observations_of_day(file_system, day, pass_paths), day, subsample_factor
+    )
     if observations.sizes[OBSERVATION_DIMENSION] == 0:
         return "no observation"
-    _with_metadata(observations, processing_mode, pass_file_names, subsample_factor).to_zarr(
+    _with_metadata(
+        observations, processing_mode, pass_file_names, subsample_factor
+    ).to_zarr(
         store=file_system.get_mapper(target_path),
         mode="w",
         consolidated=True,
@@ -304,13 +372,21 @@ def _convert_day_or_report_failure(
     overwrite: bool,
 ) -> str:
     try:
-        return _convert_day(file_system, day, days_covered_by_pass_path_by_processing_mode, subsample_factor, overwrite)
+        return _convert_day(
+            file_system,
+            day,
+            days_covered_by_pass_path_by_processing_mode,
+            subsample_factor,
+            overwrite,
+        )
     except Exception:
         logger.exception("%s: conversion failed, the day is not written", day)
         return "failed"
 
 
-def _all_covered_days(days_covered_by_pass_path_by_processing_mode: dict) -> frozenset[datetime.date]:
+def _all_covered_days(
+    days_covered_by_pass_path_by_processing_mode: dict,
+) -> frozenset[datetime.date]:
     return frozenset().union(
         *(
             covered_days
@@ -321,24 +397,40 @@ def _all_covered_days(days_covered_by_pass_path_by_processing_mode: dict) -> fro
 
 
 def _argument_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
     parser.add_argument(
-        "--start", type=datetime.date.fromisoformat, help="first day, YYYY-MM-DD, default: first day covered by a pass"
+        "--start",
+        type=datetime.date.fromisoformat,
+        help="first day, YYYY-MM-DD, default: first day covered by a pass",
     )
     parser.add_argument(
         "--end",
         type=datetime.date.fromisoformat,
         help="last day included, YYYY-MM-DD, default: last day covered by a pass",
     )
-    parser.add_argument("--subsample-factor", type=int, default=DEFAULT_SUBSAMPLE_FACTOR, dest="subsample_factor")
-    parser.add_argument("--overwrite", action="store_true", help="convert again the days that are already up to date")
+    parser.add_argument(
+        "--subsample-factor",
+        type=int,
+        default=DEFAULT_SUBSAMPLE_FACTOR,
+        dest="subsample_factor",
+    )
+    parser.add_argument(
+        "--overwrite",
+        action="store_true",
+        help="convert again the days that are already up to date",
+    )
     parser.add_argument("--log-level", default="INFO", dest="log_level")
     return parser
 
 
 def main() -> None:
     arguments = _argument_parser().parse_args()
-    logging.basicConfig(level=arguments.log_level.upper(), format="%(asctime)s %(levelname)s %(message)s")
+    logging.basicConfig(
+        level=arguments.log_level.upper(),
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
     file_system = s3fs.S3FileSystem(**_storage_options(), skip_instance_cache=True)
     days_covered_by_pass_path_by_processing_mode = {
         processing_mode: _days_covered_by_pass_path(file_system, processing_mode)
