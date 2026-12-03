@@ -121,6 +121,6 @@ def test_destination_prefix_never_is_the_bucket_root():
 
 def test_upload_refuses_missing_sources(monkeypatch, tmp_path):
     edito_job = _edito_job()
-    monkeypatch.setattr(edito_job, "_s3_client", lambda: None)
+    monkeypatch.setattr(edito_job, "s3_client", lambda: None)
     with pytest.raises(FileNotFoundError):
         edito_job.upload("bucket", "dev/run", [str(tmp_path / "missing.json")])

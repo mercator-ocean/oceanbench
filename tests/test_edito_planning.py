@@ -1,0 +1,271 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+"""Tests of the plan of a run: challengers, start dates, shards and job inputs."""
+
+import sys
+from pathlib import Path
+
+import pytest
+import yaml
+
+from oceanbench.core.datetime_utils import generate_dates
+
+REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(REPOSITORY_DIRECTORY / "edito" / "process"))
+
+import edito_job  # noqa: E402
+import edito_client  # noqa: E402
+import planning  # noqa: E402
+from edito_fakes import (  # noqa: E402
+    StubEdito,
+    StubS3,
+    launch_arguments,
+    merge_inputs_pass_the_job_runner,
+    plan_of,
+    run_launch,
+    simulate,
+)
+
+
+def test_start_dates_are_those_of_the_challengers():
+    assert list(planning.START_DATES) == [
+        date.strftime("%Y-%m-%d") for date in generate_dates("2024-01-03", "2024-12-25", 7)
+    ]
+
+
+def test_workflow_offers_every_challenger():
+    workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text())
+    options = workflow[True]["workflow_dispatch"]["inputs"]["challenger"]["options"]
+    assert options[0] == "glonet" and options[-1] == "all"
+    assert sorted(options[:-1]) == sorted(planning.available_challengers())
+
+
+def test_all_leaves_out_the_reference_rows():
+    names = [entry["challenger"] for entry in plan_of(challengers="all")]
+    assert "glonet" in names
+
+
+def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
+    (entry,) = plan_of()
+    shards = entry["jobs"]
+    assert [job["starts"] for job in shards] == [8] * 5 + [6, 6]
+    assert {job["inputs"]["MODE"] for job in shards} == {"shard"}
+    assert ",".join(job["inputs"]["START_DATES"] for job in shards) == ",".join(planning.START_DATES)
+    assert {job["inputs"]["LAGRANGIAN_SEEDING_START_DATE"] for job in shards} == {"2024-01-03"}
+    assert {job["inputs"]["LAST_START_DATE"] for job in shards} == {"2024-12-25"}
+    for job in shards:
+        inputs = job["inputs"]
+        assert inputs["SHARD_PREFIXES"].split(",") == [other["inputs"]["OUTPUT_PREFIX"] for other in shards]
+        assert inputs["MERGE_OUTPUT_PREFIX"] == f"{entry['prefix']}/merged"
+        assert inputs["COMPARE_WITH_MAIN"] == "true" and "MERGE_START_COUNT" not in inputs
+        assert "WAIT_FOR_SHARDS_HOURS" not in inputs and inputs["MAX_RUNTIME_HOURS"] == "12"
+
+
+@pytest.mark.parametrize(
+    "challenger, sizes",
+    [
+        ("glo12", [8] * 5 + [6, 6]),
+        ("wenhai", [2] * 26),
+        ("xihe", [2] * 26),
+        ("langya", [2] * 26),
+        ("glonet", [18, 18, 16]),
+        ("hclimrep", [12, 10, 10, 10, 10]),
+        ("glo12_1_degree", [6] * 8 + [4]),
+        ("glonet_1_degree", [18, 18, 16]),
+    ],
+)
+def test_auto_shards_last_about_an_hour(challenger, sizes):
+    (entry,) = plan_of(challengers=challenger)
+    assert [len(job["inputs"]["START_DATES"].split(",")) for job in entry["jobs"]] == sizes
+    assert all(size % 2 == 0 for size in sizes[:-1])
+    # Whole start date pairs: a pair of the slowest 1/12 degree challengers alone is 76 to 78 minutes.
+    assert max(sizes) * planning.minutes_per_start(challenger) <= 80
+
+
+def test_every_challenger_of_the_workflow_has_its_own_minutes_per_start():
+    workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github/workflows/evaluate-on-edito.yml").read_text())
+    options = workflow[True]["workflow_dispatch"]["inputs"]["challenger"]["options"]
+    assert {option for option in options if option != "all"} == set(planning.MINUTES_PER_START)
+    assert planning.minutes_per_start("unknown_model") == max(planning.MINUTES_PER_START.values())
+
+
+@pytest.mark.parametrize(
+    "challenger, measured_top", [("glo12", 8.0), ("langya", 39.0), ("wenhai", 38.0), ("xihe", 38.0), ("glonet", 2.5)]
+)
+def test_minutes_per_start_cover_the_t10_measured_range(challenger, measured_top):
+    assert planning.minutes_per_start(challenger) >= measured_top
+
+
+def test_the_runtime_guard_counts_setup_and_merge():
+    with pytest.raises(SystemExit):
+        plan_of(challengers="glonet", shards="1", max_runtime_hours="2.6")
+    (entry,) = plan_of(challengers="glonet", shards="1", max_runtime_hours="2.7")
+    assert len(entry["jobs"]) == 1
+
+
+def test_an_explicit_shard_count_overrides_auto():
+    (entry,) = plan_of(challengers="glonet", shards="2")
+    assert [job["starts"] for job in entry["jobs"]] == [26, 26]
+
+
+def test_a_quick_test_is_one_job_with_auto_shards_unless_a_start_pair_takes_an_hour():
+    for challenger in ("glo12", "glonet", "glo12_1_degree"):
+        (entry,) = plan_of(challengers=challenger, scope="quick")
+        assert [job["inputs"]["MODE"] for job in entry["jobs"]] == ["evaluate"]
+    # Two shards and a merge: the quick test of the slow challengers also runs the full-year path.
+    (entry,) = plan_of(challengers="wenhai", scope="quick")
+    assert [job["inputs"]["MODE"] for job in entry["jobs"]] == ["shard", "shard"]
+
+
+def test_a_quick_test_takes_the_first_four_start_dates():
+    (entry,) = plan_of(scope="quick", shards="2")
+    assert [job["inputs"].get("START_DATES") for job in entry["jobs"][:2]] == [
+        "2024-01-03,2024-01-10",
+        "2024-01-17,2024-01-24",
+    ]
+    assert entry["jobs"][0]["inputs"]["LAST_START_DATE"] == "2024-01-24"
+    assert len(entry["jobs"]) == 2 and entry["jobs"][-1]["inputs"]["MERGE_START_COUNT"] == "4"
+
+
+def test_a_one_degree_challenger_runs_in_one_job():
+    (entry,) = plan_of(challengers="glonet_1_degree", scope="quick")
+    (job,) = entry["jobs"]
+    assert (job["inputs"]["MODE"], job["inputs"]["START_COUNT"]) == ("evaluate", "4")
+
+
+@pytest.mark.parametrize("prefix", ["public/x", "dev/../public", ""])
+def test_outputs_stay_under_dev(prefix):
+    with pytest.raises(SystemExit):
+        plan_of(output_prefix=prefix)
+
+
+def test_a_long_challenger_name_keeps_the_run_id():
+    first = planning.service_name("ob-", "x" * 80, "123-1", "s1")
+    second = planning.service_name("ob-", "x" * 80, "123-2", "s1")
+    assert first != second and first.endswith("-123-1-s1") and len(first) <= edito_job.MAX_SERVICE_NAME_LENGTH
+
+
+def test_every_job_reads_the_mld_store_and_runs_the_launched_commit():
+    (entry,) = planning.plan(launch_arguments(challengers="glonet", scope="quick", commit="abc123"))
+    inputs = entry["jobs"][0]["inputs"]
+    assert inputs["OCEANBENCH_MLD_STORE"] == planning.DEFAULT_MLD_STORE and inputs["OCEANBENCH_MLD_STORE_VERIFY"] == "1"
+    assert inputs["COMMIT"] == "abc123" and entry["jobs"][0]["branch"] == "b"
+
+
+def test_the_mld_store_is_a_launch_setting():
+    (entry,) = planning.plan(launch_arguments(challengers="glonet", scope="quick", mld_store="s3://b/other"))
+    assert entry["jobs"][0]["inputs"]["OCEANBENCH_MLD_STORE"] == "s3://b/other"
+    (entry,) = planning.plan(launch_arguments(challengers="glonet", scope="quick", mld_store=""))
+    assert "OCEANBENCH_MLD_STORE" not in entry["jobs"][0]["inputs"]
+    workflow = (REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text()
+    inputs = yaml.safe_load(workflow)[True]["workflow_dispatch"]["inputs"]
+    assert inputs["mld_store"]["default"] == planning.DEFAULT_MLD_STORE and "--mld-store" in workflow
+
+
+def test_a_relaunch_takes_a_new_name_within_the_length_limit():
+    name = planning.service_name("ob-", "x" * 80, "12", "merge")
+    retried = planning._retry_name({"name": planning._retry_name({"name": name}, 1)}, 2)
+    assert retried.endswith("-r2") and "-r1" not in retried and len(retried) <= edito_job.MAX_SERVICE_NAME_LENGTH
+
+
+def test_all_launches_every_job_beyond_the_free_quota_and_succeeds(monkeypatch):
+    s3 = StubS3()
+    launched = run_launch(monkeypatch, StubEdito(quota=(64.0, 512.0)), s3)
+    planned = planning.plan(launch_arguments())
+    assert launched == [job["name"] for entry in planned for job in entry["jobs"]]
+    assert len(launched) * edito_client.JOB_CPU_COUNT > 64
+    assert all(key.endswith(("_LAUNCH_CLAIM", "_services.json", "_planned.json")) for key in s3.objects)
+
+
+def test_a_twelfth_degree_year_in_one_job_is_refused():
+    with pytest.raises(SystemExit, match="choose more shards"):
+        plan_of(challengers="langya", shards="1")
+
+
+@pytest.mark.parametrize("prefix", ["ob_", "1ob-", "a-very-long-prefix-"])
+def test_job_prefix_is_validated(prefix):
+    assert planning.job_prefix(" OB- ") == "ob-"
+    with pytest.raises(SystemExit):
+        planning.job_prefix(prefix)
+
+
+def test_a_heartbeat_older_than_the_launch_is_not_this_attempt():
+    s3 = StubS3({"p/_SHARD_HEARTBEAT": b"{}"}, {"p/_SHARD_HEARTBEAT": 100.0})
+    assert edito_job.dead_shard_reason(s3, planning.BUCKET, "p", now=200.0, launched_at=150.0) == ""
+
+
+def test_the_merge_job_inputs_match_the_merge_of_the_last_shard():
+    import job_runner
+
+    (entry,) = plan_of(challengers="glo12", shards="2", scope="quick")
+    shard_inputs = entry["jobs"][0]["inputs"]
+    environment = {**shard_inputs, "AWS_S3_ENDPOINT": "s3.example.org", "AWS_ACCESS_KEY_ID": "key"}
+    from_shard = job_runner.merge_settings(job_runner.settings_from_environment(environment))
+    resumed = merge_inputs_pass_the_job_runner(planning.merge_job_inputs(shard_inputs))
+    assert resumed.start_count == from_shard.start_count and resumed.start_dates == from_shard.start_dates
+    assert (resumed.output_prefix, resumed.shard_prefixes) == (from_shard.output_prefix, from_shard.shard_prefixes)
+
+
+def test_retries_of_long_names_do_not_collide():
+    names = {
+        planning._retry_name({"name": "x", "name_parts": ["ob-", "y" * 80, run_id, "s1"]}, 1)
+        for run_id in ("123-1", "123-2")
+    }
+    assert len(names) == 2 and all(name.endswith("-s1-r1") for name in names)
+    assert all(len(name) <= edito_job.MAX_SERVICE_NAME_LENGTH for name in names)
+
+
+def test_friendly_name_names_the_launcher():
+    assert planning.friendly_name("ob-glonet-3-1-s2", "Murkyy") == "ob-glonet-3-1-s2 by Murkyy"
+    assert planning.friendly_name("ob-glonet-3-1-s2", "a b<script>") == "ob-glonet-3-1-s2 by abscript"
+    assert planning.friendly_name("ob-glonet-3-1-s2", "") == "ob-glonet-3-1-s2"
+
+
+def test_a_region_reaches_every_job_and_gets_its_own_prefix():
+    for region, folder in (("global", "dev/benchmark/test/glonet"), ("ibi", "dev/benchmark/test/ibi/glonet")):
+        planned = planning.plan(launch_arguments(challengers="glonet", evaluation_region=region))
+        assert planned[0]["prefix"] == folder
+        jobs = planned[0]["jobs"]
+        assert len(jobs) > 1 and all(job["inputs"]["REGION"] == region for job in jobs)
+        assert all(job["inputs"]["OUTPUT_PREFIX"].startswith(folder + "/shards/") for job in jobs)
+        assert jobs[0]["inputs"]["MERGE_OUTPUT_PREFIX"] == folder + "/merged"
+
+
+def test_every_job_is_told_its_own_name(monkeypatch):
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_ENDPOINT", "COPERNICUSMARINE_SERVICE_USERNAME"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "x")
+    body = planning.launch_body("ob-a-r1", {"MODE": "shard"}, "https://x/repo.git", "b")
+    inputs = {item["name"]: item["value"] for item in body["options"]["processInputs"]}
+    assert inputs == {"MODE": "shard", "JOB_NAME": "ob-a-r1"}
+    assert body["options"]["catalogType"] == "Process"
+
+
+def test_a_truncated_retry_name_is_still_an_earlier_attempt():
+    parts = ["ob-", "glo12_persistence_1_degree", "20260101123456-7", "s3"]
+    first = planning.service_name(*parts)
+    retry = planning._retry_name({"name": first, "name_parts": parts}, 1)
+    assert len(retry) == edito_job.MAX_SERVICE_NAME_LENGTH and first[:-3] != retry[:-6]
+    assert edito_job._earlier_attempt(first, retry)
+    assert not edito_job._earlier_attempt(first.replace("-s3", "-s4"), retry)
+    assert not edito_job._earlier_attempt("ob-glonet-20260101123456-7-s3", retry)
+
+
+def test_the_launch_start_dates_are_those_of_the_challengers():
+    from oceanbench.core.challenger_datasets import _default_first_day_datetimes
+
+    assert planning.START_DATES == tuple(date.strftime("%Y-%m-%d") for date in _default_first_day_datetimes())
+
+
+def test_two_runs_of_every_challenger_share_the_quota_and_end_within_the_deadline():
+    jobs = sum(len(entry["jobs"]) for entry in planning.plan(launch_arguments()))
+    ended, history = simulate({"first": (jobs, 0), "second": (jobs, 3)})
+    assert set(ended) == {"first", "second"} and max(ended.values()) < 48 * 6
+    # Once both wait, neither runs with less than a third of the quota nor goes a whole job length with nothing live.
+    both = range(12, min(ended.values()) - 6)
+    assert all(min(history["first"][step], history["second"][step]) >= 17 // 3 for step in both)
+    for name in ("first", "second"):
+        idle = [step for step in range(3, ended[name]) if history[name][step] == 0]
+        assert len(idle) <= 6

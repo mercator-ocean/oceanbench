@@ -1,0 +1,295 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+"""The summaries and reports of a run: launch summary, report action, failures, watch summary."""
+
+import argparse
+import os
+import re
+import sys
+import time
+
+from edito_job import (
+    COMPARISON_FILE_NAME,
+    FAILED_MARKER,
+    MERGE_FAILED,
+    NOT_COMPARED,
+    dead_shard_reason,
+    s3_client,
+)
+from edito_client import (
+    LIVE_STATES,
+    Edito,
+    on_github,
+    read_service_state,
+    without_secrets,
+)
+from planning import (
+    BUCKET,
+    dev_prefix,
+    starts_label,
+)
+from run_state import (
+    PLANNED_FILE_NAME,
+    QUOTA_REFUSED,
+    WAITING,
+    job_trace,
+    list_keys,
+    marker_text,
+    merge_to_resume,
+    read_manifests,
+    run_state,
+    stopped_at_time_limit,
+    unfinished_jobs,
+)
+from job_launch import (
+    STATE_LABELS,
+)
+
+
+# Lines of the log tail of a failed shard or merge written to the summary and the log.
+FAILURE_LOG_LINES = 20
+CODE_FENCE = "`" * 3
+
+
+def _write_summary(text: str) -> None:
+    print(text)
+    summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
+    if summary_file:
+        with open(summary_file, "a", encoding="utf-8") as file:
+            file.write(text)
+
+
+def write_launch_summary(arguments, challengers, launched, refused) -> None:
+    lines = [
+        "## Evaluate on EDITO",
+        "",
+        f"Branch `{arguments.branch}`, project `{arguments.project}`, bucket `{BUCKET}`.",
+        "",
+        "| Challenger | Service | Mode | Start dates | State | Output prefix |",
+        "|---|---|---|---|---|---|",
+    ]
+    for challenger, job in launched:
+        inputs = job["inputs"]
+        state = job.get("state", "not checked")
+        lines.append(
+            f"| {challenger} | `{job['name']}` | {inputs['MODE']} | {starts_label(inputs)} "
+            f"| {STATE_LABELS.get(state, state)} | `s3://{BUCKET}/{inputs['OUTPUT_PREFIX']}/` |"
+        )
+    for challenger, reason in refused:
+        lines.append(f"| {challenger} | not launched: {reason} | | | | |")
+    waiting = [job["name"] for _, job in launched if job.get("state") in ("queued", QUOTA_REFUSED, WAITING)]
+    if waiting:
+        lines += [
+            "",
+            f"**{len(waiting)} job(s) wait for the project quota.** The launch starts only the jobs that fit in the"
+            " room free in the project quota (other people's jobs count); the watch launches the others as room frees,"
+            " sharing it evenly with the other runs that wait.",
+        ]
+    lines += [
+        "",
+        "The scores file and `comparison-with-main.md` of each challenger end up under"
+        " `<output prefix>/<challenger>/merged/`.",
+        f"Once the jobs are done, run this workflow with action `report` and output prefix `{arguments.output_prefix}`"
+        " to gather the comparisons with main, then with action `cleanup` to delete the services that succeeded.",
+    ]
+    _write_summary("\n".join(lines) + "\n")
+
+
+def report(arguments: argparse.Namespace) -> None:
+    """Gather the comparisons with main written under the output prefix into the step summary, and list the jobs
+    and merges that resume would launch again. The bucket is listed once."""
+    base = dev_prefix(arguments.output_prefix)
+    client = s3_client()
+    listing = list_keys(client, base)
+    keys = sorted(key for key in listing if key.endswith(f"/merged/{COMPARISON_FILE_NAME}"))
+    sections = [client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode() for key in keys]
+    header = f"## Evaluate on EDITO: comparison with main\n\n`s3://{BUCKET}/{base}/`, {len(keys)} challengers done.\n\n"
+    failed = sorted(key for key in listing if key.endswith("/" + FAILED_MARKER))
+    if failed:
+        timed_out = [key for key in failed if stopped_at_time_limit(client, key)]
+        header += "Failed shards: " + ", ".join(f"`{key}`" for key in failed) + "\n\n"
+        if timed_out:
+            header += (
+                "**Timed out at MAX_RUNTIME_HOURS** (not an evaluation failure, not relaunched at the same size): "
+                + ", ".join(f"`{key}`" for key in timed_out)
+                + ". timeout: rerun with more shards.\n\n"
+            )
+    not_compared = [key for key, section in zip(keys, sections) if NOT_COMPARED in section]
+    if not_compared:
+        header += (
+            f"**{NOT_COMPARED}** (no published scores of main found): "
+            + ", ".join(f"`{key.split('/merged/')[0]}`" for key in not_compared)
+            + "\n\n"
+        )
+    manifests = read_manifests(client, listing)
+    edito = (
+        Edito(arguments.project, arguments.region) if manifests or f"{base}/{PLANNED_FILE_NAME}" in listing else None
+    )
+    now = time.time()
+    dead, beating_late, merges, relaunches, waiting = [], [], [], [], []
+    for key, manifest, launched_at in manifests:
+        relaunches += [f"`{job['name']}` {len(job['dead_names'])}" for job in manifest["jobs"] if job["dead_names"]]
+        for job in unfinished_jobs(listing, manifest):
+            if job.get("state") == WAITING:
+                waiting.append(f"`{job['name']}`")
+                continue
+            state = read_service_state(edito, job["name"])
+            if state not in LIVE_STATES:
+                trace = job_trace(client, job)
+                dead.append(f"`{job['name']}` (service {state}, no success object" + (f"; {trace})" if trace else ")"))
+            elif state == "running" and job["inputs"].get("MODE") == "shard":
+                reason = dead_shard_reason(client, BUCKET, job["inputs"]["OUTPUT_PREFIX"], now, launched_at)
+                if reason:
+                    beating_late.append(f"`{job['name']}` ({reason})")
+        merge = merge_to_resume(listing, client, manifest, key)
+        if merge:
+            merges.append(f"`{key.rsplit('/', 1)[0]}` ({merge})")
+    if dead:
+        header += (
+            "Jobs that ended without success: "
+            + ", ".join(dead)
+            + f". Run action `resume` with output prefix `{base}`: it launches them again now, even while their"
+            " siblings run.\n\n"
+        )
+    if beating_late:
+        header += (
+            "Running pods with a stopped heartbeat: "
+            + ", ".join(beating_late)
+            + ". Resume never touches a pending or running pod; delete the service on EDITO to have resume launch"
+            " it again.\n\n"
+        )
+    if waiting:
+        header += "Jobs waiting for room in the project quota (the watch launches them): " + ", ".join(waiting) + "\n\n"
+    failures = failure_sections(failure_details(client, listing))
+    if failures:
+        header += "\n".join(failures) + "\n\n"
+    if relaunches:
+        header += "Relaunches per job (at start or by resume): " + ", ".join(relaunches) + "\n\n"
+    if merges:
+        header += (
+            "Merges to run again: "
+            + ", ".join(merges)
+            + f". Run action `resume` with output prefix `{base}`: it launches a `MODE=merge` job.\n\n"
+        )
+    rows, state = run_state(client, edito, base) if edito is not None else ([], "empty")
+    _write_summary(header + _report_state(rows, state) + "\n".join(sections))
+    ending = REPORT_ENDINGS[state]
+    if state == "ended" or (state == "empty" and not keys):
+        sys.exit(ending)
+    print(ending)
+
+
+REPORT_ENDINGS = {
+    "merged": "Every challenger has merged: the comparisons with main are below.",
+    "open": "The run is still in progress: the table says what is merged and what still runs. Run `report` again"
+    " once the watch has ended.",
+    "ended": "The run has ended, but not every challenger merged: see the table and the failures. Action `resume`"
+    " relaunches by hand the jobs the watch gave up or that failed.",
+    "empty": "No run under this output prefix (no `_services.json`): check the output prefix, or the launch log.",
+}
+
+
+def _report_state(rows: list[tuple[str, str, str]], state: str) -> str:
+    """The state of the run for the report: one line, then each challenger with its state (``run_state``)."""
+    table = ["| Challenger | State | Results |", "|---|---|---|"] if rows else []
+    table += [f"| `{challenger}` | {text} | `{path}` |" for challenger, text, path in rows]
+    return "\n".join([REPORT_ENDINGS[state], "", *table, "", ""])
+
+
+def failure_details(client, listing: dict[str, float]) -> list[dict]:
+    """Each failed shard or merge of the listing: its challenger, its shard (``merge`` for a merge), the step it
+    failed in, its marker message and the last ``FAILURE_LOG_LINES`` lines of its latest log tail, lines that may hold
+    a secret hidden."""
+    details = []
+    for key in sorted(listing):
+        folder = key.rsplit("/", 1)[0]
+        if key.endswith("/" + FAILED_MARKER) and "/shards/" in folder:
+            challenger, shard, logs = folder.split("/shards/")[0], folder.rsplit("/", 1)[1], f"{folder}/diagnostics/"
+        elif key.endswith("/" + MERGE_FAILED):
+            challenger, shard, logs = folder, "merge", f"{folder}/"
+        else:
+            continue
+        message = marker_text(client, key)
+        step = re.search(r"failed in stage (.+?):", message)
+        tails = [tail for tail in listing if tail.startswith(logs) and tail.endswith("/log-tail.txt")]
+        lines: list[str] = []
+        if tails:
+            latest = max(tails, key=lambda tail: listing[tail])
+            try:
+                text = client.get_object(Bucket=BUCKET, Key=latest)["Body"].read().decode(errors="replace")
+                lines = text.splitlines()[-FAILURE_LOG_LINES:]
+            except Exception as error:  # noqa: BLE001 (the marker is reported without its log)
+                lines = [f"log tail not read: {type(error).__name__}"]
+        details.append(
+            {
+                "key": key,
+                "challenger": challenger.rsplit("/", 1)[-1],
+                "shard": shard,
+                "step": step.group(1) if step else "unknown",
+                "message": without_secrets([message])[0] if message else "marker unread",
+                "log": without_secrets(lines),
+            }
+        )
+    return details
+
+
+def failure_sections(details: list[dict]) -> list[str]:
+    """Markdown lines that show each failure of ``failure_details``."""
+    lines = []
+    for detail in details:
+        log = [line.replace(CODE_FENCE, "' ' '") for line in detail["log"]] or ["no log tail in diagnostics/"]
+        lines += [
+            "",
+            f"**{detail['challenger']} {detail['shard']} failed** in step `{detail['step']}`: {detail['message']}",
+            "",
+            CODE_FENCE + "text",
+            *log,
+            CODE_FENCE,
+        ]
+    return ["", "### Failures", *lines] if lines else []
+
+
+_REPORTED_FAILURES: set[str] = set()
+
+
+def report_failures(client, listing: dict[str, float]) -> None:
+    """Print each failure of the listing to the log once per process, as an error annotation on GitHub."""
+    for detail in failure_details(client, listing):
+        if detail["key"] in _REPORTED_FAILURES:
+            continue
+        _REPORTED_FAILURES.add(detail["key"])
+        title = f"{detail['challenger']} {detail['shard']} failed in step {detail['step']}: {detail['message']}"
+        print(f"::error::{title}" if on_github() else f"error: {title}", flush=True)
+        print("\n".join(f"    {line}" for line in detail["log"]), flush=True)
+
+
+WATCH_ENDINGS = {
+    "merged": "Every challenger has merged.",
+    "ended": "The run has ended, but not every challenger merged: see the table. Action `resume` relaunches by hand"
+    " the jobs the watch gave up or that failed.",
+    "empty": "No run under this output prefix (no `_services.json`): check the output prefix, or the launch log.",
+    "deadline": "The run is past its deadline (first launch plus deadline_hours, 48 h by default, plus 1 h) with jobs"
+    " unfinished: see the table. To go on, run action `watch` on this output prefix with a larger deadline_hours.",
+    "handover": "This part of the watch reached its time: the next part goes on.",
+    "time": "The last part of the watch reached its time with jobs unfinished: run action `watch` on this output"
+    " prefix to go on.",
+}
+
+
+def watch_summary(base: str, rows: list[tuple[str, str, str]], ending: str, failures: list[str] = ()) -> None:
+    lines = [
+        "## Evaluate on EDITO: watch",
+        "",
+        WATCH_ENDINGS[ending],
+        "",
+        "| Challenger | State | Results |",
+        "|---|---|---|",
+        *(f"| `{challenger}` | {state} | `{path}` |" for challenger, state, path in rows),
+        *failures,
+        "",
+        f"Action `report` with output prefix `{base}` gathers the comparisons with main; `cleanup` then deletes the"
+        " services.",
+    ]
+    _write_summary("\n".join(lines) + "\n")

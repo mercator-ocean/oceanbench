@@ -249,7 +249,7 @@ def test_upload_sends_every_file_of_a_directory(monkeypatch, tmp_path):
         (results / relative).parent.mkdir(parents=True, exist_ok=True)
         (results / relative).write_text("{}")
     uploaded = []
-    monkeypatch.setattr(edito_job, "_s3_client", lambda: None)
+    monkeypatch.setattr(edito_job, "s3_client", lambda: None)
     monkeypatch.setattr(edito_job, "_upload_one", lambda client, bucket, path, key: uploaded.append(key))
     edito_job.upload("bucket", "dev/run", [str(results)])
     assert sorted(uploaded) == [
@@ -543,7 +543,7 @@ def test_a_dead_shard_has_a_stale_heartbeat_or_none_long_after_its_launch():
 def test_a_marker_key_is_matched_exactly():
     bucket = _MarkerBucket()
     bucket.objects["p/s1/_SHARD_DONE.tmp"] = _at(0)
-    assert not edito_job._key_exists(bucket, "b", "p/s1/_SHARD_DONE")
+    assert not edito_job.key_exists(bucket, "b", "p/s1/_SHARD_DONE")
 
 
 def test_a_quick_test_comparison_says_it_is_not_comparable():

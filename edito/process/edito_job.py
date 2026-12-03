@@ -89,7 +89,7 @@ def _shared_s3_client_module():
     return module
 
 
-def _s3_client():
+def s3_client():
     return _shared_s3_client_module().s3_client(max_pool_connections=UPLOAD_THREADS)
 
 
@@ -119,7 +119,7 @@ def _existing_keys(client, bucket: str, prefix: str) -> list[str]:
 
 def check_destination(bucket: str, prefix: str, overwrite: bool) -> None:
     """Fail when the destination prefix already holds objects and overwriting is not allowed."""
-    existing_keys = _existing_keys(_s3_client(), bucket, prefix)
+    existing_keys = _existing_keys(s3_client(), bucket, prefix)
     if existing_keys and not overwrite:
         print(
             f"Destination s3://{bucket}/{prefix}/ is not empty (for example {existing_keys[0]})."
@@ -142,7 +142,7 @@ def _upload_one(client, bucket: str, local_path: Path, key: str) -> None:
 
 def upload(bucket: str, prefix: str, sources: list[str]) -> None:
     """Upload files and directories under the prefix."""
-    client = _s3_client()
+    client = s3_client()
     prefix = _normalized_prefix(prefix)
     missing = [source for source in sources if not Path(source).exists()]
     if missing:
@@ -161,7 +161,7 @@ def upload(bucket: str, prefix: str, sources: list[str]) -> None:
 
 def download_shard(bucket: str, prefix: str, destination: Path) -> None:
     """Fetch what the merge needs of a shard uploaded under ``prefix``; folder placeholder keys are skipped."""
-    client = _s3_client()
+    client = s3_client()
     prefix = _normalized_prefix(prefix) + "/"
     keys = [
         entry["Key"]
@@ -184,7 +184,7 @@ def download_shard(bucket: str, prefix: str, destination: Path) -> None:
     print(f"Downloaded {len(keys)} files of s3://{bucket}/{prefix} to {destination}")
 
 
-def _cgroup_cpu_limit() -> float | None:
+def cgroup_cpu_limit() -> float | None:
     cgroup_v2_file = Path("/sys/fs/cgroup/cpu.max")
     if cgroup_v2_file.exists():
         quota, period = cgroup_v2_file.read_text().split()[:2]
@@ -198,7 +198,7 @@ def _cgroup_cpu_limit() -> float | None:
 
 def cpu_limit() -> None:
     """Print the usable CPU count: the cgroup quota, else the CPUs this process may run on."""
-    limit = _cgroup_cpu_limit()
+    limit = cgroup_cpu_limit()
     affinity = len(os.sched_getaffinity(0))
     print(math.ceil(min(limit, affinity)) if limit else affinity)
 
@@ -250,7 +250,7 @@ def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bo
     """Write a small JSON object at ``prefix/name``: the last shard job reads these markers of its siblings."""
     body = json.dumps({"status": name, "message": message}) + "\n"
     key = f"{_normalized_prefix(prefix)}/{name}"
-    _s3_client().put_object(Bucket=bucket, Key=key, Body=body.encode(), ContentType="application/json")
+    s3_client().put_object(Bucket=bucket, Key=key, Body=body.encode(), ContentType="application/json")
     if not quiet:
         print(f"Marker s3://{bucket}/{key} written", flush=True)
 
@@ -339,10 +339,10 @@ def clear_shard_output(bucket: str, prefix: str, job_name: str = "") -> None:
             " dev/<run>/<challenger>/shards/shard-<n> folder. This output prefix is not one: launch the run under dev/"
             " (as the workflow does), or delete the shard folder by hand before relaunching it"
         )
-    client = _s3_client()
-    if _key_exists(client, bucket, f"{prefix}/{DONE_MARKER}"):
+    client = s3_client()
+    if key_exists(client, bucket, f"{prefix}/{DONE_MARKER}"):
         sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: this shard is already done")
-    heartbeat = _last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
+    heartbeat = last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
     if heartbeat is not None and time.time() - heartbeat < 2 * HEARTBEAT_MINUTES * 60:
         body = client.get_object(Bucket=bucket, Key=f"{prefix}/{HEARTBEAT_MARKER}")["Body"].read()
         try:
@@ -365,7 +365,7 @@ def clear_shard_output(bucket: str, prefix: str, job_name: str = "") -> None:
         print(f"Deleted {len(keys)} objects of a previous attempt under s3://{bucket}/{prefix}/")
 
 
-def _last_modified(client, bucket: str, key: str) -> float | None:
+def last_modified(client, bucket: str, key: str) -> float | None:
     """The modification time (epoch seconds) of the object ``key`` itself, None when it does not exist."""
     response = client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1)
     return next(
@@ -373,14 +373,14 @@ def _last_modified(client, bucket: str, key: str) -> float | None:
     )
 
 
-def _key_exists(client, bucket: str, key: str) -> bool:
-    return _last_modified(client, bucket, key) is not None
+def key_exists(client, bucket: str, key: str) -> bool:
+    return last_modified(client, bucket, key) is not None
 
 
 def dead_shard_reason(client, bucket: str, prefix: str, now: float, launched_at: float) -> str:
     """Why a shard without a done or failed marker looks dead, or an empty string while it may still run or wait for
     quota: a heartbeat older than ``STALE_HEARTBEAT_MINUTES``, or none ``NO_HEARTBEAT_HOURS`` after its launch."""
-    heartbeat = _last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
+    heartbeat = last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
     # A heartbeat older than the launch was left by an earlier attempt: it says nothing of this one.
     if heartbeat is not None and heartbeat < launched_at:
         heartbeat = None
@@ -397,9 +397,9 @@ def shard_states(client, bucket: str, prefixes: list[str]) -> dict[str, str]:
     """``done``, ``failed`` or ``running`` for each shard prefix, from its markers."""
     states = {}
     for prefix in map(_normalized_prefix, prefixes):
-        if _key_exists(client, bucket, f"{prefix}/{FAILED_MARKER}"):
+        if key_exists(client, bucket, f"{prefix}/{FAILED_MARKER}"):
             states[prefix] = "failed"
-        elif _key_exists(client, bucket, f"{prefix}/{DONE_MARKER}"):
+        elif key_exists(client, bucket, f"{prefix}/{DONE_MARKER}"):
             states[prefix] = "done"
         else:
             states[prefix] = "running"
@@ -418,7 +418,7 @@ def shard_commits(client, bucket: str, prefixes: list[str]) -> dict[str, str]:
 def claim_once(client, bucket: str, key: str, owner: str) -> bool:
     """Write ``key`` only if it does not exist yet (``If-None-Match: *``): True for the one caller that wrote it. The
     listing before covers a store that would ignore the condition."""
-    if _key_exists(client, bucket, key):
+    if key_exists(client, bucket, key):
         return False
     try:
         client.put_object(Bucket=bucket, Key=key, Body=f"{owner}\n".encode(), IfNoneMatch="*")

@@ -36,7 +36,7 @@ def test_the_mixed_layer_depth_store_client_retries_with_the_shared_config() -> 
 
 
 def test_the_edito_job_client_retries_with_the_shared_config() -> None:
-    _assert_shared_retry_config(edito_job._s3_client(), edito_job.UPLOAD_THREADS)
+    _assert_shared_retry_config(edito_job.s3_client(), edito_job.UPLOAD_THREADS)
 
 
 def test_the_scores_upload_uses_the_shared_client(monkeypatch, tmp_path) -> None:

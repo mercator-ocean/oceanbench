@@ -470,7 +470,7 @@ def _log_oceanbench() -> None:
 
 
 def _log_resources(work_directory: Path) -> None:
-    usable = edito_job._cgroup_cpu_limit() or os.cpu_count()
+    usable = edito_job.cgroup_cpu_limit() or os.cpu_count()
     log(
         f"usable CPUs: {usable}; memory in use: {memory_monitor.gigabytes(memory_monitor.read_sample().usage_bytes)};"
         f" free disk in {work_directory}: {_free_disk(work_directory)}"
@@ -579,7 +579,7 @@ def upload_diagnostics(
     )
     tail = sys.stdout.text() if isinstance(sys.stdout, LogTail) else ""
     edito_job.put_diagnostics(
-        client or edito_job._s3_client(),
+        client or edito_job.s3_client(),
         settings.output_bucket,
         settings.output_prefix,
         settings.job_name or "job",
@@ -652,7 +652,7 @@ def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environm
         with clock.stage("check S3 destination"):
             edito_job.check_destination(settings.output_bucket, settings.output_prefix, settings.overwrite)
     if settings.mode == "merge":
-        commits = edito_job.shard_commits(edito_job._s3_client(), settings.output_bucket, list(settings.shard_prefixes))
+        commits = edito_job.shard_commits(edito_job.s3_client(), settings.output_bucket, list(settings.shard_prefixes))
         _require(len(set(commits.values())) <= 1, f"the shards were built from different commits: {commits}")
     if settings.mode == "shard" and settings.output_bucket:
         edito_job.clear_shard_output(settings.output_bucket, settings.output_prefix, settings.job_name)
@@ -693,7 +693,7 @@ def merge_if_last(settings: JobSettings, paths: JobPaths, clock: StageClock, env
     several finish together, the conditional write of ``_MERGE_CLAIM`` lets exactly one merge. A failed sibling means
     no merge. A failed merge writes ``_MERGE_FAILED`` next to the claim; ``MODE=merge`` by hand retries it.
     """
-    client = client or edito_job._s3_client()
+    client = client or edito_job.s3_client()
     with clock.stage("check sibling shards"):
         states = edito_job.shard_states(client, settings.output_bucket, list(settings.shard_prefixes))
         failed = [prefix for prefix, state in states.items() if state == "failed"]

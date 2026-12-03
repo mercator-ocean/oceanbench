@@ -1,0 +1,600 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+"""The watch of a run and the resume action: one pass relaunches dead jobs, launches merges and waiting jobs,
+and deletes the services of finished jobs, under a lease of the output prefix."""
+
+import argparse
+import calendar
+import json
+import os
+import sys
+import time
+
+from edito_job import (
+    COMPARISON_FILE_NAME,
+    MERGE_CLAIM,
+    MERGE_FAILED,
+    SETUP_FAILURE,
+    STALE_HEARTBEAT_MINUTES,
+    TIMEOUT_FAILURE,
+    heartbeat_prefix,
+    key_exists,
+    s3_client,
+)
+from edito_client import (
+    DELETED,
+    LIVE_STATES,
+    Edito,
+    PassView,
+    delete_service,
+    mask,
+    pass_events,
+    read_service_state,
+    warn,
+)
+from planning import (
+    BUCKET,
+    dev_prefix,
+    merge_job_inputs,
+    service_name,
+)
+from run_state import (
+    MAX_START_RELAUNCHES,
+    MAX_WATCH_RELAUNCHES,
+    NOT_PUT,
+    QUOTA_EXPIRED_REASON,
+    UNKNOWN,
+    WAITING,
+    attempt_launched_at,
+    attempt_started,
+    attempts_spent,
+    budget_spent,
+    current_attempt_state,
+    dead_without_pod,
+    failed_marker_key,
+    has_failed_shard,
+    job_trace,
+    list_keys,
+    marker_text,
+    merge_to_resume,
+    post_waiting,
+    read_manifests,
+    run_state,
+    setup_stop,
+    shard_failed,
+    unfinished_jobs,
+)
+from job_launch import (
+    put_job,
+    relaunch_job,
+    room_now,
+    save_events,
+    start_with_retries,
+    wave_pause,
+)
+from report import (
+    WATCH_ENDINGS,
+    failure_details,
+    failure_sections,
+    report_failures,
+    watch_summary,
+)
+
+
+# The run deadline when deadline_hours is not given: first launch plus this, plus 1 h. It is separate from the
+# per-job time limit (max_runtime_hours, 12 h when empty), so queues for quota leave room to relaunch.
+DEFAULT_DEADLINE_HOURS = 48.0
+# Wait before re-reading a lease just written, so that of two watchers writing it at once only the last one holds it.
+LEASE_SETTLE_SECONDS = 2.0
+# The watch runs a resume pass this often until every challenger has merged or the run is past its runtime.
+WATCH_INTERVAL_MINUTES = 10.0
+WATCH_LEASE_FILE_NAME = "_WATCH_LEASE"
+# A watch pass starts only if this margin plus --max-start-minutes is left before --for-minutes ends.
+WATCH_MARGIN_MINUTES = 5.0
+# A pass deletes the service of a finished job this long after its success object, so that the last upload of its
+# diagnostics, which follows the results, is not cut. Kubernetes counts a finished pod in the quota until then.
+SERVICE_DELETE_GRACE_MINUTES = 3.0
+
+
+def _went_stale(client, job: dict) -> bool:
+    """Whether the heartbeat history of the current attempt shows that it started computing and then stopped beating
+    for ``STALE_HEARTBEAT_MINUTES``: positive evidence that no pod of it still computes."""
+    folder = heartbeat_prefix(job["inputs"].get("MODE", ""), job["inputs"]["OUTPUT_PREFIX"])
+    key = f"{folder}/diagnostics/{job['name']}/heartbeat.txt"
+    try:
+        lines = client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode(errors="replace").splitlines()
+        when = calendar.timegm(time.strptime(lines[-1].split("\t")[0], "%Y-%m-%dT%H:%M:%SZ"))
+    except Exception:  # noqa: BLE001 (no history read: no evidence)
+        return False
+    return time.time() - when > STALE_HEARTBEAT_MINUTES * 60
+
+
+def _delete_old(edito, client, job: dict, state: str) -> bool:
+    """Delete the service of the current attempt before its job is relaunched under the next name; whether the
+    relaunch may go ahead. A name EDITO refused never existed. When the delete fails, the relaunch goes ahead only for
+    a service whose pod ended (failed, succeeded, gone), or one that cannot be read whose heartbeat history shows it
+    started and went stale; otherwise the job waits for a later pass, so two pods never write the same prefix."""
+    if job.get("state") in NOT_PUT:
+        return True
+    name = job["name"]
+    try:
+        status = delete_service(edito, name)
+    except Exception as error:  # noqa: BLE001 (reported below)
+        status = type(error).__name__
+    if status in DELETED:
+        return True
+    if state in ("failed", "succeeded", "missing"):
+        warn(f"{name}: old service not deleted ({status}); its pod ended, relaunched under the next name")
+        return True
+    if state == "unread" and _went_stale(client, job):
+        warn(f"{name}: unreadable service not deleted ({status}); its heartbeat went stale, relaunched")
+        return True
+    warn(f"{name}: old service not deleted ({status}); not relaunched in this pass")
+    return False
+
+
+def _claim_holder(client, key: str) -> str:
+    try:
+        return client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode(errors="replace").strip().strip("/")
+    except Exception:  # noqa: BLE001 (unread: the holder is unknown)
+        return ""
+
+
+def service_to_delete(client, listing: dict[str, float], manifest_key: str, manifest: dict, job: dict) -> str:
+    """Why the service of the current attempt of a job can be deleted now, or '' while it may still compute.
+
+    A job that failed for good (``shard_failed``, its marker written by this attempt: it uploads its diagnostics
+    before), or whose success object is ``SERVICE_DELETE_GRACE_MINUTES`` old. A done shard may still merge in its own
+    pod, so it goes only once the challenger merged or its merge ended, another shard holds the merge claim, or no
+    claim came ``STALE_HEARTBEAT_MINUTES`` after its done marker (it checked its siblings and stopped)."""
+    if job.get("state") in NOT_PUT or job.get("service_deleted") == job["name"]:
+        return ""
+    now = time.time()
+    failed_key = failed_marker_key(job)
+    failed_at = listing.get(failed_key) if failed_key else None
+    if failed_at is not None and failed_at >= attempt_launched_at(job, manifest) and shard_failed(listing, job, client):
+        return "failed for good"
+    done_at = listing.get(job["success_key"])
+    if done_at is None or now - done_at < 60 * SERVICE_DELETE_GRACE_MINUTES:
+        return ""
+    if job["inputs"].get("MODE") != "shard":
+        return "finished"
+    challenger = manifest_key.rsplit("/", 1)[0]
+    if f"{challenger}/merged/{COMPARISON_FILE_NAME}" in listing or f"{challenger}/{MERGE_FAILED}" in listing:
+        return "done, its challenger merged or the merge ended"
+    claim = f"{challenger}/{MERGE_CLAIM}"
+    if claim in listing:
+        holder = _claim_holder(client, claim)
+        return "done, another shard merges" if holder and holder != job["inputs"]["OUTPUT_PREFIX"].strip("/") else ""
+    return "done, no merge in its pod" if now - done_at >= 60 * STALE_HEARTBEAT_MINUTES else ""
+
+
+def _delete_finished_services(client, edito, events, listing, manifests, save) -> None:
+    """Delete the service of each job that finished or failed for good, after saving its events, and record it in the
+    manifest (``service_deleted``): Kubernetes counts its pod in the project quota until its service is deleted.
+    ``cleanup`` stays the safety net at the end of the run."""
+    ready = [
+        (key, manifest, job, why)
+        for key, manifest, _launched_at in manifests
+        for job in manifest["jobs"]
+        for why in [service_to_delete(client, listing, key, manifest, job)]
+        if why
+    ]
+    save_events(client, events, [job for _key, _manifest, job, _why in ready])
+    for key, manifest, job, why in ready:
+        name = job["name"]
+        try:
+            status = delete_service(edito, name)
+        except Exception as error:  # noqa: BLE001 (tried again on the next pass)
+            status = type(error).__name__
+        if status in DELETED:
+            job["service_deleted"] = name
+            save(key, manifest)
+            print(f"{name}: {why}, service deleted after its events were saved")
+        else:
+            warn(f"{name}: {why}, service not deleted ({status}); the next pass tries again")
+
+
+def resume(arguments: argparse.Namespace) -> None:
+    """Launch again, under a new name recorded in the manifest and with OVERWRITE=true, every job with no success
+    object whose service has ended or is gone, even while its siblings run, and a stalled or failed merge as a
+    ``MODE=merge`` job once every shard is done and nothing of the challenger is live. A pending or running pod is
+    never relaunched, whatever its heartbeat, so two pods never write the same prefix.
+
+    Relaunching one shard beside live siblings is safe for the merge: the merge claim is taken only when every shard
+    is done, so the shard that finishes last, the relaunched one or a sibling, merges."""
+    base = dev_prefix(arguments.output_prefix)
+    client = s3_client()
+    edito = Edito(arguments.project, arguments.region)
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
+        mask(os.environ.get(name, ""))
+    owner = _watcher_id()
+    if not _take_lease(client, base, owner, 60 * (float(getattr(arguments, "max_start_minutes", 45)) + 10)):
+        sys.exit(f"Another watch or resume acts on {base}/ (lease {WATCH_LEASE_FILE_NAME}): not resumed")
+    try:
+        failures = _resume_pass(arguments, client, PassView(edito), base)
+    finally:
+        _release_lease(client, base, owner)
+    if failures:
+        sys.exit("Jobs that did not start:\n" + "\n".join(failures))
+
+
+def _resume_pass(
+    arguments: argparse.Namespace,
+    client,
+    edito,
+    base: str,
+    watch_cap: int | None = None,
+    start_cap: int = MAX_START_RELAUNCHES,
+) -> list[str]:
+    """One resume over the output prefix; the jobs that did not start.
+
+    With ``watch_cap`` (the watch), a job whose attempts started computing is relaunched at most ``watch_cap`` times
+    by the watch, one whose attempts died before starting at most ``start_cap`` times, and a job that failed inside
+    the evaluation (failed marker) is reported, not relaunched. The pass first reads every job, then launches as many
+    as the free room of the project quota holds (``jobs_to_launch``): dead jobs first, then merges, then the jobs
+    waiting for room in their order. A launch left out for lack of room costs no budget and waits for a later pass.
+    Each manifest is written right after each launch, so an error in the middle of the pass loses no name."""
+    listing = list_keys(client, base)
+    relaunched: list[dict] = []
+    touched: dict[str, dict] = {}
+
+    def save(manifest_key: str, manifest: dict) -> None:
+        touched[manifest_key] = manifest
+        client.put_object(Bucket=BUCKET, Key=manifest_key, Body=json.dumps(manifest, indent=2).encode())
+
+    def save_manifests() -> None:
+        for manifest_key, manifest in touched.items():
+            client.put_object(Bucket=BUCKET, Key=manifest_key, Body=json.dumps(manifest, indent=2).encode())
+
+    events = pass_events(edito)
+    report_failures(client, listing)
+    try:
+        manifests = read_manifests(client, listing)
+        _delete_finished_services(client, edito, events, listing, manifests, save)
+        dead, merges, waiting, watched, own_live = [], [], [], [], 0
+        for key, manifest, _launched_at in manifests:
+            queued = False
+            doomed = watch_cap is not None and has_failed_shard(client, listing, manifest)
+            for job in unfinished_jobs(listing, manifest):
+                if job.get("state") == WAITING:
+                    if doomed:
+                        print(f"{job['name']}: not launched, a shard of its challenger failed for good")
+                    else:
+                        waiting.append((key, manifest, job))
+                    continue
+                watched.append(job)
+                action = _dead_job_action(client, edito, events, listing, key, manifest, job, watch_cap, start_cap)
+                if action is None:
+                    own_live += 1
+                elif action:
+                    dead.append(action)
+                    queued = True
+            merge = None if queued else _merge_action(client, edito, listing, key, manifest, watch_cap)
+            if merge:
+                merges.append(merge)
+        save_events(client, events, watched)
+        actions = [
+            *dead,
+            *merges,
+            *(_waiting_action(edito, key, manifest, job) for key, manifest, job in waiting),
+        ]
+        room = room_now(edito, client, base, len(actions), own_live) if actions else 0
+        launched = 0
+        for action in actions:
+            if launched >= room:
+                break
+            wave_pause(arguments, len(relaunched))
+            job = action(save)
+            if job is not None:
+                launched += 1
+                if job.get("state") not in NOT_PUT:
+                    relaunched.append(job)
+        if launched < len(actions):
+            print(f"{len(actions) - launched} launch(es) left for a later pass: no room in the project quota")
+        post_waiting(client, base, sum(1 for _key, _manifest, job in waiting if job.get("state") == WAITING))
+        # The watch relaunches a job that died at start on its next pass, from its own budget: here it only checks.
+        start_arguments = (
+            arguments if watch_cap is None else argparse.Namespace(**{**vars(arguments), "max_relaunches": "0"})
+        )
+        failures = (
+            start_with_retries(edito, relaunched, start_arguments, save_manifests, client=client) if relaunched else []
+        )
+    finally:
+        save_manifests()
+    print(f"{len(relaunched)} job(s) launched under {base}/")
+    return failures
+
+
+def _dead_job_action(client, edito, events, listing, key: str, manifest: dict, job: dict, watch_cap, start_cap: int):
+    """None while the job is live, False when it is left alone (finished, failed for good, given up), else the action
+    that relaunches it: it takes ``save`` and returns the job, or None when the old service could not be deleted."""
+    state = observed = current_attempt_state(edito, job)
+    free = False
+    if state in ("pending", "unread"):
+        reason = dead_without_pod(edito, client, job, events, state, manifest)
+        if reason:
+            free = reason.endswith(QUOTA_EXPIRED_REASON)
+            print(f"{job['name']}: {reason}, " + ("relaunched without using its budget" if free else "counted as dead"))
+            state = "gone"
+    if state in LIVE_STATES:
+        print(f"{job['name']}: {state}, left alone")
+        return None
+    # The listing is from the start of the pass: a job may have finished since; its relaunch would clear it.
+    if key_exists(client, BUCKET, job["success_key"]):
+        print(f"{job['name']}: finished since the listing, left alone")
+        return False
+    trace = job_trace(client, job)
+    if trace:
+        print(f"{job['name']}: {trace}")
+    failed_key = failed_marker_key(job)
+    message = marker_text(client, failed_key) if failed_key in listing else ""
+    if message.startswith(TIMEOUT_FAILURE):
+        warn(f"{job['name']}: timeout: rerun with more shards (stopped at MAX_RUNTIME_HOURS), not relaunched")
+        return False
+    if watch_cap is not None and shard_failed(listing, job, client):
+        stop = setup_stop(message, job.get("setup_failures", [])) if message.startswith(SETUP_FAILURE) else ""
+        warn(f"{job['name']}: {stop or 'failed inside the evaluation (failed marker)'}, not relaunched")
+        return False
+    started = attempt_started(client, job, manifest)
+    spent = ""
+    if watch_cap is not None:
+        # A free relaunch skips the start and watch budgets, never the cap on attempts in all.
+        spent = attempts_spent(job) if free else budget_spent(client, job, manifest, watch_cap, start_cap)
+    if spent:
+        warn(f"{job['name']}: ended without success, given up {spent}" + (f"; {trace}" if trace else ""))
+        return False
+
+    def relaunch(save) -> dict | None:
+        if not _delete_old(edito, client, job, observed):
+            return None
+        if message.startswith(SETUP_FAILURE):
+            job["setup_failures"] = [*job.get("setup_failures", []), message]
+        if job["inputs"].get("MODE") == "merge" and failed_key in listing:
+            # A stale merge failed marker would end the run while the relaunched merge computes.
+            client.delete_object(Bucket=BUCKET, Key=failed_key)
+        try:
+            if relaunch_job(edito, job) and watch_cap is not None and not free:
+                field = "watch_relaunches" if started else "start_relaunches"
+                job[field] = job.get(field, 0) + 1
+        finally:
+            save(key, manifest)
+        return job
+
+    return relaunch
+
+
+def _merge_action(client, edito, listing, key: str, manifest: dict, watch_cap):
+    """The action that launches a ``MODE=merge`` job for a stalled or failed merge (``merge_to_resume``), or None."""
+    why = merge_to_resume(listing, client, manifest, key)
+    challenger = key.rsplit("/", 1)[0]
+    if why == "timeout":
+        warn(f"{challenger}: timeout: rerun with more shards (the merge stopped at MAX_RUNTIME_HOURS)")
+        return None
+    if why == "failed" and watch_cap is not None:
+        message = marker_text(client, f"{challenger}/{MERGE_FAILED}")
+        stop = setup_stop(message, manifest.get("merge_setup_failures", []))
+        detail = stop if message.startswith(SETUP_FAILURE) else "the merge failed (failed marker)"
+        warn(f"{challenger}: {detail}, not relaunched by the watch")
+        return None
+    if not why:
+        return None
+    if key_exists(client, BUCKET, f"{challenger}/merged/{COMPARISON_FILE_NAME}"):
+        print(f"{challenger}: merged since the listing, left alone")
+        return None
+
+    def launch_merge(save) -> dict:
+        if why == "setup":
+            message = marker_text(client, f"{challenger}/{MERGE_FAILED}")
+            manifest["merge_setup_failures"] = [*manifest.get("merge_setup_failures", []), message]
+        if why in ("failed", "setup"):
+            client.delete_object(Bucket=BUCKET, Key=f"{challenger}/{MERGE_FAILED}")
+        shard = next(job for job in manifest["jobs"] if job["inputs"].get("MODE") == "shard")
+        prefix, name, run_id, _suffix = shard.get("name_parts") or ["", "", "", ""]
+        merge = {
+            **{field: shard[field] for field in ("repository", "branch") if field in shard},
+            "name": (
+                service_name(prefix, name, run_id, "merge") if prefix else shard["name"].rsplit("-", 1)[0] + "-merge"
+            ),
+            "name_parts": [prefix, name, run_id, "merge"] if prefix else [],
+            "dead_names": [],
+            "inputs": merge_job_inputs(shard["inputs"]),
+            "success_key": f"{challenger}/merged/{COMPARISON_FILE_NAME}",
+            "launched_at": time.time(),
+        }
+        print(f"{challenger}: merge {why}, launching {merge['name']}")
+        manifest["jobs"].append(merge)
+        try:
+            put_job(edito, merge)
+        finally:
+            save(key, manifest)
+        return merge
+
+    return launch_merge
+
+
+def _waiting_action(edito, key: str, manifest: dict, job: dict):
+    """The action that launches, for the first time, a job that waited for room."""
+
+    def launch_waiting(save) -> dict:
+        print(f"{job['name']}: room in the project quota, launching it")
+        # A PUT that raises may still have created the service: counted as an attempt that exists.
+        job["state"] = UNKNOWN
+        job["launched_at"] = time.time()
+        try:
+            put_job(edito, job)
+        finally:
+            save(key, manifest)
+        return job
+
+    return launch_waiting
+
+
+def _run_deadline(client, base: str, deadline_hours: str | float = "") -> float | None:
+    """The time after which the watch stops: the first launch of the run plus ``deadline_hours`` (else
+    ``DEFAULT_DEADLINE_HOURS``) and one hour; None with no manifest. The per-job time limit does not set it."""
+    manifests = read_manifests(client, list_keys(client, base))
+    if not manifests:
+        return None
+    first = min(float(manifest.get("launched_at") or launched_at) for _key, manifest, launched_at in manifests)
+    hours = float(deadline_hours) if deadline_hours else DEFAULT_DEADLINE_HOURS
+    return first + 3600 * (hours + 1)
+
+
+def _watcher_id() -> str:
+    """The parts of one GitHub run share their id, so a later part takes over the lease of an earlier one."""
+    run = os.environ.get("GITHUB_RUN_ID")
+    return f"github-{run}" if run else f"local-{os.getpid()}-{time.time():.0f}"
+
+
+def _precondition_failed(error: Exception) -> bool:
+    """Whether a put failed because its condition did not hold (another writer was first), not because the store
+    does not support the condition."""
+    code = str(getattr(error, "response", {}).get("Error", {}).get("Code", ""))
+    return code in ("PreconditionFailed", "412", "ConditionalRequestConflict", "409")
+
+
+def _take_lease(client, base: str, owner: str, seconds: float) -> bool:
+    """Take or renew the lease of the output prefix: only the holder relaunches jobs there. The lease records its
+    owner and expiry; a lease held by another watcher is taken only once expired. It relies on no conditional
+    delete: an expired lease is overwritten, with ``If-None-Match: *`` after a delete when the store supports it,
+    with a plain put otherwise, and the watcher holds the lease only if a read after ``LEASE_SETTLE_SECONDS`` still
+    shows it as owner. Two watchers racing on an expired lease end with one owner (the last write), and an expired
+    lease can always be taken, so no lease is held forever."""
+    key = f"{base}/{WATCH_LEASE_FILE_NAME}"
+    body = json.dumps({"owner": owner, "expires": time.time() + seconds}).encode()
+    lease = _read_lease(client, key)
+    if lease and lease.get("owner") != owner and float(lease.get("expires", 0)) > time.time():
+        return False
+    if lease and lease.get("owner") != owner:
+        try:
+            client.delete_object(Bucket=BUCKET, Key=key)
+        except Exception:  # noqa: BLE001 (already gone, or replaced: the put below settles it)
+            pass
+    if lease and lease.get("owner") == owner:
+        client.put_object(Bucket=BUCKET, Key=key, Body=body)
+        return True
+    try:
+        client.put_object(Bucket=BUCKET, Key=key, Body=body, IfNoneMatch="*")
+    except Exception as error:  # noqa: BLE001
+        if _precondition_failed(error):
+            return False
+        # The store does not support the condition: plain put, then the read below decides.
+        client.put_object(Bucket=BUCKET, Key=key, Body=body)
+    if LEASE_SETTLE_SECONDS:
+        time.sleep(LEASE_SETTLE_SECONDS)
+    current = _read_lease(client, key)
+    return bool(current) and current.get("owner") == owner
+
+
+def _read_lease(client, key: str) -> dict | None:
+    try:
+        return json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
+    except Exception:  # noqa: BLE001 (no lease, or unreadable: treated as free)
+        return None
+
+
+def _release_lease(client, base: str, owner: str) -> None:
+    key = f"{base}/{WATCH_LEASE_FILE_NAME}"
+    try:
+        if json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read()).get("owner") == owner:
+            client.delete_object(Bucket=BUCKET, Key=key)
+    except Exception as error:  # noqa: BLE001 (the lease expires by itself)
+        # No lease left (expired and taken over, or deleted): nothing to release.
+        code = ((getattr(error, "response", None) or {}).get("Error") or {}).get("Code", "")
+        if code in ("NoSuchKey", "404") or type(error).__name__ == "NoSuchKey":
+            return
+        print(f"lease not released: {error}")
+
+
+def _final_sweep(client, edito, base: str) -> None:
+    """At the end of a watch (merged, ended or past its deadline), delete the service of every job whose pod is
+    neither pending nor running, after saving its events: no later pass deletes it. A live pod is kept."""
+    existing = {service.get("id") for service in edito.services()}
+    listing = list_keys(client, base)
+    events = pass_events(edito)
+    for key, manifest, _launched_at in read_manifests(client, listing):
+        ended = [
+            job
+            for job in manifest["jobs"]
+            if job["name"] in existing
+            and job.get("service_deleted") != job["name"]
+            and read_service_state(edito, job["name"]) not in LIVE_STATES
+        ]
+        if not ended:
+            continue
+        save_events(client, events, ended)
+        for job in ended:
+            try:
+                status = delete_service(edito, job["name"])
+            except Exception as error:  # noqa: BLE001 (cleanup stays the safety net)
+                status = type(error).__name__
+            if status in DELETED:
+                job["service_deleted"] = job["name"]
+                print(f"{job['name']}: ended with the run, service deleted after its events were saved")
+            else:
+                warn(f"{job['name']}: service not deleted at the end of the watch ({status})")
+        client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(manifest, indent=2).encode())
+
+
+def watch(arguments: argparse.Namespace) -> None:
+    """Run a resume pass every few minutes, while holding the lease of the prefix, until every challenger has
+    merged, the run has ended or is past its deadline, or this call has run ``--for-minutes``. EDITO and S3 errors
+    only skip a pass. Ends with an error unless every challenger merged, or unless this part hands over to the next
+    one (``--part`` below ``--parts``). Writes the state of each challenger to the summary."""
+    base = dev_prefix(arguments.output_prefix)
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
+        mask(os.environ.get(name, ""))
+    interval, budget = 60 * float(arguments.interval_minutes), 60 * float(arguments.for_minutes)
+    # A pass may take the start check and its PUTs: start one only if it ends before --for-minutes.
+    pass_seconds = 60 * (float(arguments.max_start_minutes) + WATCH_MARGIN_MINUTES)
+    stop = time.monotonic() + budget
+    cap = int(getattr(arguments, "watch_relaunches", MAX_WATCH_RELAUNCHES))
+    start_cap = int(getattr(arguments, "start_relaunches", MAX_START_RELAUNCHES))
+    owner = _watcher_id()
+    client, edito, deadline, rows, state, ending = None, None, None, [], "open", None
+    while ending is None:
+        try:
+            client = client or s3_client()
+            edito = edito or Edito(arguments.project, arguments.region)
+            deadline = deadline or _run_deadline(client, base, getattr(arguments, "deadline_hours", ""))
+            view = PassView(edito)
+            rows, state = run_state(client, view, base, cap, start_cap)
+            if state != "open":
+                ending = state
+            elif time.time() > deadline:
+                ending = "deadline"
+            elif stop - time.monotonic() < pass_seconds:
+                pass
+            elif _take_lease(client, base, owner, interval + pass_seconds):
+                failures = _resume_pass(arguments, client, view, base, watch_cap=cap, start_cap=start_cap)
+                if failures:
+                    warn("not started yet, the next pass checks them again: " + "; ".join(failures))
+            else:
+                warn(f"another watcher holds the lease of {base}/: this pass does nothing")
+        except (Exception, SystemExit) as error:  # noqa: BLE001 (a transient EDITO or S3 error only skips a pass)
+            warn(f"watch pass skipped: {type(error).__name__}: {error}")
+        if ending is None and stop - time.monotonic() < max(interval, pass_seconds):
+            ending = "handover" if int(arguments.part) < int(arguments.parts) else "time"
+        if ending is None:
+            time.sleep(interval)
+    failures = []
+    if client is not None and edito is not None and ending in ("merged", "ended", "deadline"):
+        try:
+            _final_sweep(client, edito, base)
+        except Exception as error:  # noqa: BLE001 (cleanup stays the safety net)
+            warn(f"services left at the end not deleted: {type(error).__name__}: {error}")
+    if client is not None:
+        _release_lease(client, base, owner)
+        if ending != "handover":
+            post_waiting(client, base, 0)
+        try:
+            failures = failure_sections(failure_details(client, list_keys(client, base)))
+        except Exception as error:  # noqa: BLE001 (the table is written without them)
+            warn(f"failures not read: {type(error).__name__}")
+    watch_summary(base, rows, ending, failures)
+    print(f"watch: {WATCH_ENDINGS[ending]}")
+    if ending not in ("merged", "handover"):
+        sys.exit(WATCH_ENDINGS[ending])
