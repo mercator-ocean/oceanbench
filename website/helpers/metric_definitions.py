@@ -54,7 +54,7 @@ CONTROLLED_METRICS = {suffix: _controlled_metrics(suffix) for suffix, _ in _CONT
 DIAGNOSTIC_FIELDS = [
     ("width", "smoothing_width_km", "Fitted smoothing width", "km"),
     ("slope", "smoothing_slope", "Fitted anomaly slope", "1"),
-    ("activity", "activity", "Activity (forecast variability \u00f7 observed; 1 = right, below 1 = too smooth)", "1"),
+    ("activity", "activity", "Activity (forecast variability \u00f7 observed, indicative)", "1"),
 ]
 
 # Each controlled metric key with its diagnostic metric keys by row field.
