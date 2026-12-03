@@ -1312,6 +1312,11 @@ class _UnreadEdito(_PutEdito):
         return super().call(method, path, *args, **kw)
 
 
+def _shard_2_deletions(edito, entry) -> list[str]:
+    """The services a pass deleted, but shard 1: done long ago with no merge claim, its service is deleted too."""
+    return [deleted for deleted in edito.deleted if entry["jobs"][0]["name"] not in deleted]
+
+
 @pytest.mark.parametrize("delete_status", [200, 404])
 def test_an_unreadable_dead_shard_is_deleted_and_relaunched(monkeypatch, delete_status):
     now = launch.time.time()
@@ -1319,7 +1324,8 @@ def test_an_unreadable_dead_shard_is_deleted_and_relaunched(monkeypatch, delete_
     name = entry["jobs"][1]["name"]
     edito = _UnreadEdito(delete_status=delete_status)
     _pass(monkeypatch, s3, edito)
-    assert edito.put_names == [f"{name}-r1"] and len(edito.deleted) == 1 and name in edito.deleted[0]
+    assert edito.put_names == [f"{name}-r1"] and _shard_2_deletions(edito, entry) == [edito.deleted[-1]]
+    assert name in edito.deleted[-1]
 
 
 @pytest.mark.parametrize("history_age, relaunched", [(None, False), (10, False), (120, True)])
@@ -1341,7 +1347,9 @@ def test_a_dead_podless_shard_is_deleted_before_its_relaunch(monkeypatch):
     entry, s3, manifest_key = _resume_bucket(now)
     edito = _PodlessEdito(minutes=launch.NO_POD_DEAD_MINUTES + 30)
     _pass(monkeypatch, s3, edito)
-    assert edito.deleted == [entry["jobs"][1]["name"]] and edito.put_names == [entry["jobs"][1]["name"] + "-r1"]
+    assert _shard_2_deletions(edito, entry) == [entry["jobs"][1]["name"]] and edito.put_names == [
+        entry["jobs"][1]["name"] + "-r1"
+    ]
 
 
 @pytest.mark.parametrize("case", ["young", "recent output", "fresh heartbeat"])
@@ -1360,7 +1368,7 @@ def test_an_unreadable_shard_that_may_live_is_left_alone(monkeypatch, case):
         s3.times[f"{prefix}/_SHARD_HEARTBEAT"] = now - 5 * 60
     edito = _UnreadEdito()
     _pass(monkeypatch, s3, edito)
-    assert edito.put_names == [] and edito.deleted == []
+    assert edito.put_names == [] and _shard_2_deletions(edito, entry) == []
     assert launch.run_state(s3, edito, "dev/benchmark/test")[1] == "open"
 
 
@@ -2160,3 +2168,115 @@ def test_the_start_check_saves_the_events_of_a_job_that_died_before_its_relaunch
         f"t1\tPod/{name}-ab1cd\tFailedMount\tkube-root-ca.crt not registered",
         f"t2\tJob/{name}\tBackoffLimitExceeded\tJob has reached the backoff limit",
     ]
+
+
+class _EventsEdito(_PutEdito):
+    """EDITO with an event stream; records the order of the events read and the DELETE calls."""
+
+    def __init__(self, events=(), **kwargs):
+        super().__init__(**kwargs)
+        self._events, self.calls = list(events), []
+
+    def events(self, seconds):
+        self.calls.append("events")
+        return list(self._events)
+
+    def call(self, method, path, body=None):
+        if method == "DELETE":
+            self.calls.append("delete")
+        return super().call(method, path, body)
+
+
+def _done_shard_1(s3, entry, minutes_ago, now):
+    done = f"{entry['jobs'][0]['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"
+    s3.times[done] = now - minutes_ago * 60
+
+
+def test_a_done_shard_keeps_its_service_within_the_grace(monkeypatch):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    _done_shard_1(s3, entry, launch.SERVICE_DELETE_GRACE_MINUTES / 2, now)
+    s3.objects[f"{entry['prefix']}/merged/{launch.COMPARISON_FILE_NAME}"] = b"x"
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito)
+    assert entry["jobs"][0]["name"] not in edito.deleted
+
+
+@pytest.mark.parametrize("marker", [f"merged/{launch.COMPARISON_FILE_NAME}", launch.MERGE_FAILED])
+def test_a_done_shard_is_deleted_once_its_challenger_merged_or_the_merge_ended(monkeypatch, marker):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    _done_shard_1(s3, entry, 10, now)
+    s3.objects[f"{entry['prefix']}/{marker}"] = b"{}"
+    name = entry["jobs"][0]["name"]
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito)
+    assert edito.deleted.count(name) == 1
+    assert launch.read_manifest(s3, manifest_key)["jobs"][0]["service_deleted"] == name
+    _pass(monkeypatch, s3, edito)
+    assert edito.deleted.count(name) == 1
+
+
+@pytest.mark.parametrize("holder, deleted", [(1, False), (2, True)])
+def test_a_done_shard_holding_the_merge_claim_keeps_its_service(monkeypatch, holder, deleted):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    _done_shard_1(s3, entry, launch.STALE_HEARTBEAT_MINUTES + 10, now)
+    prefix = entry["jobs"][holder - 1]["inputs"]["OUTPUT_PREFIX"].strip("/")
+    s3.objects[f"{entry['prefix']}/{launch.MERGE_CLAIM}"] = f"{prefix}\n".encode()
+    s3.times[f"{entry['prefix']}/{launch.MERGE_CLAIM}"] = now - 60
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito)
+    assert (entry["jobs"][0]["name"] in edito.deleted) == deleted
+
+
+@pytest.mark.parametrize("minutes_ago, deleted", [(10, False), (launch.STALE_HEARTBEAT_MINUTES + 10, True)])
+def test_a_done_shard_with_no_merge_claim_is_deleted_once_it_stopped(monkeypatch, minutes_ago, deleted):
+    now = launch.time.time()
+    entry, s3, _ = _resume_bucket(now)
+    _done_shard_1(s3, entry, minutes_ago, now)
+    edito = _PutEdito()
+    _pass(monkeypatch, s3, edito)
+    assert (entry["jobs"][0]["name"] in edito.deleted) == deleted
+
+
+def test_a_shard_failed_for_good_is_deleted_after_its_events_and_ends_the_run(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    shard_1, shard_2 = entry["jobs"]
+    s3.times[f"{shard_1['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = now - 60
+    failed = f"{shard_2['inputs']['OUTPUT_PREFIX']}/_SHARD_FAILED"
+    s3.objects[failed] = json.dumps({"message": "failed in stage compute: ValueError"}).encode()
+    s3.times[failed] = now - 60
+    edito = _EventsEdito(events=[_quota_event(shard_2["name"])], services=[shard_2["name"]], states={})
+    _pass(monkeypatch, s3, edito)
+    assert edito.deleted == [shard_2["name"]] and edito.calls[:2] == ["events", "delete"]
+    folder = f"{shard_2['inputs']['OUTPUT_PREFIX']}/diagnostics/{shard_2['name']}/events.txt"
+    assert "exceeded quota" in s3.objects[folder].decode()
+    assert launch.read_manifest(s3, manifest_key)["jobs"][1]["service_deleted"] == shard_2["name"]
+    assert edito.put_names == []
+    s3.times[f"{shard_1['inputs']['OUTPUT_PREFIX']}/_SHARD_DONE"] = now - 3600
+    assert launch.run_state(s3, edito, "dev/benchmark/test")[1] == "ended"
+
+
+def test_a_failed_marker_from_an_earlier_attempt_does_not_delete_the_current_one(monkeypatch):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    manifest = launch.read_manifest(s3, manifest_key)
+    manifest["jobs"][1]["launched_at"] = now - 10 * 60
+    s3.objects[manifest_key] = launch.json.dumps(manifest).encode()
+    failed = f"{entry['jobs'][1]['inputs']['OUTPUT_PREFIX']}/_SHARD_FAILED"
+    s3.objects[failed], s3.times[failed] = b"{}", now - 3600
+    edito = _PutEdito(services=[entry["jobs"][1]["name"]])
+    _pass(monkeypatch, s3, edito)
+    assert entry["jobs"][1]["name"] not in edito.deleted
+
+
+def test_the_room_comes_from_the_quota_usage_finished_pods_included():
+    quota = {
+        "spec": {"requests.cpu": "128", "requests.memory": "512Gi", "count/pods": "100"},
+        "usage": {"requests.cpu": "7900m", "requests.memory": "20Gi", "count/pods": "100"},
+    }
+    edito = launch.Edito.__new__(launch.Edito)
+    edito.call = lambda method, path, body=None: (200, quota)
+    assert edito.room()[1] == 0

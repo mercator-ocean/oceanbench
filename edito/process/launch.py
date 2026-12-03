@@ -216,6 +216,9 @@ LIVE_STATES = ("pending", "running", "unread")
 # that died and whose pod and events Kubernetes has since removed (events last about 1 hour): Onyxia still lists it
 # as deployed, and its app GET lists no pod (``tasks`` empty) for running jobs too, so the heartbeat decides.
 NO_POD_DEAD_MINUTES = 45.0
+# A pass deletes the service of a finished job this long after its success object, so that the last upload of its
+# diagnostics, which follows the results, is not cut. Kubernetes counts a finished pod in the quota until then.
+SERVICE_DELETE_GRACE_MINUTES = 3.0
 # A job whose Kubernetes Job gave up while its pod still waited for the quota: it never ran, so its relaunch uses
 # no relaunch budget.
 QUOTA_EXPIRED = "quota expired"
@@ -1294,8 +1297,79 @@ def _delete_old(edito, client, job: dict, state: str) -> bool:
     return False
 
 
+def _job_state(edito, job: dict) -> str:
+    """The pod state of the current attempt; ``missing`` once a pass deleted its service (``service_deleted``)."""
+    return "missing" if job.get("service_deleted") == job["name"] else _state(edito, job["name"])
+
+
+def _claim_holder(client, key: str) -> str:
+    try:
+        return client.get_object(Bucket=BUCKET, Key=key)["Body"].read().decode(errors="replace").strip().strip("/")
+    except Exception:  # noqa: BLE001 (unread: the holder is unknown)
+        return ""
+
+
+def service_to_delete(client, listing: dict[str, float], manifest_key: str, manifest: dict, job: dict) -> str:
+    """Why the service of the current attempt of a job can be deleted now, or '' while it may still compute.
+
+    A job that failed for good (``_shard_failed``, its marker written by this attempt: it uploads its diagnostics
+    before), or whose success object is ``SERVICE_DELETE_GRACE_MINUTES`` old. A done shard may still merge in its own
+    pod, so it goes only once the challenger merged or its merge ended, another shard holds the merge claim, or no
+    claim came ``STALE_HEARTBEAT_MINUTES`` after its done marker (it checked its siblings and stopped)."""
+    if job.get("state") in NOT_PUT or job.get("service_deleted") == job["name"]:
+        return ""
+    now = time.time()
+    failed_key = _failed_key(job)
+    failed_at = listing.get(failed_key) if failed_key else None
+    if (
+        failed_at is not None
+        and failed_at >= _attempt_launched_at(job, manifest)
+        and _shard_failed(listing, job, client)
+    ):
+        return "failed for good"
+    done_at = listing.get(job["success_key"])
+    if done_at is None or now - done_at < 60 * SERVICE_DELETE_GRACE_MINUTES:
+        return ""
+    if job["inputs"].get("MODE") != "shard":
+        return "finished"
+    challenger = manifest_key.rsplit("/", 1)[0]
+    if f"{challenger}/merged/{COMPARISON_FILE_NAME}" in listing or f"{challenger}/{MERGE_FAILED}" in listing:
+        return "done, its challenger merged or the merge ended"
+    claim = f"{challenger}/{MERGE_CLAIM}"
+    if claim in listing:
+        holder = _claim_holder(client, claim)
+        return "done, another shard merges" if holder and holder != job["inputs"]["OUTPUT_PREFIX"].strip("/") else ""
+    return "done, no merge in its pod" if now - done_at >= 60 * STALE_HEARTBEAT_MINUTES else ""
+
+
+def _delete_finished_services(client, edito, events, listing, manifests, save) -> None:
+    """Delete the service of each job that finished or failed for good, after saving its events, and record it in the
+    manifest (``service_deleted``): Kubernetes counts its pod in the project quota until its service is deleted.
+    ``cleanup`` stays the safety net at the end of the run."""
+    ready = [
+        (key, manifest, job, why)
+        for key, manifest, _launched_at in manifests
+        for job in manifest["jobs"]
+        for why in [service_to_delete(client, listing, key, manifest, job)]
+        if why
+    ]
+    _save_events(client, events, [job for _key, _manifest, job, _why in ready])
+    for key, manifest, job, why in ready:
+        name = job["name"]
+        try:
+            status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
+        except Exception as error:  # noqa: BLE001 (tried again on the next pass)
+            status = type(error).__name__
+        if status in (200, 204, 404):
+            job["service_deleted"] = name
+            save(key, manifest)
+            print(f"{name}: {why}, service deleted after its events were saved")
+        else:
+            _warn(f"{name}: {why}, service not deleted ({status}); the next pass tries again")
+
+
 def _live(edito, client, job: dict, events, manifest: dict | None = None) -> bool:
-    state = _state(edito, job["name"])
+    state = _job_state(edito, job)
     return state == "running" or (
         state in ("pending", "unread") and not _dead_without_pod(edito, client, job, events, state, manifest)
     )
@@ -1660,8 +1734,10 @@ def _resume_pass(
     events = _pass_events(edito)
     _report_failures(client, listing)
     try:
+        manifests = _manifests(client, listing)
+        _delete_finished_services(client, edito, events, listing, manifests, save)
         dead, merges, waiting, watched, own_live = [], [], [], [], 0
-        for key, manifest, _launched_at in _manifests(client, listing):
+        for key, manifest, _launched_at in manifests:
             queued = False
             for job in _unfinished(listing, manifest):
                 if job.get("state") == WAITING:
@@ -1713,7 +1789,7 @@ def _resume_pass(
 def _dead_job_action(client, edito, events, listing, key: str, manifest: dict, job: dict, watch_cap, start_cap: int):
     """None while the job is live, False when it is left alone (finished, failed for good, given up), else the action
     that relaunches it: it takes ``save`` and returns the job, or None when the old service could not be deleted."""
-    state = observed = _state(edito, job["name"])
+    state = observed = _job_state(edito, job)
     free = False
     if state in ("pending", "unread"):
         reason = _dead_without_pod(edito, client, job, events, state, manifest)
