@@ -171,6 +171,10 @@ TARGET_SHARD_MINUTES = 60.0
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 QUOTA_REFUSED = "refused for the quota"
 LAUNCH_FAILED = "launch failed"
+# Edito.delete when Onyxia answers HTTP 200 but its helm uninstall failed.
+UNINSTALL_FAILED = "helm uninstall failed"
+# The statuses of a delete that removed the service, or found it gone.
+DELETED = (200, 204, 404)
 # The reference mixed layer depths of the full year, built once by a MODE=mld-store job: every job reads them, and
 # checks one date against a fresh computation (VERIFY), never writes them.
 DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
@@ -185,12 +189,15 @@ UNKNOWN = "unknown"
 WAITING = "waiting for room"
 # The states of a job that never reached EDITO.
 NOT_PUT = (QUOTA_REFUSED, LAUNCH_FAILED, WAITING)
+# A job whose PUT EDITO refused this many times for a reason other than the quota is given up.
+MAX_LAUNCH_FAILURES = 3
 # The watch runs a resume pass this often until every challenger has merged or the run is past its runtime.
 WATCH_INTERVAL_MINUTES = 10.0
 # Relaunches of one job by the watch, on top of those of the start check: a job hit hard at start still gets them.
 MAX_WATCH_RELAUNCHES = 4
 # Relaunches by the watch of a job whose attempt died before it started computing (no heartbeat since its launch):
-# EDITO-side failures (sandbox, mount, DNS, OutOfcpu on a new node) that cost nothing but a pod, so a larger budget,
+# EDITO-side failures (the repository clone failing on DNS on a node that just joined, OutOfcpu on a new node) that
+# cost nothing but a pod, so a budget of their own, apart from that of attempts that computed, larger and
 # bounded anyway by the run deadline.
 MAX_START_RELAUNCHES = 10
 # Relaunches of a job whose failed marker records a setup failure (network or S3 before the computation). The same
@@ -817,6 +824,7 @@ def _put_job(edito: Edito, job: dict) -> None:
     if status != 200:
         detail = (payload.get("detail") or payload.get("error") or "") if isinstance(payload, dict) else ""
         job["state"] = LAUNCH_FAILED
+        job["launch_failures"] = job.get("launch_failures", 0) + 1
         print(f"Launching {job['name']} failed with HTTP {status} {detail}", flush=True)
         return
     job.pop("state", None)
@@ -826,8 +834,8 @@ def _put_job(edito: Edito, job: dict) -> None:
 def _start_with_retries(
     edito: Edito, jobs: list[dict], arguments: argparse.Namespace, on_change=None, client=None
 ) -> list[str]:
-    """A pod can die before its process starts, for example when its kube-root-ca.crt mount fails about 14 s after
-    the start, often on a node that the cluster just added: launch such a job again under a new name.
+    """A pod can die before its process starts, mostly when its repository clone fails because DNS cannot resolve
+    github.com on a node that the cluster just added: launch such a job again under a new name.
 
     Such deaths come in bursts, so wait before each relaunch. All the checks and waits
     together stay within --max-start-minutes. The failed service stays on EDITO with its events. The job dicts are
@@ -860,7 +868,8 @@ def _start_with_retries(
             )
             break
         print(
-            f"{len(died)} job(s) died before their process started (the cause is in their events.txt):"
+            f"{len(died)} job(s) died before their process started (usually the repository clone failed at start:"
+            " DNS could not resolve github.com on a node that just joined; the events are in events.txt):"
             f" waiting {wait_minutes:g} min before relaunch {attempt} of {arguments.max_relaunches}",
             flush=True,
         )
@@ -868,11 +877,14 @@ def _start_with_retries(
         for index, job in enumerate(list(died)):
             original = job["name"]
             # Never two copies of a shard: the dead service goes first; a job whose deletion fails is not relaunched.
-            status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(original))
-            if status >= 300 and status != 404:
+            try:
+                status = _delete_service(edito, original)
+            except Exception as error:  # noqa: BLE001 (this job waits for the watch, the others go on)
+                status = type(error).__name__
+            if status not in DELETED:
                 job["state"] = UNKNOWN
                 died.remove(job)
-                _warn(f"{original}: deleting the dead service failed (HTTP {status}), so it is not relaunched")
+                _warn(f"{original}: deleting the dead service failed ({status}), so it is not relaunched")
                 continue
             print(f"{original} died before its process started: launching it again")
             _wave_pause(arguments, index)
@@ -1214,6 +1226,15 @@ def _unfinished(listing: dict[str, float], manifest: dict) -> list[dict]:
     return [job for job in manifest["jobs"] if job["success_key"] not in listing]
 
 
+def _delete_service(edito, name: str):
+    """Delete a service: its HTTP status, or ``UNINSTALL_FAILED`` when Onyxia answers 200 with ``success: false``
+    (its ``helm uninstall`` failed: the service may be gone from the listing while Kubernetes objects stay)."""
+    status, payload = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
+    if status == 200 and isinstance(payload, dict) and payload.get("success") is False:
+        return UNINSTALL_FAILED
+    return status
+
+
 def _state(edito, name: str) -> str:
     """The pod state of the service, or ``unread`` (counted as live) when EDITO cannot tell."""
     try:
@@ -1307,10 +1328,10 @@ def _delete_old(edito, client, job: dict, state: str) -> bool:
         return True
     name = job["name"]
     try:
-        status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
+        status = _delete_service(edito, name)
     except Exception as error:  # noqa: BLE001 (reported below)
         status = type(error).__name__
-    if status in (200, 204, 404):
+    if status in DELETED:
         return True
     if state in ("failed", "succeeded", "missing"):
         _warn(f"{name}: old service not deleted ({status}); its pod ended, relaunched under the next name")
@@ -1382,10 +1403,10 @@ def _delete_finished_services(client, edito, events, listing, manifests, save) -
     for key, manifest, job, why in ready:
         name = job["name"]
         try:
-            status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
+            status = _delete_service(edito, name)
         except Exception as error:  # noqa: BLE001 (tried again on the next pass)
             status = type(error).__name__
-        if status in (200, 204, 404):
+        if status in DELETED:
             job["service_deleted"] = name
             save(key, manifest)
             print(f"{name}: {why}, service deleted after its events were saved")
@@ -1401,6 +1422,8 @@ def _live(edito, client, job: dict, events, manifest: dict | None = None) -> boo
 
 
 def _attempts_spent(job: dict) -> str:
+    if job.get("state") == LAUNCH_FAILED and job.get("launch_failures", 0) >= MAX_LAUNCH_FAILURES:
+        return f"after {job['launch_failures']} launches refused by EDITO"
     attempts = len(job.get("dead_names", [])) + 1
     return f"after {attempts} attempts in all (cap {MAX_ATTEMPTS})" if attempts >= MAX_ATTEMPTS else ""
 
@@ -1764,9 +1787,13 @@ def _resume_pass(
         dead, merges, waiting, watched, own_live = [], [], [], [], 0
         for key, manifest, _launched_at in manifests:
             queued = False
+            doomed = watch_cap is not None and _has_failed_shard(client, listing, manifest)
             for job in _unfinished(listing, manifest):
                 if job.get("state") == WAITING:
-                    waiting.append((key, manifest, job))
+                    if doomed:
+                        print(f"{job['name']}: not launched, a shard of its challenger failed for good")
+                    else:
+                        waiting.append((key, manifest, job))
                     continue
                 watched.append(job)
                 action = _dead_job_action(client, edito, events, listing, key, manifest, job, watch_cap, start_cap)
@@ -1809,6 +1836,14 @@ def _resume_pass(
         save_manifests()
     print(f"{len(relaunched)} job(s) launched under {base}/")
     return failures
+
+
+def _has_failed_shard(client, listing, manifest: dict) -> bool:
+    """Whether a launched shard of the challenger failed for good: it can no longer merge."""
+    return any(
+        job["inputs"].get("MODE") == "shard" and job.get("state") != WAITING and _shard_failed(listing, job, client)
+        for job in _unfinished(listing, manifest)
+    )
 
 
 def _dead_job_action(client, edito, events, listing, key: str, manifest: dict, job: dict, watch_cap, start_cap: int):
@@ -1972,7 +2007,9 @@ def run_state(
             if reason
         ]
         spent_names = {job["name"] for job in unfinished if any(text.startswith(job["name"] + " (") for text in spent)}
-        ended = [*failed, *spent_names]
+        # A sharded challenger with a shard failed for good cannot merge: its waiting shards are never launched.
+        never = [job["name"] for job in waiting] if sharded and failed else []
+        ended = [*failed, *spent_names, *never]
         merge_failed = (
             sharded
             and not unfinished
@@ -2119,6 +2156,36 @@ def _release_lease(client, base: str, owner: str) -> None:
         print(f"lease not released: {error}")
 
 
+def _final_sweep(client, edito, base: str) -> None:
+    """At the end of a watch (merged, ended or past its deadline), delete the service of every job whose pod is
+    neither pending nor running, after saving its events: no later pass deletes it. A live pod is kept."""
+    existing = {service.get("id") for service in edito.services()}
+    listing = _list(client, base)
+    events = _pass_events(edito)
+    for key, manifest, _launched_at in _manifests(client, listing):
+        ended = [
+            job
+            for job in manifest["jobs"]
+            if job["name"] in existing
+            and job.get("service_deleted") != job["name"]
+            and _state(edito, job["name"]) not in LIVE_STATES
+        ]
+        if not ended:
+            continue
+        _save_events(client, events, ended)
+        for job in ended:
+            try:
+                status = _delete_service(edito, job["name"])
+            except Exception as error:  # noqa: BLE001 (cleanup stays the safety net)
+                status = type(error).__name__
+            if status in DELETED:
+                job["service_deleted"] = job["name"]
+                print(f"{job['name']}: ended with the run, service deleted after its events were saved")
+            else:
+                _warn(f"{job['name']}: service not deleted at the end of the watch ({status})")
+        client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(manifest, indent=2).encode())
+
+
 def watch(arguments: argparse.Namespace) -> None:
     """Run a resume pass every few minutes, while holding the lease of the prefix, until every challenger has
     merged, the run has ended or is past its deadline, or this call has run ``--for-minutes``. EDITO and S3 errors
@@ -2161,6 +2228,11 @@ def watch(arguments: argparse.Namespace) -> None:
         if ending is None:
             time.sleep(interval)
     failures = []
+    if client is not None and edito is not None and ending in ("merged", "ended", "deadline"):
+        try:
+            _final_sweep(client, edito, base)
+        except Exception as error:  # noqa: BLE001 (cleanup stays the safety net)
+            _warn(f"services left at the end not deleted: {type(error).__name__}: {error}")
     if client is not None:
         _release_lease(client, base, owner)
         if ending != "handover":
@@ -2177,12 +2249,19 @@ def watch(arguments: argparse.Namespace) -> None:
 
 def cleanup(arguments: argparse.Namespace) -> None:
     """Delete the services of a challenger once its merged comparison exists; keep every service otherwise, with
-    its logs. With ``cancelled`` (the run was cancelled), delete every service of the run, running or not."""
+    its logs. With ``cancelled`` (the run was cancelled), delete every service of the run, running or not, but only
+    those of the jobs launched by the workflow run ``run_number`` (other runs may share the output prefix), and take
+    the run off the waiting board. A failed delete fails the command, so that it shows red."""
     cancelled = bool(getattr(arguments, "cancelled", False))
+    run_number = str(getattr(arguments, "run_number", "") or "")
+    if cancelled and not run_number:
+        raise SystemExit("cleanup --cancelled needs --run-number: it deletes only the services of that run")
     base = _dev_prefix(arguments.output_prefix)
     edito = Edito(arguments.project, arguments.region)
     client = _s3_client()
     existing = {service.get("id") for service in edito.services()}
+    failures = []
+    owned = 0
     for key, manifest, _launched_at in _manifests(client, _list(client, base)):
         sharded = any(job["inputs"].get("MODE") == "shard" for job in manifest["jobs"])
         done = cancelled or (
@@ -2191,16 +2270,32 @@ def cleanup(arguments: argparse.Namespace) -> None:
             else all(_key_exists(client, BUCKET, job["success_key"]) for job in manifest["jobs"])
         )
         for job in manifest["jobs"]:
+            if cancelled:
+                job_run = str((job.get("name_parts") or ["", "", ""])[2]).split("-")[0]
+                if job_run != run_number:
+                    continue
+                owned += 1
             for name in [*job.get("dead_names", []), job["name"]]:
                 if name not in existing:
                     continue
                 if done and not cancelled and _state(edito, name) == "running":
                     print(f"kept service {name}: its pod still runs")
                 elif done:
-                    status, _ = edito.call("DELETE", "/my-lab/app?path=" + urllib.parse.quote(name))
-                    print(f"deleted service {name} (HTTP {status})")
+                    try:
+                        status = _delete_service(edito, name)
+                    except Exception as error:  # noqa: BLE001 (the other services are still deleted)
+                        status = type(error).__name__
+                    if status in DELETED:
+                        print(f"deleted service {name} (HTTP {status})")
+                    else:
+                        failures.append(name)
+                        print(f"service {name} NOT deleted ({status})")
                 else:
                     print(f"kept service {name}: no merged comparison yet")
+    if cancelled and owned:
+        _post_waiting(client, base, 0)
+    if failures:
+        raise SystemExit(f"{len(failures)} service(s) not deleted: {', '.join(failures)}")
 
 
 def _wave_pause(arguments: argparse.Namespace, launched: int) -> None:
@@ -2274,6 +2369,9 @@ def _parser() -> argparse.ArgumentParser:
     command = commands.add_parser("cleanup")
     command.add_argument("--output-prefix", required=True)
     command.add_argument("--cancelled", action="store_true", help="the run was cancelled: delete all its services")
+    command.add_argument(
+        "--run-number", default="", help="with --cancelled: the GitHub run number whose jobs to delete"
+    )
     return parser
 
 

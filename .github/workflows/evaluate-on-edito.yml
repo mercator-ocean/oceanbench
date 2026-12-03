@@ -200,7 +200,8 @@ jobs:
         run: >-
           python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part "$PART" --parts 3 --deadline-hours "$DEADLINE_HOURS"
   cleanup-on-cancel:
-    # A cancelled launch leaves its jobs running or dead on EDITO, counting on the project quota: delete them all.
+    # A cancelled launch leaves its jobs running or dead on EDITO, counting on the project quota: delete them all,
+    # only those of this run (another run may use the same output prefix), on the prefix the launch job used.
     needs: [evaluate-on-edito, watch]
     if: ${{ cancelled() && inputs.action == 'launch' }}
     runs-on: ubuntu-latest
@@ -217,6 +218,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
           AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
           AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
-          OUTPUT_PREFIX: ${{ inputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || inputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
+          RUN_NUMBER: ${{ github.run_number }}
         run: >-
-          python3 edito/process/launch.py cleanup --cancelled --output-prefix "$OUTPUT_PREFIX"
+          python3 edito/process/launch.py cleanup --cancelled --output-prefix "$OUTPUT_PREFIX" --run-number "$RUN_NUMBER"

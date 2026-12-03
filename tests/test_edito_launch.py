@@ -231,6 +231,20 @@ def test_a_job_that_dies_on_a_new_node_is_relaunched_after_a_wait(monkeypatch):
     assert edito.deleted == ["ob-glonet-1-shard-1", "ob-glonet-1-shard-1-r1"]
 
 
+def test_a_start_check_delete_that_raises_leaves_that_job_and_relaunches_the_others(monkeypatch):
+    monkeypatch.setattr(launch.time, "sleep", lambda _seconds: None)
+    monkeypatch.setattr(launch, "_put_job", lambda *_: None)
+    outcomes = {"a": "failed", "b": "failed", "b-r1": "started"}
+    monkeypatch.setattr(launch, "verify_started", lambda _edito, names, _minutes: {n: outcomes[n] for n in names})
+    arguments = argparse.Namespace(
+        verify_minutes="20", relaunch_wait_minutes="3", max_relaunches="4", max_start_minutes="45"
+    )
+    jobs = [{"name": "a", "inputs": {}}, {"name": "b", "inputs": {}}]
+    edito = _UninstallEdito(["a"], launch.urllib.error.URLError("reset"), states={"a": "failed", "b": "failed"})
+    launch._start_with_retries(edito, jobs, arguments)
+    assert edito.deleted == ["a", "b"] and jobs[0]["state"] == launch.UNKNOWN and jobs[1]["name"] == "b-r1"
+
+
 def _relaunch_check(monkeypatch, pod_state):
     """One start check for a job whose service reads as ``pod_state`` (None: HTTP 500): the job and the relaunches."""
     launched = []
@@ -433,9 +447,72 @@ def test_cleanup_of_a_cancelled_run_deletes_every_service_running_or_not(monkeyp
     edito = _StubEdito(services=names, states={names[0]: "running", names[1]: "failed"})
     monkeypatch.setattr(launch, "_s3_client", lambda: s3)
     monkeypatch.setattr(launch, "Edito", lambda *_: edito)
-    arguments = launch._parser().parse_args(["cleanup", "--cancelled", "--output-prefix", "dev/benchmark/test"])
+    arguments = launch._parser().parse_args(
+        ["cleanup", "--cancelled", "--output-prefix", "dev/benchmark/test", "--run-number", "7"]
+    )
     launch.cleanup(arguments)
     assert edito.deleted == names
+
+
+def _cancel(monkeypatch, s3, edito, run_number):
+    monkeypatch.setattr(launch, "_s3_client", lambda: s3)
+    monkeypatch.setattr(launch, "Edito", lambda *_: edito)
+    command = ["cleanup", "--cancelled", "--output-prefix", "dev/benchmark/test"]
+    launch.cleanup(launch._parser().parse_args([*command, "--run-number", run_number] if run_number else command))
+
+
+def test_a_cancelled_run_deletes_only_its_own_services_and_leaves_the_waiting_board(monkeypatch):
+    entry, s3 = _cleanup_bucket()
+    names = [job["name"] for job in entry["jobs"]]
+    board = launch._board_key("dev/benchmark/test")
+    s3.objects[board] = b"{}"
+    # Another run on the same output prefix (run 8) is cancelled: the services of run 7 stay, and its board entry.
+    edito = _StubEdito(services=names)
+    _cancel(monkeypatch, s3, edito, "8")
+    assert edito.deleted == [] and board in s3.objects
+    with pytest.raises(SystemExit):
+        _cancel(monkeypatch, s3, edito, "")
+    _cancel(monkeypatch, s3, edito, "7")
+    assert edito.deleted == names and board not in s3.objects
+
+
+def test_the_cleanup_on_cancel_uses_the_prefix_of_the_launch_and_its_run_number():
+    workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/evaluate-on-edito.yml").read_text())
+    step = workflow["jobs"]["cleanup-on-cancel"]["steps"][-1]
+    assert step["env"]["OUTPUT_PREFIX"].startswith("${{ needs.evaluate-on-edito.outputs.output_prefix ||")
+    assert step["env"]["RUN_NUMBER"] == "${{ github.run_number }}" and '--run-number "$RUN_NUMBER"' in step["run"]
+
+
+class _UninstallEdito(_StubEdito):
+    """EDITO whose DELETE answers ``answer`` (a status and payload, or an exception) for the names in ``broken``."""
+
+    def __init__(self, broken, answer, **kwargs):
+        super().__init__(**kwargs)
+        self.broken, self.answer = broken, answer
+
+    def call(self, method, path, body=None):
+        if method == "DELETE" and path.rsplit("=", 1)[1] in self.broken:
+            self.deleted.append(path.rsplit("=", 1)[1])
+            if isinstance(self.answer, Exception):
+                raise self.answer
+            return self.answer
+        return super().call(method, path, body)
+
+
+@pytest.mark.parametrize("answer", [(200, {"success": False}), (500, {}), OSError("reset")])
+def test_a_cancelled_cleanup_whose_delete_fails_goes_on_then_ends_red(monkeypatch, answer):
+    entry, s3 = _cleanup_bucket()
+    names = [job["name"] for job in entry["jobs"]]
+    edito = _UninstallEdito([names[0]], answer, services=names)
+    with pytest.raises(SystemExit, match=names[0]):
+        _cancel(monkeypatch, s3, edito, "7")
+    assert edito.deleted == names
+
+
+def test_a_delete_answered_200_with_success_false_is_a_failed_uninstall():
+    assert launch._delete_service(_UninstallEdito(["x"], (200, {"success": False})), "x") == launch.UNINSTALL_FAILED
+    assert launch._delete_service(_UninstallEdito(["x"], (200, {"path": "x", "success": True})), "x") == 200
+    assert launch._delete_service(_StubEdito(), "x") == 200
 
 
 def test_report_gathers_comparisons_and_names_failed_shards(monkeypatch, tmp_path):
@@ -1495,6 +1572,17 @@ def test_watch_survives_errors_and_ends_green_once_every_challenger_has_merged(m
     assert "dev/benchmark/test/_WATCH_LEASE" not in s3.objects
 
 
+def test_watch_deletes_the_services_left_once_the_run_merged_but_keeps_a_live_pod(monkeypatch, tmp_path):
+    now = launch.time.time()
+    entry, s3, manifest_key = _resume_bucket(now)
+    s3.objects[f"{entry['prefix']}/merged/{launch.COMPARISON_FILE_NAME}"] = b"{}"
+    first, second = (job["name"] for job in entry["jobs"])
+    edito = _StubEdito(services=[first, second], states={first: "succeeded", second: "running"})
+    error, summary, _ = _watch(monkeypatch, s3, tmp_path, iter([]), edito=edito)
+    assert error is None and edito.deleted == [first]
+    assert launch.read_manifest(s3, manifest_key)["jobs"][0]["service_deleted"] == first
+
+
 def test_watch_ends_red_on_an_empty_prefix(monkeypatch, tmp_path):
     error, summary, _ = _watch(monkeypatch, _StubS3(), tmp_path, iter([]))
     assert error is not None and "No run under this output prefix" in summary
@@ -2035,6 +2123,31 @@ def test_a_dead_job_left_for_lack_of_room_costs_no_budget(monkeypatch):
     edito = _PutEdito(services=[name], states={name: "failed"}, room=(17, 1))
     _pass(monkeypatch, s3, edito)
     assert edito.put_names == [name + "-r1"]
+
+
+def test_no_waiting_shard_is_launched_once_a_shard_of_its_challenger_failed_for_good(monkeypatch):
+    real_put = launch._put_job
+    s3, launched, manifest_key = _paced_launch(monkeypatch, (17, 1), challengers="glo12", shards="3")
+    monkeypatch.setattr(launch, "_put_job", real_put)
+    first = launch.read_manifest(s3, manifest_key)["jobs"][0]
+    failed = f"{first['inputs']['OUTPUT_PREFIX']}/_SHARD_FAILED"
+    s3.objects[failed] = b"{}"
+    s3.times[failed] = launch.time.time()
+    edito = _PutEdito(services=[], room=(17, 10))
+    _pass(monkeypatch, s3, edito)
+    assert edito.put_names == []
+    assert launch.run_state(s3, edito, "dev/benchmark/test")[1] == "ended"
+
+
+def test_a_job_whose_launch_edito_refuses_three_times_is_given_up(monkeypatch):
+    entry, s3, manifest_key = _resume_bucket(launch.time.time())
+    edito = _PutEdito(puts=[500] * 10)
+    for _ in range(6):
+        _pass(monkeypatch, s3, edito)
+    job = _shard_2(s3, manifest_key)
+    assert len(edito.put_names) == launch.MAX_LAUNCH_FAILURES and job["launch_failures"] == launch.MAX_LAUNCH_FAILURES
+    rows, state = launch.run_state(s3, _StubEdito(), "dev/benchmark/test")
+    assert state == "ended" and "launches refused by EDITO" in rows[0][1]
 
 
 def test_the_waiting_board_counts_only_the_other_fresh_runs():
