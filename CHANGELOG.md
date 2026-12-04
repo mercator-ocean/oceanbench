@@ -18,6 +18,18 @@ A challenger added or a challenger's forecasts refreshed does not bump the versi
 recorded as a dated bullet under a **Challengers** heading in the current version's section,
 and the affected reports are re-published (never silently overwritten).
 
+## Unreleased
+
+**Scores:** comparable with 0.7.0. Scores differ from 0.7.0 by at most 1.4e-6 relative on a global WenHai run of 4 start dates. On the WenHai and XiHe samples, whose score files are regenerated, only the mixed layer depth RMSD moves beyond the comparison tolerance, by at most 1.3e-6 relative.
+
+### Changed
+
+- The GLO12 forecast, the LangYa, WenHai, XiHe and GLO12 persistence challengers and the 1/12 degree GLORYS and GLO12 references return datasets with one dask chunk per horizontal field (one day, one depth) instead of their stored tiles. Code that relied on the previous chunks may rechunk.
+- With several increasing start dates, the Class IV scores are computed start by start and summed, instead of from one table of all the match-ups, so memory no longer grows with the number of starts. `pyarrow` is no longer used.
+- During `oceanbench evaluate`, each mixed layer depth field is computed once and kept on disk in the system temporary directory (`OCEANBENCH_MLD_SPILL_DIR`) until the evaluation ends. `OCEANBENCH_MLD_REUSE=0` turns this off. A store of precomputed fields is read only when `OCEANBENCH_MLD_STORE` is set.
+- The http(s) stores that OceanBench opens retry transient errors (disconnects, timeouts, 429 and 5xx) with backoff. Importing `oceanbench` no longer changes fsspec's http file systems. Challenger code that opens its own stores can get the same retries with `oceanbench.remote.zarr_store(url)`, as the GLONET and HClimRep samples do.
+- Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`. The test environment pins `pydantic==2.11.1`, the version of `poetry.lock`.
+
 ## 0.7.0 - 2026-11-18
 
 **Scores:** unchanged vs 0.6.2. Incompatible change: the evaluation output changes from a report notebook to a scores file.

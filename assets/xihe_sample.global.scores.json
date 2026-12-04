@@ -1,6 +1,6 @@
 {
   "schema_version": 1,
-  "oceanbench_version": "0.6.0",
+  "oceanbench_version": "0.7.0",
   "challenger": "xihe_sample",
   "region": {
     "id": "global",
@@ -10,19 +10,19 @@
   },
   "lead_days_count": 10,
   "challenger_code": "# Open XIHE forecasts with oceanbench, for a single first day\nfrom datetime import datetime\nimport xarray\nimport oceanbench\n\nchallenger_dataset: xarray.Dataset = oceanbench.datasets.challenger.xihe([datetime.fromisoformat(\"2024-01-03\")])\n\nchallenger_dataset\n",
-  "created_at": "2026-10-01T06:24:35+00:00",
+  "created_at": "2026-12-04T20:37:32+00:00",
   "timings": {
-    "open_challenger_dataset": 758.654395,
-    "rmsd_of_variables_compared_to_glorys_reanalysis": 240.515123,
-    "rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis": 372.515756,
-    "rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis": 12.993429,
-    "rmsd_of_variables_compared_to_observations": 164.337396,
-    "deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis": 28.138852,
-    "rmsd_of_variables_compared_to_glo12_analysis": 578.136013,
-    "rmsd_of_mixed_layer_depth_compared_to_glo12_analysis": 438.791384,
-    "rmsd_of_geostrophic_currents_compared_to_glo12_analysis": 188.016798,
-    "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis": 23.346625,
-    "total": 2812.045919
+    "open_challenger_dataset": 0.7529348060488701,
+    "rmsd_of_variables_compared_to_glorys_reanalysis": 92.0115133500658,
+    "rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis": 108.29064275603741,
+    "rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis": 3.0569701697677374,
+    "rmsd_of_variables_compared_to_observations": 68.73176926001906,
+    "deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis": 18.808966708835214,
+    "rmsd_of_variables_compared_to_glo12_analysis": 106.746836097911,
+    "rmsd_of_mixed_layer_depth_compared_to_glo12_analysis": 64.87393709784374,
+    "rmsd_of_geostrophic_currents_compared_to_glo12_analysis": 3.2252445118501782,
+    "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis": 19.307280726265162,
+    "total": 485.8982102833688
   },
   "rows": [
     {
@@ -33,8 +33,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 1,
-      "value": 0.075634,
-      "missing_fraction": 1e-06
+      "value": 0.07563412988496017,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -44,8 +44,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 2,
-      "value": 0.08098,
-      "missing_fraction": 1e-06
+      "value": 0.08098028607626849,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -55,8 +55,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 3,
-      "value": 0.080971,
-      "missing_fraction": 1e-06
+      "value": 0.08097095625754035,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -66,8 +66,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 4,
-      "value": 0.079914,
-      "missing_fraction": 1e-06
+      "value": 0.07991371952149966,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -77,8 +77,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 5,
-      "value": 0.08043,
-      "missing_fraction": 1e-06
+      "value": 0.08043044494324644,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -88,8 +88,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 6,
-      "value": 0.085777,
-      "missing_fraction": 1e-06
+      "value": 0.08577653210950947,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -99,8 +99,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 7,
-      "value": 0.084131,
-      "missing_fraction": 1e-06
+      "value": 0.08413138465334925,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -110,8 +110,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 8,
-      "value": 0.084201,
-      "missing_fraction": 1e-06
+      "value": 0.08420094622496044,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -121,8 +121,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 9,
-      "value": 0.088795,
-      "missing_fraction": 1e-06
+      "value": 0.08879447947691006,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -132,8 +132,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 10,
-      "value": 0.088797,
-      "missing_fraction": 1e-06
+      "value": 0.08879677481791297,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -143,7 +143,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.703861,
+      "value": 0.7038609811377923,
       "missing_fraction": 0.0
     },
     {
@@ -154,7 +154,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.675831,
+      "value": 0.6758308011868853,
       "missing_fraction": 0.0
     },
     {
@@ -165,7 +165,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.691939,
+      "value": 0.6919388815638589,
       "missing_fraction": 0.0
     },
     {
@@ -176,7 +176,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.732675,
+      "value": 0.7326744580031895,
       "missing_fraction": 0.0
     },
     {
@@ -187,7 +187,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.70608,
+      "value": 0.7060795731137457,
       "missing_fraction": 0.0
     },
     {
@@ -198,7 +198,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.761422,
+      "value": 0.7614211621064716,
       "missing_fraction": 0.0
     },
     {
@@ -209,7 +209,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.725835,
+      "value": 0.7258342790064776,
       "missing_fraction": 0.0
     },
     {
@@ -220,7 +220,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.781926,
+      "value": 0.7819257173473804,
       "missing_fraction": 0.0
     },
     {
@@ -231,7 +231,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.835995,
+      "value": 0.8359944839474408,
       "missing_fraction": 0.0
     },
     {
@@ -242,7 +242,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.835312,
+      "value": 0.8353114580512434,
       "missing_fraction": 0.0
     },
     {
@@ -253,7 +253,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.548081,
+      "value": 0.5480810904831444,
       "missing_fraction": 0.0
     },
     {
@@ -264,7 +264,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.54555,
+      "value": 0.5455493925764014,
       "missing_fraction": 0.0
     },
     {
@@ -275,7 +275,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.558402,
+      "value": 0.5584013075155172,
       "missing_fraction": 0.0
     },
     {
@@ -286,7 +286,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.550984,
+      "value": 0.5509840660883277,
       "missing_fraction": 0.0
     },
     {
@@ -297,7 +297,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.543984,
+      "value": 0.5439832085715378,
       "missing_fraction": 0.0
     },
     {
@@ -308,7 +308,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.531029,
+      "value": 0.5310290808246699,
       "missing_fraction": 0.0
     },
     {
@@ -319,7 +319,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.524992,
+      "value": 0.5249913104908817,
       "missing_fraction": 0.0
     },
     {
@@ -330,7 +330,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.524562,
+      "value": 0.5245617135418696,
       "missing_fraction": 0.0
     },
     {
@@ -341,7 +341,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.522662,
+      "value": 0.5226618399523445,
       "missing_fraction": 0.0
     },
     {
@@ -352,7 +352,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.508192,
+      "value": 0.5081921096114701,
       "missing_fraction": 0.0
     },
     {
@@ -363,7 +363,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.131768,
+      "value": 0.13176768181077456,
       "missing_fraction": 0.0
     },
     {
@@ -374,7 +374,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.129752,
+      "value": 0.12975222241298545,
       "missing_fraction": 0.0
     },
     {
@@ -385,7 +385,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.129806,
+      "value": 0.1298060264614339,
       "missing_fraction": 0.0
     },
     {
@@ -396,7 +396,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.129493,
+      "value": 0.12949313326500644,
       "missing_fraction": 0.0
     },
     {
@@ -407,7 +407,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.129807,
+      "value": 0.1298066087836666,
       "missing_fraction": 0.0
     },
     {
@@ -418,7 +418,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.130056,
+      "value": 0.13005583652270772,
       "missing_fraction": 0.0
     },
     {
@@ -429,7 +429,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.128867,
+      "value": 0.12886693749944733,
       "missing_fraction": 0.0
     },
     {
@@ -440,7 +440,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.130927,
+      "value": 0.13092720664074606,
       "missing_fraction": 0.0
     },
     {
@@ -451,7 +451,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.130401,
+      "value": 0.1304013213568601,
       "missing_fraction": 0.0
     },
     {
@@ -462,7 +462,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.130938,
+      "value": 0.1309377614489768,
       "missing_fraction": 0.0
     },
     {
@@ -473,7 +473,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.135588,
+      "value": 0.1355874272802055,
       "missing_fraction": 0.0
     },
     {
@@ -484,7 +484,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.131538,
+      "value": 0.13153799607551303,
       "missing_fraction": 0.0
     },
     {
@@ -495,7 +495,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.132084,
+      "value": 0.13208367258958884,
       "missing_fraction": 0.0
     },
     {
@@ -506,7 +506,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.133597,
+      "value": 0.13359695858838075,
       "missing_fraction": 0.0
     },
     {
@@ -517,7 +517,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.133414,
+      "value": 0.13341375507867392,
       "missing_fraction": 0.0
     },
     {
@@ -528,7 +528,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.134085,
+      "value": 0.13408496738469214,
       "missing_fraction": 0.0
     },
     {
@@ -539,7 +539,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.133094,
+      "value": 0.1330937136363887,
       "missing_fraction": 0.0
     },
     {
@@ -550,7 +550,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.139506,
+      "value": 0.13950638293268736,
       "missing_fraction": 0.0
     },
     {
@@ -561,7 +561,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.141409,
+      "value": 0.14140847047037364,
       "missing_fraction": 0.0
     },
     {
@@ -572,7 +572,7 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.143662,
+      "value": 0.14366152922425915,
       "missing_fraction": 0.0
     },
     {
@@ -583,7 +583,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.909292,
+      "value": 0.9092920593502463,
       "missing_fraction": 0.0
     },
     {
@@ -594,7 +594,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.911704,
+      "value": 0.9117034699604486,
       "missing_fraction": 0.0
     },
     {
@@ -605,7 +605,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.911827,
+      "value": 0.9118270811740363,
       "missing_fraction": 0.0
     },
     {
@@ -616,7 +616,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.936718,
+      "value": 0.9367176083445364,
       "missing_fraction": 0.0
     },
     {
@@ -627,7 +627,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.937286,
+      "value": 0.9372854814829323,
       "missing_fraction": 0.0
     },
     {
@@ -638,7 +638,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 1.003502,
+      "value": 1.003501456890507,
       "missing_fraction": 0.0
     },
     {
@@ -649,7 +649,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.905107,
+      "value": 0.9051065783366519,
       "missing_fraction": 0.0
     },
     {
@@ -660,7 +660,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.970706,
+      "value": 0.9707054623734116,
       "missing_fraction": 0.0
     },
     {
@@ -671,7 +671,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 1.018879,
+      "value": 1.0188788620519118,
       "missing_fraction": 0.0
     },
     {
@@ -682,7 +682,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 1.071303,
+      "value": 1.0713031161199549,
       "missing_fraction": 0.0
     },
     {
@@ -693,7 +693,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.249314,
+      "value": 0.24931353307827883,
       "missing_fraction": 0.0
     },
     {
@@ -704,7 +704,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.250818,
+      "value": 0.2508181170713966,
       "missing_fraction": 0.0
     },
     {
@@ -715,7 +715,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.248759,
+      "value": 0.24875884585673158,
       "missing_fraction": 0.0
     },
     {
@@ -726,7 +726,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.249051,
+      "value": 0.249051141260023,
       "missing_fraction": 0.0
     },
     {
@@ -737,7 +737,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.248936,
+      "value": 0.24893626849006478,
       "missing_fraction": 0.0
     },
     {
@@ -748,7 +748,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.249029,
+      "value": 0.2490290881898947,
       "missing_fraction": 0.0
     },
     {
@@ -759,7 +759,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.248299,
+      "value": 0.24829943588190873,
       "missing_fraction": 0.0
     },
     {
@@ -770,7 +770,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.250498,
+      "value": 0.2504983048616063,
       "missing_fraction": 0.0
     },
     {
@@ -781,7 +781,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.252773,
+      "value": 0.25277338306954267,
       "missing_fraction": 0.0
     },
     {
@@ -792,7 +792,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.255406,
+      "value": 0.2554061936214634,
       "missing_fraction": 0.0
     },
     {
@@ -803,7 +803,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.122351,
+      "value": 0.12235104807625395,
       "missing_fraction": 0.0
     },
     {
@@ -814,7 +814,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.119549,
+      "value": 0.11954855085521238,
       "missing_fraction": 0.0
     },
     {
@@ -825,7 +825,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.118725,
+      "value": 0.11872501196884509,
       "missing_fraction": 0.0
     },
     {
@@ -836,7 +836,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.116994,
+      "value": 0.1169935356282866,
       "missing_fraction": 0.0
     },
     {
@@ -847,7 +847,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.117219,
+      "value": 0.11721914341644361,
       "missing_fraction": 0.0
     },
     {
@@ -858,7 +858,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.117333,
+      "value": 0.1173330052558195,
       "missing_fraction": 0.0
     },
     {
@@ -869,7 +869,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.11649,
+      "value": 0.11649039350759384,
       "missing_fraction": 0.0
     },
     {
@@ -880,7 +880,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.117378,
+      "value": 0.11737758920268267,
       "missing_fraction": 0.0
     },
     {
@@ -891,7 +891,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.116831,
+      "value": 0.1168307621440387,
       "missing_fraction": 0.0
     },
     {
@@ -902,7 +902,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.116239,
+      "value": 0.11623879235091424,
       "missing_fraction": 0.0
     },
     {
@@ -913,7 +913,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.123591,
+      "value": 0.12359108453774136,
       "missing_fraction": 0.0
     },
     {
@@ -924,7 +924,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.120036,
+      "value": 0.12003615150566543,
       "missing_fraction": 0.0
     },
     {
@@ -935,7 +935,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.119311,
+      "value": 0.11931058196895483,
       "missing_fraction": 0.0
     },
     {
@@ -946,7 +946,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.118363,
+      "value": 0.1183628717552811,
       "missing_fraction": 0.0
     },
     {
@@ -957,7 +957,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.119167,
+      "value": 0.11916676909457202,
       "missing_fraction": 0.0
     },
     {
@@ -968,7 +968,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.118002,
+      "value": 0.11800190751367279,
       "missing_fraction": 0.0
     },
     {
@@ -979,7 +979,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.116572,
+      "value": 0.11657217509590402,
       "missing_fraction": 0.0
     },
     {
@@ -990,7 +990,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.119084,
+      "value": 0.11908428378222762,
       "missing_fraction": 0.0
     },
     {
@@ -1001,7 +1001,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.119412,
+      "value": 0.11941238669930418,
       "missing_fraction": 0.0
     },
     {
@@ -1012,7 +1012,7 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.118787,
+      "value": 0.11878683235208887,
       "missing_fraction": 0.0
     },
     {
@@ -1023,7 +1023,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 1.079486,
+      "value": 1.0794854572684414,
       "missing_fraction": 0.0
     },
     {
@@ -1034,7 +1034,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 1.103357,
+      "value": 1.1033564245813798,
       "missing_fraction": 0.0
     },
     {
@@ -1045,7 +1045,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 1.123773,
+      "value": 1.123772603788654,
       "missing_fraction": 0.0
     },
     {
@@ -1056,7 +1056,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 1.162499,
+      "value": 1.1624978196136841,
       "missing_fraction": 0.0
     },
     {
@@ -1067,7 +1067,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 1.143375,
+      "value": 1.143374127970172,
       "missing_fraction": 0.0
     },
     {
@@ -1078,7 +1078,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 1.184299,
+      "value": 1.184298767092625,
       "missing_fraction": 0.0
     },
     {
@@ -1089,7 +1089,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 1.140487,
+      "value": 1.1404865219586335,
       "missing_fraction": 0.0
     },
     {
@@ -1100,7 +1100,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 1.149934,
+      "value": 1.1499330308058318,
       "missing_fraction": 0.0
     },
     {
@@ -1111,7 +1111,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 1.18577,
+      "value": 1.1857696845907326,
       "missing_fraction": 0.0
     },
     {
@@ -1122,7 +1122,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 1.201372,
+      "value": 1.2013713097841308,
       "missing_fraction": 0.0
     },
     {
@@ -1133,7 +1133,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.182262,
+      "value": 0.18226230748939543,
       "missing_fraction": 0.0
     },
     {
@@ -1144,7 +1144,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.182072,
+      "value": 0.18207182350169268,
       "missing_fraction": 0.0
     },
     {
@@ -1155,7 +1155,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.17992,
+      "value": 0.17991979095349364,
       "missing_fraction": 0.0
     },
     {
@@ -1166,7 +1166,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.181006,
+      "value": 0.18100637647525714,
       "missing_fraction": 0.0
     },
     {
@@ -1177,7 +1177,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.181538,
+      "value": 0.18153746530276832,
       "missing_fraction": 0.0
     },
     {
@@ -1188,7 +1188,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.180725,
+      "value": 0.18072479215334303,
       "missing_fraction": 0.0
     },
     {
@@ -1199,7 +1199,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.179497,
+      "value": 0.1794972220366776,
       "missing_fraction": 0.0
     },
     {
@@ -1210,7 +1210,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.181591,
+      "value": 0.18159135195343776,
       "missing_fraction": 0.0
     },
     {
@@ -1221,7 +1221,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.187273,
+      "value": 0.18727309210393953,
       "missing_fraction": 0.0
     },
     {
@@ -1232,7 +1232,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.186099,
+      "value": 0.1860985196971099,
       "missing_fraction": 0.0
     },
     {
@@ -1243,7 +1243,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.119251,
+      "value": 0.11925137908640185,
       "missing_fraction": 0.0
     },
     {
@@ -1254,7 +1254,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.115538,
+      "value": 0.11553773192422555,
       "missing_fraction": 0.0
     },
     {
@@ -1265,7 +1265,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.114526,
+      "value": 0.11452609178072806,
       "missing_fraction": 0.0
     },
     {
@@ -1276,7 +1276,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.112099,
+      "value": 0.11209850034020825,
       "missing_fraction": 0.0
     },
     {
@@ -1287,7 +1287,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.111603,
+      "value": 0.11160320826136208,
       "missing_fraction": 0.0
     },
     {
@@ -1298,7 +1298,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.110989,
+      "value": 0.11098902677959245,
       "missing_fraction": 0.0
     },
     {
@@ -1309,7 +1309,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.108832,
+      "value": 0.1088315138617969,
       "missing_fraction": 0.0
     },
     {
@@ -1320,7 +1320,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.109242,
+      "value": 0.10924235837825853,
       "missing_fraction": 0.0
     },
     {
@@ -1331,7 +1331,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.108819,
+      "value": 0.1088193563199906,
       "missing_fraction": 0.0
     },
     {
@@ -1342,7 +1342,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.108777,
+      "value": 0.10877676083663784,
       "missing_fraction": 0.0
     },
     {
@@ -1353,7 +1353,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.124907,
+      "value": 0.12490713622767391,
       "missing_fraction": 0.0
     },
     {
@@ -1364,7 +1364,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.121115,
+      "value": 0.1211149545860363,
       "missing_fraction": 0.0
     },
     {
@@ -1375,7 +1375,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.11985,
+      "value": 0.11984979931547413,
       "missing_fraction": 0.0
     },
     {
@@ -1386,7 +1386,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.117397,
+      "value": 0.11739692218849342,
       "missing_fraction": 0.0
     },
     {
@@ -1397,7 +1397,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.117864,
+      "value": 0.11786369272989078,
       "missing_fraction": 0.0
     },
     {
@@ -1408,7 +1408,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.117313,
+      "value": 0.11731277396492165,
       "missing_fraction": 0.0
     },
     {
@@ -1419,7 +1419,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.114538,
+      "value": 0.1145380166136985,
       "missing_fraction": 0.0
     },
     {
@@ -1430,7 +1430,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.116125,
+      "value": 0.11612489773049163,
       "missing_fraction": 0.0
     },
     {
@@ -1441,7 +1441,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.114298,
+      "value": 0.11429766898451454,
       "missing_fraction": 0.0
     },
     {
@@ -1452,7 +1452,7 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.113439,
+      "value": 0.11343887340912943,
       "missing_fraction": 0.0
     },
     {
@@ -1463,7 +1463,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.849391,
+      "value": 0.8493902114763342,
       "missing_fraction": 0.0
     },
     {
@@ -1474,7 +1474,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.814935,
+      "value": 0.8149346419490898,
       "missing_fraction": 0.0
     },
     {
@@ -1485,7 +1485,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.835603,
+      "value": 0.8356026631705704,
       "missing_fraction": 0.0
     },
     {
@@ -1496,7 +1496,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.799652,
+      "value": 0.7996515784196018,
       "missing_fraction": 0.0
     },
     {
@@ -1507,7 +1507,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.827189,
+      "value": 0.8271887321396648,
       "missing_fraction": 0.0
     },
     {
@@ -1518,7 +1518,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.811882,
+      "value": 0.8118820400213893,
       "missing_fraction": 0.0
     },
     {
@@ -1529,7 +1529,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.815899,
+      "value": 0.815898673201853,
       "missing_fraction": 0.0
     },
     {
@@ -1540,7 +1540,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.845021,
+      "value": 0.8450205055928147,
       "missing_fraction": 0.0
     },
     {
@@ -1551,7 +1551,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.826124,
+      "value": 0.826123178990752,
       "missing_fraction": 0.0
     },
     {
@@ -1562,7 +1562,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.836537,
+      "value": 0.8365366134333279,
       "missing_fraction": 0.0
     },
     {
@@ -1573,7 +1573,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.138401,
+      "value": 0.13840044571263868,
       "missing_fraction": 0.0
     },
     {
@@ -1584,7 +1584,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.139896,
+      "value": 0.13989552345605463,
       "missing_fraction": 0.0
     },
     {
@@ -1595,7 +1595,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.14047,
+      "value": 0.1404702582303157,
       "missing_fraction": 0.0
     },
     {
@@ -1606,7 +1606,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.136674,
+      "value": 0.13667421407982847,
       "missing_fraction": 0.0
     },
     {
@@ -1617,7 +1617,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.137497,
+      "value": 0.13749719239932875,
       "missing_fraction": 0.0
     },
     {
@@ -1628,7 +1628,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.136594,
+      "value": 0.1365937526156701,
       "missing_fraction": 0.0
     },
     {
@@ -1639,7 +1639,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.134478,
+      "value": 0.13447788320830567,
       "missing_fraction": 0.0
     },
     {
@@ -1650,7 +1650,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.135267,
+      "value": 0.13526715005933945,
       "missing_fraction": 0.0
     },
     {
@@ -1661,7 +1661,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.133578,
+      "value": 0.13357817706615405,
       "missing_fraction": 0.0
     },
     {
@@ -1672,7 +1672,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.135723,
+      "value": 0.13572255610492215,
       "missing_fraction": 0.0
     },
     {
@@ -1683,7 +1683,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.117259,
+      "value": 0.11725900721026161,
       "missing_fraction": 0.0
     },
     {
@@ -1694,7 +1694,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.121554,
+      "value": 0.12155366313682477,
       "missing_fraction": 0.0
     },
     {
@@ -1705,7 +1705,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.118892,
+      "value": 0.11889211843405117,
       "missing_fraction": 0.0
     },
     {
@@ -1716,7 +1716,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.114418,
+      "value": 0.1144175425373067,
       "missing_fraction": 0.0
     },
     {
@@ -1727,7 +1727,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.115225,
+      "value": 0.11522480445194645,
       "missing_fraction": 0.0
     },
     {
@@ -1738,7 +1738,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.114701,
+      "value": 0.11470142137197054,
       "missing_fraction": 0.0
     },
     {
@@ -1749,7 +1749,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.114126,
+      "value": 0.1141256048750867,
       "missing_fraction": 0.0
     },
     {
@@ -1760,7 +1760,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.114271,
+      "value": 0.11427091746762372,
       "missing_fraction": 0.0
     },
     {
@@ -1771,7 +1771,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.112614,
+      "value": 0.1126144445772175,
       "missing_fraction": 0.0
     },
     {
@@ -1782,7 +1782,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.1116,
+      "value": 0.11159987289729961,
       "missing_fraction": 0.0
     },
     {
@@ -1793,7 +1793,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.123039,
+      "value": 0.12303943888481965,
       "missing_fraction": 0.0
     },
     {
@@ -1804,7 +1804,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.126586,
+      "value": 0.12658642202773415,
       "missing_fraction": 0.0
     },
     {
@@ -1815,7 +1815,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.124429,
+      "value": 0.1244293233267708,
       "missing_fraction": 0.0
     },
     {
@@ -1826,7 +1826,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.12047,
+      "value": 0.12047025158365464,
       "missing_fraction": 0.0
     },
     {
@@ -1837,7 +1837,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.121997,
+      "value": 0.12199727825911984,
       "missing_fraction": 0.0
     },
     {
@@ -1848,7 +1848,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.121356,
+      "value": 0.12135569803328274,
       "missing_fraction": 0.0
     },
     {
@@ -1859,7 +1859,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.119897,
+      "value": 0.11989677711708367,
       "missing_fraction": 0.0
     },
     {
@@ -1870,7 +1870,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.12064,
+      "value": 0.12064013168658488,
       "missing_fraction": 0.0
     },
     {
@@ -1881,7 +1881,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.119325,
+      "value": 0.11932478589533822,
       "missing_fraction": 0.0
     },
     {
@@ -1892,7 +1892,7 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.118372,
+      "value": 0.1183720755793537,
       "missing_fraction": 0.0
     },
     {
@@ -1903,7 +1903,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.722885,
+      "value": 0.7228848427709086,
       "missing_fraction": 0.0
     },
     {
@@ -1914,7 +1914,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.683056,
+      "value": 0.6830559418223513,
       "missing_fraction": 0.0
     },
     {
@@ -1925,7 +1925,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.702811,
+      "value": 0.7028102416882642,
       "missing_fraction": 0.0
     },
     {
@@ -1936,7 +1936,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.673257,
+      "value": 0.6732561963359306,
       "missing_fraction": 0.0
     },
     {
@@ -1947,7 +1947,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.699055,
+      "value": 0.6990540667179216,
       "missing_fraction": 0.0
     },
     {
@@ -1958,7 +1958,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.693713,
+      "value": 0.6937121433791861,
       "missing_fraction": 0.0
     },
     {
@@ -1969,7 +1969,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.685052,
+      "value": 0.6850515616151439,
       "missing_fraction": 0.0
     },
     {
@@ -1980,7 +1980,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.710837,
+      "value": 0.7108362056519206,
       "missing_fraction": 0.0
     },
     {
@@ -1991,7 +1991,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.699083,
+      "value": 0.6990826962933571,
       "missing_fraction": 0.0
     },
     {
@@ -2002,7 +2002,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.69655,
+      "value": 0.6965492750976688,
       "missing_fraction": 0.0
     },
     {
@@ -2013,7 +2013,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.112752,
+      "value": 0.11275234115702139,
       "missing_fraction": 0.0
     },
     {
@@ -2024,7 +2024,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.113801,
+      "value": 0.11380136381307615,
       "missing_fraction": 0.0
     },
     {
@@ -2035,7 +2035,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.116436,
+      "value": 0.11643601270337539,
       "missing_fraction": 0.0
     },
     {
@@ -2046,7 +2046,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.111908,
+      "value": 0.11190749908166713,
       "missing_fraction": 0.0
     },
     {
@@ -2057,7 +2057,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.112795,
+      "value": 0.11279445144534869,
       "missing_fraction": 0.0
     },
     {
@@ -2068,7 +2068,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.113174,
+      "value": 0.11317398148060687,
       "missing_fraction": 0.0
     },
     {
@@ -2079,7 +2079,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.109549,
+      "value": 0.10954894009347549,
       "missing_fraction": 0.0
     },
     {
@@ -2090,7 +2090,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.111977,
+      "value": 0.11197716812635458,
       "missing_fraction": 0.0
     },
     {
@@ -2101,7 +2101,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.108835,
+      "value": 0.10883466730348565,
       "missing_fraction": 0.0
     },
     {
@@ -2112,7 +2112,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.112209,
+      "value": 0.11220861960155079,
       "missing_fraction": 0.0
     },
     {
@@ -2123,7 +2123,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.113109,
+      "value": 0.11310870494990631,
       "missing_fraction": 0.0
     },
     {
@@ -2134,7 +2134,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.1177,
+      "value": 0.11769965058051925,
       "missing_fraction": 0.0
     },
     {
@@ -2145,7 +2145,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.115196,
+      "value": 0.11519590420139511,
       "missing_fraction": 0.0
     },
     {
@@ -2156,7 +2156,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.110757,
+      "value": 0.11075719082987977,
       "missing_fraction": 0.0
     },
     {
@@ -2167,7 +2167,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.111585,
+      "value": 0.11158466976559032,
       "missing_fraction": 0.0
     },
     {
@@ -2178,7 +2178,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.111282,
+      "value": 0.11128143913085788,
       "missing_fraction": 0.0
     },
     {
@@ -2189,7 +2189,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.110573,
+      "value": 0.110573273685344,
       "missing_fraction": 0.0
     },
     {
@@ -2200,7 +2200,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.110462,
+      "value": 0.11046198871368822,
       "missing_fraction": 0.0
     },
     {
@@ -2211,7 +2211,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.108917,
+      "value": 0.10891645708502588,
       "missing_fraction": 0.0
     },
     {
@@ -2222,7 +2222,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.107593,
+      "value": 0.10759250267498029,
       "missing_fraction": 0.0
     },
     {
@@ -2233,7 +2233,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.117437,
+      "value": 0.11743710923200242,
       "missing_fraction": 0.0
     },
     {
@@ -2244,7 +2244,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.121,
+      "value": 0.12100007019587732,
       "missing_fraction": 0.0
     },
     {
@@ -2255,7 +2255,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.119279,
+      "value": 0.11927925098871384,
       "missing_fraction": 0.0
     },
     {
@@ -2266,7 +2266,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.115238,
+      "value": 0.11523756749899888,
       "missing_fraction": 0.0
     },
     {
@@ -2277,7 +2277,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.116904,
+      "value": 0.11690385711684811,
       "missing_fraction": 0.0
     },
     {
@@ -2288,7 +2288,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.116094,
+      "value": 0.11609399965333815,
       "missing_fraction": 0.0
     },
     {
@@ -2299,7 +2299,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.115399,
+      "value": 0.11539923374272343,
       "missing_fraction": 0.0
     },
     {
@@ -2310,7 +2310,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.11548,
+      "value": 0.11548008208662684,
       "missing_fraction": 0.0
     },
     {
@@ -2321,7 +2321,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.113878,
+      "value": 0.11387752437238453,
       "missing_fraction": 0.0
     },
     {
@@ -2332,7 +2332,7 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.112693,
+      "value": 0.11269293483337854,
       "missing_fraction": 0.0
     },
     {
@@ -2343,7 +2343,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.541901,
+      "value": 0.5419007127231308,
       "missing_fraction": 0.0
     },
     {
@@ -2354,7 +2354,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.520451,
+      "value": 0.5204503321458094,
       "missing_fraction": 0.0
     },
     {
@@ -2365,7 +2365,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.529103,
+      "value": 0.5291024183626463,
       "missing_fraction": 0.0
     },
     {
@@ -2376,7 +2376,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.51001,
+      "value": 0.5100091971032452,
       "missing_fraction": 0.0
     },
     {
@@ -2387,7 +2387,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.532542,
+      "value": 0.5325410943621712,
       "missing_fraction": 0.0
     },
     {
@@ -2398,7 +2398,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.526046,
+      "value": 0.5260455067683414,
       "missing_fraction": 0.0
     },
     {
@@ -2409,7 +2409,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.519748,
+      "value": 0.519747227505354,
       "missing_fraction": 0.0
     },
     {
@@ -2420,7 +2420,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.535513,
+      "value": 0.5355122679045615,
       "missing_fraction": 0.0
     },
     {
@@ -2431,7 +2431,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.529672,
+      "value": 0.5296713268287214,
       "missing_fraction": 0.0
     },
     {
@@ -2442,7 +2442,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.526532,
+      "value": 0.5265310379453726,
       "missing_fraction": 0.0
     },
     {
@@ -2453,7 +2453,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.084973,
+      "value": 0.08497244057562536,
       "missing_fraction": 0.0
     },
     {
@@ -2464,7 +2464,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.087317,
+      "value": 0.08731703560405435,
       "missing_fraction": 0.0
     },
     {
@@ -2475,7 +2475,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.086223,
+      "value": 0.08622268469791763,
       "missing_fraction": 0.0
     },
     {
@@ -2486,7 +2486,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.084898,
+      "value": 0.0848982052212229,
       "missing_fraction": 0.0
     },
     {
@@ -2497,7 +2497,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.084541,
+      "value": 0.08454081378877162,
       "missing_fraction": 0.0
     },
     {
@@ -2508,7 +2508,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.086268,
+      "value": 0.0862674803754081,
       "missing_fraction": 0.0
     },
     {
@@ -2519,7 +2519,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.08325,
+      "value": 0.08325036033827632,
       "missing_fraction": 0.0
     },
     {
@@ -2530,7 +2530,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.08464,
+      "value": 0.08464004738596716,
       "missing_fraction": 0.0
     },
     {
@@ -2541,7 +2541,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.083242,
+      "value": 0.083241850502779,
       "missing_fraction": 0.0
     },
     {
@@ -2552,7 +2552,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.084806,
+      "value": 0.08480606700850786,
       "missing_fraction": 0.0
     },
     {
@@ -2563,7 +2563,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.102969,
+      "value": 0.10296922947033302,
       "missing_fraction": 0.0
     },
     {
@@ -2574,7 +2574,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.107368,
+      "value": 0.10736741417682574,
       "missing_fraction": 0.0
     },
     {
@@ -2585,7 +2585,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.105357,
+      "value": 0.10535685066631557,
       "missing_fraction": 0.0
     },
     {
@@ -2596,7 +2596,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.101009,
+      "value": 0.10100894781630348,
       "missing_fraction": 0.0
     },
     {
@@ -2607,7 +2607,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.10164,
+      "value": 0.10163950758471565,
       "missing_fraction": 0.0
     },
     {
@@ -2618,7 +2618,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.101289,
+      "value": 0.10128873896207011,
       "missing_fraction": 0.0
     },
     {
@@ -2629,7 +2629,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.100541,
+      "value": 0.10054135090973938,
       "missing_fraction": 0.0
     },
     {
@@ -2640,7 +2640,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.099882,
+      "value": 0.09988180733115816,
       "missing_fraction": 0.0
     },
     {
@@ -2651,7 +2651,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.098726,
+      "value": 0.09872593081987736,
       "missing_fraction": 0.0
     },
     {
@@ -2662,7 +2662,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.097578,
+      "value": 0.09757801402072575,
       "missing_fraction": 0.0
     },
     {
@@ -2673,7 +2673,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.10738,
+      "value": 0.10738034562293906,
       "missing_fraction": 0.0
     },
     {
@@ -2684,7 +2684,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.1113,
+      "value": 0.11129957293501602,
       "missing_fraction": 0.0
     },
     {
@@ -2695,7 +2695,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.109761,
+      "value": 0.10976049048764348,
       "missing_fraction": 0.0
     },
     {
@@ -2706,7 +2706,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.105808,
+      "value": 0.10580790736501612,
       "missing_fraction": 0.0
     },
     {
@@ -2717,7 +2717,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.107079,
+      "value": 0.10707906647916725,
       "missing_fraction": 0.0
     },
     {
@@ -2728,7 +2728,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.106227,
+      "value": 0.10622643681446638,
       "missing_fraction": 0.0
     },
     {
@@ -2739,7 +2739,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.105293,
+      "value": 0.10529295890939815,
       "missing_fraction": 0.0
     },
     {
@@ -2750,7 +2750,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.104945,
+      "value": 0.1049444936067809,
       "missing_fraction": 0.0
     },
     {
@@ -2761,7 +2761,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.103884,
+      "value": 0.10388370036438221,
       "missing_fraction": 0.0
     },
     {
@@ -2772,7 +2772,7 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.102748,
+      "value": 0.1027475012282747,
       "missing_fraction": 0.0
     },
     {
@@ -2783,7 +2783,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 1,
-      "value": 51.953659,
+      "value": 51.9536247253418,
       "missing_fraction": 0.0
     },
     {
@@ -2794,7 +2794,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 2,
-      "value": 49.777985,
+      "value": 49.77797317504883,
       "missing_fraction": 0.0
     },
     {
@@ -2805,7 +2805,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 3,
-      "value": 49.677074,
+      "value": 49.677024841308594,
       "missing_fraction": 0.0
     },
     {
@@ -2816,7 +2816,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 4,
-      "value": 52.252659,
+      "value": 52.252628326416016,
       "missing_fraction": 0.0
     },
     {
@@ -2827,7 +2827,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 5,
-      "value": 51.142578,
+      "value": 51.142547607421875,
       "missing_fraction": 0.0
     },
     {
@@ -2838,7 +2838,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 6,
-      "value": 51.755665,
+      "value": 51.755653381347656,
       "missing_fraction": 0.0
     },
     {
@@ -2849,7 +2849,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 7,
-      "value": 53.597099,
+      "value": 53.59706497192383,
       "missing_fraction": 0.0
     },
     {
@@ -2860,7 +2860,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 8,
-      "value": 54.959175,
+      "value": 54.95912170410156,
       "missing_fraction": 0.0
     },
     {
@@ -2871,7 +2871,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 9,
-      "value": 56.352604,
+      "value": 56.35260772705078,
       "missing_fraction": 0.0
     },
     {
@@ -2882,7 +2882,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 10,
-      "value": 50.705196,
+      "value": 50.705162048339844,
       "missing_fraction": 0.0
     },
     {
@@ -2893,8 +2893,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.22,
-      "missing_fraction": 4e-06
+      "value": 0.2199994610636656,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -2904,8 +2904,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.227886,
-      "missing_fraction": 4e-06
+      "value": 0.22788554453418666,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -2915,8 +2915,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.224597,
-      "missing_fraction": 4e-06
+      "value": 0.22459702112762034,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -2926,8 +2926,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.227775,
-      "missing_fraction": 4e-06
+      "value": 0.22777450393901436,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -2937,8 +2937,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.226687,
-      "missing_fraction": 4e-06
+      "value": 0.22668663164292444,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -2948,8 +2948,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.232067,
-      "missing_fraction": 4e-06
+      "value": 0.2320671564101497,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -2959,8 +2959,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.224244,
-      "missing_fraction": 4e-06
+      "value": 0.22424420890757393,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -2970,8 +2970,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.230952,
-      "missing_fraction": 4e-06
+      "value": 0.23095146726362098,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -2981,8 +2981,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.231053,
-      "missing_fraction": 4e-06
+      "value": 0.23105293937460009,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -2992,8 +2992,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.23004,
-      "missing_fraction": 4e-06
+      "value": 0.2300402578732749,
+      "missing_fraction": 4.493747799260802e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3003,8 +3003,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.220819,
-      "missing_fraction": 7e-06
+      "value": 0.22081876349612226,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3014,8 +3014,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.222899,
-      "missing_fraction": 7e-06
+      "value": 0.2228984323953686,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3025,8 +3025,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.220345,
-      "missing_fraction": 7e-06
+      "value": 0.22034457628659374,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3036,8 +3036,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.221729,
-      "missing_fraction": 7e-06
+      "value": 0.2217281958559159,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3047,8 +3047,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.222161,
-      "missing_fraction": 7e-06
+      "value": 0.22216109099211218,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3058,8 +3058,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.229043,
-      "missing_fraction": 7e-06
+      "value": 0.2290427401113914,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3069,8 +3069,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.214037,
-      "missing_fraction": 7e-06
+      "value": 0.21403635216086286,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3080,8 +3080,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.22225,
-      "missing_fraction": 7e-06
+      "value": 0.22224984276503457,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3091,8 +3091,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.22592,
-      "missing_fraction": 7e-06
+      "value": 0.22591928683015305,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -3102,8 +3102,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.232912,
-      "missing_fraction": 7e-06
+      "value": 0.2329120424709939,
+      "missing_fraction": 7.014687211580628e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -3113,7 +3113,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.717928,
+      "value": 0.7179280828871654,
       "observations": 3003,
       "missing": 0
     },
@@ -3125,7 +3125,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.885862,
+      "value": 0.8858615377337998,
       "observations": 3003,
       "missing": 0
     },
@@ -3137,7 +3137,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.842051,
+      "value": 0.8420507513569144,
       "observations": 3003,
       "missing": 0
     },
@@ -3149,7 +3149,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.833333,
+      "value": 0.8333325749035457,
       "observations": 3003,
       "missing": 0
     },
@@ -3161,7 +3161,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.764628,
+      "value": 0.7646278982905197,
       "observations": 3003,
       "missing": 0
     },
@@ -3173,7 +3173,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.804845,
+      "value": 0.8048448173878293,
       "observations": 3003,
       "missing": 0
     },
@@ -3185,7 +3185,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.806214,
+      "value": 0.8062139810586755,
       "observations": 3003,
       "missing": 0
     },
@@ -3197,7 +3197,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.817176,
+      "value": 0.8171762218032215,
       "observations": 3003,
       "missing": 0
     },
@@ -3209,7 +3209,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.87992,
+      "value": 0.8799195821090822,
       "observations": 3003,
       "missing": 0
     },
@@ -3221,7 +3221,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.824151,
+      "value": 0.8241512616624023,
       "observations": 3003,
       "missing": 0
     },
@@ -3233,7 +3233,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.576124,
+      "value": 0.5761236932484726,
       "observations": 3784,
       "missing": 0
     },
@@ -3245,7 +3245,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.561942,
+      "value": 0.5619421680102321,
       "observations": 3784,
       "missing": 0
     },
@@ -3257,7 +3257,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.631304,
+      "value": 0.6313043145534033,
       "observations": 3784,
       "missing": 0
     },
@@ -3269,7 +3269,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.627422,
+      "value": 0.6274223125049382,
       "observations": 3784,
       "missing": 0
     },
@@ -3281,7 +3281,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.632246,
+      "value": 0.6322461697327062,
       "observations": 3784,
       "missing": 0
     },
@@ -3293,7 +3293,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.636334,
+      "value": 0.6363344682763984,
       "observations": 3784,
       "missing": 0
     },
@@ -3305,7 +3305,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.763316,
+      "value": 0.7633155623293335,
       "observations": 3784,
       "missing": 0
     },
@@ -3317,7 +3317,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.676234,
+      "value": 0.6762335708236198,
       "observations": 3784,
       "missing": 0
     },
@@ -3329,7 +3329,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.748692,
+      "value": 0.7486922350570567,
       "observations": 3784,
       "missing": 0
     },
@@ -3341,7 +3341,7 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.722853,
+      "value": 0.7228530453000145,
       "observations": 3784,
       "missing": 0
     },
@@ -3353,7 +3353,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.876287,
+      "value": 0.8762865028550755,
       "observations": 55628,
       "missing": 0
     },
@@ -3365,7 +3365,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.898665,
+      "value": 0.8986645779675576,
       "observations": 55628,
       "missing": 0
     },
@@ -3377,7 +3377,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.694308,
+      "value": 0.694308209182407,
       "observations": 55628,
       "missing": 0
     },
@@ -3389,7 +3389,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.899532,
+      "value": 0.8995318375492738,
       "observations": 55628,
       "missing": 0
     },
@@ -3401,7 +3401,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.912326,
+      "value": 0.9123255723966098,
       "observations": 55628,
       "missing": 0
     },
@@ -3413,7 +3413,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.870537,
+      "value": 0.8705365840483338,
       "observations": 55628,
       "missing": 0
     },
@@ -3425,7 +3425,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.866841,
+      "value": 0.8668406086583116,
       "observations": 55628,
       "missing": 0
     },
@@ -3437,7 +3437,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.853651,
+      "value": 0.8536505922992297,
       "observations": 55628,
       "missing": 0
     },
@@ -3449,7 +3449,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.963476,
+      "value": 0.9634756308018871,
       "observations": 55628,
       "missing": 0
     },
@@ -3461,7 +3461,7 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.937442,
+      "value": 0.9374420931127359,
       "observations": 55628,
       "missing": 0
     },
@@ -3473,7 +3473,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.739464,
+      "value": 0.7394640418851206,
       "observations": 49367,
       "missing": 0
     },
@@ -3485,7 +3485,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.885682,
+      "value": 0.8856816271839626,
       "observations": 49367,
       "missing": 0
     },
@@ -3497,7 +3497,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.653716,
+      "value": 0.6537155930606868,
       "observations": 49367,
       "missing": 0
     },
@@ -3509,7 +3509,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.826598,
+      "value": 0.8265975817526601,
       "observations": 49367,
       "missing": 0
     },
@@ -3521,7 +3521,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.77532,
+      "value": 0.7753203397205726,
       "observations": 49367,
       "missing": 0
     },
@@ -3533,7 +3533,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.740868,
+      "value": 0.7408682408330589,
       "observations": 49367,
       "missing": 0
     },
@@ -3545,7 +3545,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.826699,
+      "value": 0.8266988675404151,
       "observations": 49367,
       "missing": 0
     },
@@ -3557,7 +3557,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.895633,
+      "value": 0.8956332382758914,
       "observations": 49367,
       "missing": 0
     },
@@ -3569,7 +3569,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.791845,
+      "value": 0.7918452378308671,
       "observations": 49367,
       "missing": 0
     },
@@ -3581,7 +3581,7 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.857187,
+      "value": 0.8571870948380035,
       "observations": 49367,
       "missing": 0
     },
@@ -3593,7 +3593,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.525861,
+      "value": 0.5258605059649345,
       "observations": 48406,
       "missing": 0
     },
@@ -3605,7 +3605,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.562393,
+      "value": 0.5623925760174481,
       "observations": 48406,
       "missing": 0
     },
@@ -3617,7 +3617,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.468106,
+      "value": 0.46810600500119465,
       "observations": 48406,
       "missing": 0
     },
@@ -3629,7 +3629,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.515077,
+      "value": 0.5150765477241521,
       "observations": 48406,
       "missing": 0
     },
@@ -3641,7 +3641,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.506305,
+      "value": 0.5063053840822843,
       "observations": 48406,
       "missing": 0
     },
@@ -3653,7 +3653,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.448261,
+      "value": 0.44826087895344074,
       "observations": 48406,
       "missing": 0
     },
@@ -3665,7 +3665,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.492429,
+      "value": 0.4924290181779103,
       "observations": 48406,
       "missing": 0
     },
@@ -3677,7 +3677,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.55796,
+      "value": 0.5579604431497177,
       "observations": 48406,
       "missing": 0
     },
@@ -3689,7 +3689,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.504321,
+      "value": 0.5043209356111719,
       "observations": 48406,
       "missing": 0
     },
@@ -3701,7 +3701,7 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.518051,
+      "value": 0.5180506320650472,
       "observations": 48406,
       "missing": 0
     },
@@ -3713,7 +3713,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.176715,
+      "value": 0.17671517018325042,
       "observations": 3334,
       "missing": 0
     },
@@ -3725,7 +3725,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.242486,
+      "value": 0.2424855687066279,
       "observations": 3334,
       "missing": 0
     },
@@ -3737,7 +3737,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.272587,
+      "value": 0.27258704934992517,
       "observations": 3334,
       "missing": 0
     },
@@ -3749,7 +3749,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.347272,
+      "value": 0.3472724561023454,
       "observations": 3334,
       "missing": 0
     },
@@ -3761,7 +3761,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.236072,
+      "value": 0.23607243419868404,
       "observations": 3334,
       "missing": 0
     },
@@ -3773,7 +3773,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.18605,
+      "value": 0.18605013184871214,
       "observations": 3334,
       "missing": 0
     },
@@ -3785,7 +3785,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.19422,
+      "value": 0.19421952628137146,
       "observations": 3334,
       "missing": 0
     },
@@ -3797,7 +3797,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.237326,
+      "value": 0.23732569566840345,
       "observations": 3334,
       "missing": 0
     },
@@ -3809,7 +3809,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.212967,
+      "value": 0.21296722217935513,
       "observations": 3334,
       "missing": 0
     },
@@ -3821,7 +3821,7 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.233037,
+      "value": 0.23303735704826178,
       "observations": 3334,
       "missing": 0
     },
@@ -3833,7 +3833,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.151361,
+      "value": 0.1513613519487992,
       "observations": 44699,
       "missing": 0
     },
@@ -3845,7 +3845,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.203567,
+      "value": 0.20356663594042515,
       "observations": 44699,
       "missing": 0
     },
@@ -3857,7 +3857,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.203784,
+      "value": 0.20378395135251498,
       "observations": 44699,
       "missing": 0
     },
@@ -3869,7 +3869,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.210012,
+      "value": 0.21001241087319364,
       "observations": 44699,
       "missing": 0
     },
@@ -3881,7 +3881,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.226662,
+      "value": 0.2266616093136535,
       "observations": 44699,
       "missing": 0
     },
@@ -3893,7 +3893,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.164793,
+      "value": 0.16479311086627185,
       "observations": 44699,
       "missing": 0
     },
@@ -3905,7 +3905,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.204529,
+      "value": 0.2045287530404142,
       "observations": 44699,
       "missing": 0
     },
@@ -3917,7 +3917,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.20251,
+      "value": 0.202510192141564,
       "observations": 44699,
       "missing": 0
     },
@@ -3929,7 +3929,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.205496,
+      "value": 0.2054956538888054,
       "observations": 44699,
       "missing": 0
     },
@@ -3941,7 +3941,7 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.208243,
+      "value": 0.20824292873026812,
       "observations": 44699,
       "missing": 0
     },
@@ -3953,7 +3953,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.125237,
+      "value": 0.12523731248954442,
       "observations": 40755,
       "missing": 0
     },
@@ -3965,7 +3965,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.141816,
+      "value": 0.14181634678881921,
       "observations": 40755,
       "missing": 0
     },
@@ -3977,7 +3977,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.106004,
+      "value": 0.10600425388946488,
       "observations": 40755,
       "missing": 0
     },
@@ -3989,7 +3989,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.131845,
+      "value": 0.1318454758621594,
       "observations": 40755,
       "missing": 0
     },
@@ -4001,7 +4001,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.122816,
+      "value": 0.12281604432378625,
       "observations": 40755,
       "missing": 0
     },
@@ -4013,7 +4013,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.109761,
+      "value": 0.1097605289617668,
       "observations": 40755,
       "missing": 0
     },
@@ -4025,7 +4025,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.127478,
+      "value": 0.12747827181992363,
       "observations": 40755,
       "missing": 0
     },
@@ -4037,7 +4037,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.125615,
+      "value": 0.1256154440731144,
       "observations": 40755,
       "missing": 0
     },
@@ -4049,7 +4049,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.121043,
+      "value": 0.12104295721389867,
       "observations": 40755,
       "missing": 0
     },
@@ -4061,7 +4061,7 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.149144,
+      "value": 0.14914440551187746,
       "observations": 40755,
       "missing": 0
     },
@@ -4073,7 +4073,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.079633,
+      "value": 0.07963302482672292,
       "observations": 41131,
       "missing": 0
     },
@@ -4085,7 +4085,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.096239,
+      "value": 0.09623902725332158,
       "observations": 41131,
       "missing": 0
     },
@@ -4097,7 +4097,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.077616,
+      "value": 0.07761588405356618,
       "observations": 41131,
       "missing": 0
     },
@@ -4109,7 +4109,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.085668,
+      "value": 0.0856683139610715,
       "observations": 41131,
       "missing": 0
     },
@@ -4121,7 +4121,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.08064,
+      "value": 0.0806399057189555,
       "observations": 41131,
       "missing": 0
     },
@@ -4133,7 +4133,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.070675,
+      "value": 0.07067538207211092,
       "observations": 41131,
       "missing": 0
     },
@@ -4145,7 +4145,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.072509,
+      "value": 0.07250900912442482,
       "observations": 41131,
       "missing": 0
     },
@@ -4157,7 +4157,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.088161,
+      "value": 0.08816098212427197,
       "observations": 41131,
       "missing": 0
     },
@@ -4169,7 +4169,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.07759,
+      "value": 0.0775895027185262,
       "observations": 41131,
       "missing": 0
     },
@@ -4181,7 +4181,7 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.089585,
+      "value": 0.08958492280803532,
       "observations": 41131,
       "missing": 0
     },
@@ -4193,7 +4193,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 1,
-      "value": 0.054544,
+      "value": 0.05454392420421582,
       "observations": 298130,
       "missing": 0
     },
@@ -4205,7 +4205,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 2,
-      "value": 0.053754,
+      "value": 0.05375420900805702,
       "observations": 298130,
       "missing": 0
     },
@@ -4217,7 +4217,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 3,
-      "value": 0.055309,
+      "value": 0.055308946130423364,
       "observations": 298130,
       "missing": 0
     },
@@ -4229,7 +4229,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 4,
-      "value": 0.058988,
+      "value": 0.058987963536676825,
       "observations": 298130,
       "missing": 0
     },
@@ -4241,7 +4241,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 5,
-      "value": 0.059609,
+      "value": 0.05960889429909617,
       "observations": 298130,
       "missing": 0
     },
@@ -4253,7 +4253,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 6,
-      "value": 0.063531,
+      "value": 0.063530855228975,
       "observations": 298130,
       "missing": 0
     },
@@ -4265,7 +4265,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 7,
-      "value": 0.065004,
+      "value": 0.06500440931502031,
       "observations": 298130,
       "missing": 0
     },
@@ -4277,7 +4277,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 8,
-      "value": 0.066682,
+      "value": 0.06668217776588127,
       "observations": 298130,
       "missing": 0
     },
@@ -4289,7 +4289,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 9,
-      "value": 0.067882,
+      "value": 0.06788184292262044,
       "observations": 298130,
       "missing": 0
     },
@@ -4301,7 +4301,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 10,
-      "value": 0.069547,
+      "value": 0.06954681732513865,
       "observations": 298130,
       "missing": 0
     },
@@ -4313,7 +4313,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.123863,
+      "value": 0.12386325118773743,
       "observations": 22829,
       "missing": 0
     },
@@ -4325,7 +4325,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.117724,
+      "value": 0.1177236612779545,
       "observations": 22829,
       "missing": 0
     },
@@ -4337,7 +4337,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.128739,
+      "value": 0.12873892436357084,
       "observations": 22829,
       "missing": 0
     },
@@ -4349,7 +4349,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.136561,
+      "value": 0.13656148796972073,
       "observations": 22829,
       "missing": 0
     },
@@ -4361,7 +4361,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.130378,
+      "value": 0.13037795679778502,
       "observations": 22829,
       "missing": 0
     },
@@ -4373,7 +4373,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.124188,
+      "value": 0.12418782759859474,
       "observations": 22829,
       "missing": 0
     },
@@ -4385,7 +4385,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.124869,
+      "value": 0.1248686353170309,
       "observations": 22829,
       "missing": 0
     },
@@ -4397,7 +4397,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.126965,
+      "value": 0.1269651002915417,
       "observations": 22829,
       "missing": 0
     },
@@ -4409,7 +4409,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.127499,
+      "value": 0.1274991791405764,
       "observations": 22829,
       "missing": 0
     },
@@ -4421,7 +4421,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.127997,
+      "value": 0.12799737823759041,
       "observations": 22829,
       "missing": 0
     },
@@ -4433,7 +4433,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.125289,
+      "value": 0.125289244500544,
       "observations": 22829,
       "missing": 0
     },
@@ -4445,7 +4445,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.121401,
+      "value": 0.12140054745220641,
       "observations": 22829,
       "missing": 0
     },
@@ -4457,7 +4457,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.123055,
+      "value": 0.1230553812046208,
       "observations": 22829,
       "missing": 0
     },
@@ -4469,7 +4469,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.126414,
+      "value": 0.1264142884387054,
       "observations": 22829,
       "missing": 0
     },
@@ -4481,7 +4481,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.133573,
+      "value": 0.13357349273142083,
       "observations": 22829,
       "missing": 0
     },
@@ -4493,7 +4493,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.143357,
+      "value": 0.14335674622196626,
       "observations": 22829,
       "missing": 0
     },
@@ -4505,7 +4505,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.133628,
+      "value": 0.133628139155628,
       "observations": 22829,
       "missing": 0
     },
@@ -4517,7 +4517,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.120122,
+      "value": 0.12012183871140376,
       "observations": 22829,
       "missing": 0
     },
@@ -4529,7 +4529,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.115441,
+      "value": 0.11544098217182591,
       "observations": 22829,
       "missing": 0
     },
@@ -4541,7 +4541,7 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.124719,
+      "value": 0.12471930880094993,
       "observations": 22829,
       "missing": 0
     },
@@ -4553,7 +4553,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 2,
-      "value": 11.967179
+      "value": 11.967179298400879
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -4563,7 +4563,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 3,
-      "value": 23.117939
+      "value": 23.117938995361328
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -4573,7 +4573,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 4,
-      "value": 33.45071
+      "value": 33.45071029663086
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -4583,7 +4583,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 5,
-      "value": 43.050167
+      "value": 43.050167083740234
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -4593,7 +4593,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 6,
-      "value": 52.181545
+      "value": 52.18154525756836
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -4603,7 +4603,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 7,
-      "value": 61.133362
+      "value": 61.13336181640625
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -4613,7 +4613,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 8,
-      "value": 69.897507
+      "value": 69.89750671386719
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -4623,7 +4623,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 9,
-      "value": 78.348312
+      "value": 78.34831237792969
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -4633,7 +4633,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 10,
-      "value": 86.454559
+      "value": 86.45455932617188
     },
     {
       "metric": "rmsd_of_variables",
@@ -4643,8 +4643,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 1,
-      "value": 0.035287,
-      "missing_fraction": 1.072749e-06
+      "value": 0.035286810249090195,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4654,8 +4654,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 2,
-      "value": 0.041929,
-      "missing_fraction": 1.072749e-06
+      "value": 0.041928987950086594,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4665,8 +4665,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 3,
-      "value": 0.043649,
-      "missing_fraction": 1.072749e-06
+      "value": 0.043649088591337204,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4676,8 +4676,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 4,
-      "value": 0.045685,
-      "missing_fraction": 1.072749e-06
+      "value": 0.04568513110280037,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4687,8 +4687,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 5,
-      "value": 0.051858,
-      "missing_fraction": 1.072749e-06
+      "value": 0.05185768008232117,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4698,8 +4698,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 6,
-      "value": 0.056206,
-      "missing_fraction": 1.072749e-06
+      "value": 0.05620580539107323,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4709,8 +4709,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 7,
-      "value": 0.05923,
-      "missing_fraction": 1.072749e-06
+      "value": 0.05923045799136162,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4720,8 +4720,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 8,
-      "value": 0.062162,
-      "missing_fraction": 1.072749e-06
+      "value": 0.062162112444639206,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4731,8 +4731,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 9,
-      "value": 0.064615,
-      "missing_fraction": 1.072749e-06
+      "value": 0.06461537629365921,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4742,8 +4742,8 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 10,
-      "value": 0.065334,
-      "missing_fraction": 1.072749e-06
+      "value": 0.06533374637365341,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4753,7 +4753,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.486207,
+      "value": 0.4862070679664612,
       "missing_fraction": 0.0
     },
     {
@@ -4764,7 +4764,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.509349,
+      "value": 0.5093490481376648,
       "missing_fraction": 0.0
     },
     {
@@ -4775,7 +4775,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.531354,
+      "value": 0.531353771686554,
       "missing_fraction": 0.0
     },
     {
@@ -4786,7 +4786,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.587518,
+      "value": 0.587517499923706,
       "missing_fraction": 0.0
     },
     {
@@ -4797,7 +4797,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.59167,
+      "value": 0.5916694402694702,
       "missing_fraction": 0.0
     },
     {
@@ -4808,7 +4808,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.660346,
+      "value": 0.6603454947471619,
       "missing_fraction": 0.0
     },
     {
@@ -4819,7 +4819,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.644899,
+      "value": 0.644897997379303,
       "missing_fraction": 0.0
     },
     {
@@ -4830,7 +4830,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.714586,
+      "value": 0.7145853638648987,
       "missing_fraction": 0.0
     },
     {
@@ -4841,7 +4841,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.749458,
+      "value": 0.7494574189186096,
       "missing_fraction": 0.0
     },
     {
@@ -4852,7 +4852,7 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.761047,
+      "value": 0.7610465288162231,
       "missing_fraction": 0.0
     },
     {
@@ -4863,7 +4863,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.244966,
+      "value": 0.24496617913246155,
       "missing_fraction": 0.0
     },
     {
@@ -4874,7 +4874,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.28489,
+      "value": 0.28488948941230774,
       "missing_fraction": 0.0
     },
     {
@@ -4885,7 +4885,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.279968,
+      "value": 0.27996769547462463,
       "missing_fraction": 0.0
     },
     {
@@ -4896,7 +4896,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.307382,
+      "value": 0.30738168954849243,
       "missing_fraction": 0.0
     },
     {
@@ -4907,7 +4907,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.316477,
+      "value": 0.31647682189941406,
       "missing_fraction": 0.0
     },
     {
@@ -4918,7 +4918,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.349311,
+      "value": 0.349310964345932,
       "missing_fraction": 0.0
     },
     {
@@ -4929,7 +4929,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.359727,
+      "value": 0.35972660779953003,
       "missing_fraction": 0.0
     },
     {
@@ -4940,7 +4940,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.363103,
+      "value": 0.36310282349586487,
       "missing_fraction": 0.0
     },
     {
@@ -4951,7 +4951,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.37692,
+      "value": 0.37692001461982727,
       "missing_fraction": 0.0
     },
     {
@@ -4962,7 +4962,7 @@
       "depth": "surface",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.405419,
+      "value": 0.4054187536239624,
       "missing_fraction": 0.0
     },
     {
@@ -4973,8 +4973,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.06018,
-      "missing_fraction": 1.072749e-06
+      "value": 0.0601801797747612,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4984,8 +4984,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.074999,
-      "missing_fraction": 1.072749e-06
+      "value": 0.07499872893095016,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -4995,8 +4995,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.085954,
-      "missing_fraction": 1.072749e-06
+      "value": 0.08595345914363861,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5006,8 +5006,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.094154,
-      "missing_fraction": 1.072749e-06
+      "value": 0.09415391832590103,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5017,8 +5017,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.102621,
-      "missing_fraction": 1.072749e-06
+      "value": 0.10262039303779602,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5028,8 +5028,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.110656,
-      "missing_fraction": 1.072749e-06
+      "value": 0.11065592616796494,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5039,8 +5039,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.116929,
-      "missing_fraction": 1.072749e-06
+      "value": 0.11692849546670914,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5050,8 +5050,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.124233,
-      "missing_fraction": 1.072749e-06
+      "value": 0.12423298507928848,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5061,8 +5061,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.127073,
-      "missing_fraction": 1.072749e-06
+      "value": 0.1270734965801239,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5072,8 +5072,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.131379,
-      "missing_fraction": 1.072749e-06
+      "value": 0.1313784271478653,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5083,8 +5083,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.066497,
-      "missing_fraction": 1.072749e-06
+      "value": 0.06649725139141083,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5094,8 +5094,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.077852,
-      "missing_fraction": 1.072749e-06
+      "value": 0.07785231620073318,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5105,8 +5105,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.087825,
-      "missing_fraction": 1.072749e-06
+      "value": 0.08782470971345901,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5116,8 +5116,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.099048,
-      "missing_fraction": 1.072749e-06
+      "value": 0.09904836118221283,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5127,8 +5127,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.105548,
-      "missing_fraction": 1.072749e-06
+      "value": 0.10554836690425873,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5138,8 +5138,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.113448,
-      "missing_fraction": 1.072749e-06
+      "value": 0.11344824731349945,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5149,8 +5149,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.118792,
-      "missing_fraction": 1.072749e-06
+      "value": 0.1187918409705162,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5160,8 +5160,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.130213,
-      "missing_fraction": 1.072749e-06
+      "value": 0.13021327555179596,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5171,8 +5171,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.136585,
-      "missing_fraction": 1.072749e-06
+      "value": 0.13658513128757477,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5182,8 +5182,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.139402,
-      "missing_fraction": 1.072749e-06
+      "value": 0.1394013613462448,
+      "missing_fraction": 1.0727471914537806e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5193,7 +5193,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.543182,
+      "value": 0.543181836605072,
       "missing_fraction": 0.0
     },
     {
@@ -5204,7 +5204,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.590876,
+      "value": 0.5908762216567993,
       "missing_fraction": 0.0
     },
     {
@@ -5215,7 +5215,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.596192,
+      "value": 0.5961920022964478,
       "missing_fraction": 0.0
     },
     {
@@ -5226,7 +5226,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.659892,
+      "value": 0.6598918437957764,
       "missing_fraction": 0.0
     },
     {
@@ -5237,7 +5237,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.689879,
+      "value": 0.6898784637451172,
       "missing_fraction": 0.0
     },
     {
@@ -5248,7 +5248,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.765098,
+      "value": 0.7650983929634094,
       "missing_fraction": 0.0
     },
     {
@@ -5259,7 +5259,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.732059,
+      "value": 0.7320588827133179,
       "missing_fraction": 0.0
     },
     {
@@ -5270,7 +5270,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.791739,
+      "value": 0.7917386293411255,
       "missing_fraction": 0.0
     },
     {
@@ -5281,7 +5281,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.819158,
+      "value": 0.8191582560539246,
       "missing_fraction": 0.0
     },
     {
@@ -5292,7 +5292,7 @@
       "depth": "50m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.882051,
+      "value": 0.8820521235466003,
       "missing_fraction": 0.0
     },
     {
@@ -5303,7 +5303,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.114677,
+      "value": 0.11467649042606354,
       "missing_fraction": 0.0
     },
     {
@@ -5314,7 +5314,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.13125,
+      "value": 0.13125008344650269,
       "missing_fraction": 0.0
     },
     {
@@ -5325,7 +5325,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.132646,
+      "value": 0.13264642655849457,
       "missing_fraction": 0.0
     },
     {
@@ -5336,7 +5336,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.147936,
+      "value": 0.1479361653327942,
       "missing_fraction": 0.0
     },
     {
@@ -5347,7 +5347,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.153235,
+      "value": 0.15323485434055328,
       "missing_fraction": 0.0
     },
     {
@@ -5358,7 +5358,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.159027,
+      "value": 0.15902721881866455,
       "missing_fraction": 0.0
     },
     {
@@ -5369,7 +5369,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.164922,
+      "value": 0.1649215668439865,
       "missing_fraction": 0.0
     },
     {
@@ -5380,7 +5380,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.172429,
+      "value": 0.17242860794067383,
       "missing_fraction": 0.0
     },
     {
@@ -5391,7 +5391,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.18021,
+      "value": 0.18020954728126526,
       "missing_fraction": 0.0
     },
     {
@@ -5402,7 +5402,7 @@
       "depth": "50m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.176676,
+      "value": 0.17667578160762787,
       "missing_fraction": 0.0
     },
     {
@@ -5413,8 +5413,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.048853,
-      "missing_fraction": 8.514015e-07
+      "value": 0.048852548003196716,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5424,8 +5424,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.059162,
-      "missing_fraction": 8.514015e-07
+      "value": 0.05916205793619156,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5435,8 +5435,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.068102,
-      "missing_fraction": 8.514015e-07
+      "value": 0.06810182332992554,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5446,8 +5446,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.075495,
-      "missing_fraction": 8.514015e-07
+      "value": 0.0754953995347023,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5457,8 +5457,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.0836,
-      "missing_fraction": 8.514015e-07
+      "value": 0.08359967172145844,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5468,8 +5468,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.091512,
-      "missing_fraction": 8.514015e-07
+      "value": 0.09151175618171692,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5479,8 +5479,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.099839,
-      "missing_fraction": 8.514015e-07
+      "value": 0.0998392328619957,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5490,8 +5490,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.10672,
-      "missing_fraction": 8.514015e-07
+      "value": 0.10672037303447723,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5501,8 +5501,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.109888,
-      "missing_fraction": 8.514015e-07
+      "value": 0.10988803207874298,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5512,8 +5512,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.111698,
-      "missing_fraction": 8.514015e-07
+      "value": 0.11169836670160294,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5523,8 +5523,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.047907,
-      "missing_fraction": 8.514015e-07
+      "value": 0.04790676385164261,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5534,8 +5534,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.058337,
-      "missing_fraction": 8.514015e-07
+      "value": 0.0583367720246315,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5545,8 +5545,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.066644,
-      "missing_fraction": 8.514015e-07
+      "value": 0.06664368510246277,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5556,8 +5556,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.075439,
-      "missing_fraction": 8.514015e-07
+      "value": 0.0754387229681015,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5567,8 +5567,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.083468,
-      "missing_fraction": 8.514015e-07
+      "value": 0.08346806466579437,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5578,8 +5578,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.090985,
-      "missing_fraction": 8.514015e-07
+      "value": 0.09098530560731888,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5589,8 +5589,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.097965,
-      "missing_fraction": 8.514015e-07
+      "value": 0.09796524047851562,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5600,8 +5600,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.105088,
-      "missing_fraction": 8.514015e-07
+      "value": 0.10508782416582108,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5611,8 +5611,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.109233,
-      "missing_fraction": 8.514015e-07
+      "value": 0.10923293977975845,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5622,8 +5622,8 @@
       "depth": "50m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.111548,
-      "missing_fraction": 8.514015e-07
+      "value": 0.11154771596193314,
+      "missing_fraction": 8.514015170768595e-07
     },
     {
       "metric": "rmsd_of_variables",
@@ -5633,7 +5633,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.576457,
+      "value": 0.576457142829895,
       "missing_fraction": 0.0
     },
     {
@@ -5644,7 +5644,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.623994,
+      "value": 0.6239935159683228,
       "missing_fraction": 0.0
     },
     {
@@ -5655,7 +5655,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.649549,
+      "value": 0.6495476365089417,
       "missing_fraction": 0.0
     },
     {
@@ -5666,7 +5666,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.702516,
+      "value": 0.7025157809257507,
       "missing_fraction": 0.0
     },
     {
@@ -5677,7 +5677,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.743099,
+      "value": 0.7430979609489441,
       "missing_fraction": 0.0
     },
     {
@@ -5688,7 +5688,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.787819,
+      "value": 0.787818193435669,
       "missing_fraction": 0.0
     },
     {
@@ -5699,7 +5699,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.813015,
+      "value": 0.8130148649215698,
       "missing_fraction": 0.0
     },
     {
@@ -5710,7 +5710,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.864438,
+      "value": 0.8644378781318665,
       "missing_fraction": 0.0
     },
     {
@@ -5721,7 +5721,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.888013,
+      "value": 0.8880116939544678,
       "missing_fraction": 0.0
     },
     {
@@ -5732,7 +5732,7 @@
       "depth": "100m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.894158,
+      "value": 0.894156813621521,
       "missing_fraction": 0.0
     },
     {
@@ -5743,7 +5743,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.102023,
+      "value": 0.10202252864837646,
       "missing_fraction": 0.0
     },
     {
@@ -5754,7 +5754,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.11531,
+      "value": 0.11531004309654236,
       "missing_fraction": 0.0
     },
     {
@@ -5765,7 +5765,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.11575,
+      "value": 0.11575011909008026,
       "missing_fraction": 0.0
     },
     {
@@ -5776,7 +5776,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.127412,
+      "value": 0.12741214036941528,
       "missing_fraction": 0.0
     },
     {
@@ -5787,7 +5787,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.128554,
+      "value": 0.12855415046215057,
       "missing_fraction": 0.0
     },
     {
@@ -5798,7 +5798,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.134796,
+      "value": 0.13479630649089813,
       "missing_fraction": 0.0
     },
     {
@@ -5809,7 +5809,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.137637,
+      "value": 0.13763649761676788,
       "missing_fraction": 0.0
     },
     {
@@ -5820,7 +5820,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.143326,
+      "value": 0.14332564175128937,
       "missing_fraction": 0.0
     },
     {
@@ -5831,7 +5831,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.148497,
+      "value": 0.14849676191806793,
       "missing_fraction": 0.0
     },
     {
@@ -5842,7 +5842,7 @@
       "depth": "100m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.145957,
+      "value": 0.1459571272134781,
       "missing_fraction": 0.0
     },
     {
@@ -5853,8 +5853,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.043719,
-      "missing_fraction": 6.023157e-06
+      "value": 0.04371853917837143,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5864,8 +5864,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.054847,
-      "missing_fraction": 6.023157e-06
+      "value": 0.05484725907444954,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5875,8 +5875,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.063208,
-      "missing_fraction": 6.023157e-06
+      "value": 0.06320828199386597,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5886,8 +5886,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.070801,
-      "missing_fraction": 6.023157e-06
+      "value": 0.07080139964818954,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5897,8 +5897,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.07937,
-      "missing_fraction": 6.023157e-06
+      "value": 0.07937050610780716,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5908,8 +5908,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.086763,
-      "missing_fraction": 6.023157e-06
+      "value": 0.0867629423737526,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5919,8 +5919,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.092729,
-      "missing_fraction": 6.023157e-06
+      "value": 0.0927291139960289,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5930,8 +5930,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.098888,
-      "missing_fraction": 6.023157e-06
+      "value": 0.09888777881860733,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5941,8 +5941,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.102476,
-      "missing_fraction": 6.023157e-06
+      "value": 0.10247641056776047,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5952,8 +5952,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.104478,
-      "missing_fraction": 6.023157e-06
+      "value": 0.10447835177183151,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5963,8 +5963,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.043689,
-      "missing_fraction": 6.023157e-06
+      "value": 0.0436892956495285,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5974,8 +5974,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.055676,
-      "missing_fraction": 6.023157e-06
+      "value": 0.0556761771440506,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5985,8 +5985,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.063981,
-      "missing_fraction": 6.023157e-06
+      "value": 0.0639808252453804,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -5996,8 +5996,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.072103,
-      "missing_fraction": 6.023157e-06
+      "value": 0.0721028745174408,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6007,8 +6007,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.080417,
-      "missing_fraction": 6.023157e-06
+      "value": 0.08041691035032272,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6018,8 +6018,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.088351,
-      "missing_fraction": 6.023157e-06
+      "value": 0.08835139125585556,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6029,8 +6029,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.094182,
-      "missing_fraction": 6.023157e-06
+      "value": 0.0941815972328186,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6040,8 +6040,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.101737,
-      "missing_fraction": 6.023157e-06
+      "value": 0.10173740983009338,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6051,8 +6051,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.105198,
-      "missing_fraction": 6.023157e-06
+      "value": 0.1051982045173645,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6062,8 +6062,8 @@
       "depth": "100m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.106764,
-      "missing_fraction": 6.023157e-06
+      "value": 0.10676413774490356,
+      "missing_fraction": 6.0231493722117844e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6073,7 +6073,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.46107,
+      "value": 0.46106988191604614,
       "missing_fraction": 0.0
     },
     {
@@ -6084,7 +6084,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.421059,
+      "value": 0.4210585951805115,
       "missing_fraction": 0.0
     },
     {
@@ -6095,7 +6095,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.431819,
+      "value": 0.43181848526000977,
       "missing_fraction": 0.0
     },
     {
@@ -6106,7 +6106,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.486889,
+      "value": 0.48688891530036926,
       "missing_fraction": 0.0
     },
     {
@@ -6117,7 +6117,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.499153,
+      "value": 0.4991532862186432,
       "missing_fraction": 0.0
     },
     {
@@ -6128,7 +6128,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.528323,
+      "value": 0.528323233127594,
       "missing_fraction": 0.0
     },
     {
@@ -6139,7 +6139,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.570617,
+      "value": 0.5706169605255127,
       "missing_fraction": 0.0
     },
     {
@@ -6150,7 +6150,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.598856,
+      "value": 0.5988554954528809,
       "missing_fraction": 0.0
     },
     {
@@ -6161,7 +6161,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.600155,
+      "value": 0.6001555323600769,
       "missing_fraction": 0.0
     },
     {
@@ -6172,7 +6172,7 @@
       "depth": "200m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.609818,
+      "value": 0.6098170876502991,
       "missing_fraction": 0.0
     },
     {
@@ -6183,7 +6183,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.077106,
+      "value": 0.0771057978272438,
       "missing_fraction": 0.0
     },
     {
@@ -6194,7 +6194,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.076266,
+      "value": 0.07626566290855408,
       "missing_fraction": 0.0
     },
     {
@@ -6205,7 +6205,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.075165,
+      "value": 0.07516510039567947,
       "missing_fraction": 0.0
     },
     {
@@ -6216,7 +6216,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.086218,
+      "value": 0.08621829003095627,
       "missing_fraction": 0.0
     },
     {
@@ -6227,7 +6227,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.087673,
+      "value": 0.08767285197973251,
       "missing_fraction": 0.0
     },
     {
@@ -6238,7 +6238,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.091481,
+      "value": 0.09148086607456207,
       "missing_fraction": 0.0
     },
     {
@@ -6249,7 +6249,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.09895,
+      "value": 0.09894943982362747,
       "missing_fraction": 0.0
     },
     {
@@ -6260,7 +6260,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.102863,
+      "value": 0.1028628721833229,
       "missing_fraction": 0.0
     },
     {
@@ -6271,7 +6271,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.104831,
+      "value": 0.10483063757419586,
       "missing_fraction": 0.0
     },
     {
@@ -6282,7 +6282,7 @@
       "depth": "200m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.105442,
+      "value": 0.1054416298866272,
       "missing_fraction": 0.0
     },
     {
@@ -6293,8 +6293,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.067454,
-      "missing_fraction": 2.812068e-06
+      "value": 0.06745413690805435,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6304,8 +6304,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.042261,
-      "missing_fraction": 2.812068e-06
+      "value": 0.042261410504579544,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6315,8 +6315,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.047373,
-      "missing_fraction": 2.812068e-06
+      "value": 0.047373149544000626,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6326,8 +6326,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.055517,
-      "missing_fraction": 2.812068e-06
+      "value": 0.055517181754112244,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6337,8 +6337,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.060407,
-      "missing_fraction": 2.812068e-06
+      "value": 0.060406822711229324,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6348,8 +6348,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.067364,
-      "missing_fraction": 2.812068e-06
+      "value": 0.06736382097005844,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6359,8 +6359,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.07364,
-      "missing_fraction": 2.812068e-06
+      "value": 0.07364042848348618,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6370,8 +6370,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.079277,
-      "missing_fraction": 2.812068e-06
+      "value": 0.07927733659744263,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6381,8 +6381,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.081978,
-      "missing_fraction": 2.812068e-06
+      "value": 0.08197782933712006,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6392,8 +6392,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.08483,
-      "missing_fraction": 2.812068e-06
+      "value": 0.0848303809762001,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6403,8 +6403,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.061444,
-      "missing_fraction": 2.812068e-06
+      "value": 0.06144416332244873,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6414,8 +6414,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.041544,
-      "missing_fraction": 2.812068e-06
+      "value": 0.04154442250728607,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6425,8 +6425,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.046529,
-      "missing_fraction": 2.812068e-06
+      "value": 0.04652904346585274,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6436,8 +6436,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.054633,
-      "missing_fraction": 2.812068e-06
+      "value": 0.05463342368602753,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6447,8 +6447,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.059707,
-      "missing_fraction": 2.812068e-06
+      "value": 0.05970710143446922,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6458,8 +6458,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.065924,
-      "missing_fraction": 2.812068e-06
+      "value": 0.06592404097318649,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6469,8 +6469,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.072349,
-      "missing_fraction": 2.812068e-06
+      "value": 0.07234932482242584,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6480,8 +6480,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.077354,
-      "missing_fraction": 2.812068e-06
+      "value": 0.07735421508550644,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6491,8 +6491,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.079789,
-      "missing_fraction": 2.812068e-06
+      "value": 0.07978849112987518,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6502,8 +6502,8 @@
       "depth": "200m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.082203,
-      "missing_fraction": 2.812068e-06
+      "value": 0.08220325410366058,
+      "missing_fraction": 2.8120656502144156e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6513,7 +6513,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.412742,
+      "value": 0.4127413034439087,
       "missing_fraction": 0.0
     },
     {
@@ -6524,7 +6524,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.361504,
+      "value": 0.36150383949279785,
       "missing_fraction": 0.0
     },
     {
@@ -6535,7 +6535,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.370686,
+      "value": 0.37068626284599304,
       "missing_fraction": 0.0
     },
     {
@@ -6546,7 +6546,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.415683,
+      "value": 0.4156833291053772,
       "missing_fraction": 0.0
     },
     {
@@ -6557,7 +6557,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.433321,
+      "value": 0.43332043290138245,
       "missing_fraction": 0.0
     },
     {
@@ -6568,7 +6568,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.454309,
+      "value": 0.4543089270591736,
       "missing_fraction": 0.0
     },
     {
@@ -6579,7 +6579,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.491133,
+      "value": 0.4911327660083771,
       "missing_fraction": 0.0
     },
     {
@@ -6590,7 +6590,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.521786,
+      "value": 0.5217854380607605,
       "missing_fraction": 0.0
     },
     {
@@ -6601,7 +6601,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.524838,
+      "value": 0.5248374938964844,
       "missing_fraction": 0.0
     },
     {
@@ -6612,7 +6612,7 @@
       "depth": "300m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.528269,
+      "value": 0.5282686948776245,
       "missing_fraction": 0.0
     },
     {
@@ -6623,7 +6623,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.067312,
+      "value": 0.06731243431568146,
       "missing_fraction": 0.0
     },
     {
@@ -6634,7 +6634,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.064804,
+      "value": 0.06480439007282257,
       "missing_fraction": 0.0
     },
     {
@@ -6645,7 +6645,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.066325,
+      "value": 0.06632481515407562,
       "missing_fraction": 0.0
     },
     {
@@ -6656,7 +6656,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.073505,
+      "value": 0.07350458949804306,
       "missing_fraction": 0.0
     },
     {
@@ -6667,7 +6667,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.075921,
+      "value": 0.07592124491930008,
       "missing_fraction": 0.0
     },
     {
@@ -6678,7 +6678,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.080022,
+      "value": 0.08002231270074844,
       "missing_fraction": 0.0
     },
     {
@@ -6689,7 +6689,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.084848,
+      "value": 0.08484793454408646,
       "missing_fraction": 0.0
     },
     {
@@ -6700,7 +6700,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.088607,
+      "value": 0.08860695362091064,
       "missing_fraction": 0.0
     },
     {
@@ -6711,7 +6711,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.089088,
+      "value": 0.08908788114786148,
       "missing_fraction": 0.0
     },
     {
@@ -6722,7 +6722,7 @@
       "depth": "300m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.090546,
+      "value": 0.09054572880268097,
       "missing_fraction": 0.0
     },
     {
@@ -6733,8 +6733,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.061899,
-      "missing_fraction": 2.340138e-06
+      "value": 0.06189925968647003,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6744,8 +6744,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.038855,
-      "missing_fraction": 2.340138e-06
+      "value": 0.038855332881212234,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6755,8 +6755,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.043808,
-      "missing_fraction": 2.340138e-06
+      "value": 0.04380812868475914,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6766,8 +6766,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.051887,
-      "missing_fraction": 2.340138e-06
+      "value": 0.0518866591155529,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6777,8 +6777,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.056586,
-      "missing_fraction": 2.340138e-06
+      "value": 0.05658644810318947,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6788,8 +6788,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.063228,
-      "missing_fraction": 2.340138e-06
+      "value": 0.0632278174161911,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6799,8 +6799,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.069335,
-      "missing_fraction": 2.340138e-06
+      "value": 0.06933512538671494,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6810,8 +6810,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.074483,
-      "missing_fraction": 2.340138e-06
+      "value": 0.07448268681764603,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6821,8 +6821,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.076951,
-      "missing_fraction": 2.340138e-06
+      "value": 0.07695075869560242,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6832,8 +6832,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.079621,
-      "missing_fraction": 2.340138e-06
+      "value": 0.07962045073509216,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6843,8 +6843,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.055916,
-      "missing_fraction": 2.340138e-06
+      "value": 0.05591641739010811,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6854,8 +6854,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.037964,
-      "missing_fraction": 2.340138e-06
+      "value": 0.037964433431625366,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6865,8 +6865,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.042729,
-      "missing_fraction": 2.340138e-06
+      "value": 0.042728669941425323,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6876,8 +6876,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.050641,
-      "missing_fraction": 2.340138e-06
+      "value": 0.05064060911536217,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6887,8 +6887,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.055673,
-      "missing_fraction": 2.340138e-06
+      "value": 0.055673010647296906,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6898,8 +6898,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.061172,
-      "missing_fraction": 2.340138e-06
+      "value": 0.061171818524599075,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6909,8 +6909,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.067696,
-      "missing_fraction": 2.340138e-06
+      "value": 0.06769613176584244,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6920,8 +6920,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.072381,
-      "missing_fraction": 2.340138e-06
+      "value": 0.07238055765628815,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6931,8 +6931,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.074766,
-      "missing_fraction": 2.340138e-06
+      "value": 0.07476556301116943,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6942,8 +6942,8 @@
       "depth": "300m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.076991,
-      "missing_fraction": 2.340138e-06
+      "value": 0.07699050009250641,
+      "missing_fraction": 2.340134557922809e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -6953,7 +6953,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.324668,
+      "value": 0.32466745376586914,
       "missing_fraction": 0.0
     },
     {
@@ -6964,7 +6964,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.295228,
+      "value": 0.2952282428741455,
       "missing_fraction": 0.0
     },
     {
@@ -6975,7 +6975,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.291899,
+      "value": 0.2918986976146698,
       "missing_fraction": 0.0
     },
     {
@@ -6986,7 +6986,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.332152,
+      "value": 0.332151859998703,
       "missing_fraction": 0.0
     },
     {
@@ -6997,7 +6997,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.34391,
+      "value": 0.3439094126224518,
       "missing_fraction": 0.0
     },
     {
@@ -7008,7 +7008,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.354352,
+      "value": 0.35435160994529724,
       "missing_fraction": 0.0
     },
     {
@@ -7019,7 +7019,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.385265,
+      "value": 0.3852648437023163,
       "missing_fraction": 0.0
     },
     {
@@ -7030,7 +7030,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.406059,
+      "value": 0.4060586094856262,
       "missing_fraction": 0.0
     },
     {
@@ -7041,7 +7041,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.410521,
+      "value": 0.41052109003067017,
       "missing_fraction": 0.0
     },
     {
@@ -7052,7 +7052,7 @@
       "depth": "500m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.41268,
+      "value": 0.41267964243888855,
       "missing_fraction": 0.0
     },
     {
@@ -7063,7 +7063,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.055118,
+      "value": 0.055117517709732056,
       "missing_fraction": 0.0
     },
     {
@@ -7074,7 +7074,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.054313,
+      "value": 0.054313018918037415,
       "missing_fraction": 0.0
     },
     {
@@ -7085,7 +7085,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.053031,
+      "value": 0.05303141847252846,
       "missing_fraction": 0.0
     },
     {
@@ -7096,7 +7096,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.058702,
+      "value": 0.05870183929800987,
       "missing_fraction": 0.0
     },
     {
@@ -7107,7 +7107,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.059047,
+      "value": 0.05904647707939148,
       "missing_fraction": 0.0
     },
     {
@@ -7118,7 +7118,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.063251,
+      "value": 0.06325050443410873,
       "missing_fraction": 0.0
     },
     {
@@ -7129,7 +7129,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.065521,
+      "value": 0.06552110612392426,
       "missing_fraction": 0.0
     },
     {
@@ -7140,7 +7140,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.067821,
+      "value": 0.06782060116529465,
       "missing_fraction": 0.0
     },
     {
@@ -7151,7 +7151,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.067636,
+      "value": 0.06763622164726257,
       "missing_fraction": 0.0
     },
     {
@@ -7162,7 +7162,7 @@
       "depth": "500m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.069639,
+      "value": 0.06963879615068436,
       "missing_fraction": 0.0
     },
     {
@@ -7173,8 +7173,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.051615,
-      "missing_fraction": 2.798286e-06
+      "value": 0.05161450430750847,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7184,8 +7184,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.03458,
-      "missing_fraction": 2.798286e-06
+      "value": 0.03457944467663765,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7195,8 +7195,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.039459,
-      "missing_fraction": 2.798286e-06
+      "value": 0.039458803832530975,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7206,8 +7206,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.047075,
-      "missing_fraction": 2.798286e-06
+      "value": 0.04707537963986397,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7217,8 +7217,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.051013,
-      "missing_fraction": 2.798286e-06
+      "value": 0.051012638956308365,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7228,8 +7228,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.056549,
-      "missing_fraction": 2.798286e-06
+      "value": 0.056548722088336945,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7239,8 +7239,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.062266,
-      "missing_fraction": 2.798286e-06
+      "value": 0.06226572021842003,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7250,8 +7250,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.066844,
-      "missing_fraction": 2.798286e-06
+      "value": 0.06684396415948868,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7261,8 +7261,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.069196,
-      "missing_fraction": 2.798286e-06
+      "value": 0.06919599324464798,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7272,8 +7272,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.07152,
-      "missing_fraction": 2.798286e-06
+      "value": 0.07152033597230911,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7283,8 +7283,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.046199,
-      "missing_fraction": 2.798286e-06
+      "value": 0.04619915038347244,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7294,8 +7294,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.034039,
-      "missing_fraction": 2.798286e-06
+      "value": 0.034039150923490524,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7305,8 +7305,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.038739,
-      "missing_fraction": 2.798286e-06
+      "value": 0.038739435374736786,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7316,8 +7316,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.046022,
-      "missing_fraction": 2.798286e-06
+      "value": 0.04602213203907013,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7327,8 +7327,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.050027,
-      "missing_fraction": 2.798286e-06
+      "value": 0.05002688243985176,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7338,8 +7338,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.054777,
-      "missing_fraction": 2.798286e-06
+      "value": 0.05477697774767876,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7349,8 +7349,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.060647,
-      "missing_fraction": 2.798286e-06
+      "value": 0.06064699962735176,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7360,8 +7360,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.064606,
-      "missing_fraction": 2.798286e-06
+      "value": 0.0646061822772026,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7371,8 +7371,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.066877,
-      "missing_fraction": 2.798286e-06
+      "value": 0.06687724590301514,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_variables",
@@ -7382,8 +7382,8 @@
       "depth": "500m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.069313,
-      "missing_fraction": 2.798286e-06
+      "value": 0.06931239366531372,
+      "missing_fraction": 2.798281077257311e-06
     },
     {
       "metric": "rmsd_of_mixed_layer_depth",
@@ -7393,7 +7393,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 1,
-      "value": 51.574688,
+      "value": 51.57463455200195,
       "missing_fraction": 0.0
     },
     {
@@ -7404,7 +7404,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 2,
-      "value": 48.652771,
+      "value": 48.65273666381836,
       "missing_fraction": 0.0
     },
     {
@@ -7415,7 +7415,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 3,
-      "value": 49.230068,
+      "value": 49.23003005981445,
       "missing_fraction": 0.0
     },
     {
@@ -7426,7 +7426,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 4,
-      "value": 51.91774,
+      "value": 51.91770935058594,
       "missing_fraction": 0.0
     },
     {
@@ -7437,7 +7437,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 5,
-      "value": 49.747017,
+      "value": 49.746952056884766,
       "missing_fraction": 0.0
     },
     {
@@ -7448,7 +7448,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 6,
-      "value": 51.051338,
+      "value": 51.051300048828125,
       "missing_fraction": 0.0
     },
     {
@@ -7459,7 +7459,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 7,
-      "value": 53.278957,
+      "value": 53.278900146484375,
       "missing_fraction": 0.0
     },
     {
@@ -7470,7 +7470,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 8,
-      "value": 55.189957,
+      "value": 55.18991470336914,
       "missing_fraction": 0.0
     },
     {
@@ -7481,7 +7481,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 9,
-      "value": 56.691227,
+      "value": 56.69118881225586,
       "missing_fraction": 0.0
     },
     {
@@ -7492,7 +7492,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 10,
-      "value": 49.773636,
+      "value": 49.773590087890625,
       "missing_fraction": 0.0
     },
     {
@@ -7503,8 +7503,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.20329,
-      "missing_fraction": 3e-06
+      "value": 0.20329022407531738,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7514,8 +7514,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.212832,
-      "missing_fraction": 3e-06
+      "value": 0.21283219754695892,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7525,8 +7525,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.210059,
-      "missing_fraction": 3e-06
+      "value": 0.2100590616464615,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7536,8 +7536,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.215378,
-      "missing_fraction": 3e-06
+      "value": 0.21537747979164124,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7547,8 +7547,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.216199,
-      "missing_fraction": 3e-06
+      "value": 0.2161991000175476,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7558,8 +7558,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.224057,
-      "missing_fraction": 3e-06
+      "value": 0.22405622899532318,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7569,8 +7569,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.218347,
-      "missing_fraction": 3e-06
+      "value": 0.21834643185138702,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7580,8 +7580,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.226741,
-      "missing_fraction": 3e-06
+      "value": 0.22674107551574707,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7591,8 +7591,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.228225,
-      "missing_fraction": 3e-06
+      "value": 0.22822454571723938,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7602,8 +7602,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.228162,
-      "missing_fraction": 3e-06
+      "value": 0.22816191613674164,
+      "missing_fraction": 2.5002071420421645e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7613,8 +7613,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.20575,
-      "missing_fraction": 1e-06
+      "value": 0.2057494968175888,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7624,8 +7624,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.209517,
-      "missing_fraction": 1e-06
+      "value": 0.20951688289642334,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7635,8 +7635,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.207525,
-      "missing_fraction": 1e-06
+      "value": 0.20752499997615814,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7646,8 +7646,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.210282,
-      "missing_fraction": 1e-06
+      "value": 0.2102820724248886,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7657,8 +7657,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.212869,
-      "missing_fraction": 1e-06
+      "value": 0.21286913752555847,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7668,8 +7668,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.222006,
-      "missing_fraction": 1e-06
+      "value": 0.22200530767440796,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7679,8 +7679,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.208503,
-      "missing_fraction": 1e-06
+      "value": 0.20850248634815216,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7690,8 +7690,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.217761,
-      "missing_fraction": 1e-06
+      "value": 0.2177603542804718,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7701,8 +7701,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.222406,
-      "missing_fraction": 1e-06
+      "value": 0.22240588068962097,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "rmsd_of_geostrophic_currents",
@@ -7712,8 +7712,8 @@
       "depth": "surface",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.230572,
-      "missing_fraction": 1e-06
+      "value": 0.23057228326797485,
+      "missing_fraction": 1.0367028246621265e-06
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -7723,7 +7723,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 2,
-      "value": 5.68499
+      "value": 5.684990406036377
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -7733,7 +7733,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 3,
-      "value": 11.704445
+      "value": 11.704444885253906
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -7743,7 +7743,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 4,
-      "value": 17.829498
+      "value": 17.829498291015625
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -7753,7 +7753,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 5,
-      "value": 24.08997
+      "value": 24.089969635009766
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -7763,7 +7763,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 6,
-      "value": 30.793131
+      "value": 30.79313087463379
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -7773,7 +7773,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 7,
-      "value": 37.936043
+      "value": 37.93604278564453
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -7783,7 +7783,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 8,
-      "value": 45.509998
+      "value": 45.5099983215332
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -7793,7 +7793,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 9,
-      "value": 53.3395
+      "value": 53.339500427246094
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -7803,7 +7803,7 @@
       "depth": "surface",
       "unit": "km",
       "lead_day": 10,
-      "value": 61.113686
+      "value": 61.113685607910156
     }
   ]
 }
