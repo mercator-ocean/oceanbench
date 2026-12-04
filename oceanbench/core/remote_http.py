@@ -69,6 +69,9 @@ class RetryingHTTPFileSystem(HTTPFileSystem):
     async def _cat_file(self, url, start=None, end=None, **kwargs):
         return await _request_with_retries(url, partial(super()._cat_file, url, start=start, end=end, **kwargs))
 
+    async def _info(self, url, **kwargs):
+        return await _request_with_retries(url, partial(super()._info, url, **kwargs))
+
 
 def require_remote_dataset_dimensions(
     dataset: DATASET,
