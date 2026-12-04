@@ -16,7 +16,6 @@ from oceanbench.core.reference_depths import (
     reference_depth_grid_stage_variant,
     with_reference_depth_grid_metadata,
 )
-from oceanbench.core.remote_http import with_remote_http_retries
 from oceanbench.core.weekly_stage import (
     maybe_stage_weekly_dataset,
     prepare_reference_week_dataset,
@@ -233,7 +232,7 @@ def glorys_reanalysis_dataset(challenger_dataset: Dataset) -> Dataset:
         else:
             raise ValueError(f"Unsupported resolution: {resolution}")
 
-    reference_dataset = with_remote_http_retries("GLORYS reference dataset open", open_dataset)
+    reference_dataset = open_dataset()
     _GLORYS_REANALYSIS_DATASET_CACHE[cache_key] = reference_dataset
     return reference_dataset
 
