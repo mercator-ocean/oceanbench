@@ -51,9 +51,7 @@ def spill_directory(monkeypatch, tmp_path):
     monkeypatch.setenv("OCEANBENCH_MLD_SPILL_DIR", str(tmp_path / "spill"))
     monkeypatch.delenv("OCEANBENCH_MLD_STORE", raising=False)
     monkeypatch.delenv("OCEANBENCH_MLD_REUSE", raising=False)
-    monkeypatch.setattr(
-        mixed_layer_depth_cache, "_file_system_type", lambda path: "ext4"
-    )
+    monkeypatch.setattr(mixed_layer_depth_cache, "_file_system_type", lambda path: "ext4")
     return tmp_path / "spill"
 
 
@@ -68,12 +66,8 @@ def test_reference_from_the_cache_is_identical_and_computed_once_per_valid_date(
         return _mld_dataset(values)
 
     with mixed_layer_depth_cache.evaluation_cache():
-        first = mixed_layer_depth_cache.reference_mixed_layer_depth(
-            ("global", "glorys"), None, compute
-        )
-        again = mixed_layer_depth_cache.reference_mixed_layer_depth(
-            ("global", "glorys"), None, compute
-        )
+        first = mixed_layer_depth_cache.reference_mixed_layer_depth(("global", "glorys"), None, compute)
+        again = mixed_layer_depth_cache.reference_mixed_layer_depth(("global", "glorys"), None, compute)
         assert again is first
         assert first[MLD].chunks == _mld_dataset(values)[MLD].chunks
         numpy.testing.assert_array_equal(first[MLD].values, values)
@@ -85,18 +79,8 @@ def test_challenger_and_reference_outside_an_evaluation_are_computed_directly(
     spill_directory,
 ):
     dataset = _mld_dataset(_reference_values())
-    assert (
-        mixed_layer_depth_cache.challenger_mixed_layer_depth(
-            ("global",), None, lambda _: dataset
-        )
-        is dataset
-    )
-    assert (
-        mixed_layer_depth_cache.reference_mixed_layer_depth(
-            ("global",), None, lambda _: dataset
-        )
-        is dataset
-    )
+    assert mixed_layer_depth_cache.challenger_mixed_layer_depth(("global",), None, lambda _: dataset) is dataset
+    assert mixed_layer_depth_cache.reference_mixed_layer_depth(("global",), None, lambda _: dataset) is dataset
     assert not spill_directory.exists()
 
 
@@ -104,22 +88,16 @@ def test_cache_is_removed_when_the_evaluation_fails(spill_directory):
     dataset = _mld_dataset(_reference_values())
     with pytest.raises(ValueError):
         with mixed_layer_depth_cache.evaluation_cache():
-            mixed_layer_depth_cache.challenger_mixed_layer_depth(
-                ("global",), None, lambda _: dataset
-            )
+            mixed_layer_depth_cache.challenger_mixed_layer_depth(("global",), None, lambda _: dataset)
             raise ValueError("evaluation failed")
     assert list(spill_directory.iterdir()) == []
 
 
-def test_store_hits_are_served_from_their_local_zarr_without_a_second_write(
-    monkeypatch, spill_directory
-):
+def test_store_hits_are_served_from_their_local_zarr_without_a_second_write(monkeypatch, spill_directory):
     values = _reference_values()
     monkeypatch.setenv("OCEANBENCH_MLD_STORE", "s3://bucket/prefix")
     monkeypatch.setenv("OCEANBENCH_MLD_STORE_VERIFY", "1")
-    monkeypatch.setattr(
-        mixed_layer_depth_store, "levels", lambda dataset: numpy.array([0.5, 1.5])
-    )
+    monkeypatch.setattr(mixed_layer_depth_store, "levels", lambda dataset: numpy.array([0.5, 1.5]))
     by_date = numpy.concatenate([values[0], values[1][3:]])
 
     def fetch(entries, local_directory, template):
@@ -127,21 +105,13 @@ def test_store_hits_are_served_from_their_local_zarr_without_a_second_write(
         for index, date in enumerate(entries):
             if index % 2 == 0:
                 local = f"{local_directory}/{date}.zarr"
-                xarray.Dataset(
-                    {
-                        mixed_layer_depth_store.VARIABLE: template.copy(
-                            data=by_date[index]
-                        )
-                    }
-                ).to_zarr(local)
+                xarray.Dataset({mixed_layer_depth_store.VARIABLE: template.copy(data=by_date[index])}).to_zarr(local)
                 found[date] = local
         return found
 
     monkeypatch.setattr(mixed_layer_depth_store, "fetch", fetch)
     with mixed_layer_depth_cache.evaluation_cache(store_write=False) as cache:
-        result = cache.reference_mixed_layer_depth(
-            ("global", "glorys"), None, lambda _: _mld_dataset(values)
-        )
+        result = cache.reference_mixed_layer_depth(("global", "glorys"), None, lambda _: _mld_dataset(values))
         numpy.testing.assert_array_equal(result[MLD].values, values)
         written = list(spill_directory.glob("*/*reference-by-date.zarr"))
         assert len(written) == 1
@@ -159,16 +129,8 @@ class _LocalBucket:
 
         class Paginator:
             def paginate(self, Bucket, Prefix):
-                keys = [
-                    path.relative_to(root).as_posix()
-                    for path in root.rglob("*")
-                    if path.is_file()
-                ]
-                yield {
-                    "Contents": [
-                        {"Key": key} for key in sorted(keys) if key.startswith(Prefix)
-                    ]
-                }
+                keys = [path.relative_to(root).as_posix() for path in root.rglob("*") if path.is_file()]
+                yield {"Contents": [{"Key": key} for key in sorted(keys) if key.startswith(Prefix)]}
 
         return Paginator()
 
@@ -186,9 +148,7 @@ def _entry_as_built_on_2026_11_25(root, key_prefix, values, **guard_changes):
         "sha256": mixed_layer_depth_store.data_checksum(values),
         "date": "2024-06-01",
     } | guard_changes
-    field = xarray.DataArray(values, dims=("latitude", "longitude")).assign_attrs(
-        **attributes
-    )
+    field = xarray.DataArray(values, dims=("latitude", "longitude")).assign_attrs(**attributes)
     xarray.Dataset({mixed_layer_depth_store.VARIABLE: field}).to_zarr(
         root / key_prefix, consolidated=False, zarr_format=2
     )
@@ -211,44 +171,30 @@ def test_store_reads_entries_of_the_v1_store_and_computes_on_a_guard_mismatch(
     key = mixed_layer_depth_store.entry_key("glorys/grid-a/levels-2-b/v1", "2024-06-01")
     assert key == "ref-mld/glorys/grid-a/levels-2-b/v1/2024-06-01.zarr"
     _entry_as_built_on_2026_11_25(tmp_path / "bucket", key, values, **guard_changes)
-    monkeypatch.setattr(
-        mixed_layer_depth_store, "_client", lambda: _LocalBucket(tmp_path / "bucket")
-    )
-    template = xarray.DataArray(
-        numpy.zeros_like(values), dims=("latitude", "longitude")
-    )
-    found = mixed_layer_depth_store.fetch(
-        {"2024-06-01": key}, str(tmp_path / "local"), template
-    )
+    monkeypatch.setattr(mixed_layer_depth_store, "_client", lambda: _LocalBucket(tmp_path / "bucket"))
+    template = xarray.DataArray(numpy.zeros_like(values), dims=("latitude", "longitude"))
+    found = mixed_layer_depth_store.fetch({"2024-06-01": key}, str(tmp_path / "local"), template)
     assert (found != {}) == (expected == "hit")
 
 
-def test_store_mismatch_on_the_recompute_check_computes_every_date(
-    monkeypatch, spill_directory, caplog
-):
+def test_store_mismatch_on_the_recompute_check_computes_every_date(monkeypatch, spill_directory, caplog):
     values = _reference_values()
     monkeypatch.setenv("OCEANBENCH_MLD_STORE", "s3://bucket/prefix")
     monkeypatch.setenv("OCEANBENCH_MLD_STORE_VERIFY", "1")
-    monkeypatch.setattr(
-        mixed_layer_depth_store, "levels", lambda dataset: numpy.array([0.5, 1.5])
-    )
+    monkeypatch.setattr(mixed_layer_depth_store, "levels", lambda dataset: numpy.array([0.5, 1.5]))
 
     def fetch(entries, local_directory, template):
         found = {}
         for date in entries:
             local = f"{local_directory}/{date}.zarr"
-            wrong = template.copy(
-                data=numpy.full(template.shape, 7.0, dtype=template.dtype)
-            )
+            wrong = template.copy(data=numpy.full(template.shape, 7.0, dtype=template.dtype))
             xarray.Dataset({mixed_layer_depth_store.VARIABLE: wrong}).to_zarr(local)
             found[date] = local
         return found
 
     monkeypatch.setattr(mixed_layer_depth_store, "fetch", fetch)
     with mixed_layer_depth_cache.evaluation_cache(store_write=False) as cache:
-        result = cache.reference_mixed_layer_depth(
-            ("global", "glorys"), None, lambda _: _mld_dataset(values)
-        )
+        result = cache.reference_mixed_layer_depth(("global", "glorys"), None, lambda _: _mld_dataset(values))
         numpy.testing.assert_array_equal(result[MLD].values, values)
     assert "STORE MISMATCH" in caplog.text
 
@@ -268,9 +214,7 @@ def test_reference_with_all_lead_days_in_one_chunk_goes_through_the_cache(
         first = mixed_layer_depth_cache.reference_mixed_layer_depth(
             ("global", "glorys"), None, lambda dataset: _mld_dataset(values, chunks)
         )
-        assert mixed_layer_depth_cache._active_cache.get().has(
-            "reference", ("global", "glorys")
-        )
+        assert mixed_layer_depth_cache._active_cache.get().has("reference", ("global", "glorys"))
         assert first[MLD].chunks == _mld_dataset(values, chunks)[MLD].chunks
         numpy.testing.assert_array_equal(first[MLD].values, values)
 
@@ -293,9 +237,7 @@ def test_the_stored_code_hash_matches_the_mixed_layer_depth_code():
     hashed = source.replace(version_lines, "").encode()
     hashed += f"MAXIMUM_MIXED_LAYER_DEPTH={mixed_layer_depth.MAXIMUM_MIXED_LAYER_DEPTH}".encode()
     code_hash = hashlib.sha256(hashed).hexdigest()[:12]
-    expected = mixed_layer_depth_store.ALGORITHM_CODE_HASHES[
-        mixed_layer_depth.ALGORITHM_VERSION
-    ]
+    expected = mixed_layer_depth_store.ALGORITHM_CODE_HASHES[mixed_layer_depth.ALGORITHM_VERSION]
     assert code_hash == expected, (
         "oceanbench/core/mixed_layer_depth.py changed: if the values change, increment ALGORITHM_VERSION, recompute"
         " the reference store and add its hash to ALGORITHM_CODE_HASHES; otherwise update the hash of this version"

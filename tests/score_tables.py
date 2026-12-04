@@ -59,9 +59,7 @@ def class4_table() -> pandas.DataFrame:
 
 
 def lagrangian_table() -> pandas.DataFrame:
-    return pandas.DataFrame(
-        {LAGRANGIAN_ROW_LABEL: [11.027288, 21.413128]}, index=lead_day_labels(2, 3)
-    ).T
+    return pandas.DataFrame({LAGRANGIAN_ROW_LABEL: [11.027288, 21.413128]}, index=lead_day_labels(2, 3)).T
 
 
 TABLES = {

@@ -30,9 +30,7 @@ LAGRANGIAN_DOMAIN_GRID_ROUNDING_DECIMALS = 6
 def mean_weekly_lagrangian_deviations(
     weekly_deviations: list[numpy.ndarray],
 ) -> numpy.ndarray:
-    return (
-        pandas.concat(map(pandas.Series, weekly_deviations), axis=1).mean(axis=1).values
-    )
+    return pandas.concat(map(pandas.Series, weekly_deviations), axis=1).mean(axis=1).values
 
 
 def surface_current_dataset(dataset: xarray.Dataset) -> xarray.Dataset:
@@ -55,9 +53,7 @@ def _lagrangian_stage_sources(
     challenger_dataset: xarray.Dataset,
     reference_dataset: xarray.Dataset,
 ) -> tuple[DatasetSource, DatasetSource] | None:
-    if not should_stage_locally("challenger") and not should_stage_locally(
-        "references"
-    ):
+    if not should_stage_locally("challenger") and not should_stage_locally("references"):
         return None
     challenger_source = get_dataset_source(challenger_dataset)
     reference_source = get_dataset_source(reference_dataset)
@@ -71,13 +67,9 @@ def _normalised_domain_coordinate_values(
 ) -> tuple[tuple[int, ...], numpy.ndarray]:
     coordinate_values = numpy.asarray(coordinate.values, dtype=numpy.float64)
     if coordinate_values.size == 0:
-        raise ValueError(
-            f"Cannot stage lagrangian data without {coordinate.name} coordinates."
-        )
+        raise ValueError(f"Cannot stage lagrangian data without {coordinate.name} coordinates.")
     if not numpy.all(numpy.isfinite(coordinate_values)):
-        raise ValueError(
-            f"Cannot stage lagrangian data with non-finite {coordinate.name} coordinates."
-        )
+        raise ValueError(f"Cannot stage lagrangian data with non-finite {coordinate.name} coordinates.")
     rounded_coordinate_values = numpy.round(
         coordinate_values.ravel(),
         LAGRANGIAN_DOMAIN_GRID_ROUNDING_DECIMALS,
@@ -98,20 +90,14 @@ def _update_domain_hash(
 
 def _lagrangian_domain_stage_variant(dataset: xarray.Dataset) -> str:
     standard_dataset = rename_dataset_with_standard_names(dataset)
-    latitude_shape, latitude_values = _normalised_domain_coordinate_values(
-        standard_dataset[Dimension.LATITUDE.key()]
-    )
+    latitude_shape, latitude_values = _normalised_domain_coordinate_values(standard_dataset[Dimension.LATITUDE.key()])
     longitude_shape, longitude_values = _normalised_domain_coordinate_values(
         standard_dataset[Dimension.LONGITUDE.key()]
     )
 
     domain_hash = hashlib.sha256()
-    _update_domain_hash(
-        domain_hash, Dimension.LATITUDE.key(), latitude_shape, latitude_values
-    )
-    _update_domain_hash(
-        domain_hash, Dimension.LONGITUDE.key(), longitude_shape, longitude_values
-    )
+    _update_domain_hash(domain_hash, Dimension.LATITUDE.key(), latitude_shape, latitude_values)
+    _update_domain_hash(domain_hash, Dimension.LONGITUDE.key(), longitude_shape, longitude_values)
     return f"domain-{latitude_values.size}x{longitude_values.size}-{domain_hash.hexdigest()[:12]}"
 
 
@@ -120,12 +106,8 @@ def _lagrangian_stage_directory(
     lead_days_count: int,
     domain_variant: str | None = None,
 ) -> Path:
-    resolution_suffix = (
-        "" if dataset_source.resolution is None else f"-{dataset_source.resolution}"
-    )
-    variant_suffix = (
-        "" if dataset_source.variant is None else f"-{dataset_source.variant}"
-    )
+    resolution_suffix = "" if dataset_source.resolution is None else f"-{dataset_source.resolution}"
+    variant_suffix = "" if dataset_source.variant is None else f"-{dataset_source.variant}"
     domain_variant_suffix = "" if domain_variant is None else f"-{domain_variant}"
     return local_stage_directory() / (
         f"lagrangian-{dataset_source.kind}-{dataset_source.name}"
@@ -140,10 +122,7 @@ def _lagrangian_stage_path(
     domain_variant: str | None = None,
 ) -> Path:
     first_day = datetime.fromisoformat(first_day_datetime).strftime("%Y%m%d")
-    return (
-        _lagrangian_stage_directory(dataset_source, lead_days_count, domain_variant)
-        / f"{first_day}.zarr"
-    )
+    return _lagrangian_stage_directory(dataset_source, lead_days_count, domain_variant) / f"{first_day}.zarr"
 
 
 def _open_staged_lagrangian_dataset(stage_path: Path) -> xarray.Dataset:
@@ -182,9 +161,7 @@ def _staged_weekly_lagrangian_deviation(
     latitudes: numpy.ndarray,
     longitudes: numpy.ndarray,
     staged_sources,
-    compute_weekly_deviation: Callable[
-        [xarray.Dataset, xarray.Dataset, numpy.ndarray, numpy.ndarray], numpy.ndarray
-    ],
+    compute_weekly_deviation: Callable[[xarray.Dataset, xarray.Dataset, numpy.ndarray, numpy.ndarray], numpy.ndarray],
 ) -> numpy.ndarray:
     first_day_datetime = _first_day_datetime_of_week_dataset(challenger_week_dataset)
     staged_challenger_week_dataset = _open_or_stage_lagrangian_dataset(
@@ -214,20 +191,14 @@ def all_weekly_lagrangian_deviations(
     reference_week_datasets: list[xarray.Dataset],
     latitudes: numpy.ndarray,
     longitudes: numpy.ndarray,
-    compute_weekly_deviation: Callable[
-        [xarray.Dataset, xarray.Dataset, numpy.ndarray, numpy.ndarray], numpy.ndarray
-    ],
+    compute_weekly_deviation: Callable[[xarray.Dataset, xarray.Dataset, numpy.ndarray, numpy.ndarray], numpy.ndarray],
 ) -> list[numpy.ndarray]:
     if not challenger_week_datasets:
         return []
-    staged_sources = _lagrangian_stage_sources(
-        challenger_week_datasets[0], reference_week_datasets[0]
-    )
+    staged_sources = _lagrangian_stage_sources(challenger_week_datasets[0], reference_week_datasets[0])
     if staged_sources is None:
         return [
-            compute_weekly_deviation(
-                challenger_week_dataset, reference_week_dataset, latitudes, longitudes
-            )
+            compute_weekly_deviation(challenger_week_dataset, reference_week_dataset, latitudes, longitudes)
             for challenger_week_dataset, reference_week_dataset in zip(
                 challenger_week_datasets,
                 reference_week_datasets,

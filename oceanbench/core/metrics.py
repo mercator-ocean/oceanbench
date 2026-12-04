@@ -51,9 +51,7 @@ SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "High resolution sea level anomaly (SWOT)"
 
 
 def _swot_score_label(class4_score_label: str) -> str:
-    return class4_score_label.replace(
-        CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME, SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME, 1
-    )
+    return class4_score_label.replace(CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME, SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME, 1)
 
 
 def _lagrangian_particle_count(
@@ -80,12 +78,8 @@ def _lagrangian_deviation(
     regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     return deviation_of_lagrangian_trajectories(
         challenger_dataset=regional_challenger_dataset,
-        reference_dataset=subset_dataset_to_region(
-            reference_dataset_of(regional_challenger_dataset), region
-        ),
-        particle_count=_lagrangian_particle_count(
-            challenger_dataset, regional_challenger_dataset, surface_ocean_mask
-        ),
+        reference_dataset=subset_dataset_to_region(reference_dataset_of(regional_challenger_dataset), region),
+        particle_count=_lagrangian_particle_count(challenger_dataset, regional_challenger_dataset, surface_ocean_mask),
         surface_ocean_mask=surface_ocean_mask,
         keep_start_deviations=keep_start_deviations,
     )
@@ -109,9 +103,7 @@ def _start_observations_in_region(
     overlaps = False
     for start_observations in start_observations_datasets:
         try:
-            start_observations_in_region = subset_dataset_to_region(
-                start_observations, region
-            )
+            start_observations_in_region = subset_dataset_to_region(start_observations, region)
         except RegionDoesNotOverlapError as error:
             overlap_error = error
             continue
@@ -138,9 +130,7 @@ def _class4_compared_to_observations(
                 raise_if_none_overlaps=last_start_date is None,
             )
         else:
-            observation_dataset = subset_dataset_to_region(
-                observations(challenger_dataset), region
-            )
+            observation_dataset = subset_dataset_to_region(observations(challenger_dataset), region)
     except ObservationDataUnavailableError as error:
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
     if by_start:
@@ -170,9 +160,7 @@ def class4_rmsd_and_sums_compared_to_observations(
     date of the whole evaluation when the challenger holds a part of its start dates, keeps the observations of
     each start date the ones of the whole evaluation.
     """
-    return _class4_compared_to_observations(
-        challenger_dataset, region, keep_sums=True, last_start_date=last_start_date
-    )
+    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
 
 
 def _class4_compared_to_swot_observations(
@@ -184,9 +172,7 @@ def _class4_compared_to_swot_observations(
     challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
 
     def _swot_start_observations_in_region() -> Iterator[xarray.Dataset]:
-        for swot_observations_of_start in swot_observations_by_start(
-            challenger_dataset
-        ):
+        for swot_observations_of_start in swot_observations_by_start(challenger_dataset):
             try:
                 yield subset_dataset_to_region(swot_observations_of_start, region)
             except RegionDoesNotOverlapError:
@@ -202,18 +188,15 @@ def _class4_compared_to_swot_observations(
                 keep_sums=keep_sums,
             )
         else:
-            score_table = _rmsd_of_sea_level_anomaly_compared_to_swot_observations(
-                challenger_dataset, region
-            )
+            score_table = _rmsd_of_sea_level_anomaly_compared_to_swot_observations(challenger_dataset, region)
             sums = None
     except ObservationDataUnavailableError as error:
-        logging.getLogger(__name__).warning(
-            "SWOT sea level anomaly score skipped: %s", error
-        )
+        logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
     if score_table.empty:
         logging.getLogger(__name__).warning(
-            "SWOT sea level anomaly score table is empty for this challenger: no SWOT observation matched its forecasts."
+            "SWOT sea level anomaly score table is empty for this challenger: "
+            "no SWOT observation matched its forecasts."
         )
     return score_table.rename(index=_swot_score_label), sums
 
@@ -231,9 +214,7 @@ def _class4_rmsd_and_sums_compared_to_observations_with_swot(
     observation_scores, observation_sums = _class4_compared_to_observations(
         challenger_dataset, region, keep_sums=True, last_start_date=last_start_date
     )
-    swot_scores, swot_sums = _class4_compared_to_swot_observations(
-        challenger_dataset, region, keep_sums=True
-    )
+    swot_scores, swot_sums = _class4_compared_to_swot_observations(challenger_dataset, region, keep_sums=True)
     scores = [
         score_table
         for score_table in (observation_scores, swot_scores)
@@ -252,13 +233,9 @@ def _rmsd_of_sea_level_anomaly_compared_to_swot_observations(
 ) -> pandas.DataFrame:
     challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     try:
-        swot_observation_dataset = subset_dataset_to_region(
-            swot_observations(challenger_dataset), region
-        )
+        swot_observation_dataset = subset_dataset_to_region(swot_observations(challenger_dataset), region)
     except ObservationDataUnavailableError as error:
-        logging.getLogger(__name__).warning(
-            "SWOT sea level anomaly score skipped: %s", error
-        )
+        logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
         return pandas.DataFrame()
     return class4_rmsd_and_sums(
         challenger_dataset=challenger_dataset,
@@ -273,16 +250,12 @@ def rmsd_of_variables_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    observation_scores = _class4_compared_to_observations(
-        challenger_dataset, region, keep_sums=False
-    )[0]
+    observation_scores = _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0]
     scores = [
         score_table
         for score_table in (
             observation_scores,
-            _rmsd_of_sea_level_anomaly_compared_to_swot_observations(
-                challenger_dataset, region
-            ),
+            _rmsd_of_sea_level_anomaly_compared_to_swot_observations(challenger_dataset, region),
         )
         if not score_table.empty
     ]
@@ -295,9 +268,7 @@ def rmsd_of_variables_compared_to_glorys_reanalysis(
     keep_start_tables: bool = False,
 ) -> pandas.DataFrame | tuple[pandas.DataFrame, list[pandas.DataFrame]]:
     return rmsd(
-        **_variables_rmsd_arguments(
-            challenger_dataset, region, glorys_reanalysis_dataset
-        ),
+        **_variables_rmsd_arguments(challenger_dataset, region, glorys_reanalysis_dataset),
         keep_start_tables=keep_start_tables,
     )
 
@@ -404,9 +375,7 @@ def _variables_rmsd_arguments(
     challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     return dict(
         challenger_dataset=challenger_dataset,
-        reference_dataset=subset_dataset_to_region(
-            reference_dataset_of(challenger_dataset), region
-        ),
+        reference_dataset=subset_dataset_to_region(reference_dataset_of(challenger_dataset), region),
         variables=_VARIABLES_COMPARED_TO_GRIDDED_REFERENCES,
         ocean_mask=ocean_mask(),
     )
@@ -425,9 +394,7 @@ def _mld_rmsd_arguments(
         ),
         reference_dataset=mixed_layer_depth_cache.reference_mixed_layer_depth(
             region_key + (reference_dataset_of.__name__,),
-            subset_dataset_to_region(
-                reference_dataset_of(regional_challenger_dataset), region
-            ),
+            subset_dataset_to_region(reference_dataset_of(regional_challenger_dataset), region),
             compute_mixed_layer_depth,
         ),
         variables=[Variable.MIXED_LAYER_DEPTH],

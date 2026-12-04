@@ -25,10 +25,7 @@ def _observations_by_start(observations):
     order = numpy.argsort(first_days, kind="stable")
     observations = observations.isel(observation=order)
     first_days = first_days[order]
-    return [
-        observations.isel(observation=first_days == first_day)
-        for first_day in numpy.unique(first_days)
-    ]
+    return [observations.isel(observation=first_days == first_day) for first_day in numpy.unique(first_days)]
 
 
 def test_class4_rmsd_by_start_is_the_class4_rmsd_of_all_starts() -> None:
@@ -38,12 +35,8 @@ def test_class4_rmsd_by_start_is_the_class4_rmsd_of_all_starts() -> None:
     by_start = _observations_by_start(observations)
     every_start = xarray_concat(by_start)
 
-    expected = rmsd_class4_validation(
-        challenger, every_start, mask, synthetic_class4.VARIABLES
-    )
-    actual = _rmsd_by_start(
-        challenger, iter(by_start), mask, synthetic_class4.VARIABLES
-    )
+    expected = rmsd_class4_validation(challenger, every_start, mask, synthetic_class4.VARIABLES)
+    actual = _rmsd_by_start(challenger, iter(by_start), mask, synthetic_class4.VARIABLES)
 
     # Summed by start date: the same up to the rounding of the sums.
     pandas.testing.assert_frame_equal(actual, expected, check_exact=False, rtol=1e-12)
@@ -55,12 +48,8 @@ def test_a_start_without_observations_changes_nothing() -> None:
     by_start = _observations_by_start(synthetic_class4.observations_dataset())
     empty = by_start[0].isel(observation=slice(0, 0))
 
-    expected = _rmsd_by_start(
-        challenger, iter(by_start), mask, synthetic_class4.VARIABLES
-    )
-    actual = _rmsd_by_start(
-        challenger, iter([empty, *by_start]), mask, synthetic_class4.VARIABLES
-    )
+    expected = _rmsd_by_start(challenger, iter(by_start), mask, synthetic_class4.VARIABLES)
+    actual = _rmsd_by_start(challenger, iter([empty, *by_start]), mask, synthetic_class4.VARIABLES)
 
     pandas.testing.assert_frame_equal(actual, expected, check_exact=True)
 

@@ -67,9 +67,7 @@ def _asset_key(opener_name: str, challenger_dataset) -> tuple:
 def _record_asset_openers(monkeypatch, module, opened_assets: set) -> None:
     for opener_name in REFERENCE_OPENER_NAMES:
 
-        def record_reference(
-            challenger_dataset, *other_arguments, opener_name=opener_name
-        ):
+        def record_reference(challenger_dataset, *other_arguments, opener_name=opener_name):
             assert current_runtime_configuration().staged_components == (STAGE_ALL_KEY,)
             opened_assets.add(_asset_key(opener_name, challenger_dataset))
             return challenger_dataset
@@ -77,23 +75,17 @@ def _record_asset_openers(monkeypatch, module, opened_assets: set) -> None:
         monkeypatch.setattr(module, opener_name, record_reference)
     for opener_name in START_REFERENCE_OPENER_NAMES:
 
-        def record_start_references(
-            challenger_dataset, *other_arguments, opener_name=opener_name
-        ):
+        def record_start_references(challenger_dataset, *other_arguments, opener_name=opener_name):
             assert current_runtime_configuration().staged_components == (STAGE_ALL_KEY,)
             opened_assets.add(_asset_key(opener_name, challenger_dataset))
             return iter([])
 
         monkeypatch.setattr(module, opener_name, record_start_references)
-    monkeypatch.setattr(
-        module, "ocean_mask", lambda: opened_assets.add(("ocean_mask",))
-    )
+    monkeypatch.setattr(module, "ocean_mask", lambda: opened_assets.add(("ocean_mask",)))
 
 
 def _forbid(*_args, **_kwargs):
-    raise AssertionError(
-        "Staging must not compute any score or delete the stage directory."
-    )
+    raise AssertionError("Staging must not compute any score or delete the stage directory.")
 
 
 @pytest.fixture
@@ -105,9 +97,7 @@ def challenger_file(tmp_path, monkeypatch):
     return path
 
 
-def test_stage_command_stages_every_asset_and_computes_nothing(
-    challenger_file, tmp_path, monkeypatch
-) -> None:
+def test_stage_command_stages_every_asset_and_computes_nothing(challenger_file, tmp_path, monkeypatch) -> None:
     staged_assets: set = set()
     _record_asset_openers(monkeypatch, stage, staged_assets)
     monkeypatch.setattr(
@@ -124,15 +114,11 @@ def test_stage_command_stages_every_asset_and_computes_nothing(
         monkeypatch.setattr(core_metrics, metric_computation, _forbid)
     monkeypatch.setattr(cli, "cleanup_local_stage_directory", _forbid)
     stage_directory = tmp_path / "stage"
-    args = cli._build_parser()[0].parse_args(
-        ["stage", str(challenger_file), "--stage-dir", str(stage_directory)]
-    )
+    args = cli._build_parser()[0].parse_args(["stage", str(challenger_file), "--stage-dir", str(stage_directory)])
 
     assert cli._run_stage(args) == 0
 
-    first_day_datetimes = tuple(
-        numpy.array(["2024-01-03", "2024-01-10"], dtype="datetime64[ns]").tolist()
-    )
+    first_day_datetimes = tuple(numpy.array(["2024-01-03", "2024-01-10"], dtype="datetime64[ns]").tolist())
     reference_key = (first_day_datetimes, 10, (0.494025, 47.37369), "quarter_degree")
     assert staged_assets == {
         ("glorys_reanalysis_dataset", *reference_key),
@@ -145,9 +131,7 @@ def test_stage_command_stages_every_asset_and_computes_nothing(
     assert current_runtime_configuration().resolved_stage_directory() == stage_directory
 
 
-def test_stage_command_opens_the_same_assets_as_the_metrics(
-    challenger_file, monkeypatch
-) -> None:
+def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, monkeypatch) -> None:
     staged_assets: set = set()
     _record_asset_openers(monkeypatch, stage, staged_assets)
     monkeypatch.setattr(stage, "load_mean_dynamic_topography", lambda resolution: None)
@@ -190,9 +174,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(
     assert metric_assets == staged_assets
 
 
-def test_stage_command_reads_the_region_from_the_environment_like_evaluate(
-    challenger_file, monkeypatch
-) -> None:
+def test_stage_command_reads_the_region_from_the_environment_like_evaluate(challenger_file, monkeypatch) -> None:
     monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_REGION.value, "ibi")
     _record_asset_openers(monkeypatch, stage, set())
     monkeypatch.setattr(stage, "load_mean_dynamic_topography", lambda resolution: None)
@@ -216,9 +198,7 @@ def _stage_challenger_from_its_directory(challenger_file, monkeypatch) -> set:
     _record_asset_openers(monkeypatch, stage, staged_assets)
     monkeypatch.setattr(stage, "load_mean_dynamic_topography", lambda resolution: None)
     monkeypatch.chdir(challenger_file.parent)
-    monkeypatch.setattr(
-        sys, "path", [path for path in sys.path if path not in ("", os.getcwd())]
-    )
+    monkeypatch.setattr(sys, "path", [path for path in sys.path if path not in ("", os.getcwd())])
     stage.stage_challenger_assets(
         challenger_file.name,
         runtime_configuration.RuntimeConfiguration(staged_components=(STAGE_ALL_KEY,)),
@@ -226,25 +206,17 @@ def _stage_challenger_from_its_directory(challenger_file, monkeypatch) -> set:
     return staged_assets
 
 
-def test_stage_command_runs_the_challenger_file_as_main_like_evaluate(
-    challenger_file, monkeypatch
-) -> None:
+def test_stage_command_runs_the_challenger_file_as_main_like_evaluate(challenger_file, monkeypatch) -> None:
     challenger_file.write_text(
         'if __name__ == "__main__":\n' + textwrap.indent(CHALLENGER_CODE, "    "),
         encoding="utf8",
     )
 
-    assert ("ocean_mask",) in _stage_challenger_from_its_directory(
-        challenger_file, monkeypatch
-    )
+    assert ("ocean_mask",) in _stage_challenger_from_its_directory(challenger_file, monkeypatch)
 
 
-def test_stage_command_imports_a_module_next_to_the_challenger_file_like_evaluate(
-    challenger_file, monkeypatch
-) -> None:
-    (challenger_file.parent / "stage_test_challenger_utils.py").write_text(
-        CHALLENGER_CODE, encoding="utf8"
-    )
+def test_stage_command_imports_a_module_next_to_the_challenger_file_like_evaluate(challenger_file, monkeypatch) -> None:
+    (challenger_file.parent / "stage_test_challenger_utils.py").write_text(CHALLENGER_CODE, encoding="utf8")
     challenger_file.write_text(
         "from stage_test_challenger_utils import challenger_dataset\n",
         encoding="utf8",
@@ -252,9 +224,7 @@ def test_stage_command_imports_a_module_next_to_the_challenger_file_like_evaluat
     monkeypatch.delitem(sys.modules, "stage_test_challenger_utils", raising=False)
 
     try:
-        assert ("ocean_mask",) in _stage_challenger_from_its_directory(
-            challenger_file, monkeypatch
-        )
+        assert ("ocean_mask",) in _stage_challenger_from_its_directory(challenger_file, monkeypatch)
     finally:
         sys.modules.pop("stage_test_challenger_utils", None)
 
@@ -268,14 +238,10 @@ def _run_successful_evaluate(monkeypatch, arguments: list[str]) -> list:
     monkeypatch.setattr(
         cli,
         "_evaluate_all",
-        lambda challengers, *_args: [
-            cli.EvaluationResult(challenger=challenger) for challenger in challengers
-        ],
+        lambda challengers, *_args: [cli.EvaluationResult(challenger=challenger) for challenger in challengers],
     )
     deleted_directories = []
-    monkeypatch.setattr(
-        cli, "cleanup_local_stage_directory", deleted_directories.append
-    )
+    monkeypatch.setattr(cli, "cleanup_local_stage_directory", deleted_directories.append)
     args = cli._build_parser()[0].parse_args(["evaluate", "challenger.py", *arguments])
 
     assert cli._run_evaluate(args) == 0
@@ -283,56 +249,36 @@ def _run_successful_evaluate(monkeypatch, arguments: list[str]) -> list:
 
 
 def test_evaluate_keeps_a_named_stage_directory(tmp_path, monkeypatch) -> None:
-    assert (
-        _run_successful_evaluate(monkeypatch, ["--stage-dir", str(tmp_path / "stage")])
-        == []
-    )
+    assert _run_successful_evaluate(monkeypatch, ["--stage-dir", str(tmp_path / "stage")]) == []
 
 
 def test_evaluate_deletes_the_default_stage_directory(monkeypatch) -> None:
-    deleted_directories = _run_successful_evaluate(
-        monkeypatch, ["--stage", STAGE_ALL_KEY]
-    )
+    deleted_directories = _run_successful_evaluate(monkeypatch, ["--stage", STAGE_ALL_KEY])
 
-    assert deleted_directories == [
-        runtime_configuration.RuntimeConfiguration().resolved_stage_directory()
-    ]
+    assert deleted_directories == [runtime_configuration.RuntimeConfiguration().resolved_stage_directory()]
 
 
 def test_evaluate_keep_stage_keeps_the_default_stage_directory(monkeypatch) -> None:
-    assert (
-        _run_successful_evaluate(
-            monkeypatch, ["--stage", STAGE_ALL_KEY, "--keep-stage"]
-        )
-        == []
-    )
+    assert _run_successful_evaluate(monkeypatch, ["--stage", STAGE_ALL_KEY, "--keep-stage"]) == []
 
 
-def test_evaluate_with_an_empty_stage_directory_deletes_nothing_in_the_current_directory(
-    tmp_path, monkeypatch
-) -> None:
+def test_evaluate_with_an_empty_stage_directory_deletes_nothing_in_the_current_directory(tmp_path, monkeypatch) -> None:
     for environment_variable in (
         OceanbenchEnvironmentVariable.OCEANBENCH_STAGE,
         OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR,
     ):
         monkeypatch.delenv(environment_variable.value, raising=False)
-    monkeypatch.setattr(
-        runtime_configuration.tempfile, "gettempdir", lambda: str(tmp_path / "tmp")
-    )
+    monkeypatch.setattr(runtime_configuration.tempfile, "gettempdir", lambda: str(tmp_path / "tmp"))
     monkeypatch.setattr(
         cli,
         "_evaluate_all",
-        lambda challengers, *_args: [
-            cli.EvaluationResult(challenger=challenger) for challenger in challengers
-        ],
+        lambda challengers, *_args: [cli.EvaluationResult(challenger=challenger) for challenger in challengers],
     )
     working_directory = tmp_path / "work"
     (working_directory / "results").mkdir(parents=True)
     (working_directory / "challenger.py").write_text(CHALLENGER_CODE, encoding="utf8")
     monkeypatch.chdir(working_directory)
-    args = cli._build_parser()[0].parse_args(
-        ["evaluate", "challenger.py", "--stage", STAGE_ALL_KEY, "--stage-dir", ""]
-    )
+    args = cli._build_parser()[0].parse_args(["evaluate", "challenger.py", "--stage", STAGE_ALL_KEY, "--stage-dir", ""])
 
     assert cli._run_evaluate(args) == 0
 

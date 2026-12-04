@@ -38,8 +38,4 @@ def published_region_metadata(region_id: str) -> dict:
 def published_region_ids_with_scores_files(
     published_scores_files: dict[str, list[str]],
 ) -> list[str]:
-    return [
-        region_id
-        for region_id in published_region_ids()
-        if published_scores_files.get(region_id)
-    ]
+    return [region_id for region_id in published_region_ids() if published_scores_files.get(region_id)]

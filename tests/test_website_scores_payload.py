@@ -45,15 +45,11 @@ def _version_bundle(score: float) -> dict:
 
 
 def _payload(version_bundles: dict, default_version: str):
-    return scores_payload(
-        version_bundles, default_version, METRIC_TITLES, SECTIONS, {"0.6.1": "0.6.0"}
-    )
+    return scores_payload(version_bundles, default_version, METRIC_TITLES, SECTIONS, {"0.6.1": "0.6.0"})
 
 
 def test_page_embeds_only_the_default_version_and_lists_all_versions():
-    payload = _payload(
-        {"0.6.0": _version_bundle(0.5), "0.5.0": _version_bundle(0.4)}, "0.6.0"
-    )
+    payload = _payload({"0.6.0": _version_bundle(0.5), "0.5.0": _version_bundle(0.4)}, "0.6.0")
 
     embedded = json.loads(payload.embedded)
 
@@ -66,9 +62,7 @@ def test_page_embeds_only_the_default_version_and_lists_all_versions():
 
 
 def test_other_versions_are_published_separately():
-    payload = _payload(
-        {"0.6.0": _version_bundle(0.5), "0.5.0": _version_bundle(0.4)}, "0.6.0"
-    )
+    payload = _payload({"0.6.0": _version_bundle(0.5), "0.5.0": _version_bundle(0.4)}, "0.6.0")
 
     assert list(payload.deferred) == ["0.5.0"]
     assert json.loads(payload.deferred["0.5.0"]) == _version_bundle(0.4)
@@ -80,9 +74,7 @@ def test_scores_are_published_unchanged():
         "0.6.0",
     )
 
-    assert json.loads(payload.embedded)["versions"]["0.6.0"] == _version_bundle(
-        9.764688
-    )
+    assert json.loads(payload.embedded)["versions"]["0.6.0"] == _version_bundle(9.764688)
     assert json.loads(payload.deferred["0.5.0"]) == _version_bundle(110.239433)
 
 
@@ -91,9 +83,7 @@ def _compact(serialized: str) -> str:
 
 
 def test_published_json_has_no_insignificant_whitespace():
-    payload = _payload(
-        {"0.6.0": _version_bundle(0.5), "0.5.0": _version_bundle(0.4)}, "0.6.0"
-    )
+    payload = _payload({"0.6.0": _version_bundle(0.5), "0.5.0": _version_bundle(0.4)}, "0.6.0")
 
     assert payload.embedded == _compact(payload.embedded)
     assert payload.deferred["0.5.0"] == _compact(payload.deferred["0.5.0"])

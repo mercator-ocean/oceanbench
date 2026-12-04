@@ -16,9 +16,7 @@ def _publish_directory(directory: str) -> None:
     source_directory = os.path.join(SCRIPT_DIRECTORY, directory)
     destination_directory = os.path.join(OUTPUT_DIRECTORY, directory)
     shutil.copytree(source_directory, destination_directory, dirs_exist_ok=True)
-    print(
-        f"Published {len(os.listdir(source_directory))} entries of {directory} to {destination_directory}."
-    )
+    print(f"Published {len(os.listdir(source_directory))} entries of {directory} to {destination_directory}.")
 
 
 def main() -> None:

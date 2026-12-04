@@ -15,12 +15,8 @@ _ABSENT_CHUNK_KEY = "zos/2.0"
 def test_failed_chunk_download_raises_instead_of_staging_fill_values(
     monkeypatch, fail_chunk_download, zarr_store_url
 ) -> None:
-    monkeypatch.setenv(
-        OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value, "2"
-    )
-    monkeypatch.setattr(
-        "oceanbench.core.remote_http._retry_backoff_seconds", lambda _attempt: 0
-    )
+    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value, "2")
+    monkeypatch.setattr("oceanbench.core.remote_http._retry_backoff_seconds", lambda _attempt: 0)
     fail_chunk_download(failure_count=2)
 
     with pytest.raises(TimeoutError):

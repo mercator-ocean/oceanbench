@@ -47,10 +47,7 @@ def test_mld_store_key_has_no_leading_slash_on_a_bucket_only_store(monkeypatch):
     monkeypatch.setenv("OCEANBENCH_MLD_STORE", "s3://bucket")
     assert mld_store.entry_key("glorys/v1", "2024-01-03") == "glorys/v1/2024-01-03.zarr"
     monkeypatch.setenv("OCEANBENCH_MLD_STORE", "s3://bucket/store/")
-    assert (
-        mld_store.entry_key("glorys/v1", "2024-01-03")
-        == "store/glorys/v1/2024-01-03.zarr"
-    )
+    assert mld_store.entry_key("glorys/v1", "2024-01-03") == "store/glorys/v1/2024-01-03.zarr"
 
 
 def test_mld_store_verify_count_refuses_negative_values(monkeypatch):
@@ -63,9 +60,7 @@ def test_mld_store_local_directory_depends_on_the_reference(monkeypatch, tmp_pat
     monkeypatch.setenv("OCEANBENCH_MLD_SPILL_DIR", str(tmp_path))
     monkeypatch.setattr(mld_cache, "_file_system_type", lambda path: "ext4")
     with mld_cache.evaluation_cache() as cache:
-        assert cache.store_directory("glorys/grid-a") != cache.store_directory(
-            "glo12/grid-a"
-        )
+        assert cache.store_directory("glorys/grid-a") != cache.store_directory("glo12/grid-a")
     assert list(tmp_path.iterdir()) == []
 
 
@@ -109,9 +104,7 @@ def test_gridded_dask_workers_must_be_positive(monkeypatch):
         rmsd.gridded_dask_configuration()
 
 
-@pytest.mark.parametrize(
-    "prefix", ["/dev/benchmark/run", "dev/benchmark/run/", "/dev/benchmark/run/"]
-)
+@pytest.mark.parametrize("prefix", ["/dev/benchmark/run", "dev/benchmark/run/", "/dev/benchmark/run/"])
 def test_check_destination_lists_the_prefix_upload_writes_to(prefix):
     edito_job = _edito_job()
     listed_prefixes = []

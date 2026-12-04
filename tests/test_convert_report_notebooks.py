@@ -15,15 +15,9 @@ sys.path.insert(0, str(PROJECT_ROOT / "helper_scripts"))
 
 from convert_report_notebooks import scores_document_from_notebook  # noqa: E402
 
-NOTEBOOK_FIXTURE = (
-    PROJECT_ROOT / "tests" / "fixtures" / "glonet_sample.global.report.ipynb"
-)
+NOTEBOOK_FIXTURE = PROJECT_ROOT / "tests" / "fixtures" / "glonet_sample.global.report.ipynb"
 SAMPLE_SCORES_FILE = PROJECT_ROOT / "assets" / "glonet_sample.global.scores.json"
-SCHEMA = json.loads(
-    (PROJECT_ROOT / "oceanbench" / "schemas" / "scores-v1.schema.json").read_text(
-        encoding="utf-8"
-    )
-)
+SCHEMA = json.loads((PROJECT_ROOT / "oceanbench" / "schemas" / "scores-v1.schema.json").read_text(encoding="utf-8"))
 NOTEBOOK_METADATA = {"papermill": {"end_time": "2026-01-01T00:00:00.000000"}}
 
 
@@ -34,8 +28,7 @@ def _document_from_fixture() -> dict:
 
 def _score_table(rows: list[tuple[str, float, float]]) -> str:
     body = "\n".join(
-        f"<tr><th>{label}</th><td>{lead_day_1}</td><td>{lead_day_2}</td></tr>"
-        for label, lead_day_1, lead_day_2 in rows
+        f"<tr><th>{label}</th><td>{lead_day_1}</td><td>{lead_day_2}</td></tr>" for label, lead_day_1, lead_day_2 in rows
     )
     return (
         "<table>"
@@ -71,9 +64,7 @@ def _metric_cell(metric_call: str, html_table: str) -> dict:
 
 
 def _document_from_cells(cells: list[dict]) -> dict:
-    return scores_document_from_notebook(
-        {"cells": cells, "metadata": NOTEBOOK_METADATA}, "glo12", "global", "0.6.0"
-    )
+    return scores_document_from_notebook({"cells": cells, "metadata": NOTEBOOK_METADATA}, "glo12", "global", "0.6.0")
 
 
 def _lead_day_values(document: dict) -> dict:
@@ -176,9 +167,7 @@ def test_the_scores_of_each_metric_are_extracted_from_the_notebook_tables() -> N
 
     values = _lead_day_values(document)
     glorys_temperature = next(row for row in document["rows"] if row["depth"] == "100m")
-    lagrangian_deviation = next(
-        row for row in document["rows"] if row["metric"].startswith("deviation_of")
-    )
+    lagrangian_deviation = next(row for row in document["rows"] if row["metric"].startswith("deviation_of"))
 
     assert values == {
         ("rmsd_of_variables", "observations", "temperature", "surface"): {
@@ -287,9 +276,7 @@ def _row_key(row: dict) -> tuple:
 def test_converted_notebook_rows_match_the_score_rows_at_printed_precision() -> None:
     converted_values = {
         _row_key(row): row["value"]
-        for row in scores_document_from_notebook(
-            _notebook_with_tables(), "challenger", "global", "0.6.0"
-        )["rows"]
+        for row in scores_document_from_notebook(_notebook_with_tables(), "challenger", "global", "0.6.0")["rows"]
     }
 
     row_values = {

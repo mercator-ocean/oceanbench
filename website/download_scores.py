@@ -22,18 +22,14 @@ SCORES_FILES_DIRECTORY = os.path.join(SCRIPT_DIRECTORY, DOWNLOADED_SCORES_DIRECT
 
 
 def _version_already_downloaded(version: str) -> bool:
-    return any(
-        discover_downloaded_scores_files(SCORES_FILES_DIRECTORY, version).values()
-    )
+    return any(discover_downloaded_scores_files(SCORES_FILES_DIRECTORY, version).values())
 
 
 def _clear_version_scores_files(version_directory: str) -> None:
     shutil.rmtree(version_directory, ignore_errors=True)
 
 
-def _challengers_without_scores_files(
-    version: str, published_scores_files: dict[str, dict[str, str]]
-) -> list[str]:
+def _challengers_without_scores_files(version: str, published_scores_files: dict[str, dict[str, str]]) -> list[str]:
     published_challengers = {
         challenger_name
         for region_scores_files in published_scores_files.values()
@@ -50,17 +46,11 @@ def _download_version_scores_files(version: str) -> bool:
     version_directory = os.path.join(SCORES_FILES_DIRECTORY, version)
     published_scores_files = discover_published_scores_files(version)
     print(f"[{version}] discovered scores files: {published_scores_files}")
-    missing_challengers = _challengers_without_scores_files(
-        version, published_scores_files
-    )
+    missing_challengers = _challengers_without_scores_files(version, published_scores_files)
     if missing_challengers:
-        raise RuntimeError(
-            f"No scores file in any region for {', '.join(missing_challengers)} in version {version}."
-        )
+        raise RuntimeError(f"No scores file in any region for {', '.join(missing_challengers)} in version {version}.")
     pending_file_names = [
-        file_name
-        for region_file_names in published_scores_files.values()
-        for file_name in region_file_names.values()
+        file_name for region_file_names in published_scores_files.values() for file_name in region_file_names.values()
     ]
 
     def download(file_name: str) -> str | None:

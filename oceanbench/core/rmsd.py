@@ -39,13 +39,7 @@ SPATIAL_COORDINATE_NAMES = (Dimension.LATITUDE.key(), Dimension.LONGITUDE.key())
 
 
 def _assign_depth_dimension(dataset: xarray.Dataset) -> xarray.Dataset:
-    return dataset.assign(
-        {
-            Dimension.DEPTH.key(): [
-                DEPTH_LABELS[depth_level] for depth_level in DepthLevel
-            ]
-        }
-    )
+    return dataset.assign({Dimension.DEPTH.key(): [DEPTH_LABELS[depth_level] for depth_level in DepthLevel]})
 
 
 def _spatial_area_weights(dataset: xarray.Dataset) -> xarray.DataArray:
@@ -105,14 +99,12 @@ def _snap_reference_spatial_coordinates_to_challenger(
 
         challenger_indexes, reference_indexes = coordinate_indexes
         reference_indexes_by_coordinate[coordinate_name] = reference_indexes
-        coordinate_match_ratio = (
-            challenger_indexes.size / challenger_dataset.sizes[coordinate_name]
-        )
+        coordinate_match_ratio = challenger_indexes.size / challenger_dataset.sizes[coordinate_name]
         coordinate_match_ratios_by_name[coordinate_name] = coordinate_match_ratio
         matched_grid_ratio *= coordinate_match_ratio
-        challenger_coordinates[coordinate_name] = challenger_dataset[
-            coordinate_name
-        ].isel({coordinate_name: challenger_indexes})
+        challenger_coordinates[coordinate_name] = challenger_dataset[coordinate_name].isel(
+            {coordinate_name: challenger_indexes}
+        )
 
     if matched_grid_ratio < SPATIAL_GRID_MINIMUM_MATCH_RATIO:
         coordinate_match_ratios = ", ".join(
@@ -127,9 +119,7 @@ def _snap_reference_spatial_coordinates_to_challenger(
             f"tolerance={SPATIAL_COORDINATE_ALIGNMENT_ATOL}"
         )
 
-    return reference_dataset.isel(reference_indexes_by_coordinate).assign_coords(
-        challenger_coordinates
-    )
+    return reference_dataset.isel(reference_indexes_by_coordinate).assign_coords(challenger_coordinates)
 
 
 def _ocean_mask_on_challenger_grid(
@@ -164,20 +154,14 @@ def _variable_ocean_mask(
 ) -> xarray.DataArray:
     if Dimension.DEPTH.key() in dataset[variable_name].dims:
         return ocean_mask
-    surface_mask = ocean_mask.sel(
-        {Dimension.DEPTH.key(): DEPTH_LABELS[DepthLevel.SURFACE]}
-    )
+    surface_mask = ocean_mask.sel({Dimension.DEPTH.key(): DEPTH_LABELS[DepthLevel.SURFACE]})
     return surface_mask.drop_vars(Dimension.DEPTH.key())
 
 
-def _masked_to_ocean(
-    dataset: xarray.Dataset, ocean_mask: xarray.DataArray
-) -> xarray.Dataset:
+def _masked_to_ocean(dataset: xarray.Dataset, ocean_mask: xarray.DataArray) -> xarray.Dataset:
     return dataset.assign(
         {
-            variable_name: dataset[variable_name].where(
-                _variable_ocean_mask(ocean_mask, dataset, variable_name)
-            )
+            variable_name: dataset[variable_name].where(_variable_ocean_mask(ocean_mask, dataset, variable_name))
             for variable_name in dataset.data_vars
         }
     )
@@ -213,14 +197,11 @@ def _missing_ocean_fraction_by_forecast(
 ) -> xarray.DataArray:
     spatial_dimensions = [Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
     is_scorable = (
-        _variable_ocean_mask(ocean_mask, challenger_dataset, variable_name)
-        & reference_dataset[variable_name].notnull()
+        _variable_ocean_mask(ocean_mask, challenger_dataset, variable_name) & reference_dataset[variable_name].notnull()
     )
     is_missing = is_scorable & challenger_dataset[variable_name].isnull()
     return (
-        is_missing.where(is_scorable)
-        .weighted(_spatial_area_weights(challenger_dataset))
-        .mean(dim=spatial_dimensions)
+        is_missing.where(is_scorable).weighted(_spatial_area_weights(challenger_dataset)).mean(dim=spatial_dimensions)
     )
 
 
@@ -230,9 +211,9 @@ def _missing_ocean_fraction(
     ocean_mask: xarray.DataArray,
     variable_name: str,
 ) -> xarray.DataArray:
-    return _missing_ocean_fraction_by_forecast(
-        challenger_dataset, reference_dataset, ocean_mask, variable_name
-    ).mean(dim=FORECAST_DIMENSIONS)
+    return _missing_ocean_fraction_by_forecast(challenger_dataset, reference_dataset, ocean_mask, variable_name).mean(
+        dim=FORECAST_DIMENSIONS
+    )
 
 
 def _missing_fractions_by_forecast(
@@ -256,9 +237,7 @@ def missing_fractions_over_forecasts(
     """The missing fraction of each variable over all start dates and lead days, from the one of each of them."""
     return xarray.Dataset(
         {
-            variable_name: missing_fraction_by_forecast_dataset[variable_name].mean(
-                dim=FORECAST_DIMENSIONS
-            )
+            variable_name: missing_fraction_by_forecast_dataset[variable_name].mean(dim=FORECAST_DIMENSIONS)
             for variable_name in missing_fraction_by_forecast_dataset.data_vars
         }
     )
@@ -271,9 +250,7 @@ def _missing_fractions(
 ) -> xarray.Dataset:
     return xarray.Dataset(
         {
-            variable_name: _missing_ocean_fraction(
-                challenger_dataset, reference_dataset, ocean_mask, variable_name
-            )
+            variable_name: _missing_ocean_fraction(challenger_dataset, reference_dataset, ocean_mask, variable_name)
             for variable_name in challenger_dataset.data_vars
         }
     )
@@ -286,11 +263,7 @@ def _missing_fractions_computed_first_when_depth_resolved(
         Dimension.DEPTH.key() in missing_fraction_dataset[variable_name].dims
         for variable_name in missing_fraction_dataset.data_vars
     )
-    return (
-        missing_fraction_dataset.compute()
-        if has_depth_resolved_variable
-        else missing_fraction_dataset
-    )
+    return missing_fraction_dataset.compute() if has_depth_resolved_variable else missing_fraction_dataset
 
 
 def _rmsd_by_start(
@@ -301,9 +274,9 @@ def _rmsd_by_start(
     challenger_dataset = _masked_to_ocean(challenger_dataset, ocean_mask)
     reference_dataset = _masked_to_ocean(reference_dataset, ocean_mask)
     squared_error = (challenger_dataset - reference_dataset) ** 2
-    area_weighted_mean_squared_error = squared_error.weighted(
-        _spatial_area_weights(squared_error)
-    ).mean(dim=[Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()])
+    area_weighted_mean_squared_error = squared_error.weighted(_spatial_area_weights(squared_error)).mean(
+        dim=[Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
+    )
     return numpy.sqrt(area_weighted_mean_squared_error)
 
 
@@ -316,25 +289,19 @@ def _rmsd(
     reference_dataset: xarray.Dataset,
     ocean_mask: xarray.DataArray,
 ) -> xarray.Dataset:
-    return _mean_over_starts(
-        _rmsd_by_start(challenger_dataset, reference_dataset, ocean_mask)
-    )
+    return _mean_over_starts(_rmsd_by_start(challenger_dataset, reference_dataset, ocean_mask))
 
 
 def _has_depths(dataset: xarray.Dataset, variable_name: str) -> bool:
     return Dimension.DEPTH.key() in dataset[variable_name].coords
 
 
-def _variable_depth_label(
-    dataset: xarray.Dataset, variable: str, depth_label: str
-) -> str:
+def _variable_depth_label(dataset: xarray.Dataset, variable: str, depth_label: str) -> str:
     display_name, unit = VARIABLE_METADATA[variable]
     return f"{display_name.capitalize()} ({unit}) [{variable}]{{{depth_label}}}"
 
 
-def _select_dataset_variable_and_depth(
-    dataset: xarray.Dataset, variable_name: str, depth_level: str
-) -> numpy.ndarray:
+def _select_dataset_variable_and_depth(dataset: xarray.Dataset, variable_name: str, depth_level: str) -> numpy.ndarray:
     return (
         dataset[variable_name].sel({Dimension.DEPTH.key(): depth_level}).values
         if _has_depths(dataset, variable_name)
@@ -342,21 +309,16 @@ def _select_dataset_variable_and_depth(
     )
 
 
-def _scored_variable_depth_pairs(
-    dataset: xarray.Dataset, variables: list[Variable]
-) -> list[tuple[str, str]]:
+def _scored_variable_depth_pairs(dataset: xarray.Dataset, variables: list[Variable]) -> list[tuple[str, str]]:
     return [
         (variable.key(), depth_level)
         for depth_level in DEPTH_LABELS.values()
         for variable in variables
-        if depth_level == DEPTH_LABELS[DepthLevel.SURFACE]
-        or _has_depths(dataset, variable.key())
+        if depth_level == DEPTH_LABELS[DepthLevel.SURFACE] or _has_depths(dataset, variable.key())
     ]
 
 
-def _missing_fraction_at_depth(
-    missing_fraction_dataset: xarray.Dataset, variable_name: str, depth_level: str
-) -> float:
+def _missing_fraction_at_depth(missing_fraction_dataset: xarray.Dataset, variable_name: str, depth_level: str) -> float:
     missing_fraction = missing_fraction_dataset[variable_name]
     if Dimension.DEPTH.key() in missing_fraction.dims:
         return float(missing_fraction.sel({Dimension.DEPTH.key(): depth_level}))
@@ -368,24 +330,16 @@ def _to_pretty_dataframe(
     variables: list[Variable],
     missing_fraction_dataset: xarray.Dataset,
 ) -> pandas.DataFrame:
-    dataset_with_depth = (
-        _assign_depth_dimension(dataset)
-        if dataset.get(Dimension.DEPTH.key()) is None
-        else dataset
-    )
+    dataset_with_depth = _assign_depth_dimension(dataset) if dataset.get(Dimension.DEPTH.key()) is None else dataset
     scored_pairs = _scored_variable_depth_pairs(dataset_with_depth, variables)
     values_2d: dict[str, numpy.ndarray] = {
-        _variable_depth_label(
-            dataset_with_depth, variable_key, depth_level
-        ): _select_dataset_variable_and_depth(
+        _variable_depth_label(dataset_with_depth, variable_key, depth_level): _select_dataset_variable_and_depth(
             dataset_with_depth, variable_key, depth_level
         )
         for variable_key, depth_level in scored_pairs
     }
     lead_days_count = dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
-    pretty_dataframe = (
-        pandas.DataFrame(values_2d).set_index([lead_day_labels(1, lead_days_count)]).T
-    )
+    pretty_dataframe = pandas.DataFrame(values_2d).set_index([lead_day_labels(1, lead_days_count)]).T
     pretty_dataframe[MISSING_FRACTION_COLUMN] = [
         _missing_fraction_at_depth(missing_fraction_dataset, variable_key, depth_level)
         for variable_key, depth_level in scored_pairs
@@ -408,9 +362,7 @@ def _harmonise_dataset(dataset: xarray.Dataset) -> xarray.Dataset:
     return dataset_with_depth_labels
 
 
-def _select_variables(
-    dataset: xarray.Dataset, variables: list[Variable]
-) -> xarray.Dataset:
+def _select_variables(dataset: xarray.Dataset, variables: list[Variable]) -> xarray.Dataset:
     return dataset[[variable.key() for variable in variables]]
 
 
@@ -427,36 +379,24 @@ def _lazy_rmsd(
     keep_start_tables: bool = False,
 ) -> tuple[
     tuple,
-    Callable[
-        [tuple], pandas.DataFrame | tuple[pandas.DataFrame, list[pandas.DataFrame]]
-    ],
+    Callable[[tuple], pandas.DataFrame | tuple[pandas.DataFrame, list[pandas.DataFrame]]],
 ]:
     """The lazy datasets of ``rmsd`` and the function that makes its result from them once computed."""
-    prepared_challenger_dataset = _select_variables(
-        _harmonise_dataset(challenger_dataset), variables
-    )
+    prepared_challenger_dataset = _select_variables(_harmonise_dataset(challenger_dataset), variables)
     prepared_reference_dataset = _snap_reference_spatial_coordinates_to_challenger(
         prepared_challenger_dataset,
         _select_variables(_harmonise_dataset(reference_dataset), variables),
     )
-    challenger_ocean_mask = _ocean_mask_on_challenger_grid(
-        ocean_mask, prepared_challenger_dataset
-    )
+    challenger_ocean_mask = _ocean_mask_on_challenger_grid(ocean_mask, prepared_challenger_dataset)
     lazy_missing_fraction_dataset = _missing_fractions(
         prepared_challenger_dataset, prepared_reference_dataset, challenger_ocean_mask
     )
     if not keep_start_tables:
-        missing_fraction_dataset = (
-            _missing_fractions_computed_first_when_depth_resolved(
-                lazy_missing_fraction_dataset
-            )
-        )
+        missing_fraction_dataset = _missing_fractions_computed_first_when_depth_resolved(lazy_missing_fraction_dataset)
 
         def table(computed: tuple) -> pandas.DataFrame:
             computed_missing_fraction_dataset, computed_rmsd_dataset = computed
-            return _to_pretty_dataframe(
-                computed_rmsd_dataset, variables, computed_missing_fraction_dataset
-            )
+            return _to_pretty_dataframe(computed_rmsd_dataset, variables, computed_missing_fraction_dataset)
 
         lazy_rmsd_dataset = _rmsd(
             prepared_challenger_dataset,
@@ -473,18 +413,14 @@ def _lazy_rmsd(
         prepared_challenger_dataset, prepared_reference_dataset, challenger_ocean_mask
     )
     missing_fraction_chunks = {
-        name: _chunks_by_dimension(array)
-        for name, array in missing_fraction_by_forecast_dataset.items()
+        name: _chunks_by_dimension(array) for name, array in missing_fraction_by_forecast_dataset.items()
     }
     start_date_chunks = {
         name: _chunks_by_dimension(array)[Dimension.FIRST_DAY_DATETIME.key()]
         for name, array in rmsd_by_start_dataset.items()
     }
     missing_fraction_dataset = lazy_missing_fraction_dataset
-    if any(
-        Dimension.DEPTH.key() in array.dims
-        for array in lazy_missing_fraction_dataset.values()
-    ):
+    if any(Dimension.DEPTH.key() in array.dims for array in lazy_missing_fraction_dataset.values()):
         # Computed first, as without start tables, in one pass with the ones by start date and lead day.
         missing_fraction_dataset, missing_fraction_by_forecast_dataset = dask.compute(
             lazy_missing_fraction_dataset, missing_fraction_by_forecast_dataset
@@ -504,28 +440,20 @@ def _lazy_rmsd(
         )
         start_tables = tuple(
             _to_pretty_dataframe(
-                computed_rmsd_by_start_dataset.isel(
-                    {Dimension.FIRST_DAY_DATETIME.key(): start_index}
-                ),
+                computed_rmsd_by_start_dataset.isel({Dimension.FIRST_DAY_DATETIME.key(): start_index}),
                 variables,
                 computed_missing_fraction_dataset,
             )
-            for start_index in range(
-                computed_rmsd_by_start_dataset.sizes[Dimension.FIRST_DAY_DATETIME.key()]
-            )
+            for start_index in range(computed_rmsd_by_start_dataset.sizes[Dimension.FIRST_DAY_DATETIME.key()])
         )
         return (
-            _to_pretty_dataframe(
-                computed_rmsd_dataset, variables, computed_missing_fraction_dataset
-            ),
+            _to_pretty_dataframe(computed_rmsd_dataset, variables, computed_missing_fraction_dataset),
             GriddedStartScores(
                 tables=start_tables,
                 missing_fraction_by_forecast=computed_missing_fraction_by_forecast_dataset,
                 missing_fraction_chunks=missing_fraction_chunks,
                 start_date_chunks=start_date_chunks,
-                missing_fraction_cells=tuple(
-                    _scored_variable_depth_pairs(dataset_with_depth, variables)
-                ),
+                missing_fraction_cells=tuple(_scored_variable_depth_pairs(dataset_with_depth, variables)),
             ),
         )
 
@@ -581,10 +509,7 @@ def rmsd_together(rmsd_arguments: list[dict]) -> list:
     with dask.config.set(gridded_dask_configuration()):
         lazy_results = [_lazy_rmsd(**arguments) for arguments in rmsd_arguments]
         computed = dask.compute(*[lazy_datasets for lazy_datasets, _ in lazy_results])
-    return [
-        make_result(computed_datasets)
-        for (_, make_result), computed_datasets in zip(lazy_results, computed)
-    ]
+    return [make_result(computed_datasets) for (_, make_result), computed_datasets in zip(lazy_results, computed)]
 
 
 def gridded_dask_configuration() -> dict:

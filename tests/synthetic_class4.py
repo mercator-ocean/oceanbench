@@ -65,8 +65,7 @@ def observations_dataset(observation_count: int = 600, seed: int = 2) -> xarray.
         {
             Dimension.TIME.key(): (
                 observation_dimension,
-                first_days
-                + lead_days.astype("timedelta64[D]").astype("timedelta64[ns]"),
+                first_days + lead_days.astype("timedelta64[D]").astype("timedelta64[ns]"),
             ),
             Dimension.LATITUDE.key(): (observation_dimension, latitudes),
             Dimension.LONGITUDE.key(): (observation_dimension, longitudes),

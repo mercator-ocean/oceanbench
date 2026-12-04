@@ -39,9 +39,7 @@ def interpolate_1_degree(data: xarray.Dataset) -> xarray.Dataset:
         chunk_dimensions[depth_dimension] = 1
 
     data = data.chunk(chunk_dimensions)
-    interpolated = data.interp(
-        **{latitude_dimension: new_latitude, longitude_dimension: new_longitude}
-    )
+    interpolated = data.interp(**{latitude_dimension: new_latitude, longitude_dimension: new_longitude})
 
     dataset_source = get_dataset_source(data)
     if dataset_source is None:

@@ -15,9 +15,7 @@ PROJECT_CATALOGS_URL = f"{EDITO_DATA_API_URL}/catalogs/projects"
 PROJECT_IDENTIFIER = "oceanbench"
 PROJECT_URL = f"{PROJECT_CATALOGS_URL}/{PROJECT_IDENTIFIER}"
 COLLECTIONS_URL = f"{EDITO_DATA_API_URL}/collections"
-TOKEN_URL = (
-    "https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-connect/token"
-)
+TOKEN_URL = "https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-connect/token"
 TOKEN_CLIENT_IDENTIFIER = "edito"
 ACCESS_TOKEN_VARIABLE = "EDITO_ACCESS_TOKEN"
 OFFLINE_TOKEN_VARIABLE = "EDITO_OFFLINE_TOKEN"
@@ -44,9 +42,7 @@ def session_from_environment() -> EditoSession:
         return EditoSession(access_token)
     offline_token = os.environ.get(OFFLINE_TOKEN_VARIABLE)
     if not offline_token:
-        raise EditoDataApiError(
-            f"Set {ACCESS_TOKEN_VARIABLE} or {OFFLINE_TOKEN_VARIABLE} to publish the catalog"
-        )
+        raise EditoDataApiError(f"Set {ACCESS_TOKEN_VARIABLE} or {OFFLINE_TOKEN_VARIABLE} to publish the catalog")
     return EditoSession(_access_token_from_offline_token(offline_token))
 
 
@@ -68,9 +64,7 @@ def collection_url(collection_identifier: str) -> str:
     return f"{COLLECTIONS_URL}/{collection_identifier}"
 
 
-def upsert_collection_in_project_catalog(
-    session: EditoSession, catalog_identifier: str, collection: dict
-) -> None:
+def upsert_collection_in_project_catalog(session: EditoSession, catalog_identifier: str, collection: dict) -> None:
     _upsert(
         session,
         collection_url(collection["id"]),
@@ -83,14 +77,10 @@ def upsert_item(session: EditoSession, collection_identifier: str, item: dict) -
     items_url = f"{collection_url(collection_identifier)}/items"
     creation_response = _upsert(session, f"{items_url}/{item['id']}", items_url, item)
     if creation_response is not None and creation_response.json().get("inError", 0) > 0:
-        raise EditoDataApiError(
-            f"Create item {item['id']} failed: {creation_response.json().get('errors')}"
-        )
+        raise EditoDataApiError(f"Create item {item['id']} failed: {creation_response.json().get('errors')}")
 
 
-def upsert_project_catalog(
-    session: EditoSession, catalog: dict, visibility: tuple[str, ...]
-) -> None:
+def upsert_project_catalog(session: EditoSession, catalog: dict, visibility: tuple[str, ...]) -> None:
     catalog_url = f"{PROJECT_URL}/{catalog['id']}"
     _upsert(session, catalog_url, PROJECT_URL, catalog)
     _raise_for_failure(
@@ -105,9 +95,7 @@ def upsert_project_catalog(
     )
 
 
-def item_identifiers(
-    session: EditoSession, collection_identifier: str
-) -> tuple[str, ...]:
+def item_identifiers(session: EditoSession, collection_identifier: str) -> tuple[str, ...]:
     return tuple(
         feature["properties"]["productIdentifier"]
         for page in _item_pages(
@@ -119,16 +107,12 @@ def item_identifiers(
     )
 
 
-def delete_item(
-    session: EditoSession, collection_identifier: str, identifier: str
-) -> None:
+def delete_item(session: EditoSession, collection_identifier: str, identifier: str) -> None:
     item_url = f"{collection_url(collection_identifier)}/items/{identifier}"
     _raise_for_failure(_request(session, "DELETE", item_url), f"Delete {item_url}")
 
 
-def _item_pages(
-    session: EditoSession, url: str, parameters: dict | None
-) -> Iterator[dict]:
+def _item_pages(session: EditoSession, url: str, parameters: dict | None) -> Iterator[dict]:
     response = _request(session, "GET", url, params=parameters)
     if response.status_code == HTTPStatus.NOT_FOUND:
         return
@@ -143,12 +127,8 @@ def _item_pages(
         yield from _item_pages(session, next_url, None)
 
 
-def _upsert(
-    session: EditoSession, resource_url: str, creation_url: str, resource: dict
-) -> requests.Response | None:
-    update_response = _request(
-        session, "PUT", resource_url, json=resource, params=FORCE_PARAMETERS
-    )
+def _upsert(session: EditoSession, resource_url: str, creation_url: str, resource: dict) -> requests.Response | None:
+    update_response = _request(session, "PUT", resource_url, json=resource, params=FORCE_PARAMETERS)
     if update_response.ok:
         return None
     if update_response.status_code != HTTPStatus.NOT_FOUND:
@@ -161,9 +141,7 @@ def _upsert(
     return creation_response
 
 
-def _request(
-    session: EditoSession, method: str, url: str, **keyword_arguments
-) -> requests.Response:
+def _request(session: EditoSession, method: str, url: str, **keyword_arguments) -> requests.Response:
     return _attempted_request(session, method, url, 1, keyword_arguments)
 
 
@@ -198,6 +176,4 @@ def _is_safe_to_retry(method: str, error: requests.exceptions.ConnectionError) -
 
 def _raise_for_failure(response: requests.Response, action: str) -> None:
     if not response.ok:
-        raise EditoDataApiError(
-            f"{action} failed with {response.status_code}: {response.text[:1000]}"
-        )
+        raise EditoDataApiError(f"{action} failed with {response.status_code}: {response.text[:1000]}")

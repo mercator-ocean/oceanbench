@@ -7,9 +7,7 @@ import re
 
 OUTPUT_DIRECTORY = os.path.abspath(os.environ["QUARTO_PROJECT_OUTPUT_DIR"])
 CURRENT_DIRECTORY_LINK = "./"
-INDEX_LINK_PATTERN = re.compile(
-    r'((?:href=|:)")((?:(?!://)[^"#?])*/)?index\.html(?=["#?])'
-)
+INDEX_LINK_PATTERN = re.compile(r'((?:href=|:)")((?:(?!://)[^"#?])*/)?index\.html(?=["#?])')
 
 
 def _html_file_paths(directory: str) -> list[str]:

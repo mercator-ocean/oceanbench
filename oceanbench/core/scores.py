@@ -44,9 +44,7 @@ METRIC_FUNCTION_NAMES = [
     "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis",
 ]
 GRIDDED_METRIC_FUNCTION_NAMES = [
-    name
-    for name in METRIC_FUNCTION_NAMES
-    if name.startswith("rmsd_of_") and name != CLASS4_METRIC_FUNCTION_NAME
+    name for name in METRIC_FUNCTION_NAMES if name.startswith("rmsd_of_") and name != CLASS4_METRIC_FUNCTION_NAME
 ]
 
 LAGRANGIAN_METRIC_FUNCTION_NAMES = [
@@ -75,9 +73,7 @@ def score_rows(metric_function_name: str, table: pandas.DataFrame) -> list[dict]
         return []
     metric, reference = metric_function_name.split("_compared_to_")
     lead_day_columns = {
-        column: int(match.group(1))
-        for column in table.columns
-        if (match := _LEAD_DAY_PATTERN.match(column))
+        column: int(match.group(1)) for column in table.columns if (match := _LEAD_DAY_PATTERN.match(column))
     }
     rows = []
     for label in table.index:
@@ -122,9 +118,7 @@ def scores_document(
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "timings": timings,
         "rows": [
-            row
-            for metric_function_name, table in tables.items()
-            for row in score_rows(metric_function_name, table)
+            row for metric_function_name, table in tables.items() for row in score_rows(metric_function_name, table)
         ],
     }
     validate_against_schema(document, f"scores-v{SCORES_SCHEMA_VERSION}")

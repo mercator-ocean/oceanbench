@@ -73,10 +73,7 @@ CLASS4_SWOT_SUMS_FILE = "class4-swot-sums.json"
 
 
 def start_dates(dataset: xarray.Dataset) -> list[str]:
-    return [
-        pandas.Timestamp(value).date().isoformat()
-        for value in dataset[Dimension.FIRST_DAY_DATETIME.key()].values
-    ]
+    return [pandas.Timestamp(value).date().isoformat() for value in dataset[Dimension.FIRST_DAY_DATETIME.key()].values]
 
 
 def _write_json(document, path: Path) -> None:
@@ -143,9 +140,7 @@ class StepMarkers(logging.Handler):
             evaluate.STEP_LOGGER.removeHandler(self)
             Callback.active.discard(self.callback._callback)
         except Exception as error:  # noqa: BLE001
-            logging.getLogger(__name__).warning(
-                "Step markers not cleaned up: %s", error
-            )
+            logging.getLogger(__name__).warning("Step markers not cleaned up: %s", error)
 
 
 # ---------------------------------------------------------------- shard
@@ -165,37 +160,23 @@ def _table_from_document(document: dict, index_names: list) -> pandas.DataFrame:
     table = pandas.DataFrame(
         {
             column: pandas.Series(values, dtype=dtype)
-            for column, dtype, values in zip(
-                document["columns"], document["dtypes"], document["values"]
-            )
+            for column, dtype, values in zip(document["columns"], document["dtypes"], document["values"])
         }
     )
-    return table.set_index(list(table.columns[: len(index_names)])).rename_axis(
-        index_names
-    )
+    return table.set_index(list(table.columns[: len(index_names)])).rename_axis(index_names)
 
 
-def write_gridded_start_scores(
-    scores: rmsd.GriddedStartScores, directory: Path
-) -> None:
+def write_gridded_start_scores(scores: rmsd.GriddedStartScores, directory: Path) -> None:
     directory.mkdir(parents=True, exist_ok=True)
     for number, table in enumerate(scores.tables):
         _write_json(_table_document(table), directory / f"{number}.json")
-    scores.missing_fraction_by_forecast.to_netcdf(
-        directory / "missing-fraction-by-forecast.nc"
-    )
+    scores.missing_fraction_by_forecast.to_netcdf(directory / "missing-fraction-by-forecast.nc")
     _write_json(
         {
             "table_count": len(scores.tables),
             "index_names": list(scores.tables[0].index.names) if scores.tables else [],
             "index_columns": (
-                list(
-                    scores.tables[0]
-                    .reset_index()
-                    .columns[: scores.tables[0].index.nlevels]
-                )
-                if scores.tables
-                else []
+                list(scores.tables[0].reset_index().columns[: scores.tables[0].index.nlevels]) if scores.tables else []
             ),
             "missing_fraction_chunks": scores.missing_fraction_chunks,
             "start_date_chunks": scores.start_date_chunks,
@@ -209,25 +190,16 @@ def read_gridded_start_scores(directory: Path) -> rmsd.GriddedStartScores:
     layout = _read_json(directory / "layout.json")
     return rmsd.GriddedStartScores(
         tables=tuple(
-            _table_from_document(
-                _read_json(directory / f"{number}.json"), layout["index_names"]
-            )
+            _table_from_document(_read_json(directory / f"{number}.json"), layout["index_names"])
             for number in range(layout["table_count"])
         ),
-        missing_fraction_by_forecast=xarray.load_dataset(
-            directory / "missing-fraction-by-forecast.nc"
-        ),
+        missing_fraction_by_forecast=xarray.load_dataset(directory / "missing-fraction-by-forecast.nc"),
         missing_fraction_chunks={
             variable: {dimension: tuple(chunk) for dimension, chunk in chunks.items()}
             for variable, chunks in layout["missing_fraction_chunks"].items()
         },
-        start_date_chunks={
-            variable: tuple(chunks)
-            for variable, chunks in layout["start_date_chunks"].items()
-        },
-        missing_fraction_cells=tuple(
-            tuple(cell) for cell in layout["missing_fraction_cells"]
-        ),
+        start_date_chunks={variable: tuple(chunks) for variable, chunks in layout["start_date_chunks"].items()},
+        missing_fraction_cells=tuple(tuple(cell) for cell in layout["missing_fraction_cells"]),
     )
 
 
@@ -240,9 +212,7 @@ def write_class4_sums(sums: pandas.DataFrame | None, path: Path) -> None:
                 "columns": CLASS4_SUM_COLUMNS,
                 "rows": [
                     [*row[:1], pandas.Timestamp(row[1]).date().isoformat(), *row[2:]]
-                    for row in sums[CLASS4_SUM_COLUMNS].itertuples(
-                        index=False, name=None
-                    )
+                    for row in sums[CLASS4_SUM_COLUMNS].itertuples(index=False, name=None)
                 ],
             }
         ),
@@ -256,14 +226,10 @@ def read_class4_sums(path: Path) -> pandas.DataFrame | None:
         return None
     sums = pandas.DataFrame(document["rows"], columns=document["columns"])
     sums["first_day"] = pandas.to_datetime(sums["first_day"])
-    return sums.astype(
-        {"sum_of_squares": float, "scored": int, "count": int, "missing": int}
-    )
+    return sums.astype({"sum_of_squares": float, "scored": int, "count": int, "missing": int})
 
 
-def _lagrangian_seeding_mask(
-    challenger_python_code: str, seeding_start_date: date
-) -> xarray.DataArray:
+def _lagrangian_seeding_mask(challenger_python_code: str, seeding_start_date: date) -> xarray.DataArray:
     seeding_dataset = evaluate.open_challenger_dataset(
         challenger_python_code, StartDateSelection(dates=(seeding_start_date,))
     )
@@ -275,9 +241,7 @@ def _lagrangian_record(
     seeding_start_date: date | None,
 ) -> dict:
     return {
-        "seeding_start_date": (
-            seeding_start_date.isoformat() if seeding_start_date else None
-        ),
+        "seeding_start_date": (seeding_start_date.isoformat() if seeding_start_date else None),
         "particles_sha256": deviations.particles_sha256,
         "by_start": [numpy.asarray(values).tolist() for values in deviations.by_start],
         "dtypes": [str(numpy.asarray(values).dtype) for values in deviations.by_start],
@@ -293,23 +257,15 @@ def write_merge_inputs(
 ) -> None:
     merge_inputs_directory = Path(merge_inputs_directory)
     merge_inputs_directory.mkdir(parents=True, exist_ok=True)
+    _write_json(start_dates(challenger_dataset), merge_inputs_directory / START_DATES_FILE)
     _write_json(
-        start_dates(challenger_dataset), merge_inputs_directory / START_DATES_FILE
-    )
-    _write_json(
-        (
-            last_start_date or date.fromisoformat(start_dates(challenger_dataset)[-1])
-        ).isoformat(),
+        (last_start_date or date.fromisoformat(start_dates(challenger_dataset)[-1])).isoformat(),
         merge_inputs_directory / CLASS4_LAST_START_DATE_FILE,
     )
     for name, scores in results.gridded_start_scores.items():
-        write_gridded_start_scores(
-            scores, merge_inputs_directory / GRIDDED_DIRECTORY / name
-        )
+        write_gridded_start_scores(scores, merge_inputs_directory / GRIDDED_DIRECTORY / name)
     write_class4_sums(results.class4_sums, merge_inputs_directory / CLASS4_SUMS_FILE)
-    write_class4_sums(
-        results.class4_swot_sums, merge_inputs_directory / CLASS4_SWOT_SUMS_FILE
-    )
+    write_class4_sums(results.class4_swot_sums, merge_inputs_directory / CLASS4_SWOT_SUMS_FILE)
     _write_json(
         {
             name: _lagrangian_record(deviations, seeding_start_date)
@@ -344,10 +300,7 @@ def evaluate_shard(
         lambda: evaluate.open_challenger_dataset(challenger_python_code, selection),
     )
     seeding_start_date = (
-        seeding_start_date
-        or pandas.Timestamp(
-            challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values[0]
-        ).date()
+        seeding_start_date or pandas.Timestamp(challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values[0]).date()
     )
     seeding_mask = evaluate._timed_step(
         timings,
@@ -410,10 +363,7 @@ def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _S
         start_dates=_read_json(merge_inputs / START_DATES_FILE),
         document=_read_json(directory / scores_file_name(challenger_name, region)),
         start_tables=(
-            {
-                path.name: read_gridded_start_scores(path)
-                for path in sorted(gridded.iterdir())
-            }
+            {path.name: read_gridded_start_scores(path) for path in sorted(gridded.iterdir())}
             if gridded.exists()
             else {}
         ),
@@ -428,9 +378,7 @@ def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _S
     )
 
 
-def check_start_dates(
-    shard_start_dates: list[list[str]], all_start_dates: list[str]
-) -> None:
+def check_start_dates(shard_start_dates: list[list[str]], all_start_dates: list[str]) -> None:
     flattened = [start_date for dates in shard_start_dates for start_date in dates]
     if flattened != all_start_dates:
         raise ValueError(
@@ -452,55 +400,35 @@ def check_shard_sizes(shard_start_dates: list[list[str]]) -> None:
 def _merged_start_tables(
     shards: list[_Shard],
 ) -> dict[str, list[rmsd.GriddedStartScores]]:
-    names = [
-        name
-        for name in GRIDDED_METRIC_FUNCTION_NAMES
-        if any(name in shard.start_tables for shard in shards)
-    ]
+    names = [name for name in GRIDDED_METRIC_FUNCTION_NAMES if any(name in shard.start_tables for shard in shards)]
     for name in names:
         if not all(name in shard.start_tables for shard in shards):
             raise ValueError(f"{name} has start tables in some shards only")
     return {name: [shard.start_tables[name] for shard in shards] for name in names}
 
 
-def _start_date_chunks(
-    metric_function_name: str, shard_start_scores: list[rmsd.GriddedStartScores]
-) -> tuple:
+def _start_date_chunks(metric_function_name: str, shard_start_scores: list[rmsd.GriddedStartScores]) -> tuple:
     chunks: list = []
     for scores in shard_start_scores:
         shard_chunks = set(scores.start_date_chunks.values())
         if len(shard_chunks) != 1:
-            raise ValueError(
-                f"{metric_function_name}: the variables of a shard have different start date chunks"
-            )
+            raise ValueError(f"{metric_function_name}: the variables of a shard have different start date chunks")
         chunks += shard_chunks.pop()
     return tuple(chunks)
 
 
-def _mean_over_start_dates(
-    values: numpy.ndarray, start_date_chunks: tuple
-) -> numpy.ndarray:
+def _mean_over_start_dates(values: numpy.ndarray, start_date_chunks: tuple) -> numpy.ndarray:
     """``rmsd._mean_over_starts`` on these values of each start date (one row per start date), in their dtype."""
     start_date_dimension = Dimension.FIRST_DAY_DATETIME.key()
     lazy_values = dask.array.from_array(values, chunks=(start_date_chunks, -1))
-    return (
-        xarray.DataArray(lazy_values, dims=[start_date_dimension, "row"])
-        .mean(dim=start_date_dimension)
-        .values
-    )
+    return xarray.DataArray(lazy_values, dims=[start_date_dimension, "row"]).mean(dim=start_date_dimension).values
 
 
 def _without_start_dates(chunks: dict) -> dict:
-    return {
-        dimension: chunk
-        for dimension, chunk in chunks.items()
-        if dimension != Dimension.FIRST_DAY_DATETIME.key()
-    }
+    return {dimension: chunk for dimension, chunk in chunks.items() if dimension != Dimension.FIRST_DAY_DATETIME.key()}
 
 
-def _missing_fraction_column(
-    metric_function_name: str, shard_start_scores: list[rmsd.GriddedStartScores]
-) -> list:
+def _missing_fraction_column(metric_function_name: str, shard_start_scores: list[rmsd.GriddedStartScores]) -> list:
     start_date_dimension = Dimension.FIRST_DAY_DATETIME.key()
     by_forecast = xarray.concat(
         [scores.missing_fraction_by_forecast for scores in shard_start_scores],
@@ -509,13 +437,10 @@ def _missing_fraction_column(
     first = shard_start_scores[0]
     for variable_name, chunks in first.missing_fraction_chunks.items():
         if any(
-            _without_start_dates(scores.missing_fraction_chunks[variable_name])
-            != _without_start_dates(chunks)
+            _without_start_dates(scores.missing_fraction_chunks[variable_name]) != _without_start_dates(chunks)
             for scores in shard_start_scores[1:]
         ):
-            raise ValueError(
-                f"{metric_function_name}: the shards chunk the missing fraction differently"
-            )
+            raise ValueError(f"{metric_function_name}: the shards chunk the missing fraction differently")
     chunked = {
         variable_name: by_forecast[variable_name].chunk(
             {
@@ -523,38 +448,27 @@ def _missing_fraction_column(
                 start_date_dimension: tuple(
                     chunk
                     for scores in shard_start_scores
-                    for chunk in scores.missing_fraction_chunks[variable_name][
-                        start_date_dimension
-                    ]
+                    for chunk in scores.missing_fraction_chunks[variable_name][start_date_dimension]
                 ),
             }
         )
         for variable_name, chunks in first.missing_fraction_chunks.items()
     }
-    missing_fractions = rmsd.missing_fractions_over_forecasts(
-        xarray.Dataset(chunked)
-    ).compute()
+    missing_fractions = rmsd.missing_fractions_over_forecasts(xarray.Dataset(chunked)).compute()
     return [
         rmsd._missing_fraction_at_depth(missing_fractions, variable_name, depth_level)
         for variable_name, depth_level in first.missing_fraction_cells
     ]
 
 
-def _gridded_rows(
-    metric_function_name: str, shard_start_scores: list[rmsd.GriddedStartScores]
-) -> list[dict]:
+def _gridded_rows(metric_function_name: str, shard_start_scores: list[rmsd.GriddedStartScores]) -> list[dict]:
     """The rows of the scores of all the start dates, from the start tables of each shard, in start date order. The
     Missing fraction column of the start tables becomes the one of all the start dates, as in one evaluation.
     """
     start_tables = [table for scores in shard_start_scores for table in scores.tables]
     first = start_tables[0]
-    if any(
-        not table.index.equals(first.index) or not table.columns.equals(first.columns)
-        for table in start_tables
-    ):
-        raise ValueError(
-            f"{metric_function_name}: the start tables do not have the same rows"
-        )
+    if any(not table.index.equals(first.index) or not table.columns.equals(first.columns) for table in start_tables):
+        raise ValueError(f"{metric_function_name}: the start tables do not have the same rows")
     if MESSAGE_COLUMN in first.columns:
         return []
     start_date_chunks = _start_date_chunks(metric_function_name, shard_start_scores)
@@ -569,9 +483,7 @@ def _gridded_rows(
     return score_rows(metric_function_name, mean_table)
 
 
-def _lagrangian_rows(
-    metric_function_name: str, shards: list[_Shard], lead_days_count: int
-) -> list[dict]:
+def _lagrangian_rows(metric_function_name: str, shards: list[_Shard], lead_days_count: int) -> list[dict]:
     records = [shard.lagrangian.get(metric_function_name) for shard in shards]
     if all(record is None for record in records):
         return []
@@ -585,9 +497,7 @@ def _lagrangian_rows(
             f"not on the first start date {first_start_date}"
         )
     if len({record["particles_sha256"] for record in records}) > 1:
-        raise ValueError(
-            f"{metric_function_name}: the shards seeded different particles"
-        )
+        raise ValueError(f"{metric_function_name}: the shards seeded different particles")
     by_start = [
         numpy.array(deviations, dtype=dtype)
         for record in records
@@ -595,9 +505,7 @@ def _lagrangian_rows(
     ]
     deviations = mean_weekly_lagrangian_deviations(by_start)
     start = lagrangian_trajectory.LEAD_DAY_START
-    table = pandas.DataFrame(
-        {LAGRANGIAN_ROW_LABEL: deviations[start - 1 : lead_days_count]}
-    )
+    table = pandas.DataFrame({LAGRANGIAN_ROW_LABEL: deviations[start - 1 : lead_days_count]})
     table.index = lead_day_labels(start, lead_days_count)
     return score_rows(metric_function_name, table.T)
 
@@ -626,16 +534,10 @@ def merged_class4_swot_sums(shards: list[_Shard]) -> pandas.DataFrame | None:
     if all(shard.class4_swot_sums is None for shard in shards):
         return None
     if any(shard.class4_swot_sums is None for shard in shards):
-        raise ValueError(
-            "Some shards hold no SWOT Class IV sums while others do: they cannot be merged"
-        )
-    sums = pandas.concat(
-        [shard.class4_swot_sums for shard in shards], ignore_index=True
-    )
+        raise ValueError("Some shards hold no SWOT Class IV sums while others do: they cannot be merged")
+    sums = pandas.concat([shard.class4_swot_sums for shard in shards], ignore_index=True)
     if sums.duplicated(["variable", "first_day", "depth_bin", "lead_day"]).any():
-        raise ValueError(
-            "Two shards hold the SWOT Class IV sums of the same start date"
-        )
+        raise ValueError("Two shards hold the SWOT Class IV sums of the same start date")
     return sums
 
 
@@ -646,27 +548,15 @@ def _class4_rows(
     lead_days_count: int,
 ) -> list[dict]:
     if sums is None or sums.empty:
-        rows = [
-            row
-            for row in shards[0].document["rows"]
-            if row["reference"] == "observations"
-        ]
+        rows = [row for row in shards[0].document["rows"] if row["reference"] == "observations"]
         if any(isinstance(row.get("value"), (int, float)) for row in rows):
-            raise ValueError(
-                "The shards hold Class IV scores but no Class IV sums: they cannot be merged"
-            )
+            raise ValueError("The shards hold Class IV scores but no Class IV sums: they cannot be merged")
         return rows
     table = class4_table_from_sums(sums, lead_days_count)
     rows = [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
     if swot_sums is not None and not swot_sums.empty:
-        swot_table = class4_table_from_sums(swot_sums, lead_days_count).rename(
-            index=_swot_score_label
-        )
-        rows += (
-            []
-            if swot_table.empty
-            else score_rows(CLASS4_METRIC_FUNCTION_NAME, swot_table)
-        )
+        swot_table = class4_table_from_sums(swot_sums, lead_days_count).rename(index=_swot_score_label)
+        rows += [] if swot_table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, swot_table)
     return rows
 
 
@@ -693,13 +583,8 @@ def _merged_rows(
             rows += _class4_rows(class4_sums, class4_swot_sums, shards, lead_days_count)
         elif name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
             rows += _lagrangian_rows(name, shards, lead_days_count)
-        elif any(
-            f"{row['metric']}_compared_to_{row['reference']}" == name
-            for row in shards[0].document["rows"]
-        ):
-            raise ValueError(
-                f"{name}: the shards hold scores of this metric, but the merge does not know it"
-            )
+        elif any(f"{row['metric']}_compared_to_{row['reference']}" == name for row in shards[0].document["rows"]):
+            raise ValueError(f"{name}: the shards hold scores of this metric, but the merge does not know it")
     return rows
 
 
@@ -717,15 +602,10 @@ def merge(
     on the selected start dates (by default the ones of the environment), which must be the ones of the shards.
     Returns the scores file.
     """
-    challenger_dataset = evaluate.open_challenger_dataset(
-        challenger_python_code, selection
-    )
+    challenger_dataset = evaluate.open_challenger_dataset(challenger_python_code, selection)
     all_start_dates = start_dates(challenger_dataset)
     lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
-    shards = [
-        _read_shard(Path(directory), challenger_name, region)
-        for directory in shard_directories
-    ]
+    shards = [_read_shard(Path(directory), challenger_name, region) for directory in shard_directories]
     check_start_dates([shard.start_dates for shard in shards], all_start_dates)
     check_shard_sizes([shard.start_dates for shard in shards])
 
@@ -737,9 +617,7 @@ def merge(
         "challenger_code": challenger_python_code,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "timings": _merged_timings(shards),
-        "rows": _merged_rows(
-            shards, start_tables, class4_sums, class4_swot_sums, lead_days_count
-        ),
+        "rows": _merged_rows(shards, start_tables, class4_sums, class4_swot_sums, lead_days_count),
     }
     validate_against_schema(document, f"scores-v{SCORES_SCHEMA_VERSION}")
     Path(output_directory).mkdir(parents=True, exist_ok=True)

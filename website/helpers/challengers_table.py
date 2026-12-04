@@ -35,9 +35,7 @@ def _row(challenger_name: str) -> str:
 
 def challengers_table() -> str:
     """The Markdown table of the challengers that have downloaded scores in the default version."""
-    published_scores_files = discover_downloaded_scores_files(
-        DOWNLOADED_SCORES_DIRECTORY, default_version()
-    )
+    published_scores_files = discover_downloaded_scores_files(DOWNLOADED_SCORES_DIRECTORY, default_version())
     challenger_names = sorted(
         {
             challenger_name

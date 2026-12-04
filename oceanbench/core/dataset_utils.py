@@ -22,12 +22,8 @@ class Variable(Enum):
     NORTHWARD_SEA_WATER_VELOCITY = StandardVariable.NORTHWARD_SEA_WATER_VELOCITY
     EASTWARD_SEA_WATER_VELOCITY = StandardVariable.EASTWARD_SEA_WATER_VELOCITY
     MIXED_LAYER_DEPTH = StandardVariable.MIXED_LAYER_THICKNESS
-    GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY = (
-        StandardVariable.GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY
-    )
-    GEOSTROPHIC_EASTWARD_SEA_WATER_VELOCITY = (
-        StandardVariable.GEOSTROPHIC_EASTWARD_SEA_WATER_VELOCITY
-    )
+    GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY = StandardVariable.GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY
+    GEOSTROPHIC_EASTWARD_SEA_WATER_VELOCITY = StandardVariable.GEOSTROPHIC_EASTWARD_SEA_WATER_VELOCITY
 
     def key(self) -> str:
         return self.value.value
@@ -42,19 +38,13 @@ class Dimension(Enum):
     FIRST_DAY_DATETIME = "first_day_datetime"
 
     def key(self) -> str:
-        return (
-            self.value.value
-            if isinstance(self.value, StandardDimension)
-            else self.value
-        )
+        return self.value.value if isinstance(self.value, StandardDimension) else self.value
 
 
 def is_global_longitude_grid(longitudes: numpy.ndarray) -> bool:
     """A global grid stops one step short of closing the circle."""
     longitude_step = (longitudes[-1] - longitudes[0]) / (longitudes.size - 1)
-    return bool(
-        abs(longitudes[-1] - longitudes[0] + longitude_step - 360) < longitude_step / 2
-    )
+    return bool(abs(longitudes[-1] - longitudes[0] + longitude_step - 360) < longitude_step / 2)
 
 
 class DepthLevel(Enum):
@@ -84,8 +74,7 @@ VARIABLE_METADATA: dict[str, tuple[str, str]] = {
 }
 
 VARIABLE_LABELS: dict[str, str] = {
-    variable_key: display_name
-    for variable_key, (display_name, _unit) in VARIABLE_METADATA.items()
+    variable_key: display_name for variable_key, (display_name, _unit) in VARIABLE_METADATA.items()
 }
 
 DEPTH_LABELS: dict[DepthLevel, str] = {
@@ -115,9 +104,7 @@ def _stored_chunks(variable) -> dict[str, int]:
     """The chunk sizes of the store a variable was read from, by dimension, from its own encoding (zarr metadata)."""
     preferred = variable.encoding.get("preferred_chunks")
     if isinstance(preferred, dict):
-        return {
-            name: int(size) for name, size in preferred.items() if isinstance(size, int)
-        }
+        return {name: int(size) for name, size in preferred.items() if isinstance(size, int)}
     stored = variable.encoding.get("chunks")
     if isinstance(stored, (tuple, list)) and len(stored) == len(variable.dims):
         return {name: int(size) for name, size in zip(variable.dims, stored)}
@@ -130,28 +117,16 @@ def field_chunks(variable) -> dict[str, int]:
     ``MAXIMUM_CHUNK_BYTES`` is split along latitude in whole stored latitude tiles."""
     stored = _stored_chunks(variable)
     chunks = {
-        name: (
-            -1
-            if name in HORIZONTAL_DIMENSIONS
-            else max(1, min(stored.get(name, 1), variable.sizes[name]))
-        )
+        name: (-1 if name in HORIZONTAL_DIMENSIONS else max(1, min(stored.get(name, 1), variable.sizes[name])))
         for name in variable.dims
     }
-    sizes = [
-        variable.sizes[name] if size == -1 else size for name, size in chunks.items()
-    ]
+    sizes = [variable.sizes[name] if size == -1 else size for name, size in chunks.items()]
     chunk_bytes = int(numpy.prod(sizes)) * variable.dtype.itemsize
-    latitude = next(
-        (name for name in variable.dims if name in LATITUDE_DIMENSIONS), None
-    )
+    latitude = next((name for name in variable.dims if name in LATITUDE_DIMENSIONS), None)
     if chunk_bytes > MAXIMUM_CHUNK_BYTES and latitude is not None:
         tile = max(1, min(stored.get(latitude, 1), variable.sizes[latitude]))
-        rows_allowed = max(
-            1, MAXIMUM_CHUNK_BYTES * variable.sizes[latitude] // chunk_bytes
-        )
-        chunks[latitude] = min(
-            variable.sizes[latitude], max(tile, rows_allowed // tile * tile)
-        )
+        rows_allowed = max(1, MAXIMUM_CHUNK_BYTES * variable.sizes[latitude] // chunk_bytes)
+        chunks[latitude] = min(variable.sizes[latitude], max(tile, rows_allowed // tile * tile))
     return chunks
 
 
@@ -186,8 +161,5 @@ VARIABLE_DISPLAY_ORDER: dict[str, int] = {
 }
 
 DEPTH_BIN_DISPLAY_ORDER: dict[str, int] = {
-    name: index
-    for index, name in enumerate(
-        ["surface", "0-5m", "5-100m", "100-300m", "300-600m", "15m"]
-    )
+    name: index for index, name in enumerate(["surface", "0-5m", "5-100m", "100-300m", "300-600m", "15m"])
 }

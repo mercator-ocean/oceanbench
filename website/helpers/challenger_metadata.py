@@ -113,6 +113,4 @@ def challenger_note(challenger_name: str) -> str | None:
 
 
 def challenger_forecasts_run_by(challenger_name: str) -> str:
-    return CHALLENGERS.get(challenger_name, {}).get(
-        "forecasts_run_by", "Mercator Ocean"
-    )
+    return CHALLENGERS.get(challenger_name, {}).get("forecasts_run_by", "Mercator Ocean")

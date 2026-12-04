@@ -17,9 +17,7 @@ SCORES_DATA_FILE = Path("_scores-data.html")
 CHALLENGERS_TABLE_FILE = Path("challengers/_challengers-table.md")
 STANDARD_NAME_DEFINITIONS_FILE = Path("cf_standard_name_definitions.json")
 CHANGELOG_FILE = Path("..") / "CHANGELOG.md"
-GET_STARTED_NOTEBOOK_SOURCE = (
-    Path("..") / "assets" / "evaluate_challenger_example.ipynb"
-)
+GET_STARTED_NOTEBOOK_SOURCE = Path("..") / "assets" / "evaluate_challenger_example.ipynb"
 GET_STARTED_NOTEBOOK_PAGE = Path("documentation/get-started/index.ipynb")
 
 
@@ -45,18 +43,12 @@ def _copy_get_started_notebook() -> None:
 
 def main() -> None:
     bundles, default_version = version_bundles()
-    versions_with_equal_scores = compatible_versions(
-        CHANGELOG_FILE.read_text(encoding="utf-8"), list(bundles)
-    )
-    payload = scores_payload(
-        bundles, default_version, METRIC_TITLES, SECTIONS, versions_with_equal_scores
-    )
+    versions_with_equal_scores = compatible_versions(CHANGELOG_FILE.read_text(encoding="utf-8"), list(bundles))
+    payload = scores_payload(bundles, default_version, METRIC_TITLES, SECTIONS, versions_with_equal_scores)
     _write_deferred_scores(payload.deferred)
     write_scores_exports(bundles, METRIC_TITLES, SECTIONS, Path(SCORES_API_DIRECTORY))
     SCORES_DATA_FILE.write_text(
-        _scores_data_block(
-            payload.embedded, STANDARD_NAME_DEFINITIONS_FILE.read_text(encoding="utf-8")
-        ),
+        _scores_data_block(payload.embedded, STANDARD_NAME_DEFINITIONS_FILE.read_text(encoding="utf-8")),
         encoding="utf-8",
     )
     CHALLENGERS_TABLE_FILE.write_text(challengers_table(), encoding="utf-8")

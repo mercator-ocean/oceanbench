@@ -41,9 +41,7 @@ def stage_challenger_assets(
     set_runtime_configuration(runtime_configuration)
     evaluation_region = resolve_evaluation_region(region)
     challenger_dataset = subset_dataset_to_region(
-        open_challenger_dataset(
-            read_challenger_python_code(challenger_python_code_uri_or_local_path)
-        ),
+        open_challenger_dataset(read_challenger_python_code(challenger_python_code_uri_or_local_path)),
         evaluation_region,
     )
 

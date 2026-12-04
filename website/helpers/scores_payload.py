@@ -29,11 +29,7 @@ def scores_payload(
     compatible_versions: dict[str, str],
 ) -> ScoresPayload:
     """Split the scores into the page payload, holding only the default version, and one payload per other version."""
-    embedded_versions = {
-        version: bundle
-        for version, bundle in version_bundles.items()
-        if version == default_version
-    }
+    embedded_versions = {version: bundle for version, bundle in version_bundles.items() if version == default_version}
     return ScoresPayload(
         embedded=_compact_json(
             {
@@ -48,9 +44,7 @@ def scores_payload(
             }
         ),
         deferred={
-            version: _compact_json(bundle)
-            for version, bundle in version_bundles.items()
-            if version != default_version
+            version: _compact_json(bundle) for version, bundle in version_bundles.items() if version != default_version
         },
     )
 

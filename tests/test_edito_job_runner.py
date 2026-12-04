@@ -58,9 +58,7 @@ def _settings(**environment):
 def test_settings_defaults_match_the_job_form():
     settings = _settings()
     assert (settings.mode, settings.overwrite) == ("evaluate", False)
-    assert settings.print_scores is None and settings.work_directory == Path(
-        "/tmp/oceanbench-job"
-    )
+    assert settings.print_scores is None and settings.work_directory == Path("/tmp/oceanbench-job")
 
 
 def test_upload_false_ignores_the_bucket():
@@ -107,9 +105,7 @@ def test_a_bucket_without_s3_variables_is_refused():
 
 
 def test_global_mld_store_is_accepted():
-    job_runner.validate(
-        _settings(MODE="mld-store", OCEANBENCH_MLD_STORE="s3://b", REGION="Global"), {}
-    )
+    job_runner.validate(_settings(MODE="mld-store", OCEANBENCH_MLD_STORE="s3://b", REGION="Global"), {})
 
 
 PATHS = job_runner.JobPaths(Path("/work"))
@@ -117,9 +113,7 @@ CHALLENGER_FILE = Path("/work/challenger/glonet.py")
 
 
 def _command(**environment):
-    return job_runner.main_command(
-        _settings(**environment), PATHS, CHALLENGER_FILE, [Path("/s/1"), Path("/s/2")]
-    )
+    return job_runner.main_command(_settings(**environment), PATHS, CHALLENGER_FILE, [Path("/s/1"), Path("/s/2")])
 
 
 def test_evaluate_dispatch():
@@ -138,39 +132,26 @@ def test_evaluate_dispatch():
     [("shard", "evaluate-shard"), ("merge", "merge")],
 )
 def test_shard_modes_dispatch_to_the_shards_helper(mode, subcommand):
-    command = _command(
-        MODE=mode, LAGRANGIAN_SEEDING_START_DATE="a", LAST_START_DATE="b"
-    )
+    command = _command(MODE=mode, LAGRANGIAN_SEEDING_START_DATE="a", LAST_START_DATE="b")
     assert command[1:4] == [
         str(job_runner.SHARDS_HELPER),
         subcommand,
         str(CHALLENGER_FILE),
     ]
     assert ("/s/1" in command) == mode.endswith("merge")
-    assert (
-        "--step-markers" in command
-        if mode == "shard"
-        else "--step-markers" not in command
-    )
+    assert "--step-markers" in command if mode == "shard" else "--step-markers" not in command
 
 
 def test_mld_store_dispatch():
     command = _command(MODE="mld-store")
-    assert (
-        command[1] == "-c"
-        and "mixed_layer_depth_store.build" in command[2]
-        and command[3] == str(CHALLENGER_FILE)
-    )
+    assert command[1] == "-c" and "mixed_layer_depth_store.build" in command[2] and command[3] == str(CHALLENGER_FILE)
 
 
 def test_run_name_and_region_name_the_scores_file():
-    assert job_runner.scores_file_name(
-        _settings(CHALLENGER="https://x/y/model.py", REGION="arctic")
-    ) == ("model.arctic.scores.json")
-    assert (
-        job_runner.scores_file_name(_settings(RUN_NAME="run"))
-        == "run.global.scores.json"
+    assert job_runner.scores_file_name(_settings(CHALLENGER="https://x/y/model.py", REGION="arctic")) == (
+        "model.arctic.scores.json"
     )
+    assert job_runner.scores_file_name(_settings(RUN_NAME="run")) == "run.global.scores.json"
 
 
 def test_upload_sources_per_mode():
@@ -195,9 +176,7 @@ def test_scores_are_printed_without_upload_or_on_request(environment, printed):
 
 
 def test_child_environment_drops_the_output_variables():
-    child = job_runner.child_environment(
-        {"OCEANBENCH_OUTPUT_BUCKET": "b", "KEEP": "1"}, _settings(START_COUNT="3")
-    )
+    child = job_runner.child_environment({"OCEANBENCH_OUTPUT_BUCKET": "b", "KEEP": "1"}, _settings(START_COUNT="3"))
     assert "OCEANBENCH_OUTPUT_BUCKET" not in child and child["KEEP"] == "1"
     assert (child["OCEANBENCH_START_COUNT"], child["OCEANBENCH_START_DATES"]) == (
         "3",
@@ -206,12 +185,8 @@ def test_child_environment_drops_the_output_variables():
 
 
 def test_run_with_timestamps_keeps_a_last_line_without_newline(capsys, tmp_path):
-    job_runner.run_with_timestamps(
-        ["printf", "first\\nlast"], tmp_path, {"PATH": "/usr/bin:/bin"}
-    )
-    assert [
-        line.split("] ", 1)[1] for line in capsys.readouterr().out.splitlines()
-    ] == ["first", "last"]
+    job_runner.run_with_timestamps(["printf", "first\\nlast"], tmp_path, {"PATH": "/usr/bin:/bin"})
+    assert [line.split("] ", 1)[1] for line in capsys.readouterr().out.splitlines()] == ["first", "last"]
 
 
 def test_run_with_timestamps_raises_on_failure(tmp_path):
@@ -295,16 +270,9 @@ def test_memory_monitor_thread_stops_and_never_prints_the_csv(tmp_path, capsys):
 
 
 def test_memory_summary_line():
-    line = memory_monitor.summary_line(
-        memory_monitor.MemoryPeak(3_000_000_000, 2_000_000_000), None
-    )
-    assert (
-        line
-        == "peak memory: anonymous (RSS) 2.00 GB, with page cache 3.00 GB, cgroup peak not exposed"
-    )
-    assert memory_monitor.summary_line(
-        memory_monitor.MemoryPeak(), 5 * 10**9
-    ).endswith("cgroup peak 5.00 GB")
+    line = memory_monitor.summary_line(memory_monitor.MemoryPeak(3_000_000_000, 2_000_000_000), None)
+    assert line == "peak memory: anonymous (RSS) 2.00 GB, with page cache 3.00 GB, cgroup peak not exposed"
+    assert memory_monitor.summary_line(memory_monitor.MemoryPeak(), 5 * 10**9).endswith("cgroup peak 5.00 GB")
 
 
 def test_upload_sends_every_file_of_a_directory(monkeypatch, tmp_path):
@@ -314,9 +282,7 @@ def test_upload_sends_every_file_of_a_directory(monkeypatch, tmp_path):
         (results / relative).write_text("{}")
     uploaded = []
     monkeypatch.setattr(edito_job, "_s3_client", lambda: None)
-    monkeypatch.setattr(
-        edito_job, "_upload_one", lambda client, bucket, path, key: uploaded.append(key)
-    )
+    monkeypatch.setattr(edito_job, "_upload_one", lambda client, bucket, path, key: uploaded.append(key))
     edito_job.upload("bucket", "dev/run", [str(results)])
     assert sorted(uploaded) == [
         "dev/run/results/data/field.zarr/.zarray",
@@ -388,9 +354,7 @@ def test_summary_names_the_start_dates_of_the_job(environment, label):
 
 def test_run_with_timestamps_stops_a_command_after_its_time(tmp_path):
     with pytest.raises(TimeoutError):
-        job_runner.run_with_timestamps(
-            ["sleep", "30"], tmp_path, {"PATH": "/usr/bin:/bin"}, timeout_seconds=0.2
-        )
+        job_runner.run_with_timestamps(["sleep", "30"], tmp_path, {"PATH": "/usr/bin:/bin"}, timeout_seconds=0.2)
 
 
 @pytest.mark.parametrize(
@@ -481,9 +445,7 @@ class _ConditionalBucket(_MarkerBucket):
     def put_object(self, Bucket, Key, Body, IfNoneMatch=None, **_):
         with self.lock:
             if IfNoneMatch == "*" and Key in self.objects:
-                raise RuntimeError(
-                    "An error occurred (PreconditionFailed) when calling the PutObject operation"
-                )
+                raise RuntimeError("An error occurred (PreconditionFailed) when calling the PutObject operation")
             self.objects[Key] = _at(0)
 
     def get_object(self, Bucket, Key):
@@ -579,9 +541,7 @@ def test_a_failed_sibling_means_no_merge(monkeypatch, tmp_path):
     bucket, merges = _ConditionalBucket(), _record_merges(monkeypatch)
     bucket.objects["p/shards/shard-1/_SHARD_FAILED"] = _at(0)
     bucket.objects["p/shards/shard-2/_SHARD_DONE"] = _at(0)
-    assert not job_runner.merge_if_last(
-        _shard(2, tmp_path), PATHS, _StubClock(), {}, client=bucket
-    )
+    assert not job_runner.merge_if_last(_shard(2, tmp_path), PATHS, _StubClock(), {}, client=bucket)
     assert merges == [] and "p/_MERGE_CLAIM" not in bucket.objects
 
 
@@ -600,9 +560,9 @@ def test_the_merge_inputs_are_those_of_a_merge_job(tmp_path):
     )
     assert merge.work_directory == tmp_path / "shard-2" / "merge"
     job_runner.validate(merge, SHARD_ENVIRONMENT)
-    assert job_runner.upload_sources(merge, job_runner.JobPaths(merge.work_directory))[
-        0
-    ].name == (edito_job.COMPARISON_FILE_NAME)
+    assert job_runner.upload_sources(merge, job_runner.JobPaths(merge.work_directory))[0].name == (
+        edito_job.COMPARISON_FILE_NAME
+    )
 
 
 def test_a_failed_merge_marks_the_merge_not_the_shard(monkeypatch, tmp_path):
@@ -629,13 +589,9 @@ def test_a_failed_merge_marks_the_merge_not_the_shard(monkeypatch, tmp_path):
     assert markers == [edito_job.MERGE_FAILED]
 
 
-def test_a_timeout_marks_the_shard_relaunchable_not_an_evaluation_failure(
-    monkeypatch, tmp_path
-):
+def test_a_timeout_marks_the_shard_relaunchable_not_an_evaluation_failure(monkeypatch, tmp_path):
     messages = []
-    monkeypatch.setattr(
-        job_runner, "_mark_shard", lambda _s, _name, message: messages.append(message)
-    )
+    monkeypatch.setattr(job_runner, "_mark_shard", lambda _s, _name, message: messages.append(message))
     clock = _StubClock()
     clock.computing, clock.shard_done = True, False
     error = TimeoutError("python shards.py stopped after MAX_RUNTIME_HOURS")
@@ -643,21 +599,15 @@ def test_a_timeout_marks_the_shard_relaunchable_not_an_evaluation_failure(
     body = json.dumps({"message": messages[0]}).encode()
     assert messages[0].startswith(edito_job.TIMEOUT_FAILURE)
     assert edito_job.is_timeout_failure(body) and not edito_job.is_setup_failure(body)
-    assert not edito_job.is_timeout_failure(
-        json.dumps({"message": "setup: failed"}).encode()
-    )
+    assert not edito_job.is_timeout_failure(json.dumps({"message": "setup: failed"}).encode())
 
 
 def test_a_dead_shard_has_a_stale_heartbeat_or_none_long_after_its_launch():
     bucket, now = _MarkerBucket(), 1_000_000.0
     assert edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 600) == ""
-    assert "no heartbeat" in edito_job.dead_shard_reason(
-        bucket, "b", "p/s1", now, now - 4 * 3600
-    )
+    assert "no heartbeat" in edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 4 * 3600)
     bucket.objects["p/s1/_SHARD_HEARTBEAT"] = _at(now - 3600)
-    assert "last heartbeat 60 min ago" in edito_job.dead_shard_reason(
-        bucket, "b", "p/s1", now, now - 4 * 3600
-    )
+    assert "last heartbeat 60 min ago" in edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 4 * 3600)
     bucket.objects["p/s1/_SHARD_HEARTBEAT"] = _at(now - 60)
     assert edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 4 * 3600) == ""
 
@@ -677,14 +627,9 @@ def test_a_quick_test_comparison_says_it_is_not_comparable():
         "lead_day": 1,
         "value": 1.0,
     }
-    lines = edito_job.comparison_lines(
-        {"rows": [row]}, {"rows": [row]}, "main", "the first 4 start dates"
-    )
+    lines = edito_job.comparison_lines({"rows": [row]}, {"rows": [row]}, "main", "the first 4 start dates")
     assert any("Not comparable" in line for line in lines)
-    assert not any(
-        "Not comparable" in line
-        for line in edito_job.comparison_lines({"rows": []}, {"rows": []}, "m")
-    )
+    assert not any("Not comparable" in line for line in edito_job.comparison_lines({"rows": []}, {"rows": []}, "m"))
 
 
 def test_the_mld_store_hits_and_misses_are_summed_into_the_summary(tmp_path):
@@ -698,13 +643,9 @@ def test_the_mld_store_hits_and_misses_are_summed_into_the_summary(tmp_path):
 
 def test_the_memory_alert_follows_the_pod_limit(tmp_path):
     assert memory_monitor.alert_bytes(1.5, tmp_path) == 1_500_000_000
-    assert (
-        memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
-    )
+    assert memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
     (tmp_path / "memory.max").write_text("max\n")
-    assert (
-        memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
-    )
+    assert memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
     (tmp_path / "memory.max").write_text(f"{28 * 2**30}\n")
     assert memory_monitor.alert_bytes(0, tmp_path) == int(28 * 2**30 * 0.8)
 
@@ -714,14 +655,9 @@ def test_a_missing_main_file_is_a_visible_warning(monkeypatch, tmp_path):
     paths = job_runner.JobPaths(tmp_path)
     paths.run.mkdir(parents=True, exist_ok=True)
     (paths.run / job_runner.scores_file_name(settings)).write_text("{}")
-    monkeypatch.setattr(
-        job_runner, "_main_scores_url", lambda _s: (_ for _ in ()).throw(OSError("404"))
-    )
+    monkeypatch.setattr(job_runner, "_main_scores_url", lambda _s: (_ for _ in ()).throw(OSError("404")))
     job_runner.compare_with_main(settings, paths)
-    assert (
-        edito_job.NOT_COMPARED
-        in (paths.run / edito_job.COMPARISON_FILE_NAME).read_text()
-    )
+    assert edito_job.NOT_COMPARED in (paths.run / edito_job.COMPARISON_FILE_NAME).read_text()
 
 
 def test_clearing_another_prefix_than_dev_says_why():

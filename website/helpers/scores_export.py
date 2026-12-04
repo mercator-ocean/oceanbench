@@ -46,11 +46,7 @@ class Track(Enum):
 
 
 def _challenger_track(challenger_name: str) -> Track:
-    return (
-        Track.ONE_DEGREE
-        if challenger_name.endswith(ONE_DEGREE_SUFFIX)
-        else Track.HIGH_RESOLUTION
-    )
+    return Track.ONE_DEGREE if challenger_name.endswith(ONE_DEGREE_SUFFIX) else Track.HIGH_RESOLUTION
 
 
 def _comparison_by_metric(sections: dict[str, dict]) -> dict[str, str]:
@@ -61,9 +57,7 @@ def _comparison_by_metric(sections: dict[str, dict]) -> dict[str, str]:
     }
 
 
-def _metric_rows(
-    metric_key: str, metric_score: dict, comparison: str, metric_titles: dict[str, str]
-) -> list[dict]:
+def _metric_rows(metric_key: str, metric_score: dict, comparison: str, metric_titles: dict[str, str]) -> list[dict]:
     return [
         {
             "challenger": metric_score["name"],
@@ -94,18 +88,12 @@ def scores_table(
     comparison_by_metric = _comparison_by_metric(sections)
     rows = [
         {"version": version, "region": region_id, "track": track} | row
-        for challenger_name, metrics in version_bundle["regions"][region_id][
-            "challengers"
-        ].items()
+        for challenger_name, metrics in version_bundle["regions"][region_id]["challengers"].items()
         if _challenger_track(challenger_name).value == track
         for metric_key, metric_score in metrics.items()
-        for row in _metric_rows(
-            metric_key, metric_score, comparison_by_metric[metric_key], metric_titles
-        )
+        for row in _metric_rows(metric_key, metric_score, comparison_by_metric[metric_key], metric_titles)
     ]
-    return pandas.DataFrame(rows, columns=TABLE_COLUMNS).astype(
-        {"lead_day": "int64", "value": "float64"}
-    )
+    return pandas.DataFrame(rows, columns=TABLE_COLUMNS).astype({"lead_day": "int64", "value": "float64"})
 
 
 def scores_dataset(table: pandas.DataFrame) -> xarray.Dataset:
@@ -120,16 +108,12 @@ def scores_dataset(table: pandas.DataFrame) -> xarray.Dataset:
     return values.merge(descriptors).assign_attrs(version=str(table["version"].iloc[0]))
 
 
-def _write_table(
-    table: pandas.DataFrame, path_without_extension: Path, export_format: ExportFormat
-) -> None:
+def _write_table(table: pandas.DataFrame, path_without_extension: Path, export_format: ExportFormat) -> None:
     path = path_without_extension.with_suffix(f".{export_format.value}")
     {
         ExportFormat.CSV: lambda: table.to_csv(path, index=False),
         ExportFormat.PARQUET: lambda: table.to_parquet(path, index=False),
-        ExportFormat.ZARR: lambda: scores_dataset(table).to_zarr(
-            path, mode="w", consolidated=True, zarr_format=2
-        ),
+        ExportFormat.ZARR: lambda: scores_dataset(table).to_zarr(path, mode="w", consolidated=True, zarr_format=2),
     }[export_format]()
 
 
@@ -148,24 +132,17 @@ def _region_tables(
 ) -> dict[str, pandas.DataFrame]:
     return _tracks_with_scores(
         {
-            track.value: scores_table(
-                version, region_id, track.value, version_bundle, metric_titles, sections
-            )
+            track.value: scores_table(version, region_id, track.value, version_bundle, metric_titles, sections)
             for track in Track
         }
     )
 
 
-def _export_track(
-    table: pandas.DataFrame, track_directory_path: Path, relative_path: str
-) -> dict[str, str]:
+def _export_track(table: pandas.DataFrame, track_directory_path: Path, relative_path: str) -> dict[str, str]:
     track_directory_path.parent.mkdir(parents=True, exist_ok=True)
     for export_format in ExportFormat:
         _write_table(table, track_directory_path, export_format)
-    return {
-        export_format.value: f"{relative_path}.{export_format.value}"
-        for export_format in ExportFormat
-    }
+    return {export_format.value: f"{relative_path}.{export_format.value}" for export_format in ExportFormat}
 
 
 def _export_region(
@@ -182,9 +159,7 @@ def _export_region(
             output_directory / version / region_id / track,
             f"{SCORES_API_DIRECTORY}/{version}/{region_id}/{track}",
         )
-        for track, table in _region_tables(
-            version, region_id, version_bundle, metric_titles, sections
-        ).items()
+        for track, table in _region_tables(version, region_id, version_bundle, metric_titles, sections).items()
     }
 
 
@@ -212,7 +187,5 @@ def write_scores_exports(
         }
     }
     output_directory.mkdir(parents=True, exist_ok=True)
-    (output_directory / SCORES_API_INDEX_FILE).write_text(
-        json.dumps(index, indent=2), encoding="utf-8"
-    )
+    (output_directory / SCORES_API_INDEX_FILE).write_text(json.dumps(index, indent=2), encoding="utf-8")
     return index

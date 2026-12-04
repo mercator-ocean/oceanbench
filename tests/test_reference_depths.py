@@ -30,20 +30,13 @@ def _native_dataset(variables: list[str]) -> xarray.Dataset:
     if variables == ["sea_surface_height_above_geoid"]:
         return xarray.Dataset({variables[0]: (["time"], [0.0])}, coords={"time": time})
     return xarray.Dataset(
-        {
-            variable: (["time", "depth"], [[10.0 * depth for depth in NATIVE_DEPTHS]])
-            for variable in variables
-        },
+        {variable: (["time", "depth"], [[10.0 * depth for depth in NATIVE_DEPTHS]]) for variable in variables},
         coords={"time": time, "depth": NATIVE_DEPTHS},
     )
 
 
-def _fake_open_dataset(
-    *, dataset_id, variables, start_datetime, end_datetime, chunk_size_limit
-) -> xarray.Dataset:
-    assert (
-        chunk_size_limit == 0
-    ), "the archive is opened without dask, only the week is chunked"
+def _fake_open_dataset(*, dataset_id, variables, start_datetime, end_datetime, chunk_size_limit) -> xarray.Dataset:
+    assert chunk_size_limit == 0, "the archive is opened without dask, only the week is chunked"
     return _native_dataset(variables)
 
 
@@ -72,14 +65,10 @@ def test_glorys_twelfth_degree_week_snaps_native_levels_to_the_challenger_depths
 ) -> None:
     monkeypatch.setattr(glorys.copernicusmarine, "open_dataset", _fake_open_dataset)
 
-    week = glorys._glorys_1_12_path(
-        numpy.datetime64("2024-01-03"), 1, numpy.array([0.494, 2.6457])
-    )
+    week = glorys._glorys_1_12_path(numpy.datetime64("2024-01-03"), 1, numpy.array([0.494, 2.6457]))
 
     numpy.testing.assert_allclose(week["depth"].values, [0.494025, 2.645669])
-    numpy.testing.assert_allclose(
-        week["sea_water_potential_temperature"].values, [[4.94025, 26.45669]]
-    )
+    numpy.testing.assert_allclose(week["sea_water_potential_temperature"].values, [[4.94025, 26.45669]])
 
 
 def test_glo12_twelfth_degree_week_snaps_depth_variables_and_leaves_sea_surface_height_alone(
@@ -87,36 +76,24 @@ def test_glo12_twelfth_degree_week_snaps_depth_variables_and_leaves_sea_surface_
 ) -> None:
     monkeypatch.setattr(glo12.copernicusmarine, "open_dataset", _fake_open_dataset)
 
-    week = glo12._glo12_1_12_path(
-        numpy.datetime64("2024-01-03"), 1, numpy.array([0.494, 2.6457])
-    )
+    week = glo12._glo12_1_12_path(numpy.datetime64("2024-01-03"), 1, numpy.array([0.494, 2.6457]))
 
     numpy.testing.assert_allclose(week["depth"].values, [0.494025, 2.645669])
-    numpy.testing.assert_allclose(
-        week["sea_water_salinity"].values, [[4.94025, 26.45669]]
-    )
+    numpy.testing.assert_allclose(week["sea_water_salinity"].values, [[4.94025, 26.45669]])
     assert "depth" not in week["sea_surface_height_above_geoid"].dims
 
 
-def test_reference_depth_grid_stage_variant_ignores_sub_millimetre_differences_only() -> (
-    None
-):
+def test_reference_depth_grid_stage_variant_ignores_sub_millimetre_differences_only() -> None:
     xihe_depths = numpy.array([0.494, 2.6457, 5.0782, 7.9296])
     wenhai_depths = numpy.array([0.494025, 2.645669, 5.078224, 7.929560])
     glo12_depths = numpy.array([0.494025, 47.37369, 92.32607, 155.8507])
 
-    assert reference_depth_grid_stage_variant(
-        xihe_depths
-    ) == reference_depth_grid_stage_variant(wenhai_depths)
-    assert reference_depth_grid_stage_variant(
-        xihe_depths
-    ) != reference_depth_grid_stage_variant(glo12_depths)
+    assert reference_depth_grid_stage_variant(xihe_depths) == reference_depth_grid_stage_variant(wenhai_depths)
+    assert reference_depth_grid_stage_variant(xihe_depths) != reference_depth_grid_stage_variant(glo12_depths)
 
 
 def test_with_reference_depth_grid_metadata_records_millimetre_rounded_depths() -> None:
-    dataset_with_metadata = with_reference_depth_grid_metadata(
-        xarray.Dataset(), numpy.array([0.494025, 2.645669])
-    )
+    dataset_with_metadata = with_reference_depth_grid_metadata(xarray.Dataset(), numpy.array([0.494025, 2.645669]))
 
     assert dataset_with_metadata.attrs[REFERENCE_TARGET_DEPTHS_ATTRIBUTE] == [
         0.494,
@@ -133,9 +110,7 @@ def test_glorys_twelfth_degree_reference_stage_variant_depends_on_target_depth_g
         captured_variants.append((kwargs["resolution"], kwargs["stage_variant"]))
         return xarray.Dataset()
 
-    monkeypatch.setattr(
-        glorys, "maybe_stage_weekly_dataset", fake_maybe_stage_weekly_dataset
-    )
+    monkeypatch.setattr(glorys, "maybe_stage_weekly_dataset", fake_maybe_stage_weekly_dataset)
 
     glorys._glorys_reanalysis_dataset_1_12(_challenger_dataset([0.494, 2.6457]))
     glorys._glorys_reanalysis_dataset_1_12(_challenger_dataset([0.494025, 2.645669]))
@@ -155,9 +130,7 @@ def test_glo12_twelfth_degree_reference_stage_variant_depends_on_target_depth_gr
         captured_variants.append((kwargs["resolution"], kwargs["stage_variant"]))
         return xarray.Dataset()
 
-    monkeypatch.setattr(
-        glo12, "maybe_stage_weekly_dataset", fake_maybe_stage_weekly_dataset
-    )
+    monkeypatch.setattr(glo12, "maybe_stage_weekly_dataset", fake_maybe_stage_weekly_dataset)
 
     glo12._glo12_analysis_dataset_1_12(_challenger_dataset([0.494, 2.6457]))
     glo12._glo12_analysis_dataset_1_12(_challenger_dataset([0.494025, 2.645669]))
@@ -168,12 +141,8 @@ def test_glo12_twelfth_degree_reference_stage_variant_depends_on_target_depth_gr
     assert captured_variants[0][1] != captured_variants[2][1]
 
 
-def test_weekly_stage_variant_is_added_to_stage_path_without_changing_resolution(
-    monkeypatch, tmp_path
-) -> None:
-    monkeypatch.setattr(
-        "oceanbench.core.weekly_stage.local_stage_directory", lambda: tmp_path
-    )
+def test_weekly_stage_variant_is_added_to_stage_path_without_changing_resolution(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr("oceanbench.core.weekly_stage.local_stage_directory", lambda: tmp_path)
 
     stage_directory = _weekly_stage_directory(
         dataset_kind="reference",
@@ -183,17 +152,13 @@ def test_weekly_stage_variant_is_added_to_stage_path_without_changing_resolution
         lead_days_count=10,
     )
 
-    assert (
-        stage_directory == tmp_path / "reference-glo12-twelfth_degree-depths-23-abc-10d"
-    )
+    assert stage_directory == tmp_path / "reference-glo12-twelfth_degree-depths-23-abc-10d"
 
 
 def test_weekly_stage_variant_is_preserved_in_non_staged_source_metadata(
     monkeypatch,
 ) -> None:
-    monkeypatch.setattr(
-        "oceanbench.core.weekly_stage.should_stage_locally", lambda _stage_key: False
-    )
+    monkeypatch.setattr("oceanbench.core.weekly_stage.should_stage_locally", lambda _stage_key: False)
 
     dataset = maybe_stage_weekly_dataset(
         stage_key="references",
@@ -216,9 +181,7 @@ def test_weekly_stage_variant_is_preserved_in_non_staged_source_metadata(
 
 
 def test_lagrangian_stage_path_uses_source_variant(monkeypatch, tmp_path) -> None:
-    monkeypatch.setattr(
-        "oceanbench.core.lagrangian_support.local_stage_directory", lambda: tmp_path
-    )
+    monkeypatch.setattr("oceanbench.core.lagrangian_support.local_stage_directory", lambda: tmp_path)
 
     stage_directory = _lagrangian_stage_directory(
         DatasetSource(
@@ -232,9 +195,7 @@ def test_lagrangian_stage_path_uses_source_variant(monkeypatch, tmp_path) -> Non
     )
 
     assert (
-        stage_directory
-        == tmp_path
-        / "lagrangian-reference-glo12-twelfth_degree-depths-23-abc-domain-2041x4320-def-10d"
+        stage_directory == tmp_path / "lagrangian-reference-glo12-twelfth_degree-depths-23-abc-domain-2041x4320-def-10d"
     )
 
 
@@ -253,9 +214,7 @@ def test_lagrangian_domain_stage_variant_depends_on_spatial_grid() -> None:
 
 def test_lagrangian_domain_stage_variant_uses_rounded_coordinates() -> None:
     first_domain_variant = _lagrangian_domain_stage_variant(
-        _spatial_dataset(
-            latitudes=[40.5000001, 41.4999999], longitudes=[-8.4999999, -7.5000001]
-        )
+        _spatial_dataset(latitudes=[40.5000001, 41.4999999], longitudes=[-8.4999999, -7.5000001])
     )
     second_domain_variant = _lagrangian_domain_stage_variant(
         _spatial_dataset(latitudes=[40.5, 41.5], longitudes=[-8.5, -7.5])

@@ -37,9 +37,7 @@ def evaluated_metrics(tmp_path, monkeypatch) -> list:
     calls = []
     for metric_function_name in METRIC_FUNCTION_NAMES:
 
-        def metric(
-            challenger_dataset, region, metric_function_name=metric_function_name
-        ):
+        def metric(challenger_dataset, region, metric_function_name=metric_function_name):
             calls.append(
                 (
                     metric_function_name,
@@ -56,16 +54,10 @@ def evaluated_metrics(tmp_path, monkeypatch) -> list:
         monkeypatch.setattr(oceanbench.metrics, metric_function_name, metric)
         if metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
             # The scoring run can keep the table of each of the two start dates.
-            def metric_with_start_tables(
-                challenger_dataset, region, keep_start_tables, metric=metric
-            ):
+            def metric_with_start_tables(challenger_dataset, region, keep_start_tables, metric=metric):
                 table = metric(challenger_dataset, region)
-                return table, SimpleNamespace(
-                    tables=tuple(table * start_number for start_number in (1, 2))
-                )
+                return table, SimpleNamespace(tables=tuple(table * start_number for start_number in (1, 2)))
 
-            monkeypatch.setattr(
-                core_metrics, metric_function_name, metric_with_start_tables
-            )
+            monkeypatch.setattr(core_metrics, metric_function_name, metric_with_start_tables)
 
     return calls

@@ -66,9 +66,7 @@ def _sums() -> pandas.DataFrame:
 
 def _class4_arguments_sorted_by_start() -> tuple:
     observations = synthetic_class4.observations_dataset()
-    order = numpy.argsort(
-        observations[Dimension.FIRST_DAY_DATETIME.key()].values, kind="stable"
-    )
+    order = numpy.argsort(observations[Dimension.FIRST_DAY_DATETIME.key()].values, kind="stable")
     return (
         synthetic_class4.challenger_dataset(),
         observations.isel({observations[Dimension.TIME.key()].dims[0]: order}),
@@ -78,17 +76,13 @@ def _class4_arguments_sorted_by_start() -> tuple:
 
 
 def test_class4_scores_are_the_scores_of_main() -> None:
-    pandas.testing.assert_frame_equal(
-        _class4_table(), _EXPECTED_CLASS4_TABLE, check_exact=False, rtol=1e-12
-    )
+    pandas.testing.assert_frame_equal(_class4_table(), _EXPECTED_CLASS4_TABLE, check_exact=False, rtol=1e-12)
 
 
 def test_class4_scores_from_the_sums_are_the_scores_of_main() -> None:
     table, _ = class4_rmsd_and_sums(*_class4_arguments(), keep_sums=True)
 
-    pandas.testing.assert_frame_equal(
-        table, _EXPECTED_CLASS4_TABLE, check_exact=False, rtol=1e-12
-    )
+    pandas.testing.assert_frame_equal(table, _EXPECTED_CLASS4_TABLE, check_exact=False, rtol=1e-12)
 
 
 def test_sums_hold_one_row_per_start_date_depth_bin_and_lead_day() -> None:
@@ -109,13 +103,9 @@ def test_the_sums_of_some_start_dates_give_the_table_of_all_of_them() -> None:
         sums[sums["first_day"].isin(first_days[2:])],
     ]
 
-    merged = class4_table_from_sums(
-        pandas.concat(halves, ignore_index=True), synthetic_class4.LEAD_DAYS_COUNT
-    )
+    merged = class4_table_from_sums(pandas.concat(halves, ignore_index=True), synthetic_class4.LEAD_DAYS_COUNT)
 
-    pandas.testing.assert_frame_equal(
-        merged, class4_table_from_sums(sums, synthetic_class4.LEAD_DAYS_COUNT)
-    )
+    pandas.testing.assert_frame_equal(merged, class4_table_from_sums(sums, synthetic_class4.LEAD_DAYS_COUNT))
 
 
 def test_a_bin_without_challenger_values_has_no_rmsd() -> None:
@@ -150,39 +140,26 @@ def test_class4_one_start_at_a_time_gives_the_sums_of_all_starts_at_once(
 
     pandas.testing.assert_frame_equal(table_by_start, table_at_once, check_exact=True)
     pandas.testing.assert_frame_equal(
-        sums_by_start.sort_values(
-            ["variable", "first_day", "depth_bin", "lead_day"]
-        ).reset_index(drop=True),
-        sums_at_once.sort_values(
-            ["variable", "first_day", "depth_bin", "lead_day"]
-        ).reset_index(drop=True),
+        sums_by_start.sort_values(["variable", "first_day", "depth_bin", "lead_day"]).reset_index(drop=True),
+        sums_at_once.sort_values(["variable", "first_day", "depth_bin", "lead_day"]).reset_index(drop=True),
         check_exact=True,
     )
 
 
-def test_class4_given_the_observations_one_start_at_a_time_gives_the_table_and_sums_of_all_starts() -> (
-    None
-):
+def test_class4_given_the_observations_one_start_at_a_time_gives_the_table_and_sums_of_all_starts() -> None:
     challenger, observations, mask, variables = _class4_arguments_sorted_by_start()
     start_observations = (
         observations.isel({observations[Dimension.TIME.key()].dims[0]: start_slice})
         for start_slice in classIV._start_observation_slices(observations)
     )
-    table, sums = class4_rmsd_and_sums(
-        challenger, observations, mask, variables, keep_sums=True
-    )
+    table, sums = class4_rmsd_and_sums(challenger, observations, mask, variables, keep_sums=True)
     table_by_start, sums_by_start = class4_rmsd_and_sums_by_start(
         challenger, start_observations, mask, variables, keep_sums=True
     )
 
     pandas.testing.assert_frame_equal(table_by_start, table, check_exact=True)
     pandas.testing.assert_frame_equal(sums_by_start, sums, check_exact=True)
-    assert (
-        class4_rmsd_and_sums_by_start(
-            challenger, iter([]), mask, variables, keep_sums=False
-        )[1]
-        is None
-    )
+    assert class4_rmsd_and_sums_by_start(challenger, iter([]), mask, variables, keep_sums=False)[1] is None
 
 
 def test_each_class4_run_starts_with_an_empty_observation_cache() -> None:

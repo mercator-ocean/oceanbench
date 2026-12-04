@@ -35,20 +35,10 @@ def evaluate_shard(arguments: argparse.Namespace) -> None:
     code, name = _challenger(arguments)
     region = evaluate.resolve_evaluation_region(arguments.region or None)
     seeding_start_date = (
-        date.fromisoformat(arguments.lagrangian_seeding_start_date)
-        if arguments.lagrangian_seeding_start_date
-        else None
+        date.fromisoformat(arguments.lagrangian_seeding_start_date) if arguments.lagrangian_seeding_start_date else None
     )
-    last_start_date = (
-        date.fromisoformat(arguments.last_start_date)
-        if arguments.last_start_date
-        else None
-    )
-    markers = (
-        sharding.StepMarkers(Path(arguments.step_markers))
-        if arguments.step_markers
-        else contextlib.nullcontext()
-    )
+    last_start_date = date.fromisoformat(arguments.last_start_date) if arguments.last_start_date else None
+    markers = sharding.StepMarkers(Path(arguments.step_markers)) if arguments.step_markers else contextlib.nullcontext()
     with markers:
         scores_file = sharding.evaluate_shard(
             code,
@@ -99,9 +89,7 @@ def _parser() -> argparse.ArgumentParser:
     shard.set_defaults(function=evaluate_shard)
     merge_command = commands.add_parser("merge")
     merge_command.add_argument("challenger")
-    merge_command.add_argument(
-        "shards", nargs="+", help="shard directories, in start date order"
-    )
+    merge_command.add_argument("shards", nargs="+", help="shard directories, in start date order")
     merge_command.add_argument("--output-dir", required=True)
     merge_command.add_argument("--region", default="")
     merge_command.set_defaults(function=merge)

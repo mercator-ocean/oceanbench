@@ -79,9 +79,7 @@ def _challenger(
                 else ()
             ),
         ),
-        source=BucketStores(
-            path_pattern.format(first_day=sample_first_day), path_pattern
-        ),
+        source=BucketStores(path_pattern.format(first_day=sample_first_day), path_pattern),
         temporal_extent=TemporalExtent(CHALLENGER_FIRST_DAY, CHALLENGER_LAST_DAY),
     )
 
@@ -128,9 +126,7 @@ CATALOG_ENTRIES = (
         "GLONET forecasts",
         "public/ml-forecast-outputs/glonet/{first_day}.zarr",
     ),
-    _challenger(
-        "xihe", "XiHe forecasts", "public/ml-forecast-outputs/xihe/{first_day}.zarr"
-    ),
+    _challenger("xihe", "XiHe forecasts", "public/ml-forecast-outputs/xihe/{first_day}.zarr"),
     _challenger(
         "wenhai",
         "WenHai forecasts",
@@ -157,9 +153,7 @@ CATALOG_ENTRIES = (
         title="GLORYS reanalysis",
         description="GLORYS 1/12° reanalysis from Copernicus Marine used as reference.",
         library_functions=("oceanbench.datasets.reference.glorys_reanalysis",),
-        source=CopernicusMarineDatasets(
-            "GLOBAL_MULTIYEAR_PHY_001_030", (GLORYS_REANALYSIS_DATASET_IDENTIFIER,)
-        ),
+        source=CopernicusMarineDatasets("GLOBAL_MULTIYEAR_PHY_001_030", (GLORYS_REANALYSIS_DATASET_IDENTIFIER,)),
         temporal_extent=TemporalExtent(BENCHMARK_FIRST_DAY, REFERENCE_LAST_DAY),
     ),
     CatalogEntry(

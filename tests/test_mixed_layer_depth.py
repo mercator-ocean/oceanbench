@@ -9,9 +9,7 @@ from oceanbench.core import mixed_layer_depth
 from oceanbench.core.dataset_utils import Dimension, Variable
 
 
-def _dataset(
-    temperature_values: list[float], density_values: list[float]
-) -> xarray.Dataset:
+def _dataset(temperature_values: list[float], density_values: list[float]) -> xarray.Dataset:
     depths = [0.5, 47.0, 600.0, 700.0]
     coordinates = {
         Dimension.FIRST_DAY_DATETIME.key(): [numpy.datetime64("2024-01-03")],
@@ -53,16 +51,14 @@ def _mld_value(dataset: xarray.Dataset, monkeypatch) -> float:
     monkeypatch.setattr(
         mixed_layer_depth,
         "_compute_potential_density",
-        lambda _absolute_salinity, _temperature, depth: dataset[
-            "potential_density"
-        ].sel({Dimension.DEPTH.key(): depth}),
+        lambda _absolute_salinity, _temperature, depth: dataset["potential_density"].sel(
+            {Dimension.DEPTH.key(): depth}
+        ),
     )
 
     mixed_layer_depth_dataset = mixed_layer_depth.compute_mixed_layer_depth(dataset)
 
-    return float(
-        mixed_layer_depth_dataset[Variable.MIXED_LAYER_DEPTH.key()].values.squeeze()
-    )
+    return float(mixed_layer_depth_dataset[Variable.MIXED_LAYER_DEPTH.key()].values.squeeze())
 
 
 def test_mixed_layer_depth_keeps_native_first_threshold_depth(monkeypatch) -> None:
@@ -111,9 +107,7 @@ def test_mixed_layer_depth_caps_depth_before_density_computation(monkeypatch) ->
         density_depths.extend(depth.values.tolist())
         return dataset["potential_density"].sel({Dimension.DEPTH.key(): depth})
 
-    monkeypatch.setattr(
-        mixed_layer_depth, "_compute_potential_density", compute_potential_density
-    )
+    monkeypatch.setattr(mixed_layer_depth, "_compute_potential_density", compute_potential_density)
 
     mixed_layer_depth.compute_mixed_layer_depth(dataset)
 
@@ -142,10 +136,7 @@ def test_depth_cap_keeps_surface_variables_without_depth_dimension() -> None:
     capped_dataset = mixed_layer_depth._cap_depth(dataset)
 
     assert capped_dataset[Dimension.DEPTH.key()].values.tolist() == [0.5, 47.0, 600.0]
-    assert (
-        capped_dataset[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()].dims
-        == surface_variable_dimensions
-    )
+    assert capped_dataset[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()].dims == surface_variable_dimensions
 
 
 def test_mixed_layer_depth_uses_deepest_valid_capped_depth_when_threshold_is_never_crossed(

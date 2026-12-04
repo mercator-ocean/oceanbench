@@ -59,19 +59,11 @@ def test_northward_geostrophic_velocity_is_periodic_on_a_global_grid() -> None:
         Variable.GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY.key()
     ].values[0, 0]
 
-    latitude_radian = numpy.deg2rad(dataset[Dimension.LATITUDE.key()].values)[
-        :, numpy.newaxis
-    ]
+    latitude_radian = numpy.deg2rad(dataset[Dimension.LATITUDE.key()].values)[:, numpy.newaxis]
     coriolis_parameter = 2 * EARTH_ROTATION_RATE * numpy.sin(latitude_radian)
-    zonal_derivative = numpy.cos(numpy.deg2rad(longitudes + 45)) / (
-        EARTH_RADIUS_METERS * numpy.cos(latitude_radian)
-    )
-    expected_velocity = (
-        GRAVITATIONAL_ACCELERATION / coriolis_parameter * zonal_derivative
-    )
-    numpy.testing.assert_allclose(
-        northward_velocity[:, [0, -1]], expected_velocity[:, [0, -1]], rtol=1e-4
-    )
+    zonal_derivative = numpy.cos(numpy.deg2rad(longitudes + 45)) / (EARTH_RADIUS_METERS * numpy.cos(latitude_radian))
+    expected_velocity = GRAVITATIONAL_ACCELERATION / coriolis_parameter * zonal_derivative
+    numpy.testing.assert_allclose(northward_velocity[:, [0, -1]], expected_velocity[:, [0, -1]], rtol=1e-4)
 
 
 def test_geostrophic_currents_on_a_regional_grid_keep_one_sided_edges() -> None:
@@ -86,9 +78,7 @@ def test_geostrophic_currents_on_a_regional_grid_keep_one_sided_edges() -> None:
         zonal_slope_meters_per_degree * longitudes[numpy.newaxis, :]
         + meridional_slope_meters_per_degree * latitudes[:, numpy.newaxis]
     )
-    dataset = _dataset_from_sea_surface_height(
-        sea_surface_height, longitudes, latitudes
-    )
+    dataset = _dataset_from_sea_surface_height(sea_surface_height, longitudes, latitudes)
 
     geostrophic_currents = _compute_geostrophic_currents(dataset)
 
@@ -102,22 +92,15 @@ def test_geostrophic_currents_on_a_regional_grid_keep_one_sided_edges() -> None:
         / (meters_per_degree * numpy.cos(latitude_radian))
     )
     expected_eastward_velocity = (
-        -GRAVITATIONAL_ACCELERATION
-        / coriolis_parameter
-        * meridional_slope_meters_per_degree
-        / meters_per_degree
+        -GRAVITATIONAL_ACCELERATION / coriolis_parameter * meridional_slope_meters_per_degree / meters_per_degree
     )
     numpy.testing.assert_allclose(
-        geostrophic_currents[
-            Variable.GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY.key()
-        ].values[0, 0],
+        geostrophic_currents[Variable.GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY.key()].values[0, 0],
         numpy.broadcast_to(expected_northward_velocity, sea_surface_height.shape),
         rtol=1e-10,
     )
     numpy.testing.assert_allclose(
-        geostrophic_currents[
-            Variable.GEOSTROPHIC_EASTWARD_SEA_WATER_VELOCITY.key()
-        ].values[0, 0],
+        geostrophic_currents[Variable.GEOSTROPHIC_EASTWARD_SEA_WATER_VELOCITY.key()].values[0, 0],
         numpy.broadcast_to(expected_eastward_velocity, sea_surface_height.shape),
         rtol=1e-10,
     )
@@ -127,11 +110,6 @@ def test_geostrophic_currents_exclude_the_five_degree_equatorial_band() -> None:
     latitudes = numpy.arange(-10.0, 10.5, 0.5)
     dataset = _sea_surface_height_dataset(numpy.arange(-20.0, 20.5, 0.5), latitudes)
 
-    geostrophic_latitudes = _compute_geostrophic_currents(dataset)[
-        Dimension.LATITUDE.key()
-    ].values
+    geostrophic_latitudes = _compute_geostrophic_currents(dataset)[Dimension.LATITUDE.key()].values
 
-    assert (
-        geostrophic_latitudes.tolist()
-        == latitudes[numpy.abs(latitudes) >= 5.0].tolist()
-    )
+    assert geostrophic_latitudes.tolist() == latitudes[numpy.abs(latitudes) >= 5.0].tolist()

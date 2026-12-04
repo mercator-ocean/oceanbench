@@ -48,35 +48,20 @@ METRIC_PATTERNS = {
     f"{metric['key']}_{reference['suffix']}": f"oceanbench.metrics.{metric['function']}_{reference['function_suffix']}"
     for metric in _METRICS
     for reference in _REFERENCES
-} | {
-    _OBSERVATIONS_METRIC_KEY: "oceanbench.metrics.rmsd_of_variables_compared_to_observations"
-}
+} | {_OBSERVATIONS_METRIC_KEY: "oceanbench.metrics.rmsd_of_variables_compared_to_observations"}
 
 DEPTH_VARIABLE_METRICS = {
-    f"{metric['key']}_{reference['suffix']}"
-    for metric in _METRICS
-    for reference in _REFERENCES
-    if metric["has_depths"]
+    f"{metric['key']}_{reference['suffix']}" for metric in _METRICS for reference in _REFERENCES if metric["has_depths"]
 } | {_OBSERVATIONS_METRIC_KEY}
 
 METRIC_TITLES = {
-    f"{metric['key']}_{reference['suffix']}": metric["title"]
-    for metric in _METRICS
-    for reference in _REFERENCES
+    f"{metric['key']}_{reference['suffix']}": metric["title"] for metric in _METRICS for reference in _REFERENCES
 } | {_OBSERVATIONS_METRIC_KEY: "Forecasted variables"}
 
 SECTIONS = {
     reference["key"]: {
-        "depth_metric": next(
-            f"{metric['key']}_{reference['suffix']}"
-            for metric in _METRICS
-            if metric["has_depths"]
-        ),
-        "flat_metrics": [
-            f"{metric['key']}_{reference['suffix']}"
-            for metric in _METRICS
-            if not metric["has_depths"]
-        ],
+        "depth_metric": next(f"{metric['key']}_{reference['suffix']}" for metric in _METRICS if metric["has_depths"]),
+        "flat_metrics": [f"{metric['key']}_{reference['suffix']}" for metric in _METRICS if not metric["has_depths"]],
     }
     for reference in _REFERENCES
 } | {

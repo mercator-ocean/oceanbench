@@ -58,9 +58,7 @@ def test_stored_chunks_over_several_steps_are_kept_whole(tmp_path):
 
 def test_values_are_unchanged(tmp_path):
     opened = _stored(tmp_path, (2, 1, 4, 5))
-    numpy.testing.assert_array_equal(
-        chunked_by_field(opened).thetao.values, opened.thetao.values
-    )
+    numpy.testing.assert_array_equal(chunked_by_field(opened).thetao.values, opened.thetao.values)
 
 
 def test_no_challenger_or_reference_opening_sets_its_own_chunks():
@@ -70,9 +68,7 @@ def test_no_challenger_or_reference_opening_sets_its_own_chunks():
         assert "FIELD_CHUNKS" not in text, module
 
 
-def test_a_chunk_above_the_bound_is_split_along_latitude_in_stored_tiles(
-    tmp_path, monkeypatch
-):
+def test_a_chunk_above_the_bound_is_split_along_latitude_in_stored_tiles(tmp_path, monkeypatch):
     import oceanbench.core.dataset_utils as dataset_utils
 
     opened = _stored(tmp_path, (1, 6, 2, 10))

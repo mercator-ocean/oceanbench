@@ -54,9 +54,7 @@ def log_progress() -> None:
         named = logging.getLogger(name)
         if not named.handlers:
             handler = logging.StreamHandler()
-            handler.setFormatter(
-                logging.Formatter("[%(asctime)s] %(name)s: %(message)s", "%H:%M:%S")
-            )
+            handler.setFormatter(logging.Formatter("[%(asctime)s] %(name)s: %(message)s", "%H:%M:%S"))
             named.addHandler(handler)
             named.setLevel(logging.INFO)
             named.propagate = False
@@ -89,12 +87,8 @@ def guard() -> dict:
 
 def levels(reference_dataset: xarray.Dataset) -> numpy.ndarray:
     """The depth levels the mixed layer depth is computed on, as compute_mixed_layer_depth selects them."""
-    capped = mixed_layer_depth._cap_depth(
-        mixed_layer_depth._harmonise_dataset(reference_dataset)
-    )
-    return numpy.asarray(
-        capped[mixed_layer_depth.Dimension.DEPTH.key()].values, dtype="float64"
-    )
+    capped = mixed_layer_depth._cap_depth(mixed_layer_depth._harmonise_dataset(reference_dataset))
+    return numpy.asarray(capped[mixed_layer_depth.Dimension.DEPTH.key()].values, dtype="float64")
 
 
 def _coordinate_hash(field: xarray.DataArray) -> str:
@@ -106,15 +100,12 @@ def _coordinate_hash(field: xarray.DataArray) -> str:
             else numpy.arange(field.sizes[dimension])
         )
         parts.append(
-            f"{dimension}:{values.size}:".encode()
-            + numpy.ascontiguousarray(values.astype("float64")).tobytes()
+            f"{dimension}:{values.size}:".encode() + numpy.ascontiguousarray(values.astype("float64")).tobytes()
         )
     return _short_hash(b"|".join(parts))
 
 
-def entry_prefix(
-    reference_name: str, field: xarray.DataArray, depth_levels: numpy.ndarray
-) -> str:
+def entry_prefix(reference_name: str, field: xarray.DataArray, depth_levels: numpy.ndarray) -> str:
     level_hash = _short_hash(numpy.round(depth_levels, 4).tobytes())
     return f"{reference_name}/grid-{_coordinate_hash(field)}/levels-{depth_levels.size}-{level_hash}/v{STORE_VERSION}"
 
@@ -133,11 +124,7 @@ def _split(url: str) -> tuple[str, str]:
 def entry_key(prefix: str, date: str) -> str:
     """The store key of one date: the store prefix, the entry prefix and the date, without empty parts."""
     _, store_prefix = _split(store_url())
-    return "/".join(
-        part.strip("/")
-        for part in (store_prefix, prefix, f"{date}.zarr")
-        if part.strip("/")
-    )
+    return "/".join(part.strip("/") for part in (store_prefix, prefix, f"{date}.zarr") if part.strip("/"))
 
 
 def _endpoint_url() -> str:
@@ -150,9 +137,7 @@ def _client():
 
 def _download(client, bucket: str, key_prefix: str, local: str) -> bool:
     keys = []
-    for page in client.get_paginator("list_objects_v2").paginate(
-        Bucket=bucket, Prefix=key_prefix + "/"
-    ):
+    for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=key_prefix + "/"):
         keys += [item["Key"] for item in page.get("Contents", [])]
     if not keys:
         return False
@@ -163,9 +148,7 @@ def _download(client, bucket: str, key_prefix: str, local: str) -> bool:
     return True
 
 
-def fetch(
-    entries: dict[str, str], local_directory: str, field_template: xarray.DataArray
-) -> dict[str, str]:
+def fetch(entries: dict[str, str], local_directory: str, field_template: xarray.DataArray) -> dict[str, str]:
     """
     Download the store entries (date -> store key prefix) to ``local_directory`` and keep those whose guard matches
     this run and whose data checksum is right. Returns date -> local zarr path.
@@ -184,9 +167,7 @@ def fetch(
             group = zarr.open_group(local, mode="r")
             attributes = dict(group[VARIABLE].attrs)
             mismatched = [
-                name
-                for name, value in expected.items()
-                if name not in UNGUARDED and attributes.get(name) != value
+                name for name, value in expected.items() if name not in UNGUARDED and attributes.get(name) != value
             ]
             if mismatched:
                 return date, None, "guard " + ",".join(mismatched)
@@ -206,9 +187,7 @@ def fetch(
         for date, local, reason in pool.map(one, entries.items()):
             reasons[reason] = reasons.get(reason, 0) + 1
             if local is None:
-                shutil.rmtree(
-                    os.path.join(local_directory, f"{date}.zarr"), ignore_errors=True
-                )
+                shutil.rmtree(os.path.join(local_directory, f"{date}.zarr"), ignore_errors=True)
             else:
                 found[date] = local
     misses = {k: v for k, v in reasons.items() if k != "hit"}
@@ -221,9 +200,7 @@ def fetch(
             rejected,
             expected,
         )
-    logger.info(
-        "store read %d dates: %d hits, misses %s", len(entries), len(found), misses
-    )
+    logger.info("store read %d dates: %d hits, misses %s", len(entries), len(found), misses)
     return found
 
 
@@ -243,11 +220,7 @@ def upload(
         local = os.path.join(local_directory, f"upload-{date}.zarr")
         shutil.rmtree(local, ignore_errors=True)
         dataset = xarray.Dataset(
-            {
-                VARIABLE: field.copy(data=values).assign_attrs(
-                    **attributes, sha256=data_checksum(values), date=date
-                )
-            },
+            {VARIABLE: field.copy(data=values).assign_attrs(**attributes, sha256=data_checksum(values), date=date)},
             coords={"depth": ("depth", depth_levels)},
         )
         dataset.to_zarr(local, mode="w", consolidated=False)
@@ -280,37 +253,25 @@ def build(challenger_python_code: str, starts_per_batch: int = 13) -> None:
     from oceanbench.core.references.glorys import glorys_reanalysis_dataset
     from oceanbench.core.regions import GLOBAL_REGION_NAME, subset_dataset_to_region
 
-    challenger_dataset = subset_dataset_to_region(
-        open_challenger_dataset(challenger_python_code), GLOBAL_REGION_NAME
-    )
+    challenger_dataset = subset_dataset_to_region(open_challenger_dataset(challenger_python_code), GLOBAL_REGION_NAME)
     start_count = challenger_dataset.sizes[Dimension.FIRST_DAY_DATETIME.key()]
     for reference_dataset_of in (glorys_reanalysis_dataset, glo12_analysis_dataset):
         for first in range(0, start_count, starts_per_batch):
             start = perf_counter()
             batch = challenger_dataset.isel(
-                {
-                    Dimension.FIRST_DAY_DATETIME.key(): slice(
-                        first, first + starts_per_batch
-                    )
-                }
+                {Dimension.FIRST_DAY_DATETIME.key(): slice(first, first + starts_per_batch)}
             )
             key = ("build", first, reference_dataset_of.__name__)
             with mixed_layer_depth_cache.evaluation_cache(store_write=True) as cache:
                 if cache is None:
-                    raise RuntimeError(
-                        "mixed layer depth reuse is turned off (OCEANBENCH_MLD_REUSE), nothing stored"
-                    )
+                    raise RuntimeError("mixed layer depth reuse is turned off (OCEANBENCH_MLD_REUSE), nothing stored")
                 cache.reference_mixed_layer_depth(
                     key,
-                    subset_dataset_to_region(
-                        reference_dataset_of(batch), GLOBAL_REGION_NAME
-                    ),
+                    subset_dataset_to_region(reference_dataset_of(batch), GLOBAL_REGION_NAME),
                     compute_mixed_layer_depth,
                 )
                 if not cache.has("reference", key):
-                    raise RuntimeError(
-                        "reference mixed layer depth was not split by valid date, nothing stored"
-                    )
+                    raise RuntimeError("reference mixed layer depth was not split by valid date, nothing stored")
             last = first + batch.sizes[Dimension.FIRST_DAY_DATETIME.key()] - 1
             name = reference_dataset_of.__name__
             logger.info(

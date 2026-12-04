@@ -56,10 +56,7 @@ def _mean_dynamic_topography_zarr_url(resolution: str) -> str:
 
 
 def _mean_dynamic_topography_stage_path(resolution: str) -> Path:
-    return (
-        local_stage_directory()
-        / f"class4-mean-dynamic-topography-2024-glo12-{resolution}.zarr"
-    )
+    return local_stage_directory() / f"class4-mean-dynamic-topography-2024-glo12-{resolution}.zarr"
 
 
 def _open_staged_mean_dynamic_topography_dataset(stage_path: Path) -> Dataset:
@@ -109,9 +106,7 @@ def observation_path(day_datetime: numpy.datetime64) -> str:
 
 
 def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dataset:
-    found_basis_version = day_observations_dataset.attrs.get(
-        OBSERVATIONS_BASIS_VERSION_ATTRIBUTE
-    )
+    found_basis_version = day_observations_dataset.attrs.get(OBSERVATIONS_BASIS_VERSION_ATTRIBUTE)
     if found_basis_version != EXPECTED_OBSERVATIONS_BASIS_VERSION:
         raise ObservationBasisVersionError(
             "Observation day store was built on an unexpected basis version. "
@@ -172,9 +167,7 @@ def _assign_standard_names(observations_dataset: Dataset) -> Dataset:
         Dimension.LONGITUDE.key(),
     ]
     for standard_name_key in standard_name_keys:
-        observations_dataset[standard_name_key].attrs[
-            "standard_name"
-        ] = standard_name_key
+        observations_dataset[standard_name_key].attrs["standard_name"] = standard_name_key
     return observations_dataset
 
 
@@ -188,9 +181,7 @@ def _observations_stage_path(
     last_day_end: str,
     lead_days_count: int,
 ) -> Path:
-    first_day_payload = ",".join(
-        first_day_timestamps.sort_values().strftime("%Y-%m-%dT%H:%M:%S")
-    )
+    first_day_payload = ",".join(first_day_timestamps.sort_values().strftime("%Y-%m-%dT%H:%M:%S"))
     first_day_hash = hashlib.sha256(first_day_payload.encode("ascii")).hexdigest()[:12]
     return local_stage_directory() / (
         f"observations-{OBSERVATIONS_STAGE_VERSION}-"
@@ -237,25 +228,18 @@ def forecast_observation_matches(
     selected_run_chunks = []
     for run_index, first_day_timestamp in enumerate(first_day_timestamps):
         first_valid_datetime = first_day_timestamp.to_datetime64()
-        end_datetime_exclusive = (
-            first_day_timestamp + pandas.Timedelta(days=lead_days_count)
-        ).to_datetime64()
+        end_datetime_exclusive = (first_day_timestamp + pandas.Timedelta(days=lead_days_count)).to_datetime64()
         selected_observation_indices = numpy.flatnonzero(
-            (observation_values >= first_valid_datetime)
-            & (observation_values < end_datetime_exclusive)
+            (observation_values >= first_valid_datetime) & (observation_values < end_datetime_exclusive)
         )
         if selected_observation_indices.size == 0:
             continue
         selected_observation_chunks.append(selected_observation_indices)
-        selected_run_chunks.append(
-            numpy.full(selected_observation_indices.size, run_index, dtype=numpy.intp)
-        )
+        selected_run_chunks.append(numpy.full(selected_observation_indices.size, run_index, dtype=numpy.intp))
 
     if not selected_observation_chunks:
         return numpy.array([], dtype=numpy.intp), numpy.array([], dtype=numpy.intp)
-    return numpy.concatenate(selected_observation_chunks), numpy.concatenate(
-        selected_run_chunks
-    )
+    return numpy.concatenate(selected_observation_chunks), numpy.concatenate(selected_run_chunks)
 
 
 def _selected_observations_dataset(
@@ -287,9 +271,7 @@ def _selected_observations_dataset(
             f"Remote dataset opened without expected variable {time_key!r} during observation dataset open. "
             f"Available variables: {sorted(observations_dataset.variables)}"
         )
-    observations_dataset = observations_dataset.rename(
-        {source_observation_dimension_key: observation_dimension_key}
-    )
+    observations_dataset = observations_dataset.rename({source_observation_dimension_key: observation_dimension_key})
     observations_dataset = _assign_standard_names(observations_dataset)
 
     observation_datetimes = pandas.to_datetime(observations_dataset[time_key].values)
@@ -304,9 +286,7 @@ def _selected_observations_dataset(
     )
     selected_first_day_coord = first_day_datetimes[selected_run_indices]
 
-    return observations_dataset.isel(
-        {observation_dimension_key: selected_observation_indices}
-    ).assign_coords(
+    return observations_dataset.isel({observation_dimension_key: selected_observation_indices}).assign_coords(
         {
             first_day_datetime_key: (
                 (observation_dimension_key,),
@@ -319,12 +299,8 @@ def _selected_observations_dataset(
 def _require_available_observations(first_day_datetimes: numpy.ndarray) -> None:
     first_challenger_day = first_day_datetimes.astype("datetime64[D]").min()
     if first_challenger_day < OBSERVATIONS_FIRST_AVAILABLE_DATE:
-        first_challenger_day_string = pandas.Timestamp(first_challenger_day).strftime(
-            "%Y-%m-%d"
-        )
-        first_available_day_string = pandas.Timestamp(
-            OBSERVATIONS_FIRST_AVAILABLE_DATE
-        ).strftime("%Y-%m-%d")
+        first_challenger_day_string = pandas.Timestamp(first_challenger_day).strftime("%Y-%m-%d")
+        first_available_day_string = pandas.Timestamp(OBSERVATIONS_FIRST_AVAILABLE_DATE).strftime("%Y-%m-%d")
         raise ObservationDataUnavailableError(
             "Observation-based Class IV scores were not computed for this challenger. "
             f"Observation data is available from {first_available_day_string}, "
@@ -334,9 +310,7 @@ def _require_available_observations(first_day_datetimes: numpy.ndarray) -> None:
 
 def has_increasing_start_dates(challenger_dataset: Dataset) -> bool:
     first_day_datetimes = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
-    return first_day_datetimes.ndim == 1 and bool(
-        (first_day_datetimes[1:] > first_day_datetimes[:-1]).all()
-    )
+    return first_day_datetimes.ndim == 1 and bool((first_day_datetimes[1:] > first_day_datetimes[:-1]).all())
 
 
 def observations_by_start(
@@ -355,26 +329,18 @@ def observations_by_start(
     first_day_datetimes = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()]
     _require_available_observations(first_day_datetimes.values)
     lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
-    last_observation_day = _last_forecast_day(
-        first_day_datetimes.values.max(), lead_days_count
-    )
+    last_observation_day = _last_forecast_day(first_day_datetimes.values.max(), lead_days_count)
     if last_start_date is not None:
-        whole_last_observation_day = _last_forecast_day(
-            numpy.datetime64(last_start_date), lead_days_count
-        )
+        whole_last_observation_day = _last_forecast_day(numpy.datetime64(last_start_date), lead_days_count)
         if whole_last_observation_day.normalize() < last_observation_day.normalize():
-            raise ValueError(
-                f"The last start date {last_start_date} is before start dates of the challenger"
-            )
+            raise ValueError(f"The last start date {last_start_date} is before start dates of the challenger")
         last_observation_day = whole_last_observation_day
     return (
         _observations(
             first_day_datetimes.values[[start_index]],
             lead_days_count,
             min(
-                _last_forecast_day(
-                    first_day_datetimes.values[start_index], lead_days_count
-                )
+                _last_forecast_day(first_day_datetimes.values[start_index], lead_days_count)
                 + pandas.Timedelta(days=OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY),
                 last_observation_day,
             ),
@@ -394,12 +360,8 @@ def observations(challenger_dataset: Dataset) -> Dataset:
     )
 
 
-def _last_forecast_day(
-    first_day_datetime: numpy.datetime64, lead_days_count: int
-) -> pandas.Timestamp:
-    return pandas.Timestamp(first_day_datetime) + pandas.Timedelta(
-        days=lead_days_count - 1
-    )
+def _last_forecast_day(first_day_datetime: numpy.datetime64, lead_days_count: int) -> pandas.Timestamp:
+    return pandas.Timestamp(first_day_datetime) + pandas.Timedelta(days=lead_days_count - 1)
 
 
 def _observations(
@@ -410,12 +372,8 @@ def _observations(
     first_day_timestamps = pandas.to_datetime(first_day_datetimes)
     first_day_start = first_day_timestamps.min().strftime("%Y-%m-%d")
     last_day_end = last_observation_day.strftime("%Y-%m-%d")
-    observation_days = numpy.array(
-        generate_dates(first_day_start, last_day_end, 1), dtype="datetime64[D]"
-    )
-    local_stage_path = _observations_stage_path(
-        first_day_timestamps, first_day_start, last_day_end, lead_days_count
-    )
+    observation_days = numpy.array(generate_dates(first_day_start, last_day_end, 1), dtype="datetime64[D]")
+    local_stage_path = _observations_stage_path(first_day_timestamps, first_day_start, last_day_end, lead_days_count)
 
     def open_selected_observations() -> Dataset:
         if not _should_stage_observations_locally():

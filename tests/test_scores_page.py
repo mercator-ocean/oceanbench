@@ -24,23 +24,15 @@ def test_instructions_name_the_local_file_when_it_was_not_uploaded():
 
 def test_instructions_give_a_link_to_the_uploaded_file(monkeypatch):
     monkeypatch.setenv("BOTO3_ENDPOINT_URL", "https://s3.example.org/")
-    uploaded_url = uploaded_scores_file_url(
-        "my-bucket", "results/challenger.global.scores.json"
-    )
+    uploaded_url = uploaded_scores_file_url("my-bucket", "results/challenger.global.scores.json")
 
     instructions = scores_page_instructions(SCORES_FILE_NAME, uploaded_url)
     link = [word for word in instructions.split() if "?scores=" in word][0]
 
-    assert (
-        uploaded_url
-        == "https://s3.example.org/my-bucket/results/challenger.global.scores.json"
-    )
+    assert uploaded_url == "https://s3.example.org/my-bucket/results/challenger.global.scores.json"
     assert parse_qs(urlparse(link).query)["scores"] == [uploaded_url]
     assert "Add a scores file" not in instructions
 
 
 def test_page_link_encodes_the_scores_file_url():
-    assert (
-        scores_page_link("https://host/a b.json")
-        == f"{SCORES_PAGE_URL}?scores=https%3A%2F%2Fhost%2Fa+b.json"
-    )
+    assert scores_page_link("https://host/a b.json") == f"{SCORES_PAGE_URL}?scores=https%3A%2F%2Fhost%2Fa+b.json"

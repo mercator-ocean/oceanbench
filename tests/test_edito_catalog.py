@@ -50,23 +50,15 @@ def _example_snippets(item: dict) -> list[str]:
 
 
 def _referenced_urls(item: dict) -> list[str]:
-    return [asset["href"] for asset in item["assets"].values()] + [
-        link["href"] for link in item["links"]
-    ]
+    return [asset["href"] for asset in item["assets"].values()] + [link["href"] for link in item["links"]]
 
 
 def _points_to_quarter_degree_store(item: dict) -> bool:
-    return any(
-        fragment in url
-        for url in _referenced_urls(item)
-        for fragment in QUARTER_DEGREE_STORE_PATH_FRAGMENTS
-    )
+    return any(fragment in url for url in _referenced_urls(item) for fragment in QUARTER_DEGREE_STORE_PATH_FRAGMENTS)
 
 
 def test_catalog_lists_every_library_dataset_function():
-    listed = {
-        function for entry in CATALOG_ENTRIES for function in entry.library_functions
-    }
+    listed = {function for entry in CATALOG_ENTRIES for function in entry.library_functions}
     assert _library_functions() - listed == set()
     assert listed - _library_functions() == set()
 
@@ -77,9 +69,7 @@ def test_catalog_item_identifiers_are_unique():
 
 
 def test_bucket_item_describes_store_extent_variables_and_how_to_open_it():
-    entry = next(
-        entry for entry in CATALOG_ENTRIES if entry.identifier == "challenger-glonet"
-    )
+    entry = next(entry for entry in CATALOG_ENTRIES if entry.identifier == "challenger-glonet")
     metadata = StoreMetadata(
         spatial_extent=SpatialExtent(west=-180.0, south=-78.0, east=179.75, north=90.0),
         variables=(
@@ -98,9 +88,7 @@ def test_bucket_item_describes_store_extent_variables_and_how_to_open_it():
     assert item["properties"]["start_datetime"] == "2024-01-03T00:00:00Z"
     assert item["properties"]["cube:variables"]["thetao"]["unit"] == "degrees_C"
     assert "sea_water_potential_temperature" in item["properties"]["keywords"]
-    assert item["assets"]["sample"]["href"].endswith(
-        "public/ml-forecast-outputs/glonet/20240103.zarr"
-    )
+    assert item["assets"]["sample"]["href"].endswith("public/ml-forecast-outputs/glonet/20240103.zarr")
     assert _example_snippets(item) == [
         "import oceanbench\n\n"
         "dataset = oceanbench.datasets.challenger.glonet()\n"
@@ -110,21 +98,15 @@ def test_bucket_item_describes_store_extent_variables_and_how_to_open_it():
 
 def test_grouped_store_without_library_function_is_opened_by_merging_its_groups():
     entry = next(
-        entry
-        for entry in CATALOG_ENTRIES
-        if not entry.library_functions and isinstance(entry.source, BucketStores)
+        entry for entry in CATALOG_ENTRIES if not entry.library_functions and isinstance(entry.source, BucketStores)
     )
-    metadata = StoreMetadata(
-        SpatialExtent(-180.0, -90.0, 180.0, 90.0), (), ("surface", "depth")
-    )
+    metadata = StoreMetadata(SpatialExtent(-180.0, -90.0, 180.0, 90.0), (), ("surface", "depth"))
     [snippet] = _example_snippets(stac_item(entry, metadata))
     assert "group=group) for group in ['surface', 'depth']" in snippet
 
 
 def test_collection_temporal_extent_spans_its_items():
-    entries = tuple(
-        entry for entry in CATALOG_ENTRIES if entry.collection == Collection.TRAINING
-    )
+    entries = tuple(entry for entry in CATALOG_ENTRIES if entry.collection == Collection.TRAINING)
     collection = stac_collection(Collection.TRAINING, entries)
     assert collection["extent"]["temporal"]["interval"][0][0].startswith("1993-01-0")
     assert collection["extent"]["temporal"]["interval"][0][1] == "2019-12-31T00:00:00Z"
@@ -140,9 +122,7 @@ def test_store_on_zero_to_360_longitudes_is_described_as_global_datacube(tmp_pat
             "lon": [0.0, 90.0, 180.0, 270.0],
         },
     ).to_zarr(store, consolidated=True)
-    entry = next(
-        entry for entry in CATALOG_ENTRIES if isinstance(entry.source, BucketStores)
-    )
+    entry = next(entry for entry in CATALOG_ENTRIES if isinstance(entry.source, BucketStores))
     item = stac_item(entry, store_metadata(store))
     assert item["bbox"] == [-180.0, -90.0, 90.0, 90.0]
     assert item["properties"]["cube:dimensions"] == {
@@ -168,10 +148,7 @@ def test_store_on_zero_to_360_longitudes_is_described_as_global_datacube(tmp_pat
 def test_every_item_has_assets_and_a_time_range():
     items = tuple(stac_item(entry, None) for entry in CATALOG_ENTRIES)
     assert all(item["assets"] for item in items)
-    assert all(
-        item["properties"]["start_datetime"] and item["properties"]["end_datetime"]
-        for item in items
-    )
+    assert all(item["properties"]["start_datetime"] and item["properties"]["end_datetime"] for item in items)
 
 
 def test_no_catalog_item_points_to_quarter_degree_store():
@@ -192,20 +169,15 @@ def _assigned_names(snippet: str) -> list[str]:
 def test_no_example_overwrites_a_dataset_it_opened():
     items = tuple(stac_item(entry, None) for entry in CATALOG_ENTRIES)
     snippets = tuple(snippet for item in items for snippet in _example_snippets(item))
-    assert all(
-        len(_assigned_names(snippet)) == len(set(_assigned_names(snippet)))
-        for snippet in snippets
-    )
+    assert all(len(_assigned_names(snippet)) == len(set(_assigned_names(snippet))) for snippet in snippets)
 
 
 def test_copernicus_marine_references_span_the_benchmark_year():
     items = tuple(
         stac_item(entry, None)
         for entry in CATALOG_ENTRIES
-        if entry.collection == Collection.REFERENCES
-        and isinstance(entry.source, CopernicusMarineDatasets)
+        if entry.collection == Collection.REFERENCES and isinstance(entry.source, CopernicusMarineDatasets)
     )
-    assert {
-        (item["properties"]["start_datetime"], item["properties"]["end_datetime"])
-        for item in items
-    } == {("2024-01-01T00:00:00Z", "2024-12-31T00:00:00Z")}
+    assert {(item["properties"]["start_datetime"], item["properties"]["end_datetime"]) for item in items} == {
+        ("2024-01-01T00:00:00Z", "2024-12-31T00:00:00Z")
+    }

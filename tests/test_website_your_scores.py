@@ -20,12 +20,7 @@ from helpers.scores_file_reader import (
 )  # noqa: E402
 
 ASSETS_DIRECTORY = Path(__file__).resolve().parents[1] / "assets"
-SCHEMA_PATH = (
-    Path(__file__).resolve().parents[1]
-    / "oceanbench"
-    / "schemas"
-    / "scores-v1.schema.json"
-)
+SCHEMA_PATH = Path(__file__).resolve().parents[1] / "oceanbench" / "schemas" / "scores-v1.schema.json"
 SAMPLE_SCORES_FILES = sorted(ASSETS_DIRECTORY.glob("*.scores.json"))
 CHALLENGER_NAME = "your_challenger"
 NODE_SCRIPT = """
@@ -37,9 +32,7 @@ process.stdout.write(JSON.stringify({
 }));
 """
 
-pytestmark = pytest.mark.skipif(
-    shutil.which("node") is None, reason="node is not installed"
-)
+pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
 
 
 def _read_in_the_browser_code(document: dict) -> dict:
@@ -87,15 +80,11 @@ def _without_rows(document: dict) -> dict:
 def test_browser_reads_sample_scores_files_like_the_website_build(path):
     published = {
         metric_key: score.model_dump()
-        for metric_key, score in get_all_model_scores_from_scores_file(
-            str(path), CHALLENGER_NAME
-        ).items()
+        for metric_key, score in get_all_model_scores_from_scores_file(str(path), CHALLENGER_NAME).items()
         if score.depths
     }
 
-    in_the_browser = _read_in_the_browser_code(
-        json.loads(path.read_text(encoding="utf-8"))
-    )
+    in_the_browser = _read_in_the_browser_code(json.loads(path.read_text(encoding="utf-8")))
 
     assert in_the_browser["errors"] == []
     assert in_the_browser["scores"] == published
@@ -122,9 +111,7 @@ process.stdout.write(JSON.stringify(api.comparedVersion(fileVersion, published, 
 """
 
 
-def _compared_version(
-    file_version: str, forced_version: str | None = None
-) -> str | None:
+def _compared_version(file_version: str, forced_version: str | None = None) -> str | None:
     completed = subprocess.run(
         [
             "node",
@@ -132,9 +119,7 @@ def _compared_version(
             COMPARED_VERSION_SCRIPT,
             str(WEBSITE_DIRECTORY / "your-scores.js"),
         ],
-        input=json.dumps(
-            [file_version, ["0.5.0", "0.6.0"], {"0.6.1": "0.6.0"}, forced_version]
-        ),
+        input=json.dumps([file_version, ["0.5.0", "0.6.0"], {"0.6.1": "0.6.0"}, forced_version]),
         capture_output=True,
         text=True,
         check=True,

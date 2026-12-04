@@ -81,9 +81,7 @@ def _evaluate_one(
         return EvaluationResult(challenger=challenger)
     except Exception as exception:
         traceback.print_exc()
-        return EvaluationResult(
-            challenger=challenger, error=f"{type(exception).__name__}: {exception}"
-        )
+        return EvaluationResult(challenger=challenger, error=f"{type(exception).__name__}: {exception}")
 
 
 def _resolve_challengers(args: argparse.Namespace) -> list[str]:
@@ -103,9 +101,7 @@ def _evaluate_all(
     # Evaluations are heavy and can leave substantial state behind in a
     # worker process. Recycle the worker after each challenger to avoid
     # cross-challenger memory growth during `oceanbench evaluate a.py b.py ...`.
-    with ProcessPoolExecutor(
-        max_workers=max_workers, max_tasks_per_child=1
-    ) as executor:
+    with ProcessPoolExecutor(max_workers=max_workers, max_tasks_per_child=1) as executor:
         futures = {
             executor.submit(
                 _evaluate_one,
@@ -136,9 +132,7 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
     environment_configuration = runtime_configuration_from_environment()
     return RuntimeConfiguration(
         staged_components=(
-            tuple(args.stage)
-            if args.stage is not None
-            else environment_configuration.staged_components
+            tuple(args.stage) if args.stage is not None else environment_configuration.staged_components
         ),
         stage_directory=args.stage_dir or environment_configuration.stage_directory,
         stage_max_workers=(
@@ -147,9 +141,7 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
             else environment_configuration.stage_max_workers
         ),
         remote_retries=(
-            args.remote_retries
-            if args.remote_retries is not None
-            else environment_configuration.remote_retries
+            args.remote_retries if args.remote_retries is not None else environment_configuration.remote_retries
         ),
         class4_fast_interpolation=environment_configuration.class4_fast_interpolation,
     )
@@ -206,9 +198,7 @@ def _run_stage(args: argparse.Namespace) -> int:
     from oceanbench.core.stage import stage_challenger_assets
 
     stage_challenger_assets(args.challenger, runtime_configuration, region)
-    print(
-        f"Staged data for {args.challenger} in {runtime_configuration.resolved_stage_directory()}"
-    )
+    print(f"Staged data for {args.challenger} in {runtime_configuration.resolved_stage_directory()}")
     return 0
 
 
@@ -217,9 +207,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         prog="oceanbench",
         description="OceanBench CLI",
     )
-    parser.add_argument(
-        "--version", action="version", version=f"%(prog)s {__version__}"
-    )
+    parser.add_argument("--version", action="version", version=f"%(prog)s {__version__}")
     subparsers = parser.add_subparsers(dest="command")
 
     evaluate_parser = subparsers.add_parser(
@@ -333,9 +321,7 @@ def main():
 
         log_progress()
         if args.all_challengers and args.challengers:
-            evaluate_parser.error(
-                "--all-challengers cannot be used with positional challenger arguments"
-            )
+            evaluate_parser.error("--all-challengers cannot be used with positional challenger arguments")
         sys.exit(_run_evaluate(args))
 
     if args.command == "stage":

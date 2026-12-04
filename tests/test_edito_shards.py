@@ -65,14 +65,10 @@ def test_shards_out_of_order_with_a_gap_or_an_overlap_are_refused(
     shard_start_dates,
 ) -> None:
     with pytest.raises(ValueError, match="start date order"):
-        sharding.check_start_dates(
-            shard_start_dates, ["2024-01-03", "2024-01-10", "2024-01-17"]
-        )
+        sharding.check_start_dates(shard_start_dates, ["2024-01-03", "2024-01-10", "2024-01-17"])
 
 
-def _random_temperature_dataset(
-    start_count: int, start_dates_per_chunk: int
-) -> xarray.Dataset:
+def _random_temperature_dataset(start_count: int, start_dates_per_chunk: int) -> xarray.Dataset:
     generator = numpy.random.default_rng(0)
     latitudes = numpy.linspace(-70.0, 70.0, 24, dtype="float32")
     longitudes = numpy.linspace(-180.0, 170.0, 36, dtype="float32")
@@ -92,9 +88,7 @@ def _random_temperature_dataset(
         Dimension.LATITUDE.key(),
         Dimension.LONGITUDE.key(),
     ]
-    start_dates = numpy.datetime64("2023-01-04") + 7 * numpy.arange(start_count).astype(
-        "timedelta64[D]"
-    )
+    start_dates = numpy.datetime64("2023-01-04") + 7 * numpy.arange(start_count).astype("timedelta64[D]")
     return xarray.Dataset(
         {Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(): (dimensions, values)},
         coords={
@@ -115,12 +109,7 @@ def _random_temperature_dataset(
 def _random_ocean_mask(dataset: xarray.Dataset) -> xarray.DataArray:
     latitudes = dataset[Dimension.LATITUDE.key()].values
     longitudes = dataset[Dimension.LONGITUDE.key()].values
-    values = (
-        numpy.random.default_rng(1).random(
-            (len(OCEAN_MASK_DEPTHS), len(latitudes), len(longitudes))
-        )
-        < 0.8
-    )
+    values = numpy.random.default_rng(1).random((len(OCEAN_MASK_DEPTHS), len(latitudes), len(longitudes))) < 0.8
     return xarray.DataArray(
         values,
         dims=[
@@ -143,12 +132,8 @@ def _random_ocean_mask(dataset: xarray.Dataset) -> xarray.DataArray:
 def test_merged_gridded_rows_are_bit_for_bit_the_ones_of_one_evaluation(
     start_dates_per_chunk, shard_sizes, tmp_path
 ) -> None:
-    challenger_dataset = _random_temperature_dataset(
-        sum(shard_sizes), start_dates_per_chunk
-    )
-    reference_dataset = (
-        _random_temperature_dataset(sum(shard_sizes), start_dates_per_chunk) * 0.5 + 4.0
-    )
+    challenger_dataset = _random_temperature_dataset(sum(shard_sizes), start_dates_per_chunk)
+    reference_dataset = _random_temperature_dataset(sum(shard_sizes), start_dates_per_chunk) * 0.5 + 4.0
     arguments = {
         "variables": [Variable.SEA_WATER_POTENTIAL_TEMPERATURE],
         "ocean_mask": _random_ocean_mask(challenger_dataset),
@@ -162,30 +147,21 @@ def test_merged_gridded_rows_are_bit_for_bit_the_ones_of_one_evaluation(
     shard_start_tables = []
     first_start = 0
     for size in shard_sizes:
-        starts = {
-            Dimension.FIRST_DAY_DATETIME.key(): slice(first_start, first_start + size)
-        }
+        starts = {Dimension.FIRST_DAY_DATETIME.key(): slice(first_start, first_start + size)}
         _, start_scores = rmsd(
             challenger_dataset=challenger_dataset.isel(starts),
             reference_dataset=reference_dataset.isel(starts),
             **arguments,
         )
         sharding.write_gridded_start_scores(start_scores, tmp_path / str(first_start))
-        shard_start_tables.append(
-            sharding.read_gridded_start_scores(tmp_path / str(first_start))
-        )
+        shard_start_tables.append(sharding.read_gridded_start_scores(tmp_path / str(first_start)))
         first_start += size
 
     rows = sharding._gridded_rows(_METRIC, shard_start_tables)
 
     assert rows == score_rows(_METRIC, table)
-    for start_table in [
-        start_table for scores in shard_start_tables for start_table in scores.tables
-    ]:
-        assert (
-            start_table[MISSING_FRACTION_COLUMN].tolist()
-            == table[MISSING_FRACTION_COLUMN].tolist()
-        )
+    for start_table in [start_table for scores in shard_start_tables for start_table in scores.tables]:
+        assert start_table[MISSING_FRACTION_COLUMN].tolist() == table[MISSING_FRACTION_COLUMN].tolist()
 
 
 @pytest.mark.parametrize("shard_sizes", [[13, 13, 13, 13], [14, 13, 12, 13]])
@@ -196,9 +172,7 @@ def test_shards_with_an_odd_number_of_start_dates_before_the_last_are_refused(
         sharding.check_shard_sizes([[None] * size for size in shard_sizes])
 
 
-def test_shards_with_an_even_number_of_start_dates_before_the_last_are_accepted() -> (
-    None
-):
+def test_shards_with_an_even_number_of_start_dates_before_the_last_are_accepted() -> None:
     sharding.check_shard_sizes([[None] * size for size in [14, 14, 12, 11]])
 
 

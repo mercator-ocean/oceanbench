@@ -276,9 +276,7 @@ def optional(ds: xr.Dataset, name: str):
 
 def to_datetime_ns(values: Any) -> np.ndarray:
     """Convert a decoded time array to naive UTC datetime64[ns]."""
-    series = pd.to_datetime(
-        pd.Series(np.asarray(values).ravel()), utc=True, errors="coerce"
-    )
+    series = pd.to_datetime(pd.Series(np.asarray(values).ravel()), utc=True, errors="coerce")
     return series.dt.tz_localize(None).values.astype("datetime64[ns]")
 
 
@@ -309,9 +307,7 @@ def package_versions() -> dict[str, str]:
 
 
 def empty_frame() -> pd.DataFrame:
-    columns = (
-        FLOAT_COLUMNS + INT8_COLUMNS + INT32_COLUMNS + STRING_COLUMNS + ["time_ns"]
-    )
+    columns = FLOAT_COLUMNS + INT8_COLUMNS + INT32_COLUMNS + STRING_COLUMNS + ["time_ns"]
     return pd.DataFrame({c: pd.Series(dtype="float64") for c in columns})
 
 
@@ -379,9 +375,7 @@ def source_key(product: str, dataset: str, date: dt.date, filename: str) -> str:
     return f"native/{product}/{dataset}/{date:%Y}/{date:%m}/{filename}"
 
 
-def download_source_file(
-    source_fs, key: str, local_path: Path
-) -> dict[str, Any] | None:
+def download_source_file(source_fs, key: str, local_path: Path) -> dict[str, Any] | None:
     """Download one source object and return its provenance record."""
     remote = f"{SOURCE_BUCKET}/{key}"
     started = dt.datetime.now(dt.timezone.utc)
@@ -478,12 +472,8 @@ def extract_currents(nc_path: Path) -> pd.DataFrame:
         if POLICY["current_basis"] == "filtr" and "EWCT_FILTR" in ds.variables:
             uo = np.asarray(ds["EWCT_FILTR"].values)[:, 0].astype(np.float64)
             vo = np.asarray(ds["NSCT_FILTR"].values)[:, 0].astype(np.float64)
-            uo_qc = qc_to_int8(optional(ds, "EWCT_FILTR_QC"), n * 1).reshape(n, -1)[
-                :, 0
-            ]
-            vo_qc = qc_to_int8(optional(ds, "NSCT_FILTR_QC"), n * 1).reshape(n, -1)[
-                :, 0
-            ]
+            uo_qc = qc_to_int8(optional(ds, "EWCT_FILTR_QC"), n * 1).reshape(n, -1)[:, 0]
+            vo_qc = qc_to_int8(optional(ds, "NSCT_FILTR_QC"), n * 1).reshape(n, -1)[:, 0]
         else:
             uo, vo = ewct, nsct
             uo_qc = qc_to_int8(optional(ds, "EWCT_QC"), n).reshape(n, -1)[:, 0]
@@ -522,9 +512,7 @@ def extract_currents(nc_path: Path) -> pd.DataFrame:
 
         ws_type = optional(ds, "WS_TYPE_OF_PROCESSING")
         if ws_type is not None:
-            columns["ws_type"] = (
-                np.asarray(ws_type).reshape(n, -1)[:, 0].astype(np.int8)
-            )
+            columns["ws_type"] = np.asarray(ws_type).reshape(n, -1)[:, 0].astype(np.int8)
 
         current_test = optional(ds, "CURRENT_TEST")
         if current_test is not None:
@@ -547,9 +535,7 @@ def extract_currents(nc_path: Path) -> pd.DataFrame:
         ds.close()
 
 
-def _extract_profile_like(
-    nc_path: Path, obs_type: int, with_salinity: bool
-) -> pd.DataFrame:
+def _extract_profile_like(nc_path: Path, obs_type: int, with_salinity: bool) -> pd.DataFrame:
     """Shared reader for the (N_PROF, N_LEVELS) temperature and salinity files.
 
     CO_PR_PF (Argo profiles) and CO_TS_DB (drifter surface temperature) share
@@ -563,18 +549,12 @@ def _extract_profile_like(
 
         depth = np.asarray(ds["DEPH"].values, dtype=np.float64)
         temp = np.asarray(ds["TEMP"].values, dtype=np.float64)
-        temp_qc = qc_to_int8(optional(ds, "TEMP_QC"), n_prof * n_lev).reshape(
-            n_prof, n_lev
-        )
-        deph_qc = qc_to_int8(optional(ds, "DEPH_QC"), n_prof * n_lev).reshape(
-            n_prof, n_lev
-        )
+        temp_qc = qc_to_int8(optional(ds, "TEMP_QC"), n_prof * n_lev).reshape(n_prof, n_lev)
+        deph_qc = qc_to_int8(optional(ds, "DEPH_QC"), n_prof * n_lev).reshape(n_prof, n_lev)
 
         if with_salinity and "PSAL" in ds.variables:
             psal = np.asarray(ds["PSAL"].values, dtype=np.float64)
-            psal_qc = qc_to_int8(optional(ds, "PSAL_QC"), n_prof * n_lev).reshape(
-                n_prof, n_lev
-            )
+            psal_qc = qc_to_int8(optional(ds, "PSAL_QC"), n_prof * n_lev).reshape(n_prof, n_lev)
         else:
             psal = np.full_like(temp, np.nan)
             psal_qc = np.full((n_prof, n_lev), QC_MISSING, dtype=np.int8)
@@ -602,9 +582,7 @@ def _extract_profile_like(
         columns["temp_qc"] = temp_qc[pi, li]
         columns["psal_qc"] = psal_qc[pi, li]
         columns["deph_qc"] = deph_qc[pi, li]
-        columns["position_qc"] = qc_to_int8(
-            optional(ds, "POSITION_QC"), n_prof
-        ).ravel()[pi]
+        columns["position_qc"] = qc_to_int8(optional(ds, "POSITION_QC"), n_prof).ravel()[pi]
         columns["time_qc"] = qc_to_int8(optional(ds, "JULD_QC"), n_prof).ravel()[pi]
 
         if temp_adj is not None:
@@ -632,9 +610,7 @@ def _extract_profile_like(
         cycle = optional(ds, "CYCLE_NUMBER")
         if cycle is not None:
             raw_cycle = np.asarray(cycle).ravel().astype(np.float64)
-            columns["argo_cycle"] = np.where(
-                np.isfinite(raw_cycle), raw_cycle, -1
-            ).astype(np.int32)[pi]
+            columns["argo_cycle"] = np.where(np.isfinite(raw_cycle), raw_cycle, -1).astype(np.int32)[pi]
 
         frame = pd.DataFrame(columns)
         frame["time_ns"] = to_datetime_ns(ds["JULD"].values)[pi]
@@ -672,20 +648,14 @@ def extract_sla_nc(nc_path: Path, mission: str) -> pd.DataFrame:
             return empty_frame()
 
         columns = _base_frame(n, OBS_TYPE_SLA)
-        columns[VAR_LAT] = np.asarray(ds["latitude"].values, dtype=np.float64).ravel()[
-            keep
-        ]
-        columns[VAR_LON] = np.asarray(ds["longitude"].values, dtype=np.float64).ravel()[
-            keep
-        ]
+        columns[VAR_LAT] = np.asarray(ds["latitude"].values, dtype=np.float64).ravel()[keep]
+        columns[VAR_LON] = np.asarray(ds["longitude"].values, dtype=np.float64).ravel()[keep]
         columns[VAR_DEPTH] = np.zeros(n, dtype=np.float64)
         columns[VAR_ZOS] = sla[keep]
 
         unfiltered = optional(ds, "sla_unfiltered")
         if unfiltered is not None:
-            columns["sla_unfiltered"] = np.asarray(
-                unfiltered, dtype=np.float64
-            ).ravel()[keep]
+            columns["sla_unfiltered"] = np.asarray(unfiltered, dtype=np.float64).ravel()[keep]
 
         columns["sla_mission"] = np.full(n, mission, dtype=object)
 
@@ -694,9 +664,7 @@ def extract_sla_nc(nc_path: Path, mission: str) -> pd.DataFrame:
         if track is not None and cycle is not None:
             tracks = np.asarray(track).ravel()[keep].astype(np.int64)
             cycles = np.asarray(cycle).ravel()[keep].astype(np.int64)
-            columns["platform_code"] = np.array(
-                [f"{mission}_c{c}_t{t}" for c, t in zip(cycles, tracks)], dtype=object
-            )
+            columns["platform_code"] = np.array([f"{mission}_c{c}_t{t}" for c, t in zip(cycles, tracks)], dtype=object)
         else:
             columns["platform_code"] = np.full(n, mission, dtype=object)
         columns["platform_source"] = np.full(n, "duacs_l3_my", dtype=object)
@@ -745,9 +713,7 @@ def extract_sla(
                             "size": path.stat().st_size,
                             "etag": sha256_of_file(path)[:32],
                             "etag_kind": "sha256_prefix",
-                            "download_time_utc": dt.datetime.now(
-                                dt.timezone.utc
-                            ).isoformat(),
+                            "download_time_utc": dt.datetime.now(dt.timezone.utc).isoformat(),
                             "stream": "sla",
                             "mission": mission,
                         }
@@ -760,9 +726,7 @@ def extract_sla(
                         frames.append(frame)
                 break
             except Exception as exc:
-                logger.warning(
-                    "SLA %s attempt %d/%d failed: %s", mission, attempt, retries, exc
-                )
+                logger.warning("SLA %s attempt %d/%d failed: %s", mission, attempt, retries, exc)
 
     if not frames:
         return empty_frame(), files, satellites_found
@@ -802,9 +766,7 @@ def normalize_longitude(frame: pd.DataFrame) -> pd.DataFrame:
 # ============================================================
 
 
-def apply_policy(
-    frame: pd.DataFrame, date: dt.date, policy: dict[str, Any]
-) -> pd.DataFrame:
+def apply_policy(frame: pd.DataFrame, date: dt.date, policy: dict[str, Any]) -> pd.DataFrame:
     """Set qc_keep, qc_reason and blank the scored columns of failing rows."""
     frame = frame.copy()
     n = len(frame)
@@ -829,9 +791,7 @@ def apply_policy(
     # Position and time QC apply to every in-situ row. Satellite rows carry
     # QC 9 for these because the L3 product has no such flags.
     insitu = obs_type != OBS_TYPE_SLA
-    fail(
-        insitu & ~np.isin(frame["position_qc"].to_numpy(), accepted_pos), "position_qc"
-    )
+    fail(insitu & ~np.isin(frame["position_qc"].to_numpy(), accepted_pos), "position_qc")
     fail(insitu & ~np.isin(frame["time_qc"].to_numpy(), accepted_time), "time_qc")
 
     # Day alignment.
@@ -845,25 +805,17 @@ def apply_policy(
     # Argo profiles and drifter SST.
     ts_rows = np.isin(obs_type, [OBS_TYPE_ARGO, OBS_TYPE_DRIFTER_SST])
     fail(ts_rows & ~np.isin(frame["deph_qc"].to_numpy(), accepted_depth), "deph_qc")
-    temp_ok = np.isin(frame["temp_qc"].to_numpy(), accepted) & np.isfinite(
-        frame["temp_raw"].to_numpy()
-    )
-    psal_ok = np.isin(frame["psal_qc"].to_numpy(), accepted) & np.isfinite(
-        frame["psal_raw"].to_numpy()
-    )
+    temp_ok = np.isin(frame["temp_qc"].to_numpy(), accepted) & np.isfinite(frame["temp_raw"].to_numpy())
+    psal_ok = np.isin(frame["psal_qc"].to_numpy(), accepted) & np.isfinite(frame["psal_raw"].to_numpy())
     fail(ts_rows & ~(temp_ok | psal_ok), "temp_psal_qc")
 
     # Drifter currents.
     cur_rows = obs_type == OBS_TYPE_DRIFTER_CURRENT
     uo_ok = np.isin(frame["uo_qc"].to_numpy(), accepted)
     vo_ok = np.isin(frame["vo_qc"].to_numpy(), accepted)
-    finite_uv = np.isfinite(frame[VAR_UO].to_numpy()) & np.isfinite(
-        frame[VAR_VO].to_numpy()
-    )
+    finite_uv = np.isfinite(frame[VAR_UO].to_numpy()) & np.isfinite(frame[VAR_VO].to_numpy())
     fail(cur_rows & ~(uo_ok & vo_ok & finite_uv), "current_qc")
-    undrogued = np.isin(
-        frame["current_test"].to_numpy(), policy["drop_undrogued_current_test"]
-    )
+    undrogued = np.isin(frame["current_test"].to_numpy(), policy["drop_undrogued_current_test"])
     fail(cur_rows & undrogued, "undrogued")
     if not policy["keep_unknown_drogue"]:
         fail(cur_rows & (frame["drogued"].to_numpy() < 0), "drogue_unknown")
@@ -921,9 +873,7 @@ def dedup(frame: pd.DataFrame, strategy: str) -> tuple[pd.DataFrame, int]:
     if strategy != "first_kept":
         raise ValueError(f"unsupported dedup strategy: {strategy}")
     before = len(frame)
-    ordered = frame.sort_values(
-        ["obs_id", "qc_keep"], ascending=[True, False], kind="stable"
-    )
+    ordered = frame.sort_values(["obs_id", "qc_keep"], ascending=[True, False], kind="stable")
     deduped = ordered.drop_duplicates(subset="obs_id", keep="first")
     deduped = deduped.sort_index().reset_index(drop=True)
     return deduped, before - len(deduped)
@@ -941,22 +891,14 @@ def to_fixed_string(series: pd.Series, width: int, name: str) -> np.ndarray:
     if longest > width:
         worst = text[text.str.len() == longest].iloc[0]
         raise ValueError(
-            f"column '{name}' needs width {longest} but STR_WIDTHS gives {width}; "
-            f"longest value: {worst!r}"
+            f"column '{name}' needs width {longest} but STR_WIDTHS gives {width}; " f"longest value: {worst!r}"
         )
     return text.to_numpy(dtype=f"<U{width}")
 
 
-def combine_to_dataset(
-    frame: pd.DataFrame, date: dt.date, attrs: dict[str, Any]
-) -> xr.Dataset:
+def combine_to_dataset(frame: pd.DataFrame, date: dt.date, attrs: dict[str, Any]) -> xr.Dataset:
     n = len(frame)
-    time_strings = (
-        pd.to_datetime(frame["time_ns"])
-        .dt.strftime("%Y-%m-%dT%H:%M:%S")
-        .fillna("")
-        .to_numpy(dtype="U19")
-    )
+    time_strings = pd.to_datetime(frame["time_ns"]).dt.strftime("%Y-%m-%dT%H:%M:%S").fillna("").to_numpy(dtype="U19")
 
     data: dict[str, Any] = {}
     for name in FLOAT_COLUMNS:
@@ -996,9 +938,7 @@ def publish_prefix(fs, tmp_path: str, final_path: str) -> None:
     fs.rm(tmp_path, recursive=True)
 
 
-def write_dataset(
-    ds: xr.Dataset, target_root: str, date: dt.date, overwrite: bool
-) -> str:
+def write_dataset(ds: xr.Dataset, target_root: str, date: dt.date, overwrite: bool) -> str:
     """Write to a .tmp suffix, then rename."""
     fs, storage_options = get_target_fs(target_root)
     final_url = f"{target_root.rstrip('/')}/{date:%Y%m%d}.zarr"
@@ -1007,9 +947,7 @@ def write_dataset(
     if fs.exists(strip_scheme(final_url)):
         if not overwrite:
             raise RuntimeError(f"target exists and --overwrite not given: {final_url}")
-        logger.info(
-            "overwrite requested, existing target will be replaced: %s", final_url
-        )
+        logger.info("overwrite requested, existing target will be replaced: %s", final_url)
 
     if fs.exists(strip_scheme(tmp_url)):
         fs.rm(strip_scheme(tmp_url), recursive=True)
@@ -1051,9 +989,7 @@ def write_manifest(manifest: dict[str, Any], target_root: str, date: dt.date) ->
 
 def manifest_exists_and_valid(target_root: str, date: dt.date) -> bool:
     fs, _ = get_target_fs(target_root)
-    manifest_path = strip_scheme(
-        f"{target_root.rstrip('/')}/{date:%Y%m%d}.manifest.json"
-    )
+    manifest_path = strip_scheme(f"{target_root.rstrip('/')}/{date:%Y%m%d}.manifest.json")
     zarr_path = strip_scheme(f"{target_root.rstrip('/')}/{date:%Y%m%d}.zarr")
     if not fs.exists(manifest_path):
         return False
@@ -1064,9 +1000,7 @@ def manifest_exists_and_valid(target_root: str, date: dt.date) -> bool:
         return False
     if manifest.get("status") != "written":
         return False
-    return any(
-        fs.exists(f"{zarr_path}/{marker}") for marker in [".zmetadata", ".zgroup"]
-    )
+    return any(fs.exists(f"{zarr_path}/{marker}") for marker in [".zmetadata", ".zgroup"])
 
 
 # ============================================================
@@ -1087,9 +1021,7 @@ def check_gates(
 ) -> None:
     for stream in ["currents", "profiles", "drifter_sst"]:
         if not stream_files.get(stream):
-            raise GateFailure(
-                f"{date:%Y%m%d}: in-situ stream '{stream}' has zero files"
-            )
+            raise GateFailure(f"{date:%Y%m%d}: in-situ stream '{stream}' has zero files")
 
     age_days = (dt.date.today() - date).days
     if len(satellites_found) < min_satellites:
@@ -1115,9 +1047,7 @@ def check_gates(
 # ============================================================
 
 
-def process_day(
-    date: dt.date, args: argparse.Namespace, script_sha: str
-) -> dict[str, Any]:
+def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dict[str, Any]:
     date_str = f"{date:%Y%m%d}"
 
     if not args.overwrite and manifest_exists_and_valid(args.target, date):
@@ -1159,9 +1089,7 @@ def process_day(
 
         for stream, filename, product, dataset, extractor in specs:
             local = tmp_dir / filename
-            record = download_source_file(
-                source_fs, source_key(product, dataset, date, filename), local
-            )
+            record = download_source_file(source_fs, source_key(product, dataset, date, filename), local)
             if record is None:
                 stream_files[stream] = []
                 counts_before[stream] = 0
@@ -1182,9 +1110,7 @@ def process_day(
         counts_before["sla"] = int(len(sla_frame))
         if len(sla_frame) > 0:
             frames.append(sla_frame)
-        logger.info(
-            "%s: sla -> %d rows from %s", date_str, len(sla_frame), satellites_found
-        )
+        logger.info("%s: sla -> %d rows from %s", date_str, len(sla_frame), satellites_found)
 
         check_gates(
             date,
@@ -1204,9 +1130,7 @@ def process_day(
         combined, n_duplicates = dedup(combined, POLICY["dedup_strategy"])
 
         counts_after = {
-            name: int(
-                ((combined["obs_type"] == code) & (combined["qc_keep"] == 1)).sum()
-            )
+            name: int(((combined["obs_type"] == code) & (combined["qc_keep"] == 1)).sum())
             for name, code in [
                 ("currents", OBS_TYPE_DRIFTER_CURRENT),
                 ("profiles", OBS_TYPE_ARGO),
@@ -1242,9 +1166,7 @@ def process_day(
             "row_counts_before_policy": json.dumps(counts_before),
             "row_counts_after_policy": json.dumps(counts_after),
             "n_duplicates_removed": int(n_duplicates),
-            "obs_type_enum": json.dumps(
-                {"argo_profile": 1, "drifter_sst": 2, "drifter_current": 3, "sla": 4}
-            ),
+            "obs_type_enum": json.dumps({"argo_profile": 1, "drifter_sst": 2, "drifter_current": 3, "sla": 4}),
         }
 
         ds = combine_to_dataset(combined, date, attrs)
@@ -1311,14 +1233,10 @@ def parse_dates(args: argparse.Namespace) -> list[dt.date]:
 
 
 def build_parser() -> argparse.ArgumentParser:
-    parser = argparse.ArgumentParser(
-        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
-    )
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("--start", help="first date, YYYY-MM-DD")
     parser.add_argument("--end", help="last date inclusive, YYYY-MM-DD")
-    parser.add_argument(
-        "--dates", nargs="+", help="explicit list of dates instead of a range"
-    )
+    parser.add_argument("--dates", nargs="+", help="explicit list of dates instead of a range")
     parser.add_argument(
         "--target",
         default=DEFAULT_TARGET,
@@ -1346,18 +1264,14 @@ def build_parser() -> argparse.ArgumentParser:
         action="store_true",
         help="rebuild days that already have a valid manifest",
     )
-    parser.add_argument(
-        "--allow-missing-sla", action="store_true", dest="allow_missing_sla"
-    )
+    parser.add_argument("--allow-missing-sla", action="store_true", dest="allow_missing_sla")
     parser.add_argument(
         "--min-satellites",
         type=int,
         default=DEFAULT_MIN_SATELLITES,
         dest="min_satellites",
     )
-    parser.add_argument(
-        "--workers", type=int, default=1, help="number of day-level worker processes"
-    )
+    parser.add_argument("--workers", type=int, default=1, help="number of day-level worker processes")
     parser.add_argument("--results-csv", default=None, dest="results_csv")
     parser.add_argument("--log-level", default="INFO", dest="log_level")
     return parser

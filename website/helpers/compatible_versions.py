@@ -7,9 +7,7 @@ from functools import reduce
 
 from helpers.s3_discovery import version_sort_key
 
-RELEASE_SCORES_PATTERN = re.compile(
-    r"^## (\d+\.\d+\.\d+) - \S+\s+\*\*Scores:\*\* (.*)$", re.MULTILINE
-)
+RELEASE_SCORES_PATTERN = re.compile(r"^## (\d+\.\d+\.\d+) - \S+\s+\*\*Scores:\*\* (.*)$", re.MULTILINE)
 UNCHANGED_SCORES_PREFIX = "unchanged"
 
 
@@ -35,9 +33,7 @@ def _scores_version(
     return previous_scores_version if scores_unchanged else None
 
 
-def compatible_versions(
-    changelog: str, published_versions: list[str]
-) -> dict[str, str]:
+def compatible_versions(changelog: str, published_versions: list[str]) -> dict[str, str]:
     """The published version whose scores each unpublished released version computes, as its changelog states it.
 
     A release has the scores of the previous release when its changelog entry says its scores are unchanged.
@@ -48,14 +44,8 @@ def compatible_versions(
     ) -> tuple[dict[str, str], str | None]:
         compatible, previous_scores_version = state
         version, scores_unchanged = released_version
-        scores_version = _scores_version(
-            published_versions, previous_scores_version, version, scores_unchanged
-        )
-        unpublished_match = (
-            {version: scores_version}
-            if scores_version and version not in published_versions
-            else {}
-        )
+        scores_version = _scores_version(published_versions, previous_scores_version, version, scores_unchanged)
+        unpublished_match = {version: scores_version} if scores_version and version not in published_versions else {}
         return {**compatible, **unpublished_match}, scores_version
 
     return reduce(add_release, _released_versions(changelog), ({}, None))[0]

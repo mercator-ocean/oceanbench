@@ -23,9 +23,7 @@ def uploaded_scores_file_url(output_bucket: str, output_name: str) -> str:
 
 def scores_page_link(scores_file_url: str) -> str:
     """Link to the OceanBench Scores page showing the scores file at the given public URL."""
-    return (
-        f"{SCORES_PAGE_URL}?{urlencode({SCORES_PAGE_URL_PARAMETER: scores_file_url})}"
-    )
+    return f"{SCORES_PAGE_URL}?{urlencode({SCORES_PAGE_URL_PARAMETER: scores_file_url})}"
 
 
 def scores_page_instructions(scores_file_name: str, uploaded_url: str | None) -> str:

@@ -53,9 +53,7 @@ MAXIMUM_PARALLEL_REQUESTS = 16
 HTTP_OK = 200
 REQUEST_TIMEOUT_SECONDS = 30
 
-_VARIABLE_LABEL_PATTERN = re.compile(
-    r"^(.*?) \(([^)]+)\) \[([^\]]*)\](?:\{([^}]+)\})?$"
-)
+_VARIABLE_LABEL_PATTERN = re.compile(r"^(.*?) \(([^)]+)\) \[([^\]]*)\](?:\{([^}]+)\})?$")
 _LEAD_DAY_NUMBER_PATTERN = re.compile(r"(\d+)$")
 _NON_LEAD_DAY_HEADERS = ("observations", "missing", "missing fraction")
 _DISPLAY_NAME_RENAMES = {
@@ -126,46 +124,31 @@ def _table_rows(html: str) -> list[tuple[str, dict[int, float | None]]]:
     soup = BeautifulSoup(html, features="html.parser")
     headers = [th.get_text(strip=True) for th in soup.find("thead").find_all("th")]
     lead_days = [
-        _lead_day_number(header)
-        for header in headers[1:]
-        if header.strip().lower() not in _NON_LEAD_DAY_HEADERS
+        _lead_day_number(header) for header in headers[1:] if header.strip().lower() not in _NON_LEAD_DAY_HEADERS
     ]
     return [
         (
             row.find("th").get_text(strip=True),
-            {
-                day: _parse_cell_value(cell.get_text(strip=True))
-                for day, cell in zip(lead_days, row.find_all("td"))
-            },
+            {day: _parse_cell_value(cell.get_text(strip=True)) for day, cell in zip(lead_days, row.find_all("td"))},
         )
         for row in soup.find("tbody").find_all("tr")
     ]
 
 
-def _depth_and_variable(
-    display_name: str, depth_label: str, metric_function: str
-) -> tuple[str, str] | None:
+def _depth_and_variable(display_name: str, depth_label: str, metric_function: str) -> tuple[str, str] | None:
     if not metric_function.startswith(DEPTH_METRIC):
         return FLAT_DEPTH, _normalise_display_name(display_name)
     if not depth_label:
         return None
-    return depth_label.lower(), _normalise_display_name(
-        display_name.removeprefix(depth_label.capitalize() + " ")
-    )
+    return depth_label.lower(), _normalise_display_name(display_name.removeprefix(depth_label.capitalize() + " "))
 
 
-def _variables_by_depth(
-    html: str, metric_function: str
-) -> dict[str, dict[str, tuple[str, str, dict]]]:
+def _variables_by_depth(html: str, metric_function: str) -> dict[str, dict[str, tuple[str, str, dict]]]:
     parsed_rows = [
         (depth, variable, standard_name, unit, data)
         for label, data in _table_rows(html)
-        for display_name, unit, standard_name, depth_label in [
-            _parse_variable_label(label)
-        ]
-        if (
-            placement := _depth_and_variable(display_name, depth_label, metric_function)
-        )
+        for display_name, unit, standard_name, depth_label in [_parse_variable_label(label)]
+        if (placement := _depth_and_variable(display_name, depth_label, metric_function))
         for depth, variable in [placement]
     ]
     return {
@@ -202,8 +185,7 @@ def _challenger_code(cells: list[dict]) -> str:
         (
             _cell_source(code_cell)
             for marker_cell, code_cell in zip(cells, cells[1:])
-            if CHALLENGER_CODE_MARKER in _cell_source(marker_cell)
-            and code_cell["cell_type"] == "code"
+            if CHALLENGER_CODE_MARKER in _cell_source(marker_cell) and code_cell["cell_type"] == "code"
         ),
         "",
     )
@@ -225,9 +207,7 @@ def _created_at(notebook: dict) -> str:
     return end_time.replace(tzinfo=timezone.utc).isoformat(timespec="seconds")
 
 
-def scores_document_from_notebook(
-    notebook: dict, challenger_name: str, region_id: str, version: str
-) -> dict:
+def scores_document_from_notebook(notebook: dict, challenger_name: str, region_id: str, version: str) -> dict:
     """The scores a report notebook shows, as a scores file.
 
     Its scores are those printed in the notebook, at the precision it prints.
@@ -253,10 +233,7 @@ def scores_document_from_notebook(
 
 
 def _version_key(version: str) -> list[int]:
-    return [
-        int(component) if component.isdigit() else -1
-        for component in version.split(".")
-    ]
+    return [int(component) if component.isdigit() else -1 for component in version.split(".")]
 
 
 def _evaluation_index() -> dict:
@@ -295,18 +272,14 @@ def _write(document: dict, output_directory: str) -> str:
 
 def _upload(path: str, output_directory: str) -> None:
     key = f"{REPORTS_ROOT_PREFIX}/{os.path.relpath(path, output_directory)}"
-    endpoint_url = os.environ.get(
-        "BOTO3_ENDPOINT_URL", f"https://{os.environ['AWS_S3_ENDPOINT']}"
-    )
+    endpoint_url = os.environ.get("BOTO3_ENDPOINT_URL", f"https://{os.environ['AWS_S3_ENDPOINT']}")
     boto3.client("s3", endpoint_url=endpoint_url).upload_file(
         path, OUTPUT_BUCKET, key, ExtraArgs={"ContentType": "application/json"}
     )
     print(f"Uploaded {key}")
 
 
-def _convert(
-    report: tuple[str, str, str], output_directory: str, upload_mode: UploadMode
-) -> str | None:
+def _convert(report: tuple[str, str, str], output_directory: str, upload_mode: UploadMode) -> str | None:
     notebook = _notebook(*report)
     if notebook is None:
         return None
@@ -322,23 +295,17 @@ def _convert(
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output-directory", required=True)
-    parser.add_argument(
-        "--upload", dest="upload_mode", action="store_const", const=UploadMode.UPLOAD
-    )
+    parser.add_argument("--upload", dest="upload_mode", action="store_const", const=UploadMode.UPLOAD)
     arguments = parser.parse_args()
     upload_mode = arguments.upload_mode or UploadMode.LOCAL_ONLY
     with ThreadPoolExecutor(max_workers=MAXIMUM_PARALLEL_REQUESTS) as pool:
         paths = list(
             pool.map(
-                lambda report: _convert(
-                    report, arguments.output_directory, upload_mode
-                ),
+                lambda report: _convert(report, arguments.output_directory, upload_mode),
                 _notebook_reports(),
             )
         )
-    print(
-        f"Converted {sum(path is not None for path in paths)} report notebooks to {arguments.output_directory}."
-    )
+    print(f"Converted {sum(path is not None for path in paths)} report notebooks to {arguments.output_directory}.")
 
 
 if __name__ == "__main__":

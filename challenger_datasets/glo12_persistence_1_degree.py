@@ -6,8 +6,6 @@
 import xarray
 import oceanbench
 
-challenger_dataset: xarray.Dataset = (
-    oceanbench.datasets.challenger.glo12_persistence_1_degree()
-)
+challenger_dataset: xarray.Dataset = oceanbench.datasets.challenger.glo12_persistence_1_degree()
 
 challenger_dataset

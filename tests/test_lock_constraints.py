@@ -10,9 +10,7 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def _helper():
-    spec = importlib.util.spec_from_file_location(
-        "lock_constraints", ROOT / "helper_scripts" / "lock_constraints.py"
-    )
+    spec = importlib.util.spec_from_file_location("lock_constraints", ROOT / "helper_scripts" / "lock_constraints.py")
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     return module
@@ -31,11 +29,7 @@ def test_every_locked_package_is_pinned_to_its_locked_version_with_its_markers()
 
 def test_the_edito_job_and_the_ci_samples_use_the_same_python():
     def python_pin(path: Path) -> str:
-        return next(
-            line.strip()
-            for line in path.read_text().splitlines()
-            if line.strip().startswith("- python")
-        )
+        return next(line.strip() for line in path.read_text().splitlines() if line.strip().startswith("- python"))
 
     assert python_pin(ROOT / "edito/process/environment.yaml") == "- python==3.13.2"
     assert python_pin(ROOT / "conda_environment_test.yaml") == "- python==3.13.2"

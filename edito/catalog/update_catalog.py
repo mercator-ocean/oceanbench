@@ -65,9 +65,7 @@ def _parsed_arguments() -> argparse.Namespace:
 
 
 def _collection_tree(collection: Collection) -> CollectionTree:
-    entries = tuple(
-        entry for entry in CATALOG_ENTRIES if entry.collection == collection
-    )
+    entries = tuple(entry for entry in CATALOG_ENTRIES if entry.collection == collection)
     return CollectionTree(
         collection=stac_collection(collection, entries),
         items=tuple(stac_item(entry, _entry_metadata(entry)) for entry in entries),
@@ -103,14 +101,9 @@ def _publish_collection(session: EditoSession, tree: CollectionTree) -> None:
 
 def _write(trees: tuple[CollectionTree, ...], output_directory: Path) -> None:
     _write_json(output_directory / "catalog.json", stac_catalog())
+    tuple(_write_json(output_directory / f"{tree.collection['id']}.json", tree.collection) for tree in trees)
     tuple(
-        _write_json(output_directory / f"{tree.collection['id']}.json", tree.collection)
-        for tree in trees
-    )
-    tuple(
-        _write_json(
-            output_directory / tree.collection["id"] / f"{item['id']}.json", item
-        )
+        _write_json(output_directory / tree.collection["id"] / f"{item['id']}.json", item)
         for tree in trees
         for item in tree.items
     )

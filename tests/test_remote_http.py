@@ -26,15 +26,11 @@ def _response_error(status: int) -> aiohttp.ClientResponseError:
         multidict.CIMultiDictProxy(multidict.CIMultiDict()),
         yarl.URL(URL),
     )
-    return aiohttp.ClientResponseError(
-        request_info, (), status=status, message="simulated"
-    )
+    return aiohttp.ClientResponseError(request_info, (), status=status, message="simulated")
 
 
 def _payload_error() -> aiohttp.ClientPayloadError:
-    return aiohttp.ClientPayloadError(
-        "Response payload is not completed: Not enough data to satisfy content length"
-    )
+    return aiohttp.ClientPayloadError("Response payload is not completed: Not enough data to satisfy content length")
 
 
 @pytest.fixture
@@ -44,17 +40,13 @@ def attempts_count(monkeypatch) -> int:
         OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value,
         str(configured_attempts_count),
     )
-    monkeypatch.setattr(
-        "oceanbench.core.remote_http._retry_backoff_seconds", lambda _attempt: 0
-    )
+    monkeypatch.setattr("oceanbench.core.remote_http._retry_backoff_seconds", lambda _attempt: 0)
     return configured_attempts_count
 
 
 @pytest.fixture
 def parent_request(monkeypatch):
-    def install(
-        method_name: str, errors: list[BaseException], result: object
-    ) -> list[str]:
+    def install(method_name: str, errors: list[BaseException], result: object) -> list[str]:
         calls: list[str] = []
 
         async def request(self, url, *arguments, **keyword_arguments):
@@ -89,9 +81,7 @@ def test_transient_failures_are_retried_until_the_request_succeeds(
     attempts_count, parent_request, transient_error
 ) -> None:
     transient_failures_count = attempts_count - 1
-    calls = parent_request(
-        "_cat_file", [transient_error] * transient_failures_count, PAYLOAD
-    )
+    calls = parent_request("_cat_file", [transient_error] * transient_failures_count, PAYLOAD)
 
     assert RetryingHTTPFileSystem().cat_file(URL) == PAYLOAD
     assert len(calls) == transient_failures_count + 1
@@ -105,12 +95,8 @@ def test_not_found_raises_after_one_request(attempts_count, parent_request) -> N
     assert len(calls) == 1
 
 
-@pytest.mark.parametrize(
-    "status", [HTTPStatus.BAD_REQUEST, HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN]
-)
-def test_client_errors_raise_after_one_request(
-    attempts_count, parent_request, status
-) -> None:
+@pytest.mark.parametrize("status", [HTTPStatus.BAD_REQUEST, HTTPStatus.UNAUTHORIZED, HTTPStatus.FORBIDDEN])
+def test_client_errors_raise_after_one_request(attempts_count, parent_request, status) -> None:
     calls = parent_request("_cat_file", [_response_error(status)], PAYLOAD)
 
     with pytest.raises(aiohttp.ClientResponseError) as raised:
@@ -119,9 +105,7 @@ def test_client_errors_raise_after_one_request(
     assert len(calls) == 1
 
 
-def test_exhausted_retries_reraise_the_original_error(
-    attempts_count, parent_request
-) -> None:
+def test_exhausted_retries_reraise_the_original_error(attempts_count, parent_request) -> None:
     errors = [aiohttp.ServerDisconnectedError() for _ in range(attempts_count)]
     calls = parent_request("_cat_file", errors, PAYLOAD)
 
@@ -131,9 +115,7 @@ def test_exhausted_retries_reraise_the_original_error(
     assert len(calls) == attempts_count
 
 
-def test_retries_log_at_info_and_never_at_warning(
-    attempts_count, parent_request, caplog
-) -> None:
+def test_retries_log_at_info_and_never_at_warning(attempts_count, parent_request, caplog) -> None:
     caplog.set_level(logging.DEBUG)
     parent_request(
         "_cat_file",
@@ -146,16 +128,10 @@ def test_retries_log_at_info_and_never_at_warning(
 
     RetryingHTTPFileSystem().cat_file(URL)
 
-    retry_records = [
-        record
-        for record in caplog.records
-        if record.name == "oceanbench.core.remote_http"
-    ]
+    retry_records = [record for record in caplog.records if record.name == "oceanbench.core.remote_http"]
     assert [record.levelno for record in retry_records] == [logging.INFO, logging.INFO]
     assert all(URL in record.getMessage() for record in retry_records)
-    assert [
-        record for record in caplog.records if record.levelno >= logging.WARNING
-    ] == []
+    assert [record for record in caplog.records if record.levelno >= logging.WARNING] == []
 
 
 def test_backoff_doubles_and_is_capped_so_default_retries_ride_out_a_minute() -> None:
@@ -167,25 +143,15 @@ def test_backoff_doubles_and_is_capped_so_default_retries_ride_out_a_minute() ->
         32,
         32,
     ]
-    assert (
-        sum(
-            _retry_backoff_seconds(attempt)
-            for attempt in range(1, DEFAULT_REMOTE_HTTP_RETRIES)
-        )
-        == 60
-    )
+    assert sum(_retry_backoff_seconds(attempt) for attempt in range(1, DEFAULT_REMOTE_HTTP_RETRIES)) == 60
 
 
-def test_a_store_that_challenger_code_opens_itself_retries_a_server_disconnect(
-    attempts_count, parent_request
-) -> None:
+def test_a_store_that_challenger_code_opens_itself_retries_a_server_disconnect(attempts_count, parent_request) -> None:
     import fsspec
 
     import oceanbench  # noqa: F401
 
-    calls = parent_request(
-        "_cat_file", [aiohttp.ServerDisconnectedError()] * 2, PAYLOAD
-    )
+    calls = parent_request("_cat_file", [aiohttp.ServerDisconnectedError()] * 2, PAYLOAD)
     mapper = fsspec.get_mapper("https://remote.test/store.zarr")
 
     assert isinstance(mapper.fs, RetryingHTTPFileSystem)
@@ -193,9 +159,7 @@ def test_a_store_that_challenger_code_opens_itself_retries_a_server_disconnect(
     assert len(calls) == 3
 
 
-def test_metadata_requests_retry_a_server_disconnect(
-    attempts_count, parent_request
-) -> None:
+def test_metadata_requests_retry_a_server_disconnect(attempts_count, parent_request) -> None:
     calls = parent_request(
         "_info",
         [aiohttp.ServerDisconnectedError()],

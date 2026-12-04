@@ -7,9 +7,7 @@ from datetime import datetime
 import xarray
 import oceanbench
 
-challenger_dataset: xarray.Dataset = oceanbench.datasets.challenger.glo36v1(
-    [datetime.fromisoformat("2023-01-04")]
-)
+challenger_dataset: xarray.Dataset = oceanbench.datasets.challenger.glo36v1([datetime.fromisoformat("2023-01-04")])
 
 challenger_dataset["zos"].attrs["standard_name"] = "sea_surface_height_above_geoid"
 challenger_dataset["thetao"].attrs["standard_name"] = "sea_water_potential_temperature"
