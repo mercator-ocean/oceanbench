@@ -46,7 +46,9 @@ def _weekly_stage_path(
 ) -> Path:
     first_day = datetime.fromisoformat(str(first_day_datetime)).strftime("%Y%m%d")
     return (
-        _weekly_stage_directory(dataset_kind, dataset_name, lead_days_count, resolution, stage_variant)
+        _weekly_stage_directory(
+            dataset_kind, dataset_name, lead_days_count, resolution, stage_variant
+        )
         / f"{first_day}.zarr"
     )
 
@@ -142,9 +144,11 @@ def prepare_reference_week_dataset(
     lead_days_count: int,
     operation_name: str,
 ) -> xarray.Dataset:
-    week_dataset = require_remote_dataset_dimensions(dataset, [Dimension.TIME.key()], operation_name)
+    week_dataset = require_remote_dataset_dimensions(
+        dataset, [Dimension.TIME.key()], operation_name
+    )
     week_dataset = week_dataset.isel({Dimension.TIME.key(): slice(0, lead_days_count)})
     week_lead_days_count = week_dataset.sizes[Dimension.TIME.key()]
-    return week_dataset.rename({Dimension.TIME.key(): Dimension.LEAD_DAY_INDEX.key()}).assign_coords(
-        {Dimension.LEAD_DAY_INDEX.key(): range(week_lead_days_count)}
-    )
+    return week_dataset.rename(
+        {Dimension.TIME.key(): Dimension.LEAD_DAY_INDEX.key()}
+    ).assign_coords({Dimension.LEAD_DAY_INDEX.key(): range(week_lead_days_count)})

@@ -17,7 +17,9 @@ from oceanbench.core.lagrangian_trajectory import (
 )
 
 
-def _challenger_dataset(latitude_count: int, longitude_count: int, ocean_point_count: int) -> xarray.Dataset:
+def _challenger_dataset(
+    latitude_count: int, longitude_count: int, ocean_point_count: int
+) -> xarray.Dataset:
     values = numpy.full((1, 1, latitude_count, longitude_count), numpy.nan)
     values.reshape(-1)[:ocean_point_count] = 1.0
     return xarray.Dataset(
@@ -46,32 +48,52 @@ def _challenger_dataset(latitude_count: int, longitude_count: int, ocean_point_c
 
 
 def test_lagrangian_particle_count_preserves_global_density_with_floor() -> None:
-    global_dataset = _challenger_dataset(latitude_count=200, longitude_count=200, ocean_point_count=40000)
-    regional_dataset = _challenger_dataset(latitude_count=45, longitude_count=50, ocean_point_count=2250)
+    global_dataset = _challenger_dataset(
+        latitude_count=200, longitude_count=200, ocean_point_count=40000
+    )
+    regional_dataset = _challenger_dataset(
+        latitude_count=45, longitude_count=50, ocean_point_count=2250
+    )
 
-    particle_count = lagrangian_particle_count_for_region(global_dataset, regional_dataset)
+    particle_count = lagrangian_particle_count_for_region(
+        global_dataset, regional_dataset
+    )
 
     assert particle_count == 2000
 
 
 def test_lagrangian_particle_count_keeps_current_global_count() -> None:
-    global_dataset = _challenger_dataset(latitude_count=200, longitude_count=200, ocean_point_count=40000)
+    global_dataset = _challenger_dataset(
+        latitude_count=200, longitude_count=200, ocean_point_count=40000
+    )
 
-    particle_count = lagrangian_particle_count_for_region(global_dataset, global_dataset)
+    particle_count = lagrangian_particle_count_for_region(
+        global_dataset, global_dataset
+    )
 
     assert particle_count == 10000
 
 
-def test_lagrangian_particle_count_uses_all_available_points_when_region_is_tiny() -> None:
-    global_dataset = _challenger_dataset(latitude_count=200, longitude_count=200, ocean_point_count=40000)
-    tiny_regional_dataset = _challenger_dataset(latitude_count=20, longitude_count=50, ocean_point_count=1000)
+def test_lagrangian_particle_count_uses_all_available_points_when_region_is_tiny() -> (
+    None
+):
+    global_dataset = _challenger_dataset(
+        latitude_count=200, longitude_count=200, ocean_point_count=40000
+    )
+    tiny_regional_dataset = _challenger_dataset(
+        latitude_count=20, longitude_count=50, ocean_point_count=1000
+    )
 
-    particle_count = lagrangian_particle_count_for_region(global_dataset, tiny_regional_dataset)
+    particle_count = lagrangian_particle_count_for_region(
+        global_dataset, tiny_regional_dataset
+    )
 
     assert particle_count == 1000
 
 
-def test_lagrangian_ocean_point_sampling_uses_area_probabilities_over_valid_points(monkeypatch) -> None:
+def test_lagrangian_ocean_point_sampling_uses_area_probabilities_over_valid_points(
+    monkeypatch,
+) -> None:
     variable_key = Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()
     dataset = xarray.Dataset(
         {
@@ -103,7 +125,9 @@ def test_lagrangian_ocean_point_sampling_uses_area_probabilities_over_valid_poin
 
     monkeypatch.setattr(numpy.random, "choice", choose_indices)
 
-    latitudes, longitudes = _get_random_ocean_points_from_file(dataset, variable_key, n=2, seed=123)
+    latitudes, longitudes = _get_random_ocean_points_from_file(
+        dataset, variable_key, n=2, seed=123
+    )
 
     assert latitudes.tolist() == [0.0, 60.0]
     assert longitudes.tolist() == [10.0, 20.0]
@@ -121,16 +145,25 @@ def _eastward_current_dataset(longitudes: numpy.ndarray, days: int) -> xarray.Da
     return xarray.Dataset(
         {
             Variable.EASTWARD_SEA_WATER_VELOCITY.key(): (
-                [Dimension.TIME.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
+                [
+                    Dimension.TIME.key(),
+                    Dimension.LATITUDE.key(),
+                    Dimension.LONGITUDE.key(),
+                ],
                 numpy.full(shape, eastward_velocity, dtype=numpy.float32),
             ),
             Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): (
-                [Dimension.TIME.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
+                [
+                    Dimension.TIME.key(),
+                    Dimension.LATITUDE.key(),
+                    Dimension.LONGITUDE.key(),
+                ],
                 numpy.zeros(shape, dtype=numpy.float32),
             ),
         },
         coords={
-            Dimension.TIME.key(): numpy.datetime64("2024-01-03") + numpy.arange(days + 1).astype("timedelta64[D]"),
+            Dimension.TIME.key(): numpy.datetime64("2024-01-03")
+            + numpy.arange(days + 1).astype("timedelta64[D]"),
             Dimension.LATITUDE.key(): latitudes,
             Dimension.LONGITUDE.key(): longitudes,
         },
@@ -140,17 +173,23 @@ def _eastward_current_dataset(longitudes: numpy.ndarray, days: int) -> xarray.Da
 def test_lagrangian_particle_crosses_the_dateline_on_a_global_grid() -> None:
     dataset = _eastward_current_dataset(numpy.arange(-179.5, 180.0, 1.0), days=4)
 
-    positions = _get_all_particles_positions(dataset, numpy.array([0.0, 0.0]), numpy.array([178.8, 0.0]))
+    positions = _get_all_particles_positions(
+        dataset, numpy.array([0.0, 0.0]), numpy.array([178.8, 0.0])
+    )
 
     final_longitudes = positions["lon"].isel(time=-1).values
     assert positions.sizes["time"] == 5
-    assert (final_longitudes + 180) % 360 - 180 == pytest.approx([-177.2, 4.0], abs=1e-3)
+    assert (final_longitudes + 180) % 360 - 180 == pytest.approx(
+        [-177.2, 4.0], abs=1e-3
+    )
 
 
 def test_lagrangian_particle_leaving_a_regional_grid_is_deleted() -> None:
     dataset = _eastward_current_dataset(numpy.arange(-20.0, 20.5, 1.0), days=4)
 
-    positions = _get_all_particles_positions(dataset, numpy.array([0.0, 0.0]), numpy.array([18.8, 0.0]))
+    positions = _get_all_particles_positions(
+        dataset, numpy.array([0.0, 0.0]), numpy.array([18.8, 0.0])
+    )
 
     final_longitudes = positions["lon"].isel(time=-1).values
     assert positions.sizes["time"] == 5
@@ -161,7 +200,10 @@ def test_lagrangian_particle_leaving_a_regional_grid_is_deleted() -> None:
 def test_euclidean_distance_takes_the_short_way_across_the_dateline() -> None:
     def positions(longitude: float) -> xarray.Dataset:
         return xarray.Dataset(
-            {"lat": (["particle", "time"], [[0.0]]), "lon": (["particle", "time"], [[longitude]])},
+            {
+                "lat": (["particle", "time"], [[0.0]]),
+                "lon": (["particle", "time"], [[longitude]]),
+            },
             coords={"time": [numpy.datetime64("2024-01-03")]},
         )
 
@@ -184,9 +226,18 @@ def _forecast_dataset(eastward_velocity: float, lead_days_count: int) -> xarray.
     sea_surface_height[:, :, 1, 40] = 0.0
     return xarray.Dataset(
         {
-            Variable.EASTWARD_SEA_WATER_VELOCITY.key(): (dimensions, numpy.full(shape, eastward_velocity)),
-            Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): (dimensions, numpy.zeros(shape)),
-            Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(): (dimensions, sea_surface_height),
+            Variable.EASTWARD_SEA_WATER_VELOCITY.key(): (
+                dimensions,
+                numpy.full(shape, eastward_velocity),
+            ),
+            Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): (
+                dimensions,
+                numpy.zeros(shape),
+            ),
+            Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(): (
+                dimensions,
+                sea_surface_height,
+            ),
         },
         coords={
             Dimension.FIRST_DAY_DATETIME.key(): [numpy.datetime64("2024-01-03")],
@@ -202,9 +253,16 @@ def test_lagrangian_deviation_labels_each_separation_by_its_forecast_day() -> No
     challenger_dataset = _forecast_dataset(one_degree_a_day, lead_days_count=5)
     reference_dataset = _forecast_dataset(0.0, lead_days_count=5)
 
-    deviations = deviation_of_lagrangian_trajectories(challenger_dataset, reference_dataset, particle_count=1)
+    deviations = deviation_of_lagrangian_trajectories(
+        challenger_dataset, reference_dataset, particle_count=1
+    )
 
-    assert deviations.columns.tolist() == ["Lead day 2", "Lead day 3", "Lead day 4", "Lead day 5"]
+    assert deviations.columns.tolist() == [
+        "Lead day 2",
+        "Lead day 3",
+        "Lead day 4",
+        "Lead day 5",
+    ]
     assert deviations.values[0] == pytest.approx([111.0, 222.0, 333.0, 444.0], rel=1e-3)
 
 
@@ -212,14 +270,23 @@ def test_lagrangian_deviation_is_the_same_with_a_lazy_reference() -> None:
     one_degree_a_day = 1852 * 60 / 86400
     challenger_dataset = _forecast_dataset(one_degree_a_day, lead_days_count=5)
     reference_dataset = _forecast_dataset(0.0, lead_days_count=5)
-    lazy_reference_dataset = reference_dataset.chunk({Dimension.LEAD_DAY_INDEX.key(): 1})
+    lazy_reference_dataset = reference_dataset.chunk(
+        {Dimension.LEAD_DAY_INDEX.key(): 1}
+    )
 
     culled = _culled_surface_currents(lazy_reference_dataset)
     assert sorted(culled.data_vars) == sorted(
-        [Variable.EASTWARD_SEA_WATER_VELOCITY.key(), Variable.NORTHWARD_SEA_WATER_VELOCITY.key()]
+        [
+            Variable.EASTWARD_SEA_WATER_VELOCITY.key(),
+            Variable.NORTHWARD_SEA_WATER_VELOCITY.key(),
+        ]
     )
-    assert deviation_of_lagrangian_trajectories(challenger_dataset, lazy_reference_dataset, particle_count=1).equals(
-        deviation_of_lagrangian_trajectories(challenger_dataset, reference_dataset, particle_count=1)
+    assert deviation_of_lagrangian_trajectories(
+        challenger_dataset, lazy_reference_dataset, particle_count=1
+    ).equals(
+        deviation_of_lagrangian_trajectories(
+            challenger_dataset, reference_dataset, particle_count=1
+        )
     )
 
 
@@ -229,11 +296,15 @@ def test_the_lagrangian_sub_steps_are_timed_into_the_step_markers(tmp_path) -> N
     dataset = _eastward_current_dataset(numpy.arange(-20.0, 20.5, 1.0), days=4)
     markers_file = tmp_path / "markers.txt"
     with sharding.StepMarkers(markers_file):
-        _get_all_particles_positions(dataset, numpy.array([0.0]), numpy.array([0.0]), side="challenger")
+        _get_all_particles_positions(
+            dataset, numpy.array([0.0]), numpy.array([0.0]), side="challenger"
+        )
 
     lines = markers_file.read_text().splitlines()
     assert [line.split()[1:-1] for line in lines] == [
         ["sub", "lagrangian", "challenger", "field", "set", "build"],
         ["sub", "lagrangian", "challenger", "advection"],
     ]
-    assert all(line.endswith("s") and float(line.split()[-1][:-1]) >= 0 for line in lines)
+    assert all(
+        line.endswith("s") and float(line.split()[-1][:-1]) >= 0 for line in lines
+    )

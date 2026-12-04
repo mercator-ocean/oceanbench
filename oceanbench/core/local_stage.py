@@ -49,11 +49,15 @@ def _local_stage_lock_poll_seconds() -> float:
 
 
 def cleanup_local_stage_directory(stage_directory: Path | None = None) -> None:
-    resolved_stage_directory = stage_directory if stage_directory is not None else local_stage_directory()
+    resolved_stage_directory = (
+        stage_directory if stage_directory is not None else local_stage_directory()
+    )
     shutil.rmtree(resolved_stage_directory, ignore_errors=True)
 
 
-def run_in_local_stage_workers(items: list[ITEM], callback: Callable[[ITEM], RESULT]) -> list[RESULT]:
+def run_in_local_stage_workers(
+    items: list[ITEM], callback: Callable[[ITEM], RESULT]
+) -> list[RESULT]:
     max_workers = min(local_stage_max_workers(), len(items))
     if max_workers <= 1:
         return [callback(item) for item in items]
@@ -69,7 +73,9 @@ def write_dataset_to_local_stage(
     load_before_write: bool = False,
     clear_chunk_encoding: bool = False,
 ) -> None:
-    staged_dataset = prepare_dataset(dataset) if prepare_dataset is not None else dataset
+    staged_dataset = (
+        prepare_dataset(dataset) if prepare_dataset is not None else dataset
+    )
     if load_before_write:
         staged_dataset = staged_dataset.load()
     if clear_chunk_encoding:
@@ -138,7 +144,9 @@ def _log_local_stage_lock_wait(lock_path: Path) -> None:
 def _is_stale_local_stage_lock(lock_path: Path) -> bool:
     if not lock_path.exists():
         return False
-    lock_age_seconds = datetime.now(timezone.utc).timestamp() - lock_path.stat().st_mtime
+    lock_age_seconds = (
+        datetime.now(timezone.utc).timestamp() - lock_path.stat().st_mtime
+    )
     return lock_age_seconds > _local_stage_lock_timeout_seconds()
 
 
@@ -163,7 +171,11 @@ def local_stage_build_guard(stage_path: Path) -> Iterator[bool]:
                 continue
             if waiting_started_at is None:
                 waiting_started_at = monotonic()
-            if not waiting_logged and monotonic() - waiting_started_at >= LOCAL_STAGE_LOCK_WAIT_WARNING_SECONDS:
+            if (
+                not waiting_logged
+                and monotonic() - waiting_started_at
+                >= LOCAL_STAGE_LOCK_WAIT_WARNING_SECONDS
+            ):
                 _log_local_stage_lock_wait(lock_path)
                 waiting_logged = True
             sleep(_local_stage_lock_poll_seconds())

@@ -20,7 +20,9 @@ def _load_compare_scores_module():
 
 compare_scores = _load_compare_scores_module()
 
-REFERENCE_SCORES = json.loads((PROJECT_ROOT / "assets" / "glonet_sample.global.scores.json").read_text("utf-8"))
+REFERENCE_SCORES = json.loads(
+    (PROJECT_ROOT / "assets" / "glonet_sample.global.scores.json").read_text("utf-8")
+)
 
 
 def _scores_with_first_row(**fields) -> dict:
@@ -30,19 +32,31 @@ def _scores_with_first_row(**fields) -> dict:
 
 
 def test_identical_scores_have_no_difference() -> None:
-    assert compare_scores.scores_differences(REFERENCE_SCORES, copy.deepcopy(REFERENCE_SCORES)) == []
+    assert (
+        compare_scores.scores_differences(
+            REFERENCE_SCORES, copy.deepcopy(REFERENCE_SCORES)
+        )
+        == []
+    )
 
 
 def test_tolerates_drift_in_the_last_printed_decimal() -> None:
     value = REFERENCE_SCORES["rows"][0]["value"]
 
-    assert compare_scores.scores_differences(REFERENCE_SCORES, _scores_with_first_row(value=value + 1e-6)) == []
+    assert (
+        compare_scores.scores_differences(
+            REFERENCE_SCORES, _scores_with_first_row(value=value + 1e-6)
+        )
+        == []
+    )
 
 
 def test_rejects_material_value_changes() -> None:
     value = REFERENCE_SCORES["rows"][0]["value"]
 
-    differences = compare_scores.scores_differences(REFERENCE_SCORES, _scores_with_first_row(value=value + 1e-4))
+    differences = compare_scores.scores_differences(
+        REFERENCE_SCORES, _scores_with_first_row(value=value + 1e-4)
+    )
 
     assert len(differences) == 1
     assert "value" in differences[0]
@@ -50,7 +64,9 @@ def test_rejects_material_value_changes() -> None:
 
 def test_rejects_a_missing_value_and_a_changed_observation_count() -> None:
     observation_row_index = next(
-        index for index, row in enumerate(REFERENCE_SCORES["rows"]) if row["reference"] == "observations"
+        index
+        for index, row in enumerate(REFERENCE_SCORES["rows"])
+        if row["reference"] == "observations"
     )
     scores = _scores_with_first_row(value=None)
     scores["rows"][observation_row_index]["observations"] += 1
@@ -66,4 +82,7 @@ def test_reports_missing_rows_and_header_changes() -> None:
     differences = compare_scores.scores_differences(REFERENCE_SCORES, scores)
 
     assert differences[0].startswith("lead_days_count:")
-    assert differences[1] == f"missing row {tuple(removed_row[field] for field in compare_scores.ROW_KEY_FIELDS)}"
+    assert (
+        differences[1]
+        == f"missing row {tuple(removed_row[field] for field in compare_scores.ROW_KEY_FIELDS)}"
+    )

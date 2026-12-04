@@ -32,7 +32,9 @@ def _assert_shared_retry_config(client, pool_connections: int) -> None:
 
 
 def test_the_mixed_layer_depth_store_client_retries_with_the_shared_config() -> None:
-    _assert_shared_retry_config(mixed_layer_depth_store._client(), s3_client.S3_DEFAULT_POOL_CONNECTIONS)
+    _assert_shared_retry_config(
+        mixed_layer_depth_store._client(), s3_client.S3_DEFAULT_POOL_CONNECTIONS
+    )
 
 
 def test_the_edito_job_client_retries_with_the_shared_config() -> None:
@@ -58,6 +60,8 @@ def test_no_s3_client_is_built_outside_the_shared_module() -> None:
     root = Path(__file__).resolve().parents[1]
     sources = [*root.glob("oceanbench/**/*.py"), *root.glob("edito/**/*.py")]
     offenders = [
-        str(path) for path in sources if 'boto3.client("s3"' in path.read_text() and path.name != "s3_client.py"
+        str(path)
+        for path in sources
+        if 'boto3.client("s3"' in path.read_text() and path.name != "s3_client.py"
     ]
     assert offenders == []

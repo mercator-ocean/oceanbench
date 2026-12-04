@@ -76,7 +76,9 @@ def _normalize_region_identifier(region_id: str) -> str:
 
 def _validate_bounding_box(bounds: BoundingBox) -> BoundingBox:
     if bounds.minimum_latitude >= bounds.maximum_latitude:
-        raise ValueError("Region minimum latitude must be strictly smaller than maximum latitude.")
+        raise ValueError(
+            "Region minimum latitude must be strictly smaller than maximum latitude."
+        )
     if bounds.minimum_longitude == bounds.maximum_longitude:
         raise ValueError("Region longitude bounds must span a non-zero interval.")
     if bounds.minimum_latitude < -90 or bounds.maximum_latitude > 90:
@@ -112,7 +114,9 @@ def normalize_region_name(region_name: str | None) -> str:
     normalized_region_name = _normalize_region_identifier(region_name)
     if normalized_region_name not in OFFICIAL_REGIONS:
         supported_regions = ", ".join(official_region_ids())
-        raise ValueError(f"Unsupported region: {region_name}. Supported values are: {supported_regions}.")
+        raise ValueError(
+            f"Unsupported region: {region_name}. Supported values are: {supported_regions}."
+        )
     return normalized_region_name
 
 
@@ -205,7 +209,8 @@ def region_from_dict(data: dict[str, Any]) -> RegionSpec:
         allowed_official = data.get("official", True)
         allowed_bounds = data.get("bounds", _bounds_to_dict(official_region.bounds))
         if (
-            _validate_display_name(str(allowed_display_name)) != official_region.display_name
+            _validate_display_name(str(allowed_display_name))
+            != official_region.display_name
             or bool(allowed_official) is not True
             or allowed_bounds != _bounds_to_dict(official_region.bounds)
         ):
@@ -215,7 +220,9 @@ def region_from_dict(data: dict[str, Any]) -> RegionSpec:
             )
         return official_region
 
-    display_name = _validate_display_name(str(data.get("display_name", region_id.replace("_", " ").title())))
+    display_name = _validate_display_name(
+        str(data.get("display_name", region_id.replace("_", " ").title()))
+    )
     if bool(data.get("official", False)):
         raise ValueError("Custom regions cannot be marked as official.")
 
@@ -251,7 +258,9 @@ def load_region_file(path: str | Path) -> RegionSpec:
     except json.JSONDecodeError as error:
         raise ValueError(f"Invalid region JSON in {region_path}: {error}") from error
     except OSError as error:
-        raise ValueError(f"Unable to read region file {region_path}: {error.strerror or error}") from error
+        raise ValueError(
+            f"Unable to read region file {region_path}: {error.strerror or error}"
+        ) from error
     return region_from_dict(region_data)
 
 
@@ -290,7 +299,11 @@ def subset_dataset_to_region(
             }
         )
 
-    shared_dimensions = [dimension for dimension in latitude_values.dims if dimension in longitude_values.dims]
+    shared_dimensions = [
+        dimension
+        for dimension in latitude_values.dims
+        if dimension in longitude_values.dims
+    ]
     if len(shared_dimensions) != 1:
         raise ValueError(
             "Region selection requires latitude and longitude to either be dimensions, "
@@ -330,7 +343,9 @@ def _get_latitude_mask(
     latitude_values: xarray.DataArray,
     bounds: BoundingBox,
 ) -> xarray.DataArray:
-    return (latitude_values >= bounds.minimum_latitude) & (latitude_values <= bounds.maximum_latitude)
+    return (latitude_values >= bounds.minimum_latitude) & (
+        latitude_values <= bounds.maximum_latitude
+    )
 
 
 def _get_longitude_mask(
@@ -338,7 +353,8 @@ def _get_longitude_mask(
     bounds: BoundingBox,
 ) -> xarray.DataArray:
     dataset_uses_positive_longitudes = (
-        float(longitude_values.min().values) >= 0 and float(longitude_values.max().values) > 180
+        float(longitude_values.min().values) >= 0
+        and float(longitude_values.max().values) > 180
     )
     minimum_longitude = bounds.minimum_longitude
     maximum_longitude = bounds.maximum_longitude
@@ -348,8 +364,12 @@ def _get_longitude_mask(
         maximum_longitude = maximum_longitude % 360
 
     if minimum_longitude <= maximum_longitude:
-        return (longitude_values >= minimum_longitude) & (longitude_values <= maximum_longitude)
-    return (longitude_values >= minimum_longitude) | (longitude_values <= maximum_longitude)
+        return (longitude_values >= minimum_longitude) & (
+            longitude_values <= maximum_longitude
+        )
+    return (longitude_values >= minimum_longitude) | (
+        longitude_values <= maximum_longitude
+    )
 
 
 def _validated_mask(

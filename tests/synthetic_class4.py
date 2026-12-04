@@ -18,7 +18,13 @@ VARIABLES = [Variable.SEA_WATER_POTENTIAL_TEMPERATURE, Variable.SEA_WATER_SALINI
 
 def challenger_dataset(seed: int = 1) -> xarray.Dataset:
     generator = numpy.random.default_rng(seed)
-    shape = (len(FIRST_DAYS), LEAD_DAYS_COUNT, len(DEPTHS), len(LATITUDES), len(LONGITUDES))
+    shape = (
+        len(FIRST_DAYS),
+        LEAD_DAYS_COUNT,
+        len(DEPTHS),
+        len(LATITUDES),
+        len(LONGITUDES),
+    )
     dimensions = [
         Dimension.FIRST_DAY_DATETIME.key(),
         Dimension.LEAD_DAY_INDEX.key(),
@@ -59,12 +65,16 @@ def observations_dataset(observation_count: int = 600, seed: int = 2) -> xarray.
         {
             Dimension.TIME.key(): (
                 observation_dimension,
-                first_days + lead_days.astype("timedelta64[D]").astype("timedelta64[ns]"),
+                first_days
+                + lead_days.astype("timedelta64[D]").astype("timedelta64[ns]"),
             ),
             Dimension.LATITUDE.key(): (observation_dimension, latitudes),
             Dimension.LONGITUDE.key(): (observation_dimension, longitudes),
             Dimension.FIRST_DAY_DATETIME.key(): (observation_dimension, first_days),
-            Dimension.DEPTH.key(): (observation_dimension, generator.uniform(0.0, 550.0, observation_count)),
+            Dimension.DEPTH.key(): (
+                observation_dimension,
+                generator.uniform(0.0, 550.0, observation_count),
+            ),
             Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(): (
                 observation_dimension,
                 15.0 + generator.normal(0.0, 1.0, observation_count),
@@ -85,7 +95,11 @@ def ocean_mask() -> xarray.DataArray:
     is_wet[:, 30:36, 30:36] = False
     return xarray.DataArray(
         is_wet,
-        dims=[Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
+        dims=[
+            Dimension.DEPTH.key(),
+            Dimension.LATITUDE.key(),
+            Dimension.LONGITUDE.key(),
+        ],
         coords={
             Dimension.DEPTH.key(): OCEAN_MASK_DEPTHS,
             Dimension.LATITUDE.key(): latitudes,

@@ -115,7 +115,9 @@ def deviation_of_lagrangian_trajectories(
     nearest point. With ``keep_start_deviations``, the deviations of each start date are returned too.
     """
     with _timed_sub_step("reference cull"):
-        reference_currents = _culled_surface_currents(_harmonise_dataset(reference_dataset))
+        reference_currents = _culled_surface_currents(
+            _harmonise_dataset(reference_dataset)
+        )
     table, start_deviations = _deviation_of_lagrangian_trajectories(
         _harmonise_dataset(challenger_dataset),
         reference_currents,
@@ -128,7 +130,12 @@ def deviation_of_lagrangian_trajectories(
 def _culled_surface_currents(dataset: xarray.Dataset) -> xarray.Dataset:
     # copernicusmarine references are lazy subsets of the whole archive, with millions of dask tasks per variable.
     # Cull the graph once here, so that each later compute does not walk the whole archive again.
-    current_dataset = dataset[[Variable.EASTWARD_SEA_WATER_VELOCITY.key(), Variable.NORTHWARD_SEA_WATER_VELOCITY.key()]]
+    current_dataset = dataset[
+        [
+            Variable.EASTWARD_SEA_WATER_VELOCITY.key(),
+            Variable.NORTHWARD_SEA_WATER_VELOCITY.key(),
+        ]
+    ]
     if Dimension.DEPTH.key() in current_dataset.dims:
         current_dataset = current_dataset.isel({Dimension.DEPTH.key(): 0}, drop=True)
     return current_dataset.map(
@@ -148,7 +155,8 @@ def seeding_surface_ocean_mask(challenger_dataset: xarray.Dataset) -> xarray.Dat
     to an evaluation of some of its start dates, it seeds the same particles as the whole evaluation.
     """
     return _surface_ocean_point_mask(
-        _harmonise_dataset(challenger_dataset), Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()
+        _harmonise_dataset(challenger_dataset),
+        Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(),
     ).compute()
 
 
@@ -176,7 +184,13 @@ def lagrangian_particle_count_for_region(
         Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(),
         surface_ocean_mask,
     )
-    scaled_particle_count = int(round(global_particle_count * regional_ocean_point_count / global_ocean_point_count))
+    scaled_particle_count = int(
+        round(
+            global_particle_count
+            * regional_ocean_point_count
+            / global_ocean_point_count
+        )
+    )
     return min(
         regional_ocean_point_count,
         max(minimum_particle_count, scaled_particle_count),
@@ -189,9 +203,13 @@ def _particles_sha256(latitudes: numpy.ndarray, longitudes: numpy.ndarray) -> st
     return digest.hexdigest()
 
 
-def lagrangian_score_table(deviations: numpy.ndarray, lead_day_stop: int) -> pandas.DataFrame:
+def lagrangian_score_table(
+    deviations: numpy.ndarray, lead_day_stop: int
+) -> pandas.DataFrame:
     """The score table of the mean deviation of each lead day, from ``LEAD_DAY_START`` to ``lead_day_stop``."""
-    score_dataframe = pandas.DataFrame({LAGRANGIAN_ROW_LABEL: deviations[LEAD_DAY_START - 1 : lead_day_stop]})
+    score_dataframe = pandas.DataFrame(
+        {LAGRANGIAN_ROW_LABEL: deviations[LEAD_DAY_START - 1 : lead_day_stop]}
+    )
     score_dataframe.index = lead_day_labels(LEAD_DAY_START, lead_day_stop)
     return score_dataframe.T
 
@@ -220,8 +238,12 @@ def _deviation_of_lagrangian_trajectories(
             longitudes,
         )
     )
-    return lagrangian_score_table(mean_weekly_lagrangian_deviations(list(by_start)), lead_day_stop), (
-        LagrangianStartDeviations(by_start=by_start, particles_sha256=_particles_sha256(latitudes, longitudes))
+    return lagrangian_score_table(
+        mean_weekly_lagrangian_deviations(list(by_start)), lead_day_stop
+    ), (
+        LagrangianStartDeviations(
+            by_start=by_start, particles_sha256=_particles_sha256(latitudes, longitudes)
+        )
     )
 
 
@@ -236,7 +258,8 @@ def _rebuild_time(
         .assign(
             {
                 Dimension.TIME.key(): [
-                    first_day + timedelta(days=int(i)) for i in dataset[Dimension.LEAD_DAY_INDEX.key()].values
+                    first_day + timedelta(days=int(i))
+                    for i in dataset[Dimension.LEAD_DAY_INDEX.key()].values
                 ]
             }
         )
@@ -273,7 +296,9 @@ def _particle_positions_releasing_field_set(
     longitudes: numpy.ndarray,
     side: str = "",
 ) -> xarray.Dataset:
-    positions = _get_all_particles_positions(dataset=dataset, latitudes=latitudes, longitudes=longitudes, side=side)
+    positions = _get_all_particles_positions(
+        dataset=dataset, latitudes=latitudes, longitudes=longitudes, side=side
+    )
     # The parcels field set and particle set are kept alive by reference cycles: without a collection here, the
     # velocity fields of every simulation stay in memory until Python runs a full collection, which in a long
     # evaluation can be several starts later (about 1.4 GB per start at 1/12 degree).
@@ -302,14 +327,18 @@ def _one_deviation_of_lagrangian_trajectories(
     )
 
     with _timed_sub_step("scoring"):
-        euclideandistance = euclidean_distance(challenger_trajectories, reference_trajectories)
+        euclideandistance = euclidean_distance(
+            challenger_trajectories, reference_trajectories
+        )
     return euclideandistance
 
 
 def _run_simulation(particle_set: ParticleSet, kernels, runtime_days: int):
     unique_id = uuid.uuid4()
     output_path = f"/tmp/tmp_particles_{unique_id}.zarr"
-    output_file = particle_set.ParticleFile(name=output_path, outputdt=timedelta(hours=24))
+    output_file = particle_set.ParticleFile(
+        name=output_path, outputdt=timedelta(hours=24)
+    )
     particle_set.execute(
         kernels,
         runtime=timedelta(days=runtime_days),
@@ -349,7 +378,9 @@ def _get_all_particles_positions(
     side: str = "",
 ) -> xarray.Dataset:
     prefix = f"{side} " if side else ""
-    assert latitudes.shape == longitudes.shape, "latitudes and longitudes must be the same shape"
+    assert (
+        latitudes.shape == longitudes.shape
+    ), "latitudes and longitudes must be the same shape"
     variables = {
         "U": Variable.EASTWARD_SEA_WATER_VELOCITY.key(),
         "V": Variable.NORTHWARD_SEA_WATER_VELOCITY.key(),
@@ -384,7 +415,9 @@ def _get_all_particles_positions(
     runtime_days = len(dataset.time) - 1
     with _timed_sub_step(f"{prefix}advection"):
         output_path = _run_simulation(particle_set, kernels, runtime_days)
-        particle_latitudes, particle_longitudes, particle_ids = _read_output_file(output_path)
+        particle_latitudes, particle_longitudes, particle_ids = _read_output_file(
+            output_path
+        )
 
     particle_latitudes, particle_longitudes = _reorder_particles_by_pid(
         particle_latitudes, particle_longitudes, particle_ids
@@ -426,19 +459,25 @@ def _get_random_ocean_points_from_file(
 
     n_available_ocean_points = int(numpy.count_nonzero(mask.values))
     if n_available_ocean_points == 0:
-        raise ValueError("No ocean points available to initialize lagrangian trajectories.")
+        raise ValueError(
+            "No ocean points available to initialize lagrangian trajectories."
+        )
 
     n = min(n, n_available_ocean_points)
 
     sampling_probabilities = _ocean_point_area_probabilities(latitude_values)
     numpy.random.seed(seed)
-    idx = numpy.random.choice(len(latitude_values), n, replace=False, p=sampling_probabilities)
+    idx = numpy.random.choice(
+        len(latitude_values), n, replace=False, p=sampling_probabilities
+    )
 
     return latitude_values[idx], longitude_values[idx]
 
 
 def _ocean_point_area_probabilities(latitude_values: numpy.ndarray) -> numpy.ndarray:
-    point_weights = numpy.cos(numpy.deg2rad(numpy.asarray(latitude_values, dtype=float)))
+    point_weights = numpy.cos(
+        numpy.deg2rad(numpy.asarray(latitude_values, dtype=float))
+    )
     return point_weights / point_weights.sum()
 
 
@@ -455,16 +494,21 @@ def _surface_ocean_point_mask(
     return ~numpy.isnan(variable_values).squeeze()
 
 
-def _surface_ocean_mask_on_grid(surface_ocean_mask: xarray.DataArray, dataset: xarray.Dataset) -> xarray.DataArray:
+def _surface_ocean_mask_on_grid(
+    surface_ocean_mask: xarray.DataArray, dataset: xarray.Dataset
+) -> xarray.DataArray:
     latitude, longitude = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()
     if Dimension.DEPTH.key() in surface_ocean_mask.dims:
-        surface_ocean_mask = surface_ocean_mask.isel({Dimension.DEPTH.key(): 0}, drop=True)
+        surface_ocean_mask = surface_ocean_mask.isel(
+            {Dimension.DEPTH.key(): 0}, drop=True
+        )
     on_grid = surface_ocean_mask.sel(
-        {latitude: dataset[latitude].values, longitude: dataset[longitude].values}, method="nearest"
+        {latitude: dataset[latitude].values, longitude: dataset[longitude].values},
+        method="nearest",
     )
-    return on_grid.assign_coords({latitude: dataset[latitude].values, longitude: dataset[longitude].values}).astype(
-        bool
-    )
+    return on_grid.assign_coords(
+        {latitude: dataset[latitude].values, longitude: dataset[longitude].values}
+    ).astype(bool)
 
 
 def _available_ocean_point_count(
@@ -473,14 +517,20 @@ def _available_ocean_point_count(
     surface_ocean_mask: xarray.DataArray | None = None,
 ) -> int:
     ocean_point_count = int(
-        numpy.count_nonzero(_surface_ocean_point_mask(dataset, variable_name, surface_ocean_mask).values)
+        numpy.count_nonzero(
+            _surface_ocean_point_mask(dataset, variable_name, surface_ocean_mask).values
+        )
     )
     if ocean_point_count == 0:
-        raise ValueError("No ocean points available to initialize lagrangian trajectories.")
+        raise ValueError(
+            "No ocean points available to initialize lagrangian trajectories."
+        )
     return ocean_point_count
 
 
-def euclidean_distance(model_set: xarray.Dataset, reference_set: xarray.Dataset) -> numpy.ndarray:
+def euclidean_distance(
+    model_set: xarray.Dataset, reference_set: xarray.Dataset
+) -> numpy.ndarray:
     model_set["time"] = model_set["time"].dt.floor("D")
     reference_set["time"] = reference_set["time"].dt.floor("D")
     latitude_reference_set_rad = numpy.deg2rad(reference_set["lat"])
@@ -492,7 +542,11 @@ def euclidean_distance(model_set: xarray.Dataset, reference_set: xarray.Dataset)
         longitude_difference - 360 * numpy.sign(longitude_difference),
         longitude_difference,
     )
-    dlongitude = longitude_difference * KILOMETERS_PER_DEGREE * numpy.cos(latitude_reference_set_rad)
+    dlongitude = (
+        longitude_difference
+        * KILOMETERS_PER_DEGREE
+        * numpy.cos(latitude_reference_set_rad)
+    )
 
     distance = numpy.sqrt(dlatitude**2 + dlongitude**2)  # shape: (particle, time)
     distance = distance.mean(axis=0)  # shape: (time,)

@@ -38,7 +38,11 @@ CHANGELOG = """
 
 
 def test_unchanged_releases_have_the_scores_of_the_previous_published_version():
-    assert compatible_versions(CHANGELOG, ["0.5.0", "0.6.0"]) == {"0.5.1": "0.5.0", "0.6.1": "0.6.0", "0.6.2": "0.6.0"}
+    assert compatible_versions(CHANGELOG, ["0.5.0", "0.6.0"]) == {
+        "0.5.1": "0.5.0",
+        "0.6.1": "0.6.0",
+        "0.6.2": "0.6.0",
+    }
 
 
 def test_a_release_that_changes_the_scores_has_no_published_scores_until_they_are_published():

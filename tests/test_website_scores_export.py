@@ -13,14 +13,21 @@ import xarray
 WEBSITE_DIRECTORY = Path(__file__).resolve().parents[1] / "website"
 sys.path.insert(0, str(WEBSITE_DIRECTORY))
 
-from helpers.scores_export import ExportFormat, scores_table, write_scores_exports  # noqa: E402
+from helpers.scores_export import (
+    ExportFormat,
+    scores_table,
+    write_scores_exports,
+)  # noqa: E402
 
 METRIC_TITLES = {
     "rmsd_variables_glorys": "Forecasted variables",
     "rmsd_mld_glorys": "RMSD of Mixed Layer Depth",
 }
 SECTIONS = {
-    "reanalysis": {"depth_metric": "rmsd_variables_glorys", "flat_metrics": ["rmsd_mld_glorys"]},
+    "reanalysis": {
+        "depth_metric": "rmsd_variables_glorys",
+        "flat_metrics": ["rmsd_mld_glorys"],
+    },
 }
 
 
@@ -77,11 +84,15 @@ def _version_bundle() -> dict:
 
 
 def _write(output_directory: Path) -> dict:
-    return write_scores_exports({"0.6.0": _version_bundle()}, METRIC_TITLES, SECTIONS, output_directory)
+    return write_scores_exports(
+        {"0.6.0": _version_bundle()}, METRIC_TITLES, SECTIONS, output_directory
+    )
 
 
 def test_table_has_one_row_per_challenger_metric_depth_variable_and_lead_day():
-    table = scores_table("0.6.0", "global", "high_resolution", _version_bundle(), METRIC_TITLES, SECTIONS)
+    table = scores_table(
+        "0.6.0", "global", "high_resolution", _version_bundle(), METRIC_TITLES, SECTIONS
+    )
 
     assert list(table.columns) == [
         "version",
@@ -105,32 +116,58 @@ def test_table_has_one_row_per_challenger_metric_depth_variable_and_lead_day():
 
 
 def test_one_degree_challengers_are_in_the_one_degree_track():
-    table = scores_table("0.6.0", "global", "one_degree", _version_bundle(), METRIC_TITLES, SECTIONS)
+    table = scores_table(
+        "0.6.0", "global", "one_degree", _version_bundle(), METRIC_TITLES, SECTIONS
+    )
 
     assert set(table["challenger"]) == {"glonet_1_degree"}
 
 
 @pytest.mark.parametrize("export_format", [ExportFormat.CSV, ExportFormat.PARQUET])
-def test_flat_formats_expose_the_same_scores_for_each_version_region_and_track(tmp_path, export_format):
+def test_flat_formats_expose_the_same_scores_for_each_version_region_and_track(
+    tmp_path, export_format
+):
     _write(tmp_path)
-    expected = scores_table("0.6.0", "global", "one_degree", _version_bundle(), METRIC_TITLES, SECTIONS)
+    expected = scores_table(
+        "0.6.0", "global", "one_degree", _version_bundle(), METRIC_TITLES, SECTIONS
+    )
 
     path = tmp_path / "0.6.0" / "global" / f"one_degree.{export_format.value}"
     opened = {
-        ExportFormat.CSV: lambda: pandas.read_csv(path, keep_default_na=False, na_values=[""]),
+        ExportFormat.CSV: lambda: pandas.read_csv(
+            path, keep_default_na=False, na_values=[""]
+        ),
         ExportFormat.PARQUET: lambda: pandas.read_parquet(path),
     }[export_format]()
 
-    pandas.testing.assert_frame_equal(opened.fillna(""), expected.fillna(""), check_dtype=False)
+    pandas.testing.assert_frame_equal(
+        opened.fillna(""), expected.fillna(""), check_dtype=False
+    )
 
 
 def test_zarr_is_a_multi_dimensional_dataset_of_scores(tmp_path):
     _write(tmp_path)
 
-    dataset = xarray.open_zarr(tmp_path / "0.6.0" / "global" / "high_resolution.zarr", consolidated=True)
+    dataset = xarray.open_zarr(
+        tmp_path / "0.6.0" / "global" / "high_resolution.zarr", consolidated=True
+    )
 
-    assert set(dataset.dims) == {"challenger", "comparison", "metric", "depth", "variable", "lead_day"}
-    assert dataset["value"].dims == ("challenger", "comparison", "metric", "depth", "variable", "lead_day")
+    assert set(dataset.dims) == {
+        "challenger",
+        "comparison",
+        "metric",
+        "depth",
+        "variable",
+        "lead_day",
+    }
+    assert dataset["value"].dims == (
+        "challenger",
+        "comparison",
+        "metric",
+        "depth",
+        "variable",
+        "lead_day",
+    )
     surface_temperature = dataset["value"].sel(
         challenger="glonet",
         comparison="reanalysis",
@@ -141,13 +178,19 @@ def test_zarr_is_a_multi_dimensional_dataset_of_scores(tmp_path):
     assert surface_temperature.values.tolist()[:2] == [0.5, 1.0]
     assert (
         dataset["unit"].sel(
-            comparison="reanalysis", metric="Forecasted variables", depth="Surface", variable="temperature"
+            comparison="reanalysis",
+            metric="Forecasted variables",
+            depth="Surface",
+            variable="temperature",
         )
         == "°C"
     )
     assert (
         dataset["standard_name"].sel(
-            comparison="reanalysis", metric="RMSD of Mixed Layer Depth", depth="", variable="mixed layer depth"
+            comparison="reanalysis",
+            metric="RMSD of Mixed Layer Depth",
+            depth="",
+            variable="mixed layer depth",
         )
         == "ocean_mixed_layer_thickness"
     )

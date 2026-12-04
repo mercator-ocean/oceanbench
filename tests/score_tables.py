@@ -35,7 +35,14 @@ def gridded_table() -> pandas.DataFrame:
 def class4_table() -> pandas.DataFrame:
     results = pandas.DataFrame(
         [
-            (variable, depth_bin, lead_day, 0.1 + lead_day / 7 + index / 3, 1000 + index, index)
+            (
+                variable,
+                depth_bin,
+                lead_day,
+                0.1 + lead_day / 7 + index / 3,
+                1000 + index,
+                index,
+            )
             for index, (variable, depth_bin) in enumerate(
                 [
                     ("sea_water_potential_temperature", "surface"),
@@ -52,7 +59,9 @@ def class4_table() -> pandas.DataFrame:
 
 
 def lagrangian_table() -> pandas.DataFrame:
-    return pandas.DataFrame({LAGRANGIAN_ROW_LABEL: [11.027288, 21.413128]}, index=lead_day_labels(2, 3)).T
+    return pandas.DataFrame(
+        {LAGRANGIAN_ROW_LABEL: [11.027288, 21.413128]}, index=lead_day_labels(2, 3)
+    ).T
 
 
 TABLES = {

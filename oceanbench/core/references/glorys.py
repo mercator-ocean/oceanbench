@@ -16,7 +16,10 @@ from oceanbench.core.reference_depths import (
     with_reference_depth_grid_metadata,
 )
 from oceanbench.core.remote_http import open_field_multizarr, open_field_zarr
-from oceanbench.core.weekly_stage import maybe_stage_weekly_dataset, prepare_reference_week_dataset
+from oceanbench.core.weekly_stage import (
+    maybe_stage_weekly_dataset,
+    prepare_reference_week_dataset,
+)
 
 logger = logging.getLogger("copernicusmarine")
 logger.setLevel(level=logging.WARNING)
@@ -67,7 +70,9 @@ def _glorys_reanalysis_dataset_1_4(challenger_dataset: Dataset) -> Dataset:
     )
 
 
-def _glorys_1_12_path(first_day_datetime, days_count: int, target_depths: numpy.ndarray) -> Dataset:
+def _glorys_1_12_path(
+    first_day_datetime, days_count: int, target_depths: numpy.ndarray
+) -> Dataset:
     first_day = pandas.Timestamp(first_day_datetime).to_pydatetime()
     dataset = copernicusmarine.open_dataset(
         dataset_id="cmems_mod_glo_phy_my_0.083deg_P1D-m",
@@ -79,7 +84,9 @@ def _glorys_1_12_path(first_day_datetime, days_count: int, target_depths: numpy.
             StandardVariable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.value,
         ],
         start_datetime=first_day.strftime("%Y-%m-%dT00:00:00"),
-        end_datetime=(first_day + pandas.Timedelta(days=days_count - 1)).strftime("%Y-%m-%dT00:00:00"),
+        end_datetime=(first_day + pandas.Timedelta(days=days_count - 1)).strftime(
+            "%Y-%m-%dT00:00:00"
+        ),
         # Opened without dask: with dask chunks, the toolbox builds the graph of the whole archive (3.7 million
         # tasks per variable) for every week opened. The week selected below is chunked alone.
         chunk_size_limit=0,
@@ -95,7 +102,11 @@ def _prepare_glorys_1_12_week_dataset(
 ) -> Dataset:
     return with_reference_depth_grid_metadata(
         prepare_reference_week_dataset(
-            _glorys_1_12_path(first_day_datetime, days_count=lead_days_count, target_depths=target_depths),
+            _glorys_1_12_path(
+                first_day_datetime,
+                days_count=lead_days_count,
+                target_depths=target_depths,
+            ),
             lead_days_count=lead_days_count,
             operation_name="GLORYS twelfth-degree dataset open",
         ),
@@ -113,7 +124,9 @@ def _glorys_reanalysis_dataset_1_12(challenger_dataset: Dataset) -> Dataset:
     def open_remote_dataset() -> Dataset:
         datasets = []
         for first_day_datetime in first_day_datetimes:
-            dataset = _prepare_glorys_1_12_week_dataset(first_day_datetime, lead_days_count, target_depths)
+            dataset = _prepare_glorys_1_12_week_dataset(
+                first_day_datetime, lead_days_count, target_depths
+            )
             datasets.append(dataset)
 
         return concat(datasets, dim=Dimension.FIRST_DAY_DATETIME.key()).assign_coords(
@@ -203,4 +216,6 @@ def open_glorys_twelfth_degree_reanalysis(first_day: str, last_day: str) -> Data
 
 
 def glorys_reanalysis() -> Dataset:
-    return open_glorys_twelfth_degree_reanalysis(BENCHMARK_FIRST_DAY, BENCHMARK_LAST_DAY)
+    return open_glorys_twelfth_degree_reanalysis(
+        BENCHMARK_FIRST_DAY, BENCHMARK_LAST_DAY
+    )

@@ -10,7 +10,9 @@ import pandas
 import xarray
 
 from oceanbench.core import runtime_configuration
-from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
+from oceanbench.core.climate_forecast_standard_names import (
+    rename_dataset_with_standard_names,
+)
 from oceanbench.core.dataset_utils import (
     DEPTH_BINS_DEFAULT,
     DEPTH_BIN_DISPLAY_ORDER,
@@ -34,7 +36,9 @@ REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT = -0.1148
 VELOCITY_TARGET_DEPTH_METERS = 15.0
 OBSERVATION_COUNT_COLUMN = "Observations"
 MISSING_COUNT_COLUMN = "Missing"
-_CLASS4_OBSERVATIONS_CACHE: dict[tuple[int, int], tuple[pandas.DataFrame, numpy.ndarray, str]] = {}
+_CLASS4_OBSERVATIONS_CACHE: dict[
+    tuple[int, int], tuple[pandas.DataFrame, numpy.ndarray, str]
+] = {}
 
 
 class Class4PopulationLayers(NamedTuple):
@@ -68,7 +72,9 @@ def _interpolate_observations_to_target_depth(
 ) -> pandas.DataFrame:
     if observations_dataframe.empty:
         return observations_dataframe
-    filtered_observations_dataframe = observations_dataframe.dropna(subset=["observation_value", Dimension.DEPTH.key()])
+    filtered_observations_dataframe = observations_dataframe.dropna(
+        subset=["observation_value", Dimension.DEPTH.key()]
+    )
     if filtered_observations_dataframe.empty:
         return filtered_observations_dataframe
     time_key = Dimension.TIME.key()
@@ -86,7 +92,11 @@ def _interpolate_observations_to_target_depth(
         "lead_day",
     ]
 
-    group_numbers = filtered_observations_dataframe.groupby(group_keys, sort=False).ngroup().to_numpy()
+    group_numbers = (
+        filtered_observations_dataframe.groupby(group_keys, sort=False)
+        .ngroup()
+        .to_numpy()
+    )
     in_group = group_numbers >= 0
     rows = filtered_observations_dataframe.loc[in_group]
     group_numbers = group_numbers[in_group].astype(numpy.int64)
@@ -96,17 +106,31 @@ def _interpolate_observations_to_target_depth(
     depths = rows[depth_key].to_numpy(dtype=float)
     values = rows["observation_value"].to_numpy(dtype=float)
     below_depth = numpy.full(groups_count, -numpy.inf)
-    numpy.maximum.at(below_depth, group_numbers[depths <= target_depth], depths[depths <= target_depth])
+    numpy.maximum.at(
+        below_depth,
+        group_numbers[depths <= target_depth],
+        depths[depths <= target_depth],
+    )
     above_depth = numpy.full(groups_count, numpy.inf)
-    numpy.minimum.at(above_depth, group_numbers[depths >= target_depth], depths[depths >= target_depth])
+    numpy.minimum.at(
+        above_depth,
+        group_numbers[depths >= target_depth],
+        depths[depths >= target_depth],
+    )
     bracketed = numpy.isfinite(below_depth) & numpy.isfinite(above_depth)
-    below_value = _group_mean_at_depth(group_numbers, depths, values, below_depth, groups_count)
-    above_value = _group_mean_at_depth(group_numbers, depths, values, above_depth, groups_count)
+    below_value = _group_mean_at_depth(
+        group_numbers, depths, values, below_depth, groups_count
+    )
+    above_value = _group_mean_at_depth(
+        group_numbers, depths, values, above_depth, groups_count
+    )
     with numpy.errstate(divide="ignore", invalid="ignore"):
         interpolated_value = numpy.where(
             numpy.isclose(below_depth, above_depth),
             below_value,
-            below_value + ((target_depth - below_depth) / (above_depth - below_depth)) * (above_value - below_value),
+            below_value
+            + ((target_depth - below_depth) / (above_depth - below_depth))
+            * (above_value - below_value),
         )
     first_rows = numpy.unique(group_numbers, return_index=True)[1]
     kept_groups = numpy.flatnonzero(bracketed)
@@ -118,7 +142,9 @@ def _interpolate_observations_to_target_depth(
     return result[target_columns]
 
 
-def _group_mean_at_depth(group_numbers, depths, values, group_depths, groups_count) -> numpy.ndarray:
+def _group_mean_at_depth(
+    group_numbers, depths, values, group_depths, groups_count
+) -> numpy.ndarray:
     """Per group, the mean of the values at the depth ``group_depths`` of the group, summed in row order."""
     at_depth = depths == group_depths[group_numbers]
     sums = numpy.zeros(groups_count)
@@ -148,17 +174,27 @@ def _prepared_class4_observations(
     depth_key = Dimension.DEPTH.key()
     observation_dimension_key = observations_dataset[time_key].dims[0]
 
-    base_subset = observations_dataset[[time_key, latitude_key, longitude_key, first_day_key, depth_key]].rename(
-        {first_day_key: "first_day"}
-    )
-    lead_day = ((base_subset[time_key] - base_subset["first_day"]) / numpy.timedelta64(1, "D")).astype("int64")
+    base_subset = observations_dataset[
+        [time_key, latitude_key, longitude_key, first_day_key, depth_key]
+    ].rename({first_day_key: "first_day"})
+    lead_day = (
+        (base_subset[time_key] - base_subset["first_day"]) / numpy.timedelta64(1, "D")
+    ).astype("int64")
     base_subset = base_subset.assign(lead_day=lead_day)
-    valid_observation_mask = ((base_subset["lead_day"] >= 0) & (base_subset["lead_day"] < lead_days_count)).compute()
+    valid_observation_mask = (
+        (base_subset["lead_day"] >= 0) & (base_subset["lead_day"] < lead_days_count)
+    ).compute()
     selected_observation_indices = numpy.flatnonzero(valid_observation_mask.values)
-    base_subset = base_subset.isel({observation_dimension_key: selected_observation_indices})
+    base_subset = base_subset.isel(
+        {observation_dimension_key: selected_observation_indices}
+    )
     base_dataframe = base_subset.compute().to_dataframe().reset_index()
-    base_dataframe = base_dataframe.drop(columns=[observation_dimension_key], errors="ignore")
-    base_dataframe = base_dataframe[[time_key, latitude_key, longitude_key, "first_day", depth_key, "lead_day"]]
+    base_dataframe = base_dataframe.drop(
+        columns=[observation_dimension_key], errors="ignore"
+    )
+    base_dataframe = base_dataframe[
+        [time_key, latitude_key, longitude_key, "first_day", depth_key, "lead_day"]
+    ]
     context = (base_dataframe, selected_observation_indices, observation_dimension_key)
     _CLASS4_OBSERVATIONS_CACHE[cache_key] = context
     return context
@@ -183,10 +219,22 @@ def _create_observations_dataframe(
         .values
     )
     valid_observation_mask = ~numpy.isnan(observation_values)
-    observations_dataframe = base_observations_dataframe.loc[valid_observation_mask].copy()
-    observations_dataframe["observation_value"] = observation_values[valid_observation_mask]
+    observations_dataframe = base_observations_dataframe.loc[
+        valid_observation_mask
+    ].copy()
+    observations_dataframe["observation_value"] = observation_values[
+        valid_observation_mask
+    ]
     observations_dataframe = observations_dataframe[
-        ["observation_value", time_key, latitude_key, longitude_key, "first_day", depth_key, "lead_day"]
+        [
+            "observation_value",
+            time_key,
+            latitude_key,
+            longitude_key,
+            "first_day",
+            depth_key,
+            "lead_day",
+        ]
     ]
 
     if standard_variable_key in (
@@ -206,7 +254,9 @@ def _create_observations_dataframe(
         observations_dataframe["depth_bin"] = "surface"
         return observations_dataframe
     if standard_variable_key == Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key():
-        observations_dataframe["depth_bin"] = _assign_temperature_depth_bins(observations_dataframe[depth_key].values)
+        observations_dataframe["depth_bin"] = _assign_temperature_depth_bins(
+            observations_dataframe[depth_key].values
+        )
     else:
         observations_dataframe["depth_bin"] = _assign_depth_bins(
             observations_dataframe[depth_key].values,
@@ -221,11 +271,13 @@ def create_class4_observations_dataframe(
     standard_variable_key: str,
     lead_days_count: int,
 ) -> pandas.DataFrame:
-    base_observations_dataframe, selected_observation_indices, observation_dimension_key = (
-        _prepared_class4_observations(
-            observations_dataset,
-            lead_days_count,
-        )
+    (
+        base_observations_dataframe,
+        selected_observation_indices,
+        observation_dimension_key,
+    ) = _prepared_class4_observations(
+        observations_dataset,
+        lead_days_count,
     )
     return _create_observations_dataframe(
         base_observations_dataframe,
@@ -243,14 +295,22 @@ def _convert_forecast_ssh_to_sla(
 ) -> xarray.DataArray:
     if variable_key != Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key():
         return model_variable
-    model_dataset = rename_dataset_with_standard_names(model_variable.to_dataset(name=variable_key))
+    model_dataset = rename_dataset_with_standard_names(
+        model_variable.to_dataset(name=variable_key)
+    )
     model_variable = model_dataset[variable_key]
-    resolution = get_dataset_resolution(model_variable.to_dataset(name="__resolution__"))
+    resolution = get_dataset_resolution(
+        model_variable.to_dataset(name="__resolution__")
+    )
     mean_dynamic_topography = _mean_dynamic_topography_on_challenger_grid(
         load_mean_dynamic_topography(resolution),
         model_variable,
     )
-    return model_variable - mean_dynamic_topography - REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT
+    return (
+        model_variable
+        - mean_dynamic_topography
+        - REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT
+    )
 
 
 def _mean_dynamic_topography_on_challenger_grid(
@@ -261,10 +321,16 @@ def _mean_dynamic_topography_on_challenger_grid(
         challenger_values = model_variable[coordinate_name].values
         mean_dynamic_topography_values = mean_dynamic_topography[coordinate_name].values
         nearest_indexes = pandas.Index(mean_dynamic_topography_values).get_indexer(
-            challenger_values, method="nearest", tolerance=SPATIAL_COORDINATE_ALIGNMENT_ATOL
+            challenger_values,
+            method="nearest",
+            tolerance=SPATIAL_COORDINATE_ALIGNMENT_ATOL,
         )
-        is_inside = (challenger_values > mean_dynamic_topography_values.min() - SPATIAL_COORDINATE_ALIGNMENT_ATOL) & (
-            challenger_values < mean_dynamic_topography_values.max() + SPATIAL_COORDINATE_ALIGNMENT_ATOL
+        is_inside = (
+            challenger_values
+            > mean_dynamic_topography_values.min() - SPATIAL_COORDINATE_ALIGNMENT_ATOL
+        ) & (
+            challenger_values
+            < mean_dynamic_topography_values.max() + SPATIAL_COORDINATE_ALIGNMENT_ATOL
         )
         if (nearest_indexes[is_inside] < 0).any():
             raise ValueError(
@@ -273,7 +339,9 @@ def _mean_dynamic_topography_on_challenger_grid(
             )
         challenger_coordinate = {coordinate_name: model_variable[coordinate_name]}
         mean_dynamic_topography = mean_dynamic_topography.reindex(
-            challenger_coordinate, method="nearest", tolerance=SPATIAL_COORDINATE_ALIGNMENT_ATOL
+            challenger_coordinate,
+            method="nearest",
+            tolerance=SPATIAL_COORDINATE_ALIGNMENT_ATOL,
         ).assign_coords(challenger_coordinate)
     return mean_dynamic_topography
 
@@ -310,7 +378,9 @@ def _interpolate_vertically_bracket(
     sorted_depths = model_depths[sort_order]
     sorted_profiles = profiles[sort_order, :]
 
-    lower_indices, upper_indices = _bracketing_level_indices(sorted_depths, target_depths)
+    lower_indices, upper_indices = _bracketing_level_indices(
+        sorted_depths, target_depths
+    )
 
     observation_indices = numpy.arange(observation_count)
     lower_values = sorted_profiles[lower_indices, observation_indices]
@@ -373,9 +443,13 @@ def _horizontally_interpolated_profiles(
     observation_longitudes = observation_group[longitude_key].values
     grid_longitudes = time_slice[longitude_key].values
     first_longitude, last_longitude = grid_longitudes[0], grid_longitudes[-1]
-    is_on_grid = (observation_longitudes >= first_longitude) & (observation_longitudes <= last_longitude)
+    is_on_grid = (observation_longitudes >= first_longitude) & (
+        observation_longitudes <= last_longitude
+    )
     if not is_global_longitude_grid(grid_longitudes) or is_on_grid.all():
-        return _linearly_interpolated_profiles(time_slice, observation_latitudes, observation_longitudes)
+        return _linearly_interpolated_profiles(
+            time_slice, observation_latitudes, observation_longitudes
+        )
 
     wrapped_longitudes = numpy.where(
         is_on_grid,
@@ -387,9 +461,13 @@ def _horizontally_interpolated_profiles(
         {longitude_key: [last_longitude, first_longitude + 360]}
     )
     profile_shape = [
-        time_slice.sizes[dimension] for dimension in time_slice.dims if dimension not in (latitude_key, longitude_key)
+        time_slice.sizes[dimension]
+        for dimension in time_slice.dims
+        if dimension not in (latitude_key, longitude_key)
     ]
-    interpolated_profiles = numpy.full(profile_shape + [len(observation_group)], numpy.nan)
+    interpolated_profiles = numpy.full(
+        profile_shape + [len(observation_group)], numpy.nan
+    )
     for data, is_selected in ((time_slice, ~is_in_seam), (seam_columns, is_in_seam)):
         if is_selected.any():
             interpolated_profiles[..., is_selected] = _linearly_interpolated_profiles(
@@ -406,7 +484,9 @@ def _interpolated_model_values_for_observation_group(
     model_depths: numpy.ndarray,
 ) -> numpy.ndarray:
     observation_depths = observation_group[Dimension.DEPTH.key()].values
-    horizontally_interpolated = _horizontally_interpolated_profiles(time_slice, observation_group)
+    horizontally_interpolated = _horizontally_interpolated_profiles(
+        time_slice, observation_group
+    )
     return _interpolate_vertically_bracket(
         horizontally_interpolated,
         model_depths,
@@ -436,7 +516,9 @@ def _assign_model_values_for_first_day(
 
     def time_slice_of(lead_day) -> xarray.DataArray:
         if first_day_block is not None:
-            return first_day_block.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]})
+            return first_day_block.isel(
+                {Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]}
+            )
         return model_data.isel(
             {
                 Dimension.FIRST_DAY_DATETIME.key(): first_day_index,
@@ -447,11 +529,15 @@ def _assign_model_values_for_first_day(
     # The next lead days are read while the observations of this one are interpolated: at most
     # CLASS4_PREFETCH_DEPTH + 1 time slices are held, and CLASS4_PREFETCH_DEPTH reads run at a time.
     # Without a read to overlap (the block is in memory, or a single lead day), no thread is started.
-    def assign(time_slice: xarray.DataArray, observation_group: pandas.DataFrame) -> None:
-        model_values[observation_group.index.values] = _interpolated_model_values_for_observation_group(
-            time_slice,
-            observation_group,
-            model_depths,
+    def assign(
+        time_slice: xarray.DataArray, observation_group: pandas.DataFrame
+    ) -> None:
+        model_values[observation_group.index.values] = (
+            _interpolated_model_values_for_observation_group(
+                time_slice,
+                observation_group,
+                model_depths,
+            )
         )
 
     if first_day_block is not None or len(lead_day_groups) <= 1:
@@ -461,11 +547,18 @@ def _assign_model_values_for_first_day(
     prefetch_depth = _class4_prefetch_depth()
     reader = ThreadPoolExecutor(max_workers=prefetch_depth)
     try:
-        pending = [reader.submit(time_slice_of, lead_day) for lead_day, _ in lead_day_groups[:prefetch_depth]]
+        pending = [
+            reader.submit(time_slice_of, lead_day)
+            for lead_day, _ in lead_day_groups[:prefetch_depth]
+        ]
         for group_index, (_, observation_group) in enumerate(lead_day_groups):
             time_slice = pending.pop(0).result()
             if group_index + prefetch_depth < len(lead_day_groups):
-                pending.append(reader.submit(time_slice_of, lead_day_groups[group_index + prefetch_depth][0]))
+                pending.append(
+                    reader.submit(
+                        time_slice_of, lead_day_groups[group_index + prefetch_depth][0]
+                    )
+                )
             assign(time_slice, observation_group)
             del time_slice
     finally:
@@ -492,7 +585,9 @@ def _model_data_down_to_observed_depths(
         return model_data
     # Every bracket index is at most the insertion index of the deepest observation; at least two levels are kept
     # so that the interpolation takes the same path.
-    deepest_needed_index = max(int(numpy.searchsorted(sorted_depths, deepest_observation)), 1)
+    deepest_needed_index = max(
+        int(numpy.searchsorted(sorted_depths, deepest_observation)), 1
+    )
     if deepest_needed_index >= len(sorted_depths) - 1:
         return model_data
     kept_levels = numpy.sort(sort_order[: deepest_needed_index + 1])
@@ -505,15 +600,20 @@ def _interpolate_model_to_observations(
 ) -> numpy.ndarray:
     observations_dataframe = observations_dataframe.reset_index(drop=True)
     model_data = _model_data_down_to_observed_depths(
-        _model_data_with_depth_dimension(model_data), observations_dataframe[Dimension.DEPTH.key()].values
+        _model_data_with_depth_dimension(model_data),
+        observations_dataframe[Dimension.DEPTH.key()].values,
     )
     model_depths = model_data[Dimension.DEPTH.key()].values
     first_days = model_data[Dimension.FIRST_DAY_DATETIME.key()].values
     lead_days = model_data[Dimension.LEAD_DAY_INDEX.key()].values
-    first_day_to_index = {pandas.Timestamp(first_day): index for index, first_day in enumerate(first_days)}
+    first_day_to_index = {
+        pandas.Timestamp(first_day): index for index, first_day in enumerate(first_days)
+    }
     lead_day_to_index = {lead_day: index for index, lead_day in enumerate(lead_days)}
     model_values = numpy.full(len(observations_dataframe), numpy.nan)
-    for first_day, first_day_group in observations_dataframe.groupby("first_day", sort=False):
+    for first_day, first_day_group in observations_dataframe.groupby(
+        "first_day", sort=False
+    ):
         _assign_model_values_for_first_day(
             model_values,
             model_data,
@@ -553,7 +653,9 @@ def class4_population_layers(ocean_mask: xarray.DataArray) -> Class4PopulationLa
     return Class4PopulationLayers(
         depths=sorted_mask[Dimension.DEPTH.key()].values,
         latitude_origin=numpy.float64(sorted_mask[Dimension.LATITUDE.key()].values[0]),
-        longitude_origin=numpy.float64(sorted_mask[Dimension.LONGITUDE.key()].values[0]),
+        longitude_origin=numpy.float64(
+            sorted_mask[Dimension.LONGITUDE.key()].values[0]
+        ),
         coarse_cells_are_wet=_coarse_cells_are_wet(sorted_mask.values.astype(bool)),
     )
 
@@ -566,7 +668,10 @@ def _surrounding_cells(
 ) -> list[tuple[numpy.ndarray, numpy.ndarray]]:
     first_row = numpy.clip(row_below, 0, row_count - 1)
     rows = [first_row, numpy.clip(first_row + 1, 0, row_count - 1)]
-    columns = [numpy.mod(column_left, column_count), numpy.mod(column_left + 1, column_count)]
+    columns = [
+        numpy.mod(column_left, column_count),
+        numpy.mod(column_left + 1, column_count),
+    ]
     return [(row, column) for row in rows for column in columns]
 
 
@@ -587,8 +692,12 @@ def class4_observations_in_shared_population(
 
     _, coarse_row_count, coarse_column_count = layers.coarse_cells_are_wet.shape
     coarse_cells = _surrounding_cells(
-        numpy.floor((latitudes - layers.latitude_origin) / QUARTER_DEGREE_SPACING).astype(numpy.int64),
-        numpy.floor((longitudes - layers.longitude_origin) / QUARTER_DEGREE_SPACING).astype(numpy.int64),
+        numpy.floor(
+            (latitudes - layers.latitude_origin) / QUARTER_DEGREE_SPACING
+        ).astype(numpy.int64),
+        numpy.floor(
+            (longitudes - layers.longitude_origin) / QUARTER_DEGREE_SPACING
+        ).astype(numpy.int64),
         coarse_row_count,
         coarse_column_count,
     )
@@ -597,7 +706,10 @@ def class4_observations_in_shared_population(
         indexed_observations[Dimension.DEPTH.key()].values,
     )
     has_wet_coarse_cells = numpy.logical_and.reduce(
-        [layers.coarse_cells_are_wet[deeper_level, row, column] for row, column in coarse_cells]
+        [
+            layers.coarse_cells_are_wet[deeper_level, row, column]
+            for row, column in coarse_cells
+        ]
     )
     return indexed_observations.loc[has_wet_coarse_cells]
 
@@ -609,7 +721,11 @@ def _compute_rmsd_table(
     eligible_dataframe = dataframe.dropna(subset=["observation_value"])
     grouped = (
         eligible_dataframe.assign(
-            squared_difference=(eligible_dataframe["model_value"] - eligible_dataframe["observation_value"]) ** 2,
+            squared_difference=(
+                eligible_dataframe["model_value"]
+                - eligible_dataframe["observation_value"]
+            )
+            ** 2,
             missing=eligible_dataframe["model_value"].isna(),
         )
         .groupby(["depth_bin", "lead_day"], as_index=False)
@@ -640,8 +756,12 @@ def _observation_variable_depth_label(standard_name: str, depth_bin: str) -> str
     return f"{display_name.capitalize()} ({unit}) [{standard_name}]{{{depth_bin}}}"
 
 
-def format_class4_results(results_dataframe: pandas.DataFrame, lead_days_count: int) -> pandas.DataFrame:
-    scored_pairs = pandas.MultiIndex.from_frame(results_dataframe[["variable", "depth_bin"]].drop_duplicates())
+def format_class4_results(
+    results_dataframe: pandas.DataFrame, lead_days_count: int
+) -> pandas.DataFrame:
+    scored_pairs = pandas.MultiIndex.from_frame(
+        results_dataframe[["variable", "depth_bin"]].drop_duplicates()
+    )
     pivot_table = (
         results_dataframe.pivot_table(
             values="rmsd",
@@ -653,23 +773,36 @@ def format_class4_results(results_dataframe: pandas.DataFrame, lead_days_count: 
         .reset_index()
     )
     first_available_day = results_dataframe["lead_day"].min()
-    observation_counts = results_dataframe[results_dataframe["lead_day"] == first_available_day][
-        ["variable", "depth_bin", "count", "missing"]
-    ]
-    pivot_table = pivot_table.merge(observation_counts, on=["variable", "depth_bin"], how="left")
-    pivot_table["variable_sort"] = pivot_table["variable"].map(VARIABLE_DISPLAY_ORDER).astype(float)
+    observation_counts = results_dataframe[
+        results_dataframe["lead_day"] == first_available_day
+    ][["variable", "depth_bin", "count", "missing"]]
+    pivot_table = pivot_table.merge(
+        observation_counts, on=["variable", "depth_bin"], how="left"
+    )
+    pivot_table["variable_sort"] = (
+        pivot_table["variable"].map(VARIABLE_DISPLAY_ORDER).astype(float)
+    )
     pivot_table["depth_sort"] = pivot_table["depth_bin"].map(DEPTH_BIN_DISPLAY_ORDER)
-    pivot_table = pivot_table.sort_values(["variable_sort", "depth_sort"]).drop(columns=["variable_sort", "depth_sort"])
+    pivot_table = pivot_table.sort_values(["variable_sort", "depth_sort"]).drop(
+        columns=["variable_sort", "depth_sort"]
+    )
     pivot_table["label"] = pivot_table.apply(
-        lambda row: _observation_variable_depth_label(row["variable"], row["depth_bin"]),
+        lambda row: _observation_variable_depth_label(
+            row["variable"], row["depth_bin"]
+        ),
         axis=1,
     )
 
-    lead_columns = [column for column in pivot_table.columns if isinstance(column, (int, numpy.integer))]
+    lead_columns = [
+        column
+        for column in pivot_table.columns
+        if isinstance(column, (int, numpy.integer))
+    ]
     lead_labels = lead_day_labels(1, lead_days_count)
     column_rename = {column: lead_labels[column] for column in lead_columns}
     result = pivot_table.set_index("label")[lead_columns + ["count", "missing"]].rename(
-        columns=column_rename | {"count": OBSERVATION_COUNT_COLUMN, "missing": MISSING_COUNT_COLUMN}
+        columns=column_rename
+        | {"count": OBSERVATION_COUNT_COLUMN, "missing": MISSING_COUNT_COLUMN}
     )
     result.index.name = None
     result.columns.name = None

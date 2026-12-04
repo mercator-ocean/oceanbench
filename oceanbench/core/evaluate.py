@@ -43,7 +43,10 @@ from oceanbench.core.scores import (
     scores_file_name,
     write_scores_file,
 )
-from oceanbench.core.scores_page import scores_page_instructions, uploaded_scores_file_url
+from oceanbench.core.scores_page import (
+    scores_page_instructions,
+    uploaded_scores_file_url,
+)
 
 
 def _parse_variable_environment(
@@ -91,7 +94,9 @@ def read_challenger_python_code(
     challenger_python_code_uri_or_local_path: str,
 ) -> str:
     try:
-        with open(challenger_python_code_uri_or_local_path, "r", encoding="utf8") as file:
+        with open(
+            challenger_python_code_uri_or_local_path, "r", encoding="utf8"
+        ) as file:
             return file.read()
     except Exception:
         with urlopen(challenger_python_code_uri_or_local_path) as response:
@@ -126,7 +131,9 @@ def open_challenger_dataset(
     ``OCEANBENCH_START_DATES`` or ``OCEANBENCH_START_COUNT``, all when neither is set). The challengers of the library
     open only the selected start dates.
     """
-    selection = start_date_selection_from_environment() if selection is None else selection
+    selection = (
+        start_date_selection_from_environment() if selection is None else selection
+    )
     _add_current_directory_to_python_path()
     challenger_namespace: dict = {"__name__": "__main__"}
     with selecting_start_dates(selection):
@@ -176,7 +183,9 @@ def evaluate_challenger(
         output_prefix,
         OceanbenchEnvironmentVariable.OCEANBENCH_OUTPUT_PREFIX,
     )
-    resolved_runtime_configuration = runtime_configuration or runtime_configuration_from_environment()
+    resolved_runtime_configuration = (
+        runtime_configuration or runtime_configuration_from_environment()
+    )
     _evaluate_challenger(
         resolved_challenger_python_code_uri_or_local_path,
         resolved_output_bucket,
@@ -229,15 +238,23 @@ def _metric_result(
             challenger_dataset, region, last_start_date=class4_last_start_date
         )
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
-        return getattr(core_metrics, metric_function_name)(challenger_dataset, region=region, keep_start_tables=True)
-    if keep_lagrangian_start_deviations and metric_function_name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
+        return getattr(core_metrics, metric_function_name)(
+            challenger_dataset, region=region, keep_start_tables=True
+        )
+    if (
+        keep_lagrangian_start_deviations
+        and metric_function_name in LAGRANGIAN_METRIC_FUNCTION_NAMES
+    ):
         return getattr(core_metrics, metric_function_name)(
             challenger_dataset,
             region=region,
             keep_start_deviations=True,
             surface_ocean_mask=lagrangian_seeding_mask,
         )
-    return getattr(metrics, metric_function_name)(challenger_dataset, region=region), None
+    return (
+        getattr(metrics, metric_function_name)(challenger_dataset, region=region),
+        None,
+    )
 
 
 def _printed(metric_function_name: str, result: tuple) -> tuple:
@@ -309,14 +326,18 @@ def evaluate_metrics(
         gridded_start_scores={
             name: result[1]
             for name, result in results.items()
-            if name in GRIDDED_METRIC_FUNCTION_NAMES and len(result) > 1 and result[1] is not None
+            if name in GRIDDED_METRIC_FUNCTION_NAMES
+            and len(result) > 1
+            and result[1] is not None
         },
         class4_sums=class4_result[1],
         class4_swot_sums=class4_result[2],
         lagrangian_start_deviations={
             name: result[1]
             for name, result in results.items()
-            if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and len(result) > 1 and result[1] is not None
+            if name in LAGRANGIAN_METRIC_FUNCTION_NAMES
+            and len(result) > 1
+            and result[1] is not None
         },
     )
 
@@ -327,14 +348,18 @@ def format_evaluation_timings(timings: dict[str, float], scores_name: str) -> st
     return "\n".join(lines)
 
 
-def _upload_scores_document(document: dict, output_file_name: str, output_bucket: str, output_name: str) -> None:
+def _upload_scores_document(
+    document: dict, output_file_name: str, output_bucket: str, output_name: str
+) -> None:
     with TemporaryDirectory() as temporary_directory:
         temporary_file_name = str(Path(temporary_directory) / output_file_name)
         write_scores_file(document, temporary_file_name)
         _upload_scores_file(temporary_file_name, output_bucket, output_name)
 
 
-def _upload_scores_file(scores_file_name: str, output_bucket: str, output_name: str) -> None:
+def _upload_scores_file(
+    scores_file_name: str, output_bucket: str, output_name: str
+) -> None:
     s3_client().upload_file(
         scores_file_name,
         output_bucket,
@@ -353,7 +378,9 @@ def _evaluate_challenger(
     set_runtime_configuration(runtime_configuration)
     evaluation_start = perf_counter()
     timings: dict[str, float] = {}
-    challenger_python_code = read_challenger_python_code(challenger_python_code_uri_or_local_path)
+    challenger_python_code = read_challenger_python_code(
+        challenger_python_code_uri_or_local_path
+    )
     challenger_dataset = _timed_step(
         timings,
         "open_challenger_dataset",
@@ -365,13 +392,22 @@ def _evaluate_challenger(
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
     output_file_name = scores_file_name(challenger_name, region)
     document = scores_document(
-        challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings
+        challenger_name,
+        challenger_python_code,
+        challenger_dataset,
+        region,
+        results.tables,
+        timings,
     )
-    output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
+    output_name = (
+        f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
+    )
     if output_bucket:
         _upload_scores_document(document, output_file_name, output_bucket, output_name)
     else:
         write_scores_file(document, output_file_name)
     print(format_evaluation_timings(timings, output_name))
-    uploaded_url = uploaded_scores_file_url(output_bucket, output_name) if output_bucket else None
+    uploaded_url = (
+        uploaded_scores_file_url(output_bucket, output_name) if output_bucket else None
+    )
     print(scores_page_instructions(output_file_name, uploaded_url))

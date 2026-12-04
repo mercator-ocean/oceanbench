@@ -29,9 +29,13 @@ class StartDateSelection:
         if self.dates and self.count is not None:
             raise ValueError("Select start dates or a start date count, not both")
         if self.count is not None and self.count < 1:
-            raise ValueError(f"The start date count must be at least 1, not {self.count}")
+            raise ValueError(
+                f"The start date count must be at least 1, not {self.count}"
+            )
         if len(set(self.dates)) != len(self.dates):
-            raise ValueError(f"The selected start dates repeat a date: {[day.isoformat() for day in self.dates]}")
+            raise ValueError(
+                f"The selected start dates repeat a date: {[day.isoformat() for day in self.dates]}"
+            )
 
     def is_empty(self) -> bool:
         return not self.dates and self.count is None
@@ -40,19 +44,27 @@ class StartDateSelection:
 def parse_start_dates(text: str) -> tuple[date, ...]:
     """Comma separated ISO dates, such as ``2023-01-04,2023-01-11``."""
     try:
-        return tuple(date.fromisoformat(part.strip()) for part in text.split(",") if part.strip())
+        return tuple(
+            date.fromisoformat(part.strip()) for part in text.split(",") if part.strip()
+        )
     except ValueError as error:
-        raise ValueError(f"Start dates must be ISO dates separated by commas, not {text!r}: {error}") from error
+        raise ValueError(
+            f"Start dates must be ISO dates separated by commas, not {text!r}: {error}"
+        ) from error
 
 
-def start_date_selection(dates_text: str = "", count_text: str = "") -> StartDateSelection:
+def start_date_selection(
+    dates_text: str = "", count_text: str = ""
+) -> StartDateSelection:
     return StartDateSelection(
         dates=parse_start_dates(dates_text),
         count=parse_integer("OCEANBENCH_START_COUNT", count_text, None),
     )
 
 
-_current_selection: ContextVar[StartDateSelection] = ContextVar("start_date_selection", default=StartDateSelection())
+_current_selection: ContextVar[StartDateSelection] = ContextVar(
+    "start_date_selection", default=StartDateSelection()
+)
 
 
 @contextlib.contextmanager
@@ -78,14 +90,17 @@ def selected_first_day_datetimes(first_day_datetimes: list[datetime]) -> list[da
     return [by_date[day] for day in selection.dates]
 
 
-def select_start_dates(dataset: xarray.Dataset, selection: StartDateSelection) -> xarray.Dataset:
+def select_start_dates(
+    dataset: xarray.Dataset, selection: StartDateSelection
+) -> xarray.Dataset:
     start_date_dimension = Dimension.FIRST_DAY_DATETIME.key()
     if selection.count is not None:
         return dataset.isel({start_date_dimension: slice(0, selection.count)})
     if not selection.dates:
         return dataset
     available = {
-        pandas.Timestamp(value).date(): position for position, value in enumerate(dataset[start_date_dimension].values)
+        pandas.Timestamp(value).date(): position
+        for position, value in enumerate(dataset[start_date_dimension].values)
     }
     missing = [day.isoformat() for day in selection.dates if day not in available]
     if missing:

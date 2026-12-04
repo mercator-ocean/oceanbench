@@ -19,7 +19,9 @@ import zarr
 from aiohttp import web
 
 import oceanbench.core.runtime_configuration as runtime_configuration
-from oceanbench.core.challenger_datasets import _open_multizarr_forecasts_as_challenger_dataset
+from oceanbench.core.challenger_datasets import (
+    _open_multizarr_forecasts_as_challenger_dataset,
+)
 from oceanbench.core.remote_http import RetryingHTTPFileSystem, remote_zarr_store
 from oceanbench.core.runtime_configuration import RuntimeConfiguration
 
@@ -57,7 +59,9 @@ class _FaultyZarrServer:
         request.transport.abort()
         return web.Response()
 
-    async def _serve_truncated(self, request: web.Request, body: bytes) -> web.StreamResponse:
+    async def _serve_truncated(
+        self, request: web.Request, body: bytes
+    ) -> web.StreamResponse:
         response = web.StreamResponse(headers={"Content-Length": str(len(body))})
         await response.prepare(request)
         await response.write(body[: len(body) // 2])
@@ -115,9 +119,13 @@ def faulty_server(tmp_path, monkeypatch):
     )
     (served_directory / "forecast.zarr" / ABSENT_CHUNK_KEY).unlink()
     monkeypatch.setattr(
-        runtime_configuration, "_runtime_configuration", RuntimeConfiguration(remote_retries=ATTEMPTS_COUNT)
+        runtime_configuration,
+        "_runtime_configuration",
+        RuntimeConfiguration(remote_retries=ATTEMPTS_COUNT),
     )
-    monkeypatch.setattr("oceanbench.core.remote_http._retry_backoff_seconds", lambda _attempt: 0)
+    monkeypatch.setattr(
+        "oceanbench.core.remote_http._retry_backoff_seconds", lambda _attempt: 0
+    )
     server = _FaultyZarrServer(served_directory / "forecast.zarr")
     server.start()
     yield server
@@ -137,10 +145,15 @@ def _inject_one_fault_per_kind(server: _FaultyZarrServer) -> None:
 def test_injected_faults_are_retried_and_values_match_the_source(faulty_server) -> None:
     _inject_one_fault_per_kind(faulty_server)
 
-    values = xarray.open_zarr(remote_zarr_store(faulty_server.url), chunks={}).zos.values
+    values = xarray.open_zarr(
+        remote_zarr_store(faulty_server.url), chunks={}
+    ).zos.values
 
     numpy.testing.assert_array_equal(values, _expected_values())
-    assert {key: faulty_server.request_counts[key] for key in (*INJECTED_FAULTS, ABSENT_CHUNK_KEY)} == {
+    assert {
+        key: faulty_server.request_counts[key]
+        for key in (*INJECTED_FAULTS, ABSENT_CHUNK_KEY)
+    } == {
         **{key: 2 for key in INJECTED_FAULTS},
         ABSENT_CHUNK_KEY: 1,
     }
@@ -154,7 +167,9 @@ def test_stage_build_with_faults_mid_write_matches_the_source_and_leaves_no_temp
         runtime_configuration,
         "_runtime_configuration",
         RuntimeConfiguration(
-            staged_components=("challenger",), stage_directory=str(stage_directory), remote_retries=ATTEMPTS_COUNT
+            staged_components=("challenger",),
+            stage_directory=str(stage_directory),
+            remote_retries=ATTEMPTS_COUNT,
         ),
     )
     _inject_one_fault_per_kind(faulty_server)
@@ -162,24 +177,34 @@ def test_stage_build_with_faults_mid_write_matches_the_source_and_leaves_no_temp
     def _forecast_dataset_path(_start_datetime: datetime) -> str:
         return faulty_server.url
 
-    staged = _open_multizarr_forecasts_as_challenger_dataset(_forecast_dataset_path, first_day_datetimes=[FIRST_DAY])
+    staged = _open_multizarr_forecasts_as_challenger_dataset(
+        _forecast_dataset_path, first_day_datetimes=[FIRST_DAY]
+    )
 
     numpy.testing.assert_array_equal(staged.zos.values[0], _expected_values())
     assert faulty_server.request_counts[TRUNCATED_CHUNK_KEY] == 2
     stage_week_directory = stage_directory / "challenger-forecast-10d"
-    assert sorted(path.name for path in stage_week_directory.iterdir()) == ["20240103.zarr"]
+    assert sorted(path.name for path in stage_week_directory.iterdir()) == [
+        "20240103.zarr"
+    ]
 
 
 def _read_chunk_in_worker(pickled_store: bytes) -> list[float]:
-    return zarr.open_array(pickle.loads(pickled_store), mode="r", path="zos")[1].tolist()
+    return zarr.open_array(pickle.loads(pickled_store), mode="r", path="zos")[
+        1
+    ].tolist()
 
 
-def test_remote_store_pickles_into_a_spawned_worker_with_its_retrying_file_system(faulty_server) -> None:
+def test_remote_store_pickles_into_a_spawned_worker_with_its_retrying_file_system(
+    faulty_server,
+) -> None:
     store = remote_zarr_store(faulty_server.url)
     assert type(store.fs) is RetryingHTTPFileSystem
     assert pickle.loads(pickle.dumps(store.fs)) is store.fs
 
-    with ProcessPoolExecutor(max_workers=1, mp_context=get_context("spawn")) as executor:
+    with ProcessPoolExecutor(
+        max_workers=1, mp_context=get_context("spawn")
+    ) as executor:
         values = executor.submit(_read_chunk_in_worker, pickle.dumps(store)).result()
 
     numpy.testing.assert_array_equal(values, _source_dataset().zos.values[1])

@@ -27,7 +27,11 @@ def constraints(lock_path: Path) -> list[str]:
 
 
 def main() -> None:
-    lock_path = Path(sys.argv[1]) if len(sys.argv) > 1 else Path(__file__).resolve().parent.parent / "poetry.lock"
+    lock_path = (
+        Path(sys.argv[1])
+        if len(sys.argv) > 1
+        else Path(__file__).resolve().parent.parent / "poetry.lock"
+    )
     print("\n".join(constraints(lock_path)))
 
 

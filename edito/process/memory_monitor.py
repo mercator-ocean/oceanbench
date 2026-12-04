@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 """Memory of the job from its cgroup, sampled by a background thread to a CSV file, with the peaks of the job and
-of the current stage. The CSV file is never printed: the log gets a line per minute and a summary."""
+of the current stage. The CSV file is never printed: the log gets a line per minute and a summary.
+"""
 
 import threading
 import time
@@ -14,7 +15,9 @@ from pathlib import Path
 CGROUP_DIRECTORY = Path("/sys/fs/cgroup")
 SAMPLE_SECONDS = 5.0
 SAMPLES_PER_LOG_LINE = 12
-CSV_HEADER = "epoch,current_bytes,anon_bytes,events_high,events_max,events_oom,events_oom_kill\n"
+CSV_HEADER = (
+    "epoch,current_bytes,anon_bytes,events_high,events_max,events_oom,events_oom_kill\n"
+)
 
 
 def gigabytes(byte_count: int) -> str:
@@ -29,7 +32,15 @@ class MemorySample:
     events: tuple[int, int, int, int]
 
     def csv_line(self) -> str:
-        return ",".join(map(str, (self.epoch, self.usage_bytes, self.anonymous_bytes, *self.events))) + "\n"
+        return (
+            ",".join(
+                map(
+                    str,
+                    (self.epoch, self.usage_bytes, self.anonymous_bytes, *self.events),
+                )
+            )
+            + "\n"
+        )
 
 
 @dataclass(frozen=True)
@@ -38,14 +49,19 @@ class MemoryPeak:
     anonymous_bytes: int = 0
 
     def with_sample(self, sample: MemorySample) -> "MemoryPeak":
-        return MemoryPeak(max(self.usage_bytes, sample.usage_bytes), max(self.anonymous_bytes, sample.anonymous_bytes))
+        return MemoryPeak(
+            max(self.usage_bytes, sample.usage_bytes),
+            max(self.anonymous_bytes, sample.anonymous_bytes),
+        )
 
     def text(self) -> str:
         return f"anonymous {gigabytes(self.anonymous_bytes)}, with page cache {gigabytes(self.usage_bytes)}"
 
 
 def _first_readable(directory: Path, *names: str) -> Path | None:
-    return next((directory / name for name in names if (directory / name).is_file()), None)
+    return next(
+        (directory / name for name in names if (directory / name).is_file()), None
+    )
 
 
 def _read_integer(path: Path | None) -> int:
@@ -62,7 +78,12 @@ def _statistics(path: Path | None) -> dict[str, int]:
         lines = path.read_text().splitlines()
     except OSError:
         return {}
-    return {name: int(value) for name, value in (line.split()[:2] for line in lines if len(line.split()) >= 2)}
+    return {
+        name: int(value)
+        for name, value in (
+            line.split()[:2] for line in lines if len(line.split()) >= 2
+        )
+    }
 
 
 # Without MEMORY_ALERT_GB, the alert is this fraction of the pod memory limit, or FALLBACK_ALERT_BYTES with no limit.
@@ -72,13 +93,17 @@ FALLBACK_ALERT_BYTES = 20 * 10**9
 
 def memory_limit_bytes(cgroup_directory: Path = CGROUP_DIRECTORY) -> int | None:
     """The memory limit of the cgroup (v2 ``memory.max`` or v1 ``memory.limit_in_bytes``), None when unlimited."""
-    path = _first_readable(cgroup_directory, "memory.max", "memory/memory.limit_in_bytes")
+    path = _first_readable(
+        cgroup_directory, "memory.max", "memory/memory.limit_in_bytes"
+    )
     limit = _read_integer(path)
     # v2 writes "max" when unlimited (read as 0 here); v1 writes a huge number near 2**63.
     return limit if 0 < limit < 2**60 else None
 
 
-def alert_bytes(alert_gigabytes: float, cgroup_directory: Path = CGROUP_DIRECTORY) -> int:
+def alert_bytes(
+    alert_gigabytes: float, cgroup_directory: Path = CGROUP_DIRECTORY
+) -> int:
     """The memory alert: ``alert_gigabytes`` when set, else ``ALERT_FRACTION_OF_LIMIT`` of the pod limit."""
     if alert_gigabytes > 0:
         return int(alert_gigabytes * 1e9)
@@ -88,16 +113,28 @@ def alert_bytes(alert_gigabytes: float, cgroup_directory: Path = CGROUP_DIRECTOR
 
 def read_sample(cgroup_directory: Path = CGROUP_DIRECTORY) -> MemorySample:
     """Memory in use (with page cache) and anonymous memory of the cgroup, v2 or v1; 0 when not exposed."""
-    usage = _read_integer(_first_readable(cgroup_directory, "memory.current", "memory/memory.usage_in_bytes"))
-    statistics = _statistics(_first_readable(cgroup_directory, "memory.stat", "memory/memory.stat"))
-    anonymous = statistics.get("anon", statistics.get("total_rss", statistics.get("rss", 0)))
+    usage = _read_integer(
+        _first_readable(
+            cgroup_directory, "memory.current", "memory/memory.usage_in_bytes"
+        )
+    )
+    statistics = _statistics(
+        _first_readable(cgroup_directory, "memory.stat", "memory/memory.stat")
+    )
+    anonymous = statistics.get(
+        "anon", statistics.get("total_rss", statistics.get("rss", 0))
+    )
     events = _statistics(_first_readable(cgroup_directory, "memory.events"))
-    event_counts = tuple(events.get(name, -1) for name in ("high", "max", "oom", "oom_kill"))
+    event_counts = tuple(
+        events.get(name, -1) for name in ("high", "max", "oom", "oom_kill")
+    )
     return MemorySample(int(time.time()), usage, anonymous, event_counts)
 
 
 def kernel_peak_bytes(cgroup_directory: Path = CGROUP_DIRECTORY) -> int | None:
-    path = _first_readable(cgroup_directory, "memory.peak", "memory/memory.max_usage_in_bytes")
+    path = _first_readable(
+        cgroup_directory, "memory.peak", "memory/memory.max_usage_in_bytes"
+    )
     return _read_integer(path) if path else None
 
 
@@ -127,7 +164,9 @@ class MemoryMonitor:
 
     def __enter__(self) -> "MemoryMonitor":
         self._csv_path.write_text(CSV_HEADER)
-        self._thread = threading.Thread(target=self._run, name="memory-monitor", daemon=True)
+        self._thread = threading.Thread(
+            target=self._run, name="memory-monitor", daemon=True
+        )
         self._thread.start()
         return self
 

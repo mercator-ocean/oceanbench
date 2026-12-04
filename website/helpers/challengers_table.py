@@ -3,7 +3,11 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 from helpers.challenger_metadata import CHALLENGERS, challenger_forecasts_run_by
-from helpers.s3_discovery import DOWNLOADED_SCORES_DIRECTORY, default_version, discover_downloaded_scores_files
+from helpers.s3_discovery import (
+    DOWNLOADED_SCORES_DIRECTORY,
+    default_version,
+    discover_downloaded_scores_files,
+)
 
 HEADER = (
     "| System | Organisation | Method | Forecast type | Initial conditions | Resolution | Run by |\n"
@@ -31,7 +35,9 @@ def _row(challenger_name: str) -> str:
 
 def challengers_table() -> str:
     """The Markdown table of the challengers that have downloaded scores in the default version."""
-    published_scores_files = discover_downloaded_scores_files(DOWNLOADED_SCORES_DIRECTORY, default_version())
+    published_scores_files = discover_downloaded_scores_files(
+        DOWNLOADED_SCORES_DIRECTORY, default_version()
+    )
     challenger_names = sorted(
         {
             challenger_name

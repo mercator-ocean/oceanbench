@@ -22,8 +22,18 @@ OPENING_MODULES = [
 
 def _stored(tmp_path, chunks) -> xarray.Dataset:
     dataset = xarray.Dataset(
-        {"thetao": (("time", "depth", "latitude", "longitude"), numpy.random.rand(4, 6, 8, 10))},
-        coords={"time": range(4), "depth": range(6), "latitude": range(8), "longitude": range(10)},
+        {
+            "thetao": (
+                ("time", "depth", "latitude", "longitude"),
+                numpy.random.rand(4, 6, 8, 10),
+            )
+        },
+        coords={
+            "time": range(4),
+            "depth": range(6),
+            "latitude": range(8),
+            "longitude": range(10),
+        },
     )
     path = tmp_path / "week.zarr"
     dataset.to_zarr(path, mode="w", encoding={"thetao": {"chunks": chunks}})
@@ -37,13 +47,20 @@ def test_a_field_is_one_chunk_per_time_and_depth(tmp_path):
 
 def test_stored_chunks_over_several_steps_are_kept_whole(tmp_path):
     opened = _stored(tmp_path, (2, 3, 4, 5))
-    assert field_chunks(opened.thetao) == {"time": 2, "depth": 3, "latitude": -1, "longitude": -1}
+    assert field_chunks(opened.thetao) == {
+        "time": 2,
+        "depth": 3,
+        "latitude": -1,
+        "longitude": -1,
+    }
     assert chunked_by_field(opened).thetao.chunks == ((2, 2), (3, 3), (8,), (10,))
 
 
 def test_values_are_unchanged(tmp_path):
     opened = _stored(tmp_path, (2, 1, 4, 5))
-    numpy.testing.assert_array_equal(chunked_by_field(opened).thetao.values, opened.thetao.values)
+    numpy.testing.assert_array_equal(
+        chunked_by_field(opened).thetao.values, opened.thetao.values
+    )
 
 
 def test_no_challenger_or_reference_opening_sets_its_own_chunks():
@@ -53,12 +70,19 @@ def test_no_challenger_or_reference_opening_sets_its_own_chunks():
         assert "FIELD_CHUNKS" not in text, module
 
 
-def test_a_chunk_above_the_bound_is_split_along_latitude_in_stored_tiles(tmp_path, monkeypatch):
+def test_a_chunk_above_the_bound_is_split_along_latitude_in_stored_tiles(
+    tmp_path, monkeypatch
+):
     import oceanbench.core.dataset_utils as dataset_utils
 
     opened = _stored(tmp_path, (1, 6, 2, 10))
     monkeypatch.setattr(dataset_utils, "MAXIMUM_CHUNK_BYTES", 6 * 4 * 10 * 8)
-    assert field_chunks(opened.thetao) == {"time": 1, "depth": 6, "latitude": 4, "longitude": -1}
+    assert field_chunks(opened.thetao) == {
+        "time": 1,
+        "depth": 6,
+        "latitude": 4,
+        "longitude": -1,
+    }
     monkeypatch.setattr(dataset_utils, "MAXIMUM_CHUNK_BYTES", 1)
     assert field_chunks(opened.thetao)["latitude"] == 2
 

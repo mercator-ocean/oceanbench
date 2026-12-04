@@ -16,7 +16,10 @@ from oceanbench.core.reference_depths import (
     with_reference_depth_grid_metadata,
 )
 from oceanbench.core.remote_http import open_field_multizarr, open_field_zarr
-from oceanbench.core.weekly_stage import maybe_stage_weekly_dataset, prepare_reference_week_dataset
+from oceanbench.core.weekly_stage import (
+    maybe_stage_weekly_dataset,
+    prepare_reference_week_dataset,
+)
 
 logger = logging.getLogger("copernicusmarine")
 logger.setLevel(level=logging.WARNING)
@@ -64,11 +67,15 @@ def _glo12_analysis_dataset_1_4(challenger_dataset: Dataset) -> Dataset:
     )
 
 
-def _glo12_1_12_path(first_day_datetime, days_count: int, target_depths: numpy.ndarray) -> Dataset:
+def _glo12_1_12_path(
+    first_day_datetime, days_count: int, target_depths: numpy.ndarray
+) -> Dataset:
     first_day = pandas.Timestamp(first_day_datetime).to_pydatetime()
 
     start_datetime = first_day.strftime("%Y-%m-%dT00:00:00")
-    end_datetime = (first_day + pandas.Timedelta(days=days_count - 1)).strftime("%Y-%m-%dT00:00:00")
+    end_datetime = (first_day + pandas.Timedelta(days=days_count - 1)).strftime(
+        "%Y-%m-%dT00:00:00"
+    )
 
     # Load each variable separately as the dataset_ids are different. Opened without dask (chunk_size_limit=0):
     # with dask chunks, the toolbox builds the graph of the whole archive for every week opened. The week selected
@@ -113,7 +120,14 @@ def _glo12_1_12_path(first_day_datetime, days_count: int, target_depths: numpy.n
     dataset_salinity = dataset_salinity.sel(depth=target_depths, method="nearest")
     dataset_current = dataset_current.sel(depth=target_depths, method="nearest")
 
-    dataset = merge([dataset_temperature, dataset_salinity, dataset_current, dataset_sea_surface_height])
+    dataset = merge(
+        [
+            dataset_temperature,
+            dataset_salinity,
+            dataset_current,
+            dataset_sea_surface_height,
+        ]
+    )
 
     return chunked_by_field(dataset)
 
@@ -125,7 +139,11 @@ def _prepare_glo12_1_12_week_dataset(
 ) -> Dataset:
     return with_reference_depth_grid_metadata(
         prepare_reference_week_dataset(
-            _glo12_1_12_path(first_day_datetime, days_count=lead_days_count, target_depths=target_depths),
+            _glo12_1_12_path(
+                first_day_datetime,
+                days_count=lead_days_count,
+                target_depths=target_depths,
+            ),
             lead_days_count=lead_days_count,
             operation_name="GLO12 twelfth-degree dataset open",
         ),
@@ -143,7 +161,9 @@ def _glo12_analysis_dataset_1_12(challenger_dataset: Dataset) -> Dataset:
     def open_remote_dataset() -> Dataset:
         datasets = []
         for first_day_datetime in first_day_datetimes:
-            dataset = _prepare_glo12_1_12_week_dataset(first_day_datetime, lead_days_count, target_depths)
+            dataset = _prepare_glo12_1_12_week_dataset(
+                first_day_datetime, lead_days_count, target_depths
+            )
             datasets.append(dataset)
 
         return concat(datasets, dim=Dimension.FIRST_DAY_DATETIME.key()).assign_coords(
@@ -218,13 +238,19 @@ def glo12_analysis_dataset(challenger_dataset: Dataset) -> Dataset:
 
 
 _GLO12_ANALYSIS_VARIABLES_BY_DATASET_IDENTIFIER = {
-    "cmems_mod_glo_phy-thetao_anfc_0.083deg_P1D-m": [StandardVariable.SEA_WATER_POTENTIAL_TEMPERATURE.value],
-    "cmems_mod_glo_phy-so_anfc_0.083deg_P1D-m": [StandardVariable.SEA_WATER_SALINITY.value],
+    "cmems_mod_glo_phy-thetao_anfc_0.083deg_P1D-m": [
+        StandardVariable.SEA_WATER_POTENTIAL_TEMPERATURE.value
+    ],
+    "cmems_mod_glo_phy-so_anfc_0.083deg_P1D-m": [
+        StandardVariable.SEA_WATER_SALINITY.value
+    ],
     "cmems_mod_glo_phy-cur_anfc_0.083deg_P1D-m": [
         StandardVariable.EASTWARD_SEA_WATER_VELOCITY.value,
         StandardVariable.NORTHWARD_SEA_WATER_VELOCITY.value,
     ],
-    "cmems_mod_glo_phy_anfc_0.083deg_P1D-m": [StandardVariable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.value],
+    "cmems_mod_glo_phy_anfc_0.083deg_P1D-m": [
+        StandardVariable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.value
+    ],
 }
 _BENCHMARK_FIRST_DAY = "2024-01-01"
 _BENCHMARK_LAST_DAY = "2024-12-31"

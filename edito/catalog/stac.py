@@ -5,8 +5,22 @@
 import base64
 from enum import Enum
 
-from registry import BucketStores, CatalogEntry, Collection, CopernicusMarineDatasets, TemporalExtent, bucket_url
-from store_metadata import GLOBAL_SPATIAL_EXTENT, Dimension, DimensionKind, SpatialExtent, StoreMetadata, Variable
+from registry import (
+    BucketStores,
+    CatalogEntry,
+    Collection,
+    CopernicusMarineDatasets,
+    TemporalExtent,
+    bucket_url,
+)
+from store_metadata import (
+    GLOBAL_SPATIAL_EXTENT,
+    Dimension,
+    DimensionKind,
+    SpatialExtent,
+    StoreMetadata,
+    Variable,
+)
 
 STAC_VERSION = "1.0.0"
 CATALOG_IDENTIFIER = "oceanbench-catalog"
@@ -18,7 +32,9 @@ WEBSITE_URL = "https://oceanbench.edito.eu"
 REPOSITORY_URL = "https://github.com/mercator-ocean/oceanbench"
 LOGO_URL = bucket_url("public/logo/oceanbench-logo-light.png")
 TIMELESS_DATETIME = "1970-01-01T00:00:00Z"
-COPERNICUS_MARINE_PRODUCT_URL = "https://data.marine.copernicus.eu/product/{product_identifier}/description"
+COPERNICUS_MARINE_PRODUCT_URL = (
+    "https://data.marine.copernicus.eu/product/{product_identifier}/description"
+)
 WGS84_EPSG_CODE = 4326
 STAC_EXTENSIONS = (
     "https://stac-extensions.github.io/datacube/v2.2.0/schema.json",
@@ -72,13 +88,22 @@ def stac_catalog() -> dict:
         "stac_version": STAC_VERSION,
         "title": "OceanBench",
         "description": CATALOG_DESCRIPTION,
-        "assets": {"thumbnail": {"href": LOGO_URL, "title": "Logo", "type": "image/png", "roles": ["thumbnail"]}},
+        "assets": {
+            "thumbnail": {
+                "href": LOGO_URL,
+                "title": "Logo",
+                "type": "image/png",
+                "roles": ["thumbnail"],
+            }
+        },
         "visibility": list(Visibility.PUBLIC.value),
     }
 
 
 def stac_collection(collection: Collection, entries: tuple[CatalogEntry, ...]) -> dict:
-    temporal_extents = tuple(entry.temporal_extent for entry in entries if entry.temporal_extent)
+    temporal_extents = tuple(
+        entry.temporal_extent for entry in entries if entry.temporal_extent
+    )
     return {
         "id": collection_identifier(collection),
         "type": "Collection",
@@ -90,7 +115,9 @@ def stac_collection(collection: Collection, entries: tuple[CatalogEntry, ...]) -
         "providers": list(PROVIDERS),
         "extent": {
             "spatial": {"bbox": [_bounding_box(GLOBAL_SPATIAL_EXTENT)]},
-            "temporal": {"interval": [_interval(_merged_temporal_extent(temporal_extents))]},
+            "temporal": {
+                "interval": [_interval(_merged_temporal_extent(temporal_extents))]
+            },
         },
         "links": _project_links(),
         "visibility": list(Visibility.PUBLIC.value),
@@ -113,26 +140,41 @@ def stac_item(entry: CatalogEntry, metadata: StoreMetadata | None) -> dict:
             "title": entry.title,
             "description": entry.description,
             **_datetime_properties(entry.temporal_extent),
-            "keywords": ["OceanBench", entry.collection.value, *_standard_names(variables)],
+            "keywords": [
+                "OceanBench",
+                entry.collection.value,
+                *_standard_names(variables),
+            ],
             "license": LICENSE,
             "providers": list(PROVIDERS),
             "oceanbench:library_functions": list(entry.library_functions),
-            "cube:dimensions": {dimension.name: _cube_dimension(dimension) for dimension in dimensions},
-            "cube:variables": {variable.name: _cube_variable(variable) for variable in variables},
+            "cube:dimensions": {
+                dimension.name: _cube_dimension(dimension) for dimension in dimensions
+            },
+            "cube:variables": {
+                variable.name: _cube_variable(variable) for variable in variables
+            },
             "visibility": list(Visibility.PUBLIC.value),
         },
         "assets": _assets(entry.source),
-        "links": [*_example_links(entry, metadata), *_source_links(entry.source), *_project_links()],
+        "links": [
+            *_example_links(entry, metadata),
+            *_source_links(entry.source),
+            *_project_links(),
+        ],
     }
 
 
-def _merged_temporal_extent(extents: tuple[TemporalExtent, ...]) -> TemporalExtent | None:
+def _merged_temporal_extent(
+    extents: tuple[TemporalExtent, ...],
+) -> TemporalExtent | None:
     match extents:
         case ():
             return None
         case _:
             return TemporalExtent(
-                min(extent.first_day for extent in extents), max(extent.last_day for extent in extents)
+                min(extent.first_day for extent in extents),
+                max(extent.last_day for extent in extents),
             )
 
 
@@ -157,7 +199,10 @@ def _polygon(extent: SpatialExtent) -> dict:
 
 def _interval(extent: TemporalExtent | None) -> list[str | None]:
     return (
-        [f"{extent.first_day.isoformat()}T00:00:00Z", f"{extent.last_day.isoformat()}T00:00:00Z"]
+        [
+            f"{extent.first_day.isoformat()}T00:00:00Z",
+            f"{extent.last_day.isoformat()}T00:00:00Z",
+        ]
         if extent
         else [None, None]
     )
@@ -169,7 +214,11 @@ def _datetime_properties(extent: TemporalExtent | None) -> dict:
 
 
 def _standard_names(variables: tuple[Variable, ...]) -> list[str]:
-    return list(dict.fromkeys(variable.standard_name for variable in variables if variable.standard_name))
+    return list(
+        dict.fromkeys(
+            variable.standard_name for variable in variables if variable.standard_name
+        )
+    )
 
 
 def _cube_dimension(dimension: Dimension) -> dict:
@@ -217,7 +266,9 @@ def _assets(source: BucketStores | CopernicusMarineDatasets) -> dict:
         case CopernicusMarineDatasets(product_identifier=product_identifier):
             return {
                 "product": {
-                    "href": COPERNICUS_MARINE_PRODUCT_URL.format(product_identifier=product_identifier),
+                    "href": COPERNICUS_MARINE_PRODUCT_URL.format(
+                        product_identifier=product_identifier
+                    ),
                     "title": "Copernicus Marine product",
                     "type": HTML_MEDIA_TYPE,
                     "roles": ["metadata"],
@@ -228,13 +279,26 @@ def _assets(source: BucketStores | CopernicusMarineDatasets) -> dict:
 def _example_links(entry: CatalogEntry, metadata: StoreMetadata | None) -> list[dict]:
     match (entry.library_functions, entry.source):
         case ((), BucketStores(sample_path=sample_path)):
-            return [_example_link("Open with xarray", _xarray_snippet(bucket_url(sample_path), metadata))]
+            return [
+                _example_link(
+                    "Open with xarray",
+                    _xarray_snippet(bucket_url(sample_path), metadata),
+                )
+            ]
         case ((), CopernicusMarineDatasets(dataset_identifiers=identifiers)):
-            return [_example_link("Open with the Copernicus Marine toolbox", _copernicus_marine_snippet(identifiers))]
+            return [
+                _example_link(
+                    "Open with the Copernicus Marine toolbox",
+                    _copernicus_marine_snippet(identifiers),
+                )
+            ]
         case (functions, CopernicusMarineDatasets(dataset_identifiers=identifiers)):
             return [
                 _example_link("Open with OceanBench", _library_snippet(functions)),
-                _example_link("Open with the Copernicus Marine toolbox", _copernicus_marine_snippet(identifiers)),
+                _example_link(
+                    "Open with the Copernicus Marine toolbox",
+                    _copernicus_marine_snippet(identifiers),
+                ),
             ]
         case (functions, _):
             return [_example_link("Open with OceanBench", _library_snippet(functions))]
@@ -275,7 +339,8 @@ def _copernicus_marine_snippet(identifiers: tuple[str, ...]) -> str:
                 "import copernicusmarine\nimport xarray\n\n"
                 "dataset = xarray.merge(\n    [\n"
                 + "".join(
-                    f'        copernicusmarine.open_dataset(dataset_id="{identifier}"),\n' for identifier in identifiers
+                    f'        copernicusmarine.open_dataset(dataset_id="{identifier}"),\n'
+                    for identifier in identifiers
                 )
                 + "    ]\n)\n"
             )
@@ -298,7 +363,9 @@ def _source_links(source: BucketStores | CopernicusMarineDatasets) -> list[dict]
             return [
                 {
                     "rel": "about",
-                    "href": COPERNICUS_MARINE_PRODUCT_URL.format(product_identifier=product_identifier),
+                    "href": COPERNICUS_MARINE_PRODUCT_URL.format(
+                        product_identifier=product_identifier
+                    ),
                     "title": f"Copernicus Marine product {product_identifier}",
                     "type": HTML_MEDIA_TYPE,
                 }
@@ -309,6 +376,16 @@ def _source_links(source: BucketStores | CopernicusMarineDatasets) -> list[dict]
 
 def _project_links() -> list[dict]:
     return [
-        {"rel": "about", "href": WEBSITE_URL, "title": "OceanBench website", "type": HTML_MEDIA_TYPE},
-        {"rel": "related", "href": REPOSITORY_URL, "title": "OceanBench source code", "type": HTML_MEDIA_TYPE},
+        {
+            "rel": "about",
+            "href": WEBSITE_URL,
+            "title": "OceanBench website",
+            "type": HTML_MEDIA_TYPE,
+        },
+        {
+            "rel": "related",
+            "href": REPOSITORY_URL,
+            "title": "OceanBench source code",
+            "type": HTML_MEDIA_TYPE,
+        },
     ]

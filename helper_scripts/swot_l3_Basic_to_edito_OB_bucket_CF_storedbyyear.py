@@ -372,7 +372,9 @@ def transfer_all(urls: list, stop_event: threading.Event, max_workers: int = 4) 
     success = 0
     failed = 0
     executor = ThreadPoolExecutor(max_workers=max_workers)
-    futures = {executor.submit(transfer_to_cloudferro, url, stop_event): url for url in urls}
+    futures = {
+        executor.submit(transfer_to_cloudferro, url, stop_event): url for url in urls
+    }
 
     try:
         for future in as_completed(futures):
@@ -403,7 +405,9 @@ def transfer_all(urls: list, stop_event: threading.Event, max_workers: int = 4) 
 if __name__ == "__main__":
 
     logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s", handlers=[logging.StreamHandler()]
+        level=logging.INFO,
+        format="%(asctime)s - %(levelname)s - %(message)s",
+        handlers=[logging.StreamHandler()],
     )
 
     stop_event = threading.Event()
@@ -435,7 +439,9 @@ if __name__ == "__main__":
         urls = filter_new_urls(urls, existing_keys)
 
         if not urls:
-            logging.info("Nothing to transfer...Everything is already in OceanBench on EDITO")
+            logging.info(
+                "Nothing to transfer...Everything is already in OceanBench on EDITO"
+            )
 
         else:
             # 5. Test with 1 file
@@ -444,7 +450,9 @@ if __name__ == "__main__":
             result = transfer_all(test_urls, stop_event, max_workers=1)
 
             if result["failed"] == 0:
-                logging.info("Test Completed Successfully! Launching transfer of all files...")
+                logging.info(
+                    "Test Completed Successfully! Launching transfer of all files..."
+                )
                 remaining_urls = urls[1:]  # To avoid transferring again the test file
                 full_result = transfer_all(remaining_urls, stop_event, max_workers=4)
 
@@ -455,10 +463,14 @@ if __name__ == "__main__":
                 }
 
             else:
-                logging.error("Test failed! Some errors need to be corrected before proceeding")
+                logging.error(
+                    "Test failed! Some errors need to be corrected before proceeding"
+                )
 
             logging.info("FINAL RESULT")
-            logging.info(f"Total: {result['total']} | Transférés: {result['transferred']} | Échecs: {result['failed']}")
+            logging.info(
+                f"Total: {result['total']} | Transférés: {result['transferred']} | Échecs: {result['failed']}"
+            )
 
     except KeyboardInterrupt:
         logging.warning("The user interrupted the process")

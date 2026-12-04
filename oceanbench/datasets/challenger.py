@@ -174,7 +174,9 @@ def glonet(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     return challenger_datasets.glonet(first_day_datetimes)
 
 
-def glonet_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def glonet_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+) -> xarray.Dataset:
     """
     Open the GLONET challenger dataset interpolated to the 1 degree resolution.
 
@@ -346,7 +348,9 @@ def wenhai(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     return challenger_datasets.wenhai(first_day_datetimes)
 
 
-def wenhai_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def wenhai_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+) -> xarray.Dataset:
     """
     Open the WenHai challenger dataset interpolated to the 1 degree resolution.
 
@@ -429,7 +433,9 @@ def langya(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     return challenger_datasets.langya(first_day_datetimes)
 
 
-def langya_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def langya_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+) -> xarray.Dataset:
     """
     Open the LangYa challenger dataset interpolated to the 1 degree resolution.
 
@@ -471,7 +477,9 @@ def langya_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray
     return challenger_datasets.langya_1_degree(first_day_datetimes)
 
 
-def glo12_persistence(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def glo12_persistence(
+    first_day_datetimes: list[datetime] | None = None,
+) -> xarray.Dataset:
     """
     Open the GLO12 persistence baseline challenger dataset.
 
@@ -524,7 +532,9 @@ def glo12_persistence(first_day_datetimes: list[datetime] | None = None) -> xarr
     return challenger_datasets.glo12_persistence(first_day_datetimes)
 
 
-def glo12_persistence_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def glo12_persistence_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+) -> xarray.Dataset:
     """
     Open the GLO12 persistence baseline challenger dataset interpolated to 1 degree.
 
@@ -619,7 +629,9 @@ def hclimrep(first_day_datetimes: list[datetime] | None = None) -> xarray.Datase
     return challenger_datasets.hclimrep(first_day_datetimes)
 
 
-def hclimrep_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def hclimrep_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+) -> xarray.Dataset:
     """
     Open the HClimRep challenger dataset interpolated to the 1 degree resolution.
 

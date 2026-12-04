@@ -9,7 +9,11 @@ Every asset is opened through the same function the metrics call, so the stage b
 the entries a later ``oceanbench evaluate --stage-dir`` run finds.
 """
 
-from oceanbench.core.evaluate import read_challenger_python_code, open_challenger_dataset, resolve_evaluation_region
+from oceanbench.core.evaluate import (
+    read_challenger_python_code,
+    open_challenger_dataset,
+    resolve_evaluation_region,
+)
 from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
@@ -23,7 +27,10 @@ from oceanbench.core.references.observations import (
 from oceanbench.core.references.swot_observations import swot_observations
 from oceanbench.core.regions import RegionLike, subset_dataset_to_region
 from oceanbench.core.resolution import get_dataset_resolution
-from oceanbench.core.runtime_configuration import RuntimeConfiguration, set_runtime_configuration
+from oceanbench.core.runtime_configuration import (
+    RuntimeConfiguration,
+    set_runtime_configuration,
+)
 
 
 def stage_challenger_assets(
@@ -34,7 +41,9 @@ def stage_challenger_assets(
     set_runtime_configuration(runtime_configuration)
     evaluation_region = resolve_evaluation_region(region)
     challenger_dataset = subset_dataset_to_region(
-        open_challenger_dataset(read_challenger_python_code(challenger_python_code_uri_or_local_path)),
+        open_challenger_dataset(
+            read_challenger_python_code(challenger_python_code_uri_or_local_path)
+        ),
         evaluation_region,
     )
 

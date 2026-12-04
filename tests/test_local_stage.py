@@ -8,11 +8,15 @@ import logging
 from oceanbench.core import local_stage
 
 
-def test_waiting_on_a_stage_lock_warns_once_after_the_wait_threshold(tmp_path, monkeypatch, caplog) -> None:
+def test_waiting_on_a_stage_lock_warns_once_after_the_wait_threshold(
+    tmp_path, monkeypatch, caplog
+) -> None:
     stage_path = tmp_path / "reference-glorys-quarter_degree-10d" / "20240103.zarr"
     lock_path = stage_path.with_name(f"{stage_path.name}.lock")
     lock_path.mkdir(parents=True)
-    owner = json.dumps({"created_at": "2026-10-15T08:00:00+00:00", "hostname": "lir-node", "pid": 1234})
+    owner = json.dumps(
+        {"created_at": "2026-10-15T08:00:00+00:00", "hostname": "lir-node", "pid": 1234}
+    )
     (lock_path / "owner.json").write_text(owner, encoding="utf-8")
     clock = [1000.0]
     warnings_seen_at_each_poll = []

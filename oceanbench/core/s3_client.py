@@ -20,7 +20,11 @@ S3_DEFAULT_POOL_CONNECTIONS = 10
 
 def s3_endpoint_url() -> str:
     endpoint = os.environ.get("BOTO3_ENDPOINT_URL") or os.environ["AWS_S3_ENDPOINT"]
-    return endpoint if endpoint.startswith(("http://", "https://")) else f"https://{endpoint}"
+    return (
+        endpoint
+        if endpoint.startswith(("http://", "https://"))
+        else f"https://{endpoint}"
+    )
 
 
 def s3_client_config(max_pool_connections: int = S3_DEFAULT_POOL_CONNECTIONS):
@@ -34,9 +38,14 @@ def s3_client_config(max_pool_connections: int = S3_DEFAULT_POOL_CONNECTIONS):
     )
 
 
-def s3_client(endpoint_url: str | None = None, max_pool_connections: int = S3_DEFAULT_POOL_CONNECTIONS):
+def s3_client(
+    endpoint_url: str | None = None,
+    max_pool_connections: int = S3_DEFAULT_POOL_CONNECTIONS,
+):
     import boto3
 
     return boto3.client(
-        "s3", endpoint_url=endpoint_url or s3_endpoint_url(), config=s3_client_config(max_pool_connections)
+        "s3",
+        endpoint_url=endpoint_url or s3_endpoint_url(),
+        config=s3_client_config(max_pool_connections),
     )

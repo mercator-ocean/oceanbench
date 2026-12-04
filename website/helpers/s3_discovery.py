@@ -42,7 +42,10 @@ def _evaluation_index() -> dict:
 
 
 def version_sort_key(version: str) -> list[int]:
-    return [int(component) if component.isdigit() else -1 for component in version.split(".")]
+    return [
+        int(component) if component.isdigit() else -1
+        for component in version.split(".")
+    ]
 
 
 def available_versions() -> list[str]:
@@ -59,7 +62,9 @@ def default_version() -> str:
 
 
 def challengers_for_version(version: str) -> list[str]:
-    return _evaluation_index().get("versions", {}).get(version, {}).get("challengers", [])
+    return (
+        _evaluation_index().get("versions", {}).get(version, {}).get("challengers", [])
+    )
 
 
 def published_file_url(version: str, file_name: str) -> str:
@@ -78,7 +83,9 @@ def _scores_file_name(challenger_name: str, region_id: str) -> str:
     return f"{challenger_name}.{region_id}{SCORES_FILE_SUFFIX}"
 
 
-def _published_scores_file_name(version: str, challenger_name: str, region_id: str) -> str | None:
+def _published_scores_file_name(
+    version: str, challenger_name: str, region_id: str
+) -> str | None:
     file_name = _scores_file_name(challenger_name, region_id)
     return file_name if _published_file_exists(version, file_name) else None
 
@@ -87,7 +94,9 @@ def discover_published_scores_files(version: str) -> dict[str, dict[str, str]]:
     """Published scores file name of each challenger, by region."""
     challenger_names = challengers_for_version(version)
     probes = [
-        (challenger_name, region_id) for region_id in published_region_ids() for challenger_name in challenger_names
+        (challenger_name, region_id)
+        for region_id in published_region_ids()
+        for challenger_name in challenger_names
     ]
 
     def published_scores_file_name(probe: tuple[str, str]) -> str | None:
@@ -97,7 +106,9 @@ def discover_published_scores_files(version: str) -> dict[str, dict[str, str]]:
     with ThreadPoolExecutor(max_workers=MAXIMUM_PARALLEL_REQUESTS) as pool:
         file_names = {
             probe: file_name
-            for probe, file_name in zip(probes, pool.map(published_scores_file_name, probes))
+            for probe, file_name in zip(
+                probes, pool.map(published_scores_file_name, probes)
+            )
             if file_name
         }
 
@@ -111,12 +122,16 @@ def discover_published_scores_files(version: str) -> dict[str, dict[str, str]]:
     }
 
 
-def discover_downloaded_scores_files(scores_directory: str, version: str) -> dict[str, list[str]]:
+def discover_downloaded_scores_files(
+    scores_directory: str, version: str
+) -> dict[str, list[str]]:
     return {
         region_id: [
             challenger_name
             for challenger_name in challengers_for_version(version)
-            if downloaded_scores_file_path(scores_directory, version, challenger_name, region_id)
+            if downloaded_scores_file_path(
+                scores_directory, version, challenger_name, region_id
+            )
         ]
         for region_id in published_region_ids()
     }
@@ -125,11 +140,15 @@ def discover_downloaded_scores_files(scores_directory: str, version: str) -> dic
 def downloaded_scores_file_path(
     scores_directory: str, version: str, challenger_name: str, region_id: str
 ) -> str | None:
-    scores_file_path = os.path.join(scores_directory, version, f"{challenger_name}.{region_id}{SCORES_FILE_SUFFIX}")
+    scores_file_path = os.path.join(
+        scores_directory, version, f"{challenger_name}.{region_id}{SCORES_FILE_SUFFIX}"
+    )
     return scores_file_path if os.path.isfile(scores_file_path) else None
 
 
-def download_scores_file(version: str, file_name: str, destination_directory: str) -> str | None:
+def download_scores_file(
+    version: str, file_name: str, destination_directory: str
+) -> str | None:
     destination_path = os.path.join(destination_directory, file_name)
     os.makedirs(destination_directory, exist_ok=True)
     url = published_file_url(version, file_name)

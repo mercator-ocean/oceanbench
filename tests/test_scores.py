@@ -18,9 +18,16 @@ from score_tables import TABLES, class4_table, gridded_table, lagrangian_table
 
 
 def test_score_rows_keep_full_precision_and_the_row_columns():
-    gridded_rows = score_rows("rmsd_of_variables_compared_to_glorys_reanalysis", TABLES[next(iter(TABLES))])
-    class4_rows = score_rows("rmsd_of_variables_compared_to_observations", class4_table())
-    lagrangian_rows = score_rows("deviation_of_lagrangian_trajectories_compared_to_glo12_analysis", lagrangian_table())
+    gridded_rows = score_rows(
+        "rmsd_of_variables_compared_to_glorys_reanalysis", TABLES[next(iter(TABLES))]
+    )
+    class4_rows = score_rows(
+        "rmsd_of_variables_compared_to_observations", class4_table()
+    )
+    lagrangian_rows = score_rows(
+        "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis",
+        lagrangian_table(),
+    )
 
     assert gridded_rows[0] == {
         "metric": "rmsd_of_variables",
@@ -33,18 +40,27 @@ def test_score_rows_keep_full_precision_and_the_row_columns():
         "value": float(gridded_table().iloc[0, 0]),
         "missing_fraction": 0.000671,
     }
-    sea_level_anomaly_row = next(row for row in class4_rows if row["variable"] == "sea level anomaly")
+    sea_level_anomaly_row = next(
+        row for row in class4_rows if row["variable"] == "sea level anomaly"
+    )
     assert sea_level_anomaly_row["standard_name"] == "sea_surface_height_above_geoid"
-    assert (sea_level_anomaly_row["observations"], sea_level_anomaly_row["missing"]) == (1002, 2)
+    assert (
+        sea_level_anomaly_row["observations"],
+        sea_level_anomaly_row["missing"],
+    ) == (1002, 2)
     assert type(sea_level_anomaly_row["observations"]) is int
-    assert [(row["lead_day"], row["standard_name"], row["unit"]) for row in lagrangian_rows] == [
+    assert [
+        (row["lead_day"], row["standard_name"], row["unit"]) for row in lagrangian_rows
+    ] == [
         (2, None, "km"),
         (3, None, "km"),
     ]
 
 
 def test_a_metric_that_returned_a_message_has_no_rows():
-    message_table = pandas.DataFrame({MESSAGE_COLUMN: ["Observation-based Class IV scores were not computed"]})
+    message_table = pandas.DataFrame(
+        {MESSAGE_COLUMN: ["Observation-based Class IV scores were not computed"]}
+    )
 
     assert score_rows("rmsd_of_variables_compared_to_observations", message_table) == []
 
@@ -55,22 +71,35 @@ def test_write_scores_file_writes_missing_values_as_null(tmp_path):
     path = tmp_path / "challenger.global.scores.json"
 
     write_scores_file(
-        {"rows": score_rows("deviation_of_lagrangian_trajectories_compared_to_glo12_analysis", table)}, path
+        {
+            "rows": score_rows(
+                "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis", table
+            )
+        },
+        path,
     )
 
-    assert [row["value"] for row in json.loads(path.read_text(encoding="utf-8"))["rows"]] == [11.027288, None]
+    assert [
+        row["value"] for row in json.loads(path.read_text(encoding="utf-8"))["rows"]
+    ] == [11.027288, None]
 
 
-SAMPLE_SCORES_FILES = sorted(Path(__file__).parent.parent.joinpath("assets").glob("*.scores.json"))
+SAMPLE_SCORES_FILES = sorted(
+    Path(__file__).parent.parent.joinpath("assets").glob("*.scores.json")
+)
 
 
 @pytest.mark.parametrize("path", SAMPLE_SCORES_FILES, ids=lambda path: path.name)
 def test_sample_scores_files_follow_the_scores_schema(path):
-    validate_against_schema(json.loads(path.read_text(encoding="utf-8")), f"scores-v{SCORES_SCHEMA_VERSION}")
+    validate_against_schema(
+        json.loads(path.read_text(encoding="utf-8")), f"scores-v{SCORES_SCHEMA_VERSION}"
+    )
 
 
 def test_scores_schema_rejects_an_unknown_schema_version():
-    document = json.loads(SAMPLE_SCORES_FILES[0].read_text(encoding="utf-8")) | {"schema_version": 2}
+    document = json.loads(SAMPLE_SCORES_FILES[0].read_text(encoding="utf-8")) | {
+        "schema_version": 2
+    }
 
     with pytest.raises(jsonschema.ValidationError):
         validate_against_schema(document, f"scores-v{SCORES_SCHEMA_VERSION}")

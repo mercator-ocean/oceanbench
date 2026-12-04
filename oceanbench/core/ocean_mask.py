@@ -29,7 +29,11 @@ import xarray
 from xarray import DataArray, Dataset
 
 from oceanbench.core.dataset_utils import Dimension
-from oceanbench.core.local_stage import ensure_local_stage, local_stage_directory, write_dataset_to_local_stage
+from oceanbench.core.local_stage import (
+    ensure_local_stage,
+    local_stage_directory,
+    write_dataset_to_local_stage,
+)
 from oceanbench.core.remote_http import open_remote_zarr
 from oceanbench.core.runtime_configuration import current_runtime_configuration
 
@@ -49,7 +53,9 @@ OCEAN_MASK_STANDARD_DEPTHS = numpy.array(
 # Class IV observation has a mask level at or below it. Gridded RMSD does not use it.
 OCEAN_MASK_CLASS4_BOTTOM_DEPTH = 643.56677
 
-OCEAN_MASK_DEPTHS = numpy.append(OCEAN_MASK_STANDARD_DEPTHS, OCEAN_MASK_CLASS4_BOTTOM_DEPTH)
+OCEAN_MASK_DEPTHS = numpy.append(
+    OCEAN_MASK_STANDARD_DEPTHS, OCEAN_MASK_CLASS4_BOTTOM_DEPTH
+)
 
 # Indices of the mask depths in the fifty native levels, identical in both static datasets.
 OCEAN_MASK_LEVEL_INDEXES = (0, 17, 21, 26, 28, 31, 32)
@@ -80,7 +86,9 @@ class OceanMaskChecksumError(ValueError):
 
 def ocean_mask_checksum(mask: DataArray) -> str:
     """Checksum of the mask array bytes, so the pin does not depend on the storage format."""
-    return hashlib.sha256(numpy.ascontiguousarray(mask.values, dtype=bool).tobytes()).hexdigest()
+    return hashlib.sha256(
+        numpy.ascontiguousarray(mask.values, dtype=bool).tobytes()
+    ).hexdigest()
 
 
 def _static_mask(dataset_id: str) -> DataArray:
@@ -122,7 +130,11 @@ def build_ocean_mask() -> DataArray:
     combined = numpy.logical_and(glo12_mask.values, glorys_mask.values)
     return DataArray(
         combined,
-        dims=(Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()),
+        dims=(
+            Dimension.DEPTH.key(),
+            Dimension.LATITUDE.key(),
+            Dimension.LONGITUDE.key(),
+        ),
         coords={
             Dimension.DEPTH.key(): OCEAN_MASK_DEPTHS,
             Dimension.LATITUDE.key(): glo12_mask[Dimension.LATITUDE.key()].values,
@@ -195,12 +207,16 @@ def ocean_mask() -> DataArray:
     """
     if not current_runtime_configuration().has_local_stage():
         return _ocean_mask(OCEAN_MASK_URL)
-    stage_path = ensure_local_stage(local_stage_directory() / OCEAN_MASK_STAGE_NAME, _build_staged_ocean_mask)
+    stage_path = ensure_local_stage(
+        local_stage_directory() / OCEAN_MASK_STAGE_NAME, _build_staged_ocean_mask
+    )
     return _ocean_mask(str(stage_path))
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Build the OceanBench ocean mask and print its checksum.")
+    parser = argparse.ArgumentParser(
+        description="Build the OceanBench ocean mask and print its checksum."
+    )
     parser.add_argument("path", type=Path, help="Path of the zarr store to write.")
     arguments = parser.parse_args()
     print(write_ocean_mask(arguments.path))

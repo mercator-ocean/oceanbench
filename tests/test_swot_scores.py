@@ -9,6 +9,8 @@ import xarray
 from oceanbench.core import classIV_support, metrics
 from oceanbench.core.classIV_support import format_class4_results
 from oceanbench.core.references.observations import ObservationDataUnavailableError
+from oceanbench.core import sharding
+from oceanbench.core.classIV import CLASS4_SUM_COLUMNS
 from oceanbench.core.scores import score_rows
 
 LEAD_DAYS_COUNT = 10
@@ -135,14 +137,20 @@ def test_class4_observations_cache_is_released_after_each_score_table(monkeypatc
 
     assert classIV_support._CLASS4_OBSERVATIONS_CACHE == {}
 
-from oceanbench.core import sharding
-from oceanbench.core.classIV import CLASS4_SUM_COLUMNS
-
 
 def _swot_sums(start_days: list[str]) -> pandas.DataFrame:
     return pandas.DataFrame(
         [
-            ("sea_surface_height_above_geoid", start_day, "surface", lead_day, 0.05, 100, 100, 0)
+            (
+                "sea_surface_height_above_geoid",
+                start_day,
+                "surface",
+                lead_day,
+                0.05,
+                100,
+                100,
+                0,
+            )
             for start_day in start_days
             for lead_day in range(LEAD_DAYS_COUNT)
         ],
@@ -153,12 +161,16 @@ def _swot_sums(start_days: list[str]) -> pandas.DataFrame:
 def test_shard_entry_point_combines_nadir_and_swot(monkeypatch):
     challenger = xarray.Dataset(
         coords={
-            "first_day_datetime": numpy.array(["2024-09-04", "2024-09-11"], dtype="datetime64[ns]"),
+            "first_day_datetime": numpy.array(
+                ["2024-09-04", "2024-09-11"], dtype="datetime64[ns]"
+            ),
             "lead_day_index": numpy.arange(LEAD_DAYS_COUNT),
         }
     )
     monkeypatch.setattr(
-        metrics, "_class4_compared_to_observations", lambda *arguments, **keywords: (_nadir_and_in_situ_scores(), None)
+        metrics,
+        "_class4_compared_to_observations",
+        lambda *arguments, **keywords: (_nadir_and_in_situ_scores(), None),
     )
     monkeypatch.setattr(
         metrics,
@@ -169,9 +181,14 @@ def test_shard_entry_point_combines_nadir_and_swot(monkeypatch):
         ),
     )
 
-    table, observation_sums, swot_sums = metrics._class4_rmsd_and_sums_compared_to_observations_with_swot(challenger)
+    table, observation_sums, swot_sums = (
+        metrics._class4_rmsd_and_sums_compared_to_observations_with_swot(challenger)
+    )
 
-    assert "High resolution sea level anomaly (SWOT) (m) [sea_surface_height_above_geoid]{surface}" in table.index
+    assert (
+        "High resolution sea level anomaly (SWOT) (m) [sea_surface_height_above_geoid]{surface}"
+        in table.index
+    )
     assert observation_sums is None
     assert swot_sums is not None and len(swot_sums) == 2 * LEAD_DAYS_COUNT
 
@@ -181,9 +198,15 @@ def test_merged_swot_sums_give_the_swot_score_row():
 
     rows = sharding._class4_rows(sums, sums, [], LEAD_DAYS_COUNT)
 
-    swot_rows = [row for row in rows if row["variable"] == "high resolution sea level anomaly (swot)"]
+    swot_rows = [
+        row
+        for row in rows
+        if row["variable"] == "high resolution sea level anomaly (swot)"
+    ]
     assert len(swot_rows) == LEAD_DAYS_COUNT
-    assert all(row["standard_name"] == "sea_surface_height_above_geoid" for row in swot_rows)
+    assert all(
+        row["standard_name"] == "sea_surface_height_above_geoid" for row in swot_rows
+    )
 
 
 def test_merge_without_swot_sums_keeps_the_nadir_rows_only():
@@ -191,5 +214,7 @@ def test_merge_without_swot_sums_keeps_the_nadir_rows_only():
 
     rows = sharding._class4_rows(sums, None, [], LEAD_DAYS_COUNT)
 
-    assert all(row["variable"] != "high resolution sea level anomaly (swot)" for row in rows)
+    assert all(
+        row["variable"] != "high resolution sea level anomaly (swot)" for row in rows
+    )
     assert len(rows) == LEAD_DAYS_COUNT

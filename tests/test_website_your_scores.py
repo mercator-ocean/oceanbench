@@ -15,10 +15,17 @@ import pytest
 WEBSITE_DIRECTORY = Path(__file__).resolve().parents[1] / "website"
 sys.path.insert(0, str(WEBSITE_DIRECTORY))
 
-from helpers.scores_file_reader import get_all_model_scores_from_scores_file  # noqa: E402
+from helpers.scores_file_reader import (
+    get_all_model_scores_from_scores_file,
+)  # noqa: E402
 
 ASSETS_DIRECTORY = Path(__file__).resolve().parents[1] / "assets"
-SCHEMA_PATH = Path(__file__).resolve().parents[1] / "oceanbench" / "schemas" / "scores-v1.schema.json"
+SCHEMA_PATH = (
+    Path(__file__).resolve().parents[1]
+    / "oceanbench"
+    / "schemas"
+    / "scores-v1.schema.json"
+)
 SAMPLE_SCORES_FILES = sorted(ASSETS_DIRECTORY.glob("*.scores.json"))
 CHALLENGER_NAME = "your_challenger"
 NODE_SCRIPT = """
@@ -30,12 +37,20 @@ process.stdout.write(JSON.stringify({
 }));
 """
 
-pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+pytestmark = pytest.mark.skipif(
+    shutil.which("node") is None, reason="node is not installed"
+)
 
 
 def _read_in_the_browser_code(document: dict) -> dict:
     completed = subprocess.run(
-        ["node", "-e", NODE_SCRIPT, str(WEBSITE_DIRECTORY / "your-scores.js"), CHALLENGER_NAME],
+        [
+            "node",
+            "-e",
+            NODE_SCRIPT,
+            str(WEBSITE_DIRECTORY / "your-scores.js"),
+            CHALLENGER_NAME,
+        ],
         input=json.dumps(document),
         capture_output=True,
         text=True,
@@ -72,18 +87,23 @@ def _without_rows(document: dict) -> dict:
 def test_browser_reads_sample_scores_files_like_the_website_build(path):
     published = {
         metric_key: score.model_dump()
-        for metric_key, score in get_all_model_scores_from_scores_file(str(path), CHALLENGER_NAME).items()
+        for metric_key, score in get_all_model_scores_from_scores_file(
+            str(path), CHALLENGER_NAME
+        ).items()
         if score.depths
     }
 
-    in_the_browser = _read_in_the_browser_code(json.loads(path.read_text(encoding="utf-8")))
+    in_the_browser = _read_in_the_browser_code(
+        json.loads(path.read_text(encoding="utf-8"))
+    )
 
     assert in_the_browser["errors"] == []
     assert in_the_browser["scores"] == published
 
 
 @pytest.mark.parametrize(
-    "break_document", [_with_schema_version, _with_text_value, _with_unknown_metric, _without_rows]
+    "break_document",
+    [_with_schema_version, _with_text_value, _with_unknown_metric, _without_rows],
 )
 def test_browser_rejects_what_the_scores_schema_rejects(break_document):
     broken = break_document(_first_sample())
@@ -102,10 +122,19 @@ process.stdout.write(JSON.stringify(api.comparedVersion(fileVersion, published, 
 """
 
 
-def _compared_version(file_version: str, forced_version: str | None = None) -> str | None:
+def _compared_version(
+    file_version: str, forced_version: str | None = None
+) -> str | None:
     completed = subprocess.run(
-        ["node", "-e", COMPARED_VERSION_SCRIPT, str(WEBSITE_DIRECTORY / "your-scores.js")],
-        input=json.dumps([file_version, ["0.5.0", "0.6.0"], {"0.6.1": "0.6.0"}, forced_version]),
+        [
+            "node",
+            "-e",
+            COMPARED_VERSION_SCRIPT,
+            str(WEBSITE_DIRECTORY / "your-scores.js"),
+        ],
+        input=json.dumps(
+            [file_version, ["0.5.0", "0.6.0"], {"0.6.1": "0.6.0"}, forced_version]
+        ),
         capture_output=True,
         text=True,
         check=True,

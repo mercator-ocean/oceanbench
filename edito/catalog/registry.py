@@ -79,7 +79,9 @@ def _challenger(
                 else ()
             ),
         ),
-        source=BucketStores(path_pattern.format(first_day=sample_first_day), path_pattern),
+        source=BucketStores(
+            path_pattern.format(first_day=sample_first_day), path_pattern
+        ),
         temporal_extent=TemporalExtent(CHALLENGER_FIRST_DAY, CHALLENGER_LAST_DAY),
     )
 
@@ -115,12 +117,35 @@ CATALOG_ENTRIES = (
         "dev/additionnal-data/GLO12/glo12_rg_1d-m_fcst_R{first_day}.zarr",
         sample_first_day="20240104",
     ),
-    _challenger("glo36v1", "GLO36 v1 forecasts", "public/glo36v1/{first_day}.zarr", OneDegreeVariant.UNAVAILABLE),
-    _challenger("glonet", "GLONET forecasts", "public/ml-forecast-outputs/glonet/{first_day}.zarr"),
-    _challenger("xihe", "XiHe forecasts", "public/ml-forecast-outputs/xihe/{first_day}.zarr"),
-    _challenger("wenhai", "WenHai forecasts", "public/ml-forecast-outputs/wenhai/v2/{first_day}.zarr"),
-    _challenger("langya", "LangYa forecasts", "public/ml-forecast-outputs/langya/v2/{first_day}.zarr"),
-    _challenger("hclimrep", "HClimRep forecasts", "public/ml-forecast-outputs/hclimrep/{first_day}.zarr"),
+    _challenger(
+        "glo36v1",
+        "GLO36 v1 forecasts",
+        "public/glo36v1/{first_day}.zarr",
+        OneDegreeVariant.UNAVAILABLE,
+    ),
+    _challenger(
+        "glonet",
+        "GLONET forecasts",
+        "public/ml-forecast-outputs/glonet/{first_day}.zarr",
+    ),
+    _challenger(
+        "xihe", "XiHe forecasts", "public/ml-forecast-outputs/xihe/{first_day}.zarr"
+    ),
+    _challenger(
+        "wenhai",
+        "WenHai forecasts",
+        "public/ml-forecast-outputs/wenhai/v2/{first_day}.zarr",
+    ),
+    _challenger(
+        "langya",
+        "LangYa forecasts",
+        "public/ml-forecast-outputs/langya/v2/{first_day}.zarr",
+    ),
+    _challenger(
+        "hclimrep",
+        "HClimRep forecasts",
+        "public/ml-forecast-outputs/hclimrep/{first_day}.zarr",
+    ),
     _challenger(
         "glo12_persistence",
         "GLO12 persistence forecasts",
@@ -132,7 +157,9 @@ CATALOG_ENTRIES = (
         title="GLORYS reanalysis",
         description="GLORYS 1/12° reanalysis from Copernicus Marine used as reference.",
         library_functions=("oceanbench.datasets.reference.glorys_reanalysis",),
-        source=CopernicusMarineDatasets("GLOBAL_MULTIYEAR_PHY_001_030", (GLORYS_REANALYSIS_DATASET_IDENTIFIER,)),
+        source=CopernicusMarineDatasets(
+            "GLOBAL_MULTIYEAR_PHY_001_030", (GLORYS_REANALYSIS_DATASET_IDENTIFIER,)
+        ),
         temporal_extent=TemporalExtent(BENCHMARK_FIRST_DAY, REFERENCE_LAST_DAY),
     ),
     CatalogEntry(
@@ -141,7 +168,10 @@ CATALOG_ENTRIES = (
         title="GLORYS reanalysis at 1°",
         description="GLORYS reanalysis interpolated at 1° used as reference, one store per day.",
         library_functions=("oceanbench.datasets.reference.glorys_reanalysis_1_degree",),
-        source=BucketStores("public/glorys_1degree_2024_V2/20240103.zarr", "public/glorys_1degree_2024_V2/{day}.zarr"),
+        source=BucketStores(
+            "public/glorys_1degree_2024_V2/20240103.zarr",
+            "public/glorys_1degree_2024_V2/{day}.zarr",
+        ),
         temporal_extent=TemporalExtent(REFERENCE_FIRST_DAY, REFERENCE_LAST_DAY),
     ),
     CatalogEntry(
@@ -167,7 +197,10 @@ CATALOG_ENTRIES = (
         title="GLO12 analysis at 1°",
         description="GLO12 analysis interpolated at 1° used as reference for 1° challengers, one store per day.",
         library_functions=(),
-        source=BucketStores("public/glo12_1degree_2024_V2/20240103.zarr", "public/glo12_1degree_2024_V2/{day}.zarr"),
+        source=BucketStores(
+            "public/glo12_1degree_2024_V2/20240103.zarr",
+            "public/glo12_1degree_2024_V2/{day}.zarr",
+        ),
         temporal_extent=TemporalExtent(REFERENCE_FIRST_DAY, REFERENCE_LAST_DAY),
     ),
     CatalogEntry(
@@ -176,7 +209,10 @@ CATALOG_ENTRIES = (
         title="Observations",
         description="In situ and satellite observations used as reference, one store per day.",
         library_functions=(),
-        source=BucketStores("public/observations2024-v2/20240103.zarr", "public/observations2024-v2/{day}.zarr"),
+        source=BucketStores(
+            "public/observations2024-v2/20240103.zarr",
+            "public/observations2024-v2/{day}.zarr",
+        ),
         temporal_extent=TemporalExtent(REFERENCE_FIRST_DAY, REFERENCE_LAST_DAY),
     ),
     CatalogEntry(
@@ -187,7 +223,10 @@ CATALOG_ENTRIES = (
         library_functions=("oceanbench.datasets.training.glorys_reanalysis",),
         source=CopernicusMarineDatasets(
             "GLOBAL_MULTIYEAR_PHY_001_030",
-            (GLORYS_REANALYSIS_DATASET_IDENTIFIER, "cmems_mod_glo_phy_my_0.083deg_static"),
+            (
+                GLORYS_REANALYSIS_DATASET_IDENTIFIER,
+                "cmems_mod_glo_phy_my_0.083deg_static",
+            ),
         ),
         temporal_extent=TemporalExtent(date(1993, 1, 2), TRAINING_LAST_DAY),
     ),
@@ -198,7 +237,8 @@ CATALOG_ENTRIES = (
         description="GLORYS reanalysis interpolated at 1° for training, one store per month.",
         library_functions=("oceanbench.datasets.training.glorys_reanalysis_1_degree",),
         source=BucketStores(
-            "public/glorys_1degree_1993_2019/199301.zarr", "public/glorys_1degree_1993_2019/{month}.zarr"
+            "public/glorys_1degree_1993_2019/199301.zarr",
+            "public/glorys_1degree_1993_2019/{month}.zarr",
         ),
         temporal_extent=TemporalExtent(TRAINING_FIRST_DAY, TRAINING_LAST_DAY),
     ),
@@ -209,7 +249,8 @@ CATALOG_ENTRIES = (
         description="Ocean mask applied to every dataset before evaluation.",
         library_functions=(),
         source=BucketStores(
-            "public/ocean_mask/oceanbench-ocean-mask-v2.zarr", "public/ocean_mask/oceanbench-ocean-mask-v2.zarr"
+            "public/ocean_mask/oceanbench-ocean-mask-v2.zarr",
+            "public/ocean_mask/oceanbench-ocean-mask-v2.zarr",
         ),
         temporal_extent=None,
     ),
@@ -220,7 +261,8 @@ CATALOG_ENTRIES = (
         description="GLO12 mean dynamic topography at 1/12°, 1/4° and 1°, used to compare sea surface heights.",
         library_functions=(),
         source=BucketStores(
-            "public/GLO12_MDT/GLO-MFC_001_024_mdt.zarr", "public/GLO12_MDT/GLO-MFC_001_024_mdt{resolution}.zarr"
+            "public/GLO12_MDT/GLO-MFC_001_024_mdt.zarr",
+            "public/GLO12_MDT/GLO-MFC_001_024_mdt{resolution}.zarr",
         ),
         temporal_extent=None,
     ),

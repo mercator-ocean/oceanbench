@@ -28,7 +28,9 @@ import oceanbench
 
 REPOSITORY_PATH = Path(__file__).resolve().parent.parent
 NOTEBOOK_PATH = REPOSITORY_PATH / "assets" / "evaluate_challenger_example.ipynb"
-SAMPLE_SCORES_PATH = REPOSITORY_PATH / "assets" / "glonet_1_degree_sample.global.scores.json"
+SAMPLE_SCORES_PATH = (
+    REPOSITORY_PATH / "assets" / "glonet_1_degree_sample.global.scores.json"
+)
 EXECUTED_CELL_IDS_WHEN_CHECKING = ("challenger-dataset", "metric-3")
 METRIC_CALL_PATTERN = re.compile(r"oceanbench\.metrics\.(\w+?)_compared_to_(\w+)\(")
 LEAD_DAY_HEADER_PATTERN = re.compile(r"^Lead day \d+$")
@@ -49,15 +51,21 @@ def _is_environment_noise(output: dict) -> bool:
     return output["output_type"] == "stream" and output["name"] == STANDARD_ERROR_STREAM
 
 
-def _without_environment_noise(notebook: nbformat.NotebookNode) -> nbformat.NotebookNode:
+def _without_environment_noise(
+    notebook: nbformat.NotebookNode,
+) -> nbformat.NotebookNode:
     cleaned = copy.deepcopy(notebook)
     for cell in cleaned.cells:
         if cell.cell_type == "code":
-            cell.outputs = [output for output in cell.outputs if not _is_environment_noise(output)]
+            cell.outputs = [
+                output for output in cell.outputs if not _is_environment_noise(output)
+            ]
     return cleaned
 
 
-def _with_cells(notebook: nbformat.NotebookNode, cell_ids: tuple[str, ...]) -> nbformat.NotebookNode:
+def _with_cells(
+    notebook: nbformat.NotebookNode, cell_ids: tuple[str, ...]
+) -> nbformat.NotebookNode:
     selected = copy.deepcopy(notebook)
     selected.cells = [cell for cell in selected.cells if cell.id in cell_ids]
     return selected
@@ -77,7 +85,9 @@ def _executed(notebook: nbformat.NotebookNode) -> nbformat.NotebookNode:
 
 def _output_text(output: dict) -> str:
     data = output.get("data", {})
-    return "".join(data.get("text/html") or data.get("text/plain") or output.get("text", ""))
+    return "".join(
+        data.get("text/html") or data.get("text/plain") or output.get("text", "")
+    )
 
 
 def _numbers(text: str) -> list[float]:
@@ -85,21 +95,28 @@ def _numbers(text: str) -> list[float]:
 
 
 def _numbers_are_within_tolerance(first_number: float, second_number: float) -> bool:
-    tolerance = ABSOLUTE_TOLERANCE + RELATIVE_TOLERANCE * max(abs(first_number), abs(second_number))
+    tolerance = ABSOLUTE_TOLERANCE + RELATIVE_TOLERANCE * max(
+        abs(first_number), abs(second_number)
+    )
     return abs(first_number - second_number) <= tolerance
 
 
 def _same_output(stored_text: str, executed_text: str) -> bool:
     stored_numbers, executed_numbers = _numbers(stored_text), _numbers(executed_text)
     return (
-        NUMBER_PATTERN.sub(NUMBER_PLACEHOLDER, stored_text) == NUMBER_PATTERN.sub(NUMBER_PLACEHOLDER, executed_text)
+        NUMBER_PATTERN.sub(NUMBER_PLACEHOLDER, stored_text)
+        == NUMBER_PATTERN.sub(NUMBER_PLACEHOLDER, executed_text)
         and len(stored_numbers) == len(executed_numbers)
         and all(map(_numbers_are_within_tolerance, stored_numbers, executed_numbers))
     )
 
 
-def _outdated_cells(stored: nbformat.NotebookNode, executed: nbformat.NotebookNode) -> list[str]:
-    executed_outputs = {cell.id: cell.outputs for cell in executed.cells if cell.cell_type == "code"}
+def _outdated_cells(
+    stored: nbformat.NotebookNode, executed: nbformat.NotebookNode
+) -> list[str]:
+    executed_outputs = {
+        cell.id: cell.outputs for cell in executed.cells if cell.cell_type == "code"
+    }
     return [
         f"cell {cell.id}: the stored outputs differ from the executed ones"
         for cell in _without_environment_noise(stored).cells
@@ -108,7 +125,9 @@ def _outdated_cells(stored: nbformat.NotebookNode, executed: nbformat.NotebookNo
             len(cell.outputs) == len(executed_outputs[cell.id])
             and all(
                 _same_output(_output_text(stored_output), _output_text(executed_output))
-                for stored_output, executed_output in zip(cell.outputs, executed_outputs[cell.id])
+                for stored_output, executed_output in zip(
+                    cell.outputs, executed_outputs[cell.id]
+                )
             )
         )
     ]
@@ -126,7 +145,11 @@ def _broken_cells(notebook: nbformat.NotebookNode) -> list[str]:
             return str(error)
         return None
 
-    unparsable = [f"cell {cell.id}: {error}" for cell in _code_cells(notebook) if (error := parse_error(cell.source))]
+    unparsable = [
+        f"cell {cell.id}: {error}"
+        for cell in _code_cells(notebook)
+        if (error := parse_error(cell.source))
+    ]
     unknown_metrics = [
         f"cell {cell.id}: oceanbench.metrics.{metric}_compared_to_{reference} does not exist"
         for cell in _code_cells(notebook)
@@ -138,10 +161,24 @@ def _broken_cells(notebook: nbformat.NotebookNode) -> list[str]:
 
 def _table_values(html: str) -> list[float]:
     soup = BeautifulSoup(html, features="html.parser")
-    headers = [header.get_text(strip=True) for header in soup.find("thead").find_all("th")][1:]
-    value_columns = [index for index, header in enumerate(headers) if LEAD_DAY_HEADER_PATTERN.match(header)]
-    cells = [[cell.get_text(strip=True) for cell in row.find_all("td")] for row in soup.find("tbody").find_all("tr")]
-    return [float(row[index]) for row in cells for index in value_columns if NUMBER_PATTERN.fullmatch(row[index])]
+    headers = [
+        header.get_text(strip=True) for header in soup.find("thead").find_all("th")
+    ][1:]
+    value_columns = [
+        index
+        for index, header in enumerate(headers)
+        if LEAD_DAY_HEADER_PATTERN.match(header)
+    ]
+    cells = [
+        [cell.get_text(strip=True) for cell in row.find_all("td")]
+        for row in soup.find("tbody").find_all("tr")
+    ]
+    return [
+        float(row[index])
+        for row in cells
+        for index in value_columns
+        if NUMBER_PATTERN.fullmatch(row[index])
+    ]
 
 
 def _sample_values(metric: str, reference: str) -> list[float]:
@@ -149,20 +186,28 @@ def _sample_values(metric: str, reference: str) -> list[float]:
     return [
         row["value"]
         for row in rows
-        if row["metric"] == metric and row["reference"] == reference and row["value"] is not None
+        if row["metric"] == metric
+        and row["reference"] == reference
+        and row["value"] is not None
     ]
 
 
-def _tables_differing_from_the_sample_scores(notebook: nbformat.NotebookNode) -> list[str]:
+def _tables_differing_from_the_sample_scores(
+    notebook: nbformat.NotebookNode,
+) -> list[str]:
     differing = []
     for cell in _code_cells(notebook):
         for metric, reference in METRIC_CALL_PATTERN.findall(cell.source):
-            stored_values = sorted(_table_values("".join(cell.outputs[0]["data"]["text/html"])))
+            stored_values = sorted(
+                _table_values("".join(cell.outputs[0]["data"]["text/html"]))
+            )
             sample_values = sorted(_sample_values(metric, reference))
             if len(stored_values) != len(sample_values) or not all(
                 map(_numbers_are_within_tolerance, stored_values, sample_values)
             ):
-                differing.append(f"cell {cell.id}: the stored table differs from the sample scores file")
+                differing.append(
+                    f"cell {cell.id}: the stored table differs from the sample scores file"
+                )
     return differing
 
 
@@ -175,16 +220,24 @@ def _refresh(stored: nbformat.NotebookNode, executed: nbformat.NotebookNode) -> 
 def _check(stored: nbformat.NotebookNode) -> int:
     problems = (
         _broken_cells(stored)
-        + _outdated_cells(stored, _executed(_with_cells(stored, EXECUTED_CELL_IDS_WHEN_CHECKING)))
+        + _outdated_cells(
+            stored, _executed(_with_cells(stored, EXECUTED_CELL_IDS_WHEN_CHECKING))
+        )
         + _tables_differing_from_the_sample_scores(stored)
     )
-    print("\n".join(problems) if problems else "The notebook works and its stored outputs are up to date.")
+    print(
+        "\n".join(problems)
+        if problems
+        else "The notebook works and its stored outputs are up to date."
+    )
     return 1 if problems else 0
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", type=Mode, choices=list(Mode), metavar="{refresh,check}")
+    parser.add_argument(
+        "mode", type=Mode, choices=list(Mode), metavar="{refresh,check}"
+    )
     mode = parser.parse_args().mode
     stored = nbformat.read(NOTEBOOK_PATH, as_version=4)
     match mode:

@@ -6,7 +6,10 @@ import pytest
 
 from oceanbench.cli import _build_parser, _runtime_configuration_from_args
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
-from oceanbench.core.runtime_configuration import RuntimeConfiguration, runtime_configuration_from_environment
+from oceanbench.core.runtime_configuration import (
+    RuntimeConfiguration,
+    runtime_configuration_from_environment,
+)
 
 
 RUNTIME_ENVIRONMENT_VARIABLES = [
@@ -25,11 +28,22 @@ def _clear_runtime_environment(monkeypatch):
 
 def test_runtime_configuration_reads_environment(monkeypatch):
     _clear_runtime_environment(monkeypatch)
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE.value, "references, observations")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value, "/tmp/oceanbench-stage-env")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MAX_WORKERS.value, "2")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value, "7")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION.value, "1")
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE.value, "references, observations"
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value,
+        "/tmp/oceanbench-stage-env",
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MAX_WORKERS.value, "2"
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value, "7"
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION.value, "1"
+    )
 
     runtime_configuration = runtime_configuration_from_environment()
 
@@ -42,19 +56,35 @@ def test_runtime_configuration_reads_environment(monkeypatch):
 
 def test_runtime_configuration_rejects_invalid_class4_fast_interpolation(monkeypatch):
     _clear_runtime_environment(monkeypatch)
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION.value, "maybe")
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION.value,
+        "maybe",
+    )
 
-    with pytest.raises(ValueError, match="OCEANBENCH_CLASS4_FAST_INTERPOLATION must be one of"):
+    with pytest.raises(
+        ValueError, match="OCEANBENCH_CLASS4_FAST_INTERPOLATION must be one of"
+    ):
         runtime_configuration_from_environment()
 
 
 def test_evaluate_cli_runtime_arguments_override_environment(monkeypatch):
     _clear_runtime_environment(monkeypatch)
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE.value, "references")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value, "/tmp/oceanbench-stage-env")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MAX_WORKERS.value, "2")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value, "7")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION.value, "1")
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE.value, "references"
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value,
+        "/tmp/oceanbench-stage-env",
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MAX_WORKERS.value, "2"
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value, "7"
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION.value, "1"
+    )
     parser, _evaluate_parser = _build_parser()
     args = parser.parse_args(
         [
@@ -85,9 +115,16 @@ def test_evaluate_cli_runtime_arguments_override_environment(monkeypatch):
 def test_evaluate_cli_uses_environment_runtime_configuration_by_default(monkeypatch):
     _clear_runtime_environment(monkeypatch)
     monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE.value, "all")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value, "/tmp/oceanbench-stage-env")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MAX_WORKERS.value, "2")
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value, "7")
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value,
+        "/tmp/oceanbench-stage-env",
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MAX_WORKERS.value, "2"
+    )
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value, "7"
+    )
     parser, _evaluate_parser = _build_parser()
     args = parser.parse_args(["evaluate", "challenger.py"])
 
@@ -101,20 +138,27 @@ def test_evaluate_cli_uses_environment_runtime_configuration_by_default(monkeypa
 
 def _evaluate_runtime_configuration(arguments: list[str]):
     parser, _evaluate_parser = _build_parser()
-    return _runtime_configuration_from_args(parser.parse_args(["evaluate", "challenger.py", *arguments]))
+    return _runtime_configuration_from_args(
+        parser.parse_args(["evaluate", "challenger.py", *arguments])
+    )
 
 
 def test_evaluate_cli_stage_directory_alone_stages_all(monkeypatch):
     _clear_runtime_environment(monkeypatch)
 
-    runtime_configuration = _evaluate_runtime_configuration(["--stage-dir", "/tmp/oceanbench-stage-cli"])
+    runtime_configuration = _evaluate_runtime_configuration(
+        ["--stage-dir", "/tmp/oceanbench-stage-cli"]
+    )
 
     assert runtime_configuration.staged_components == ("all",)
 
 
 def test_environment_stage_directory_alone_stages_all(monkeypatch):
     _clear_runtime_environment(monkeypatch)
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value, "/tmp/oceanbench-stage-env")
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value,
+        "/tmp/oceanbench-stage-env",
+    )
 
     assert runtime_configuration_from_environment().staged_components == ("all",)
     assert _evaluate_runtime_configuration([]).staged_components == ("all",)
@@ -132,9 +176,13 @@ def test_evaluate_cli_explicit_stage_components_win_over_stage_directory(monkeyp
 
 def test_environment_stage_components_win_over_stage_directory(monkeypatch):
     _clear_runtime_environment(monkeypatch)
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE.value, "references")
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE.value, "references"
+    )
 
-    runtime_configuration = _evaluate_runtime_configuration(["--stage-dir", "/tmp/oceanbench-stage-cli"])
+    runtime_configuration = _evaluate_runtime_configuration(
+        ["--stage-dir", "/tmp/oceanbench-stage-cli"]
+    )
 
     assert runtime_configuration.staged_components == ("references",)
 
@@ -152,12 +200,16 @@ def test_evaluate_cli_without_stage_components_or_directory_does_not_stage(monke
 def test_empty_stage_directory_is_treated_as_unset(command, monkeypatch):
     _clear_runtime_environment(monkeypatch)
     parser, _evaluate_parser = _build_parser()
-    unset_configuration = _runtime_configuration_from_args(parser.parse_args([command, "challenger.py"]))
+    unset_configuration = _runtime_configuration_from_args(
+        parser.parse_args([command, "challenger.py"])
+    )
     empty_option_configuration = _runtime_configuration_from_args(
         parser.parse_args([command, "challenger.py", "--stage-dir", ""])
     )
     monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value, "")
-    empty_environment_configuration = _runtime_configuration_from_args(parser.parse_args([command, "challenger.py"]))
+    empty_environment_configuration = _runtime_configuration_from_args(
+        parser.parse_args([command, "challenger.py"])
+    )
 
     assert unset_configuration.stage_directory is None
     assert empty_option_configuration == unset_configuration

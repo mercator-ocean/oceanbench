@@ -25,17 +25,30 @@ from oceanbench.core import evaluate, mixed_layer_depth_store, sharding
 
 
 def _challenger(arguments: argparse.Namespace) -> tuple[str, str]:
-    return evaluate.read_challenger_python_code(arguments.challenger), PurePosixPath(arguments.challenger).stem
+    return (
+        evaluate.read_challenger_python_code(arguments.challenger),
+        PurePosixPath(arguments.challenger).stem,
+    )
 
 
 def evaluate_shard(arguments: argparse.Namespace) -> None:
     code, name = _challenger(arguments)
     region = evaluate.resolve_evaluation_region(arguments.region or None)
     seeding_start_date = (
-        date.fromisoformat(arguments.lagrangian_seeding_start_date) if arguments.lagrangian_seeding_start_date else None
+        date.fromisoformat(arguments.lagrangian_seeding_start_date)
+        if arguments.lagrangian_seeding_start_date
+        else None
     )
-    last_start_date = date.fromisoformat(arguments.last_start_date) if arguments.last_start_date else None
-    markers = sharding.StepMarkers(Path(arguments.step_markers)) if arguments.step_markers else contextlib.nullcontext()
+    last_start_date = (
+        date.fromisoformat(arguments.last_start_date)
+        if arguments.last_start_date
+        else None
+    )
+    markers = (
+        sharding.StepMarkers(Path(arguments.step_markers))
+        if arguments.step_markers
+        else contextlib.nullcontext()
+    )
     with markers:
         scores_file = sharding.evaluate_shard(
             code,
@@ -69,16 +82,26 @@ def _parser() -> argparse.ArgumentParser:
     shard.add_argument("--output-dir", required=True)
     shard.add_argument("--region", default="")
     shard.add_argument(
-        "--lagrangian-seeding-start-date", default="", help="the first start date of the year, ISO format"
+        "--lagrangian-seeding-start-date",
+        default="",
+        help="the first start date of the year, ISO format",
     )
     shard.add_argument(
-        "--last-start-date", default="", help="the last start date of the year, ISO format (Class IV observations)"
+        "--last-start-date",
+        default="",
+        help="the last start date of the year, ISO format (Class IV observations)",
     )
-    shard.add_argument("--step-markers", default="", help="file to append the begin and end time of each step to")
+    shard.add_argument(
+        "--step-markers",
+        default="",
+        help="file to append the begin and end time of each step to",
+    )
     shard.set_defaults(function=evaluate_shard)
     merge_command = commands.add_parser("merge")
     merge_command.add_argument("challenger")
-    merge_command.add_argument("shards", nargs="+", help="shard directories, in start date order")
+    merge_command.add_argument(
+        "shards", nargs="+", help="shard directories, in start date order"
+    )
     merge_command.add_argument("--output-dir", required=True)
     merge_command.add_argument("--region", default="")
     merge_command.set_defaults(function=merge)

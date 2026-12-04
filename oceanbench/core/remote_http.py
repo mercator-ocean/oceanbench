@@ -19,7 +19,12 @@ from oceanbench.core.runtime_configuration import current_runtime_configuration
 
 FIRST_RETRY_BACKOFF_SECONDS = 4
 MAXIMUM_RETRY_BACKOFF_SECONDS = 32
-RETRIABLE_REQUEST_ERRORS = (aiohttp.ClientConnectionError, aiohttp.ClientPayloadError, TimeoutError, ConnectionError)
+RETRIABLE_REQUEST_ERRORS = (
+    aiohttp.ClientConnectionError,
+    aiohttp.ClientPayloadError,
+    TimeoutError,
+    ConnectionError,
+)
 
 # FSStore reads these as an absent chunk (fill value); fsspec raises KeyError for absent keys,
 # so download failures (OSError subclasses) propagate instead of being staged as fill values.
@@ -37,15 +42,22 @@ class IncompleteRemoteDatasetError(RuntimeError):
 
 def _is_retriable_request_error(error: BaseException) -> bool:
     if isinstance(error, aiohttp.ClientResponseError):
-        return error.status == HTTPStatus.TOO_MANY_REQUESTS or error.status >= HTTPStatus.INTERNAL_SERVER_ERROR
+        return (
+            error.status == HTTPStatus.TOO_MANY_REQUESTS
+            or error.status >= HTTPStatus.INTERNAL_SERVER_ERROR
+        )
     return isinstance(error, RETRIABLE_REQUEST_ERRORS)
 
 
 def _retry_backoff_seconds(attempt: int) -> int:
-    return min(MAXIMUM_RETRY_BACKOFF_SECONDS, FIRST_RETRY_BACKOFF_SECONDS * 2 ** (attempt - 1))
+    return min(
+        MAXIMUM_RETRY_BACKOFF_SECONDS, FIRST_RETRY_BACKOFF_SECONDS * 2 ** (attempt - 1)
+    )
 
 
-async def _request_with_retries(url: str, request: Callable[[], Awaitable[CALLBACK_RESULT]]) -> CALLBACK_RESULT:
+async def _request_with_retries(
+    url: str, request: Callable[[], Awaitable[CALLBACK_RESULT]]
+) -> CALLBACK_RESULT:
     attempts_count = current_runtime_configuration().remote_retries
     for attempt in range(1, attempts_count):
         try:
@@ -68,7 +80,9 @@ async def _request_with_retries(url: str, request: Callable[[], Awaitable[CALLBA
 
 class RetryingHTTPFileSystem(HTTPFileSystem):
     async def _cat_file(self, url, start=None, end=None, **kwargs):
-        return await _request_with_retries(url, partial(super()._cat_file, url, start=start, end=end, **kwargs))
+        return await _request_with_retries(
+            url, partial(super()._cat_file, url, start=start, end=end, **kwargs)
+        )
 
     async def _info(self, url, **kwargs):
         return await _request_with_retries(url, partial(super()._info, url, **kwargs))
@@ -95,7 +109,9 @@ def require_remote_dataset_dimensions(
     return dataset
 
 
-def _file_system_arguments(url: str, storage_options: dict[str, Any] | None) -> dict[str, Any]:
+def _file_system_arguments(
+    url: str, storage_options: dict[str, Any] | None
+) -> dict[str, Any]:
     if url.startswith(("http://", "https://")):
         return {"fs": RetryingHTTPFileSystem(**(storage_options or {}))}
     return storage_options or {}
@@ -129,7 +145,9 @@ def open_field_zarr(url: str, **open_dataset_keyword_arguments: Any) -> xarray.D
     """A challenger or reference zarr store, opened lazily and chunked by ``dataset_utils.chunked_by_field``."""
     from oceanbench.core.dataset_utils import chunked_by_field
 
-    return chunked_by_field(open_remote_zarr(url, chunks=None, **open_dataset_keyword_arguments))
+    return chunked_by_field(
+        open_remote_zarr(url, chunks=None, **open_dataset_keyword_arguments)
+    )
 
 
 def open_field_multizarr(
@@ -145,7 +163,9 @@ def open_field_multizarr(
         dataset = chunked_by_field(dataset)
         return preprocess(dataset) if preprocess is not None else dataset
 
-    return open_remote_multizarr(urls, chunks=None, preprocess=chunked, **open_mfdataset_keyword_arguments)
+    return open_remote_multizarr(
+        urls, chunks=None, preprocess=chunked, **open_mfdataset_keyword_arguments
+    )
 
 
 def open_remote_multizarr(

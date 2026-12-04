@@ -79,7 +79,9 @@ def _opened_dataset(url: str, groups: tuple[str, ...]) -> xarray.Dataset:
             return xarray.open_zarr(url, consolidated=None)
         case _:
             return xarray.merge(
-                [xarray.open_zarr(url, group=group) for group in groups], compat="override", join="override"
+                [xarray.open_zarr(url, group=group) for group in groups],
+                compat="override",
+                join="override",
             )
 
 
@@ -103,7 +105,9 @@ def _spatial_extent(dataset: xarray.Dataset) -> SpatialExtent:
 
 
 def _normalized_longitude(longitude: xarray.DataArray) -> numpy.ndarray:
-    return (longitude.values + ANTIMERIDIAN_LONGITUDE) % FULL_TURN_DEGREES - ANTIMERIDIAN_LONGITUDE
+    return (
+        longitude.values + ANTIMERIDIAN_LONGITUDE
+    ) % FULL_TURN_DEGREES - ANTIMERIDIAN_LONGITUDE
 
 
 def _dimension_kind(dataset: xarray.Dataset, name: str) -> DimensionKind:
@@ -112,7 +116,9 @@ def _dimension_kind(dataset: xarray.Dataset, name: str) -> DimensionKind:
             return DimensionKind.LONGITUDE
         case _ if name in LATITUDE_NAMES:
             return DimensionKind.LATITUDE
-        case _ if name in dataset.coords and numpy.issubdtype(dataset[name].dtype, numpy.datetime64):
+        case _ if name in dataset.coords and numpy.issubdtype(
+            dataset[name].dtype, numpy.datetime64
+        ):
             return DimensionKind.TEMPORAL
         case _:
             return DimensionKind.OTHER
@@ -123,11 +129,21 @@ def _dimension(dataset: xarray.Dataset, name: str) -> Dimension:
     match kind:
         case DimensionKind.LONGITUDE:
             longitude = _normalized_longitude(dataset[name])
-            return Dimension(name, kind, (float(longitude.min()), float(longitude.max())))
+            return Dimension(
+                name, kind, (float(longitude.min()), float(longitude.max()))
+            )
         case DimensionKind.TEMPORAL:
-            return Dimension(name, kind, (_iso_time(dataset[name].min()), _iso_time(dataset[name].max())))
-        case _ if name in dataset.coords and numpy.issubdtype(dataset[name].dtype, numpy.number):
-            return Dimension(name, kind, (float(dataset[name].min()), float(dataset[name].max())))
+            return Dimension(
+                name,
+                kind,
+                (_iso_time(dataset[name].min()), _iso_time(dataset[name].max())),
+            )
+        case _ if name in dataset.coords and numpy.issubdtype(
+            dataset[name].dtype, numpy.number
+        ):
+            return Dimension(
+                name, kind, (float(dataset[name].min()), float(dataset[name].max()))
+            )
         case _:
             return Dimension(name, kind, (None, None))
 

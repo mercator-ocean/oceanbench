@@ -50,7 +50,8 @@ NOT_COMPARED = "WARNING: NOT COMPARED WITH MAIN"
 
 def heartbeat_prefix(mode: str, output_prefix: str) -> str:
     """Where a job writes its heartbeat and diagnostics: its own folder for a shard, and for a merge or evaluate job
-    (whose output folder must hold only results) the sibling folder ``<output prefix>-heartbeat``."""
+    (whose output folder must hold only results) the sibling folder ``<output prefix>-heartbeat``.
+    """
     prefix = output_prefix.strip("/")
     return prefix if mode == "shard" else f"{prefix}-heartbeat"
 
@@ -64,7 +65,8 @@ def _marker_message(body: bytes) -> str:
 
 def is_setup_failure(body: bytes) -> bool:
     """Whether a failed marker records a setup failure (``SETUP_FAILURE``): not one of the evaluation, relaunched a
-    few times unless it repeats with the same message. A timeout is not one (see ``is_timeout_failure``)."""
+    few times unless it repeats with the same message. A timeout is not one (see ``is_timeout_failure``).
+    """
     return _marker_message(body).startswith(SETUP_FAILURE)
 
 
@@ -96,7 +98,9 @@ def _s3_client():
 def _normalized_prefix(prefix: str) -> str:
     normalized = prefix.strip("/")
     if not normalized:
-        raise ValueError(f"The destination prefix {prefix!r} is empty: refusing to write at the bucket root")
+        raise ValueError(
+            f"The destination prefix {prefix!r} is empty: refusing to write at the bucket root"
+        )
     return normalized
 
 
@@ -113,7 +117,9 @@ def write_challenger(source: str, destination: Path) -> None:
 
 
 def _existing_keys(client, bucket: str, prefix: str) -> list[str]:
-    response = client.list_objects_v2(Bucket=bucket, Prefix=_normalized_prefix(prefix) + "/", MaxKeys=5)
+    response = client.list_objects_v2(
+        Bucket=bucket, Prefix=_normalized_prefix(prefix) + "/", MaxKeys=5
+    )
     return [entry["Key"] for entry in response.get("Contents", [])]
 
 
@@ -137,7 +143,12 @@ def _content_type(path: Path) -> str:
 
 
 def _upload_one(client, bucket: str, local_path: Path, key: str) -> None:
-    client.upload_file(str(local_path), bucket, key, ExtraArgs={"ContentType": _content_type(local_path)})
+    client.upload_file(
+        str(local_path),
+        bucket,
+        key,
+        ExtraArgs={"ContentType": _content_type(local_path)},
+    )
 
 
 def upload(bucket: str, prefix: str, sources: list[str]) -> None:
@@ -153,9 +164,17 @@ def upload(bucket: str, prefix: str, sources: list[str]) -> None:
         if source.is_dir()
         for path in sorted(source.rglob("*"))
         if path.is_file()
-    ] + [(source, f"{prefix}/{source.name}") for source in map(Path, sources) if source.is_file()]
+    ] + [
+        (source, f"{prefix}/{source.name}")
+        for source in map(Path, sources)
+        if source.is_file()
+    ]
     with ThreadPoolExecutor(max_workers=UPLOAD_THREADS) as executor:
-        list(executor.map(lambda transfer: _upload_one(client, bucket, *transfer), transfers))
+        list(
+            executor.map(
+                lambda transfer: _upload_one(client, bucket, *transfer), transfers
+            )
+        )
     print(f"Uploaded {len(transfers)} files to s3://{bucket}/{prefix}/")
 
 
@@ -165,9 +184,12 @@ def download_shard(bucket: str, prefix: str, destination: Path) -> None:
     prefix = _normalized_prefix(prefix) + "/"
     keys = [
         entry["Key"]
-        for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix)
+        for page in client.get_paginator("list_objects_v2").paginate(
+            Bucket=bucket, Prefix=prefix
+        )
         for entry in page.get("Contents", [])
-        if not entry["Key"].endswith("/") and not entry["Key"].startswith(f"{prefix}{DIAGNOSTICS_FOLDER}/")
+        if not entry["Key"].endswith("/")
+        and not entry["Key"].startswith(f"{prefix}{DIAGNOSTICS_FOLDER}/")
     ]
     if not keys:
         print(f"No shard at s3://{bucket}/{prefix}", file=sys.stderr)
@@ -189,7 +211,9 @@ def _cgroup_cpu_limit() -> float | None:
     if cgroup_v2_file.exists():
         quota, period = cgroup_v2_file.read_text().split()[:2]
         return None if quota == "max" else int(quota) / int(period)
-    quota_file, period_file = Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us"), Path("/sys/fs/cgroup/cpu/cpu.cfs_period_us")
+    quota_file, period_file = Path("/sys/fs/cgroup/cpu/cpu.cfs_quota_us"), Path(
+        "/sys/fs/cgroup/cpu/cpu.cfs_period_us"
+    )
     if quota_file.exists() and period_file.exists():
         quota = int(quota_file.read_text())
         return None if quota <= 0 else quota / int(period_file.read_text())
@@ -208,9 +232,12 @@ def _metric_means(scores: dict) -> list[tuple[str, str, int, float]]:
     for row in scores.get("rows", []):
         value = row.get("value")
         if isinstance(value, (int, float)) and math.isfinite(value):
-            totals.setdefault((row.get("metric", "?"), row.get("reference", "?")), []).append(float(value))
+            totals.setdefault(
+                (row.get("metric", "?"), row.get("reference", "?")), []
+            ).append(float(value))
     return [
-        (metric, reference, len(values), sum(values) / len(values)) for (metric, reference), values in totals.items()
+        (metric, reference, len(values), sum(values) / len(values))
+        for (metric, reference), values in totals.items()
     ]
 
 
@@ -219,14 +246,20 @@ def print_scores(scores_file: Path, max_bytes: int = 2_000_000) -> None:
     raw = Path(scores_file).read_bytes()
     encoded = base64.b64encode(gzip.compress(raw)).decode()
     if len(encoded) <= max_bytes:
-        print(f"scores file {Path(scores_file).name}: {len(raw)} bytes, {len(encoded)} bytes gzipped in base64")
-        print("decode with: sed -n '/^BEGIN SCORES/,/^END SCORES/p' LOG | sed '1d;$d' | base64 -d | gunzip")
+        print(
+            f"scores file {Path(scores_file).name}: {len(raw)} bytes, {len(encoded)} bytes gzipped in base64"
+        )
+        print(
+            "decode with: sed -n '/^BEGIN SCORES/,/^END SCORES/p' LOG | sed '1d;$d' | base64 -d | gunzip"
+        )
         print("BEGIN SCORES JSON GZIP BASE64")
         for start in range(0, len(encoded), 76):
             print(encoded[start : start + 76])
         print("END SCORES JSON GZIP BASE64")
         return
-    print(f"scores file {Path(scores_file).name}: {len(encoded)} bytes encoded, too large for the log")
+    print(
+        f"scores file {Path(scores_file).name}: {len(encoded)} bytes encoded, too large for the log"
+    )
     print("BEGIN SCORES MEAN TABLE")
     print("metric\treference\tvalues\tmean")
     for metric, reference, count, mean in _metric_means(json.loads(raw)):
@@ -236,33 +269,43 @@ def print_scores(scores_file: Path, max_bytes: int = 2_000_000) -> None:
 
 def shard_sizes(start_count: int, shard_count: int) -> list[int]:
     """Start dates of each shard, largest first: every shard but the last holds an even number of start dates (the
-    geostrophic currents are computed by pairs, see shards.py), for example 14, 14, 12 and 12 for 52 in 4 shards."""
+    geostrophic currents are computed by pairs, see shards.py), for example 14, 14, 12 and 12 for 52 in 4 shards.
+    """
     pair_count = (start_count + 1) // 2
     used_shard_count = max(1, min(shard_count, pair_count))
     pairs = [
-        pair_count // used_shard_count + (index < pair_count % used_shard_count) for index in range(used_shard_count)
+        pair_count // used_shard_count + (index < pair_count % used_shard_count)
+        for index in range(used_shard_count)
     ]
     sizes = [2 * pairs_of_shard for pairs_of_shard in pairs]
     return sizes[:-1] + [sizes[-1] - (sum(sizes) - start_count)]
 
 
-def put_marker(bucket: str, prefix: str, name: str, message: str = "", quiet: bool = False) -> None:
+def put_marker(
+    bucket: str, prefix: str, name: str, message: str = "", quiet: bool = False
+) -> None:
     """Write a small JSON object at ``prefix/name``: the last shard job reads these markers of its siblings."""
     body = json.dumps({"status": name, "message": message}) + "\n"
     key = f"{_normalized_prefix(prefix)}/{name}"
-    _s3_client().put_object(Bucket=bucket, Key=key, Body=body.encode(), ContentType="application/json")
+    _s3_client().put_object(
+        Bucket=bucket, Key=key, Body=body.encode(), ContentType="application/json"
+    )
     if not quiet:
         print(f"Marker s3://{bucket}/{key} written", flush=True)
 
 
-def put_diagnostics(client, bucket: str, prefix: str, job_name: str, files: dict[str, bytes]) -> None:
+def put_diagnostics(
+    client, bucket: str, prefix: str, job_name: str, files: dict[str, bytes]
+) -> None:
     """Write each of ``files`` (name to content) under ``prefix/diagnostics/<job_name>/``."""
     for name, body in files.items():
         key = f"{_normalized_prefix(prefix)}/{DIAGNOSTICS_FOLDER}/{job_name}/{name}"
         client.put_object(Bucket=bucket, Key=key, Body=body, ContentType="text/plain")
 
 
-def heartbeat_line(epoch: float, job_name: str, stage: str, step: str, peak_bytes: int) -> str:
+def heartbeat_line(
+    epoch: float, job_name: str, stage: str, step: str, peak_bytes: int
+) -> str:
     """One line of the heartbeat history of an attempt."""
     when = datetime.datetime.fromtimestamp(epoch, datetime.timezone.utc)
     return f"{when:%Y-%m-%dT%H:%M:%SZ}\t{job_name}\t{stage}\t{step}\t{peak_bytes / 1e9:.2f} GB\n"
@@ -270,18 +313,26 @@ def heartbeat_line(epoch: float, job_name: str, stage: str, step: str, peak_byte
 
 def last_trace(client, bucket: str, prefix: str) -> str:
     """The last step and peak memory that the latest attempt of the shard wrote to its heartbeat history, as
-    ``attempt <name> last at <time>, stage <stage>, step <step>, peak memory <GB>``; '' when there is none."""
+    ``attempt <name> last at <time>, stage <stage>, step <step>, peak memory <GB>``; '' when there is none.
+    """
     folder = f"{_normalized_prefix(prefix)}/{DIAGNOSTICS_FOLDER}/"
     entries = [
         entry
-        for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=folder)
+        for page in client.get_paginator("list_objects_v2").paginate(
+            Bucket=bucket, Prefix=folder
+        )
         for entry in page.get("Contents", [])
         if entry["Key"].endswith("/heartbeat.txt")
     ]
     if not entries:
         return ""
     latest = max(entries, key=lambda entry: entry["LastModified"])
-    lines = client.get_object(Bucket=bucket, Key=latest["Key"])["Body"].read().decode(errors="replace").splitlines()
+    lines = (
+        client.get_object(Bucket=bucket, Key=latest["Key"])["Body"]
+        .read()
+        .decode(errors="replace")
+        .splitlines()
+    )
     fields = (lines[-1].split("\t") + [""] * 5)[:5] if lines else []
     if not fields or not fields[0]:
         return ""
@@ -301,11 +352,14 @@ def _attempt(name: str) -> tuple[str, int]:
 
 def _same_base(first: str, second: str) -> bool:
     """Whether two attempt names without their -rN are one job's: equal, or equal but for the challenger, which a
-    longer -rN suffix shortens in the middle of the name (the start and the run id and shard tail stay whole)."""
+    longer -rN suffix shortens in the middle of the name (the start and the run id and shard tail stay whole).
+    """
     if first == second:
         return True
     short, long_ = sorted((first, second), key=len)
-    head = next((index for index, (x, y) in enumerate(zip(short, long_)) if x != y), len(short))
+    head = next(
+        (index for index, (x, y) in enumerate(zip(short, long_)) if x != y), len(short)
+    )
     tail = 0
     while tail < len(short) - head and short[-1 - tail] == long_[-1 - tail]:
         tail += 1
@@ -331,9 +385,14 @@ def clear_shard_output(bucket: str, prefix: str, job_name: str = "") -> None:
 
     It deletes only a dev shard folder (``dev/.../shards/shard-<n>``), never a finished shard, and never one whose
     heartbeat shows another job writing it now. A recent heartbeat of an earlier attempt of the same shard does not
-    block: a relaunch happens only once that attempt is confirmed failed and its service deleted."""
+    block: a relaunch happens only once that attempt is confirmed failed and its service deleted.
+    """
     prefix = _normalized_prefix(prefix)
-    if ".." in prefix.split("/") or "" in prefix.split("/") or not re.fullmatch(r"dev/.+/shards/shard-[0-9]+", prefix):
+    if (
+        ".." in prefix.split("/")
+        or "" in prefix.split("/")
+        or not re.fullmatch(r"dev/.+/shards/shard-[0-9]+", prefix)
+    ):
         sys.exit(
             f"Refusing to clear s3://{bucket}/{prefix}/: a relaunch with OVERWRITE clears only a"
             " dev/<run>/<challenger>/shards/shard-<n> folder. This output prefix is not one: launch the run under dev/"
@@ -341,35 +400,52 @@ def clear_shard_output(bucket: str, prefix: str, job_name: str = "") -> None:
         )
     client = _s3_client()
     if _key_exists(client, bucket, f"{prefix}/{DONE_MARKER}"):
-        sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: this shard is already done")
+        sys.exit(
+            f"Refusing to clear s3://{bucket}/{prefix}/: this shard is already done"
+        )
     heartbeat = _last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
     if heartbeat is not None and time.time() - heartbeat < 2 * HEARTBEAT_MINUTES * 60:
-        body = client.get_object(Bucket=bucket, Key=f"{prefix}/{HEARTBEAT_MARKER}")["Body"].read()
+        body = client.get_object(Bucket=bucket, Key=f"{prefix}/{HEARTBEAT_MARKER}")[
+            "Body"
+        ].read()
         try:
             writer = str(json.loads(body or b"{}").get("message", ""))
         except (json.JSONDecodeError, AttributeError):
             writer = ""
         if _earlier_attempt(writer, job_name):
-            print(f"Ignoring the recent heartbeat of {writer}, an earlier attempt of this shard")
+            print(
+                f"Ignoring the recent heartbeat of {writer}, an earlier attempt of this shard"
+            )
         else:
-            sys.exit(f"Refusing to clear s3://{bucket}/{prefix}/: another job wrote its heartbeat a few minutes ago")
+            sys.exit(
+                f"Refusing to clear s3://{bucket}/{prefix}/: another job wrote its heartbeat a few minutes ago"
+            )
     keys = [
         entry["Key"]
-        for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=prefix + "/")
+        for page in client.get_paginator("list_objects_v2").paginate(
+            Bucket=bucket, Prefix=prefix + "/"
+        )
         for entry in page.get("Contents", [])
         if not entry["Key"].startswith(f"{prefix}/{DIAGNOSTICS_FOLDER}/")
     ]
     for key in keys:
         client.delete_object(Bucket=bucket, Key=key)
     if keys:
-        print(f"Deleted {len(keys)} objects of a previous attempt under s3://{bucket}/{prefix}/")
+        print(
+            f"Deleted {len(keys)} objects of a previous attempt under s3://{bucket}/{prefix}/"
+        )
 
 
 def _last_modified(client, bucket: str, key: str) -> float | None:
     """The modification time (epoch seconds) of the object ``key`` itself, None when it does not exist."""
     response = client.list_objects_v2(Bucket=bucket, Prefix=key, MaxKeys=1)
     return next(
-        (entry["LastModified"].timestamp() for entry in response.get("Contents", []) if entry["Key"] == key), None
+        (
+            entry["LastModified"].timestamp()
+            for entry in response.get("Contents", [])
+            if entry["Key"] == key
+        ),
+        None,
     )
 
 
@@ -377,9 +453,12 @@ def _key_exists(client, bucket: str, key: str) -> bool:
     return _last_modified(client, bucket, key) is not None
 
 
-def dead_shard_reason(client, bucket: str, prefix: str, now: float, launched_at: float) -> str:
+def dead_shard_reason(
+    client, bucket: str, prefix: str, now: float, launched_at: float
+) -> str:
     """Why a shard without a done or failed marker looks dead, or an empty string while it may still run or wait for
-    quota: a heartbeat older than ``STALE_HEARTBEAT_MINUTES``, or none ``NO_HEARTBEAT_HOURS`` after its launch."""
+    quota: a heartbeat older than ``STALE_HEARTBEAT_MINUTES``, or none ``NO_HEARTBEAT_HOURS`` after its launch.
+    """
     heartbeat = _last_modified(client, bucket, f"{prefix}/{HEARTBEAT_MARKER}")
     # A heartbeat older than the launch was left by an earlier attempt: it says nothing of this one.
     if heartbeat is not None and heartbeat < launched_at:
@@ -410,7 +489,9 @@ def shard_commits(client, bucket: str, prefixes: list[str]) -> dict[str, str]:
     """The commit each done shard recorded in its done marker ("" when it recorded none)."""
     commits = {}
     for prefix in map(_normalized_prefix, prefixes):
-        body = client.get_object(Bucket=bucket, Key=f"{prefix}/{DONE_MARKER}")["Body"].read()
+        body = client.get_object(Bucket=bucket, Key=f"{prefix}/{DONE_MARKER}")[
+            "Body"
+        ].read()
         commits[prefix] = json.loads(body or b"{}").get("message", "")
     return commits
 
@@ -421,16 +502,23 @@ def claim_once(client, bucket: str, key: str, owner: str) -> bool:
     if _key_exists(client, bucket, key):
         return False
     try:
-        client.put_object(Bucket=bucket, Key=key, Body=f"{owner}\n".encode(), IfNoneMatch="*")
+        client.put_object(
+            Bucket=bucket, Key=key, Body=f"{owner}\n".encode(), IfNoneMatch="*"
+        )
     except Exception as error:
-        if "PreconditionFailed" in str(error) or "ConditionalRequestConflict" in str(error):
+        if "PreconditionFailed" in str(error) or "ConditionalRequestConflict" in str(
+            error
+        ):
             return False
         raise
     return True
 
 
 def _comparison_key(row: dict) -> tuple:
-    return tuple(str(row.get(name)) for name in ("metric", "reference", "variable", "depth", "lead_day"))
+    return tuple(
+        str(row.get(name))
+        for name in ("metric", "reference", "variable", "depth", "lead_day")
+    )
 
 
 def _finite_values(scores: dict) -> dict[tuple, float]:
@@ -443,13 +531,20 @@ def _finite_values(scores: dict) -> dict[tuple, float]:
 
 def _region_name(scores: dict) -> str:
     region = scores.get("region", "global")
-    return str(region.get("display_name") or region.get("id")) if isinstance(region, dict) else str(region)
+    return (
+        str(region.get("display_name") or region.get("id"))
+        if isinstance(region, dict)
+        else str(region)
+    )
 
 
-def comparison_lines(ours: dict, main: dict, main_label: str, partial_label: str = "") -> list[str]:
+def comparison_lines(
+    ours: dict, main: dict, main_label: str, partial_label: str = ""
+) -> list[str]:
     """Markdown table of the mean over lead days of every metric, reference, variable and depth found in both scores
     files (rows matched on these and the lead day), with the relative difference to main. ``partial_label`` names
-    the start dates of a run that does not cover main's year, whose differences are then expected."""
+    the start dates of a run that does not cover main's year, whose differences are then expected.
+    """
     our_values, main_values = _finite_values(ours), _finite_values(main)
     common = sorted(set(our_values) & set(main_values))
     groups: dict[tuple, list[tuple]] = {}
@@ -477,22 +572,35 @@ def comparison_lines(ours: dict, main: dict, main_label: str, partial_label: str
     for group, keys in groups.items():
         our_mean = sum(our_values[key] for key in keys) / len(keys)
         main_mean = sum(main_values[key] for key in keys) / len(keys)
-        relative = (our_mean - main_mean) / abs(main_mean) if main_mean else float("nan")
-        lines.append(f"| {' | '.join(group)} | {our_mean:.6g} | {main_mean:.6g} | {relative:+.2%} |")
+        relative = (
+            (our_mean - main_mean) / abs(main_mean) if main_mean else float("nan")
+        )
+        lines.append(
+            f"| {' | '.join(group)} | {our_mean:.6g} | {main_mean:.6g} | {relative:+.2%} |"
+        )
     return lines
 
 
 def mark_failed_shard(message: str) -> None:
     """Write the failed marker of a shard job that stopped before job_runner.py: no sibling merges, report lists it.
     Nothing with ``UPLOAD=false``, which keeps the job off S3."""
-    bucket, prefix = os.environ.get("OUTPUT_BUCKET", ""), os.environ.get("OUTPUT_PREFIX", "")
-    upload = os.environ.get("UPLOAD", "true").strip().lower() not in ("false", "0", "no")
+    bucket, prefix = os.environ.get("OUTPUT_BUCKET", ""), os.environ.get(
+        "OUTPUT_PREFIX", ""
+    )
+    upload = os.environ.get("UPLOAD", "true").strip().lower() not in (
+        "false",
+        "0",
+        "no",
+    )
     if os.environ.get("MODE") != "shard" or not bucket or not prefix or not upload:
         return
     try:
         put_marker(bucket, prefix, FAILED_MARKER, SETUP_FAILURE + message)
     except Exception as error:
-        print(f"could not write the failed marker: {type(error).__name__}", file=sys.stderr)
+        print(
+            f"could not write the failed marker: {type(error).__name__}",
+            file=sys.stderr,
+        )
 
 
 if __name__ == "__main__":

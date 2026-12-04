@@ -18,7 +18,9 @@ def _observation_source() -> xarray.Dataset:
     variables = {
         Dimension.TIME.key(): (
             observation_dimension,
-            pandas.to_datetime(["2024-01-03", "2024-01-10", "2024-01-12", "2024-01-14"]).values,
+            pandas.to_datetime(
+                ["2024-01-03", "2024-01-10", "2024-01-12", "2024-01-14"]
+            ).values,
         ),
         Dimension.LATITUDE.key(): (observation_dimension, [0.0, 1.0, 2.0, 3.0]),
         Dimension.LONGITUDE.key(): (observation_dimension, [10.0, 11.0, 12.0, 13.0]),
@@ -35,8 +37,12 @@ def _observation_source() -> xarray.Dataset:
     return xarray.Dataset(variables)
 
 
-def test_selected_observations_dataset_preserves_overlapping_forecast_windows(tmp_path, monkeypatch) -> None:
-    observation_days = numpy.array(["2024-01-03", "2024-01-10", "2024-01-12", "2024-01-14"], dtype="datetime64[D]")
+def test_selected_observations_dataset_preserves_overlapping_forecast_windows(
+    tmp_path, monkeypatch
+) -> None:
+    observation_days = numpy.array(
+        ["2024-01-03", "2024-01-10", "2024-01-12", "2024-01-14"], dtype="datetime64[D]"
+    )
     for observation_index, observation_day in enumerate(observation_days):
         _write_observation_day_store(
             tmp_path / f"{pandas.Timestamp(observation_day):%Y%m%d}.zarr",
@@ -48,7 +54,9 @@ def test_selected_observations_dataset_preserves_overlapping_forecast_windows(tm
         "observation_path",
         lambda day: str(tmp_path / f"{pandas.Timestamp(day):%Y%m%d}.zarr"),
     )
-    first_day_datetimes = numpy.array(["2024-01-03", "2024-01-10"], dtype="datetime64[ns]")
+    first_day_datetimes = numpy.array(
+        ["2024-01-03", "2024-01-10"], dtype="datetime64[ns]"
+    )
 
     selected = observations._selected_observations_dataset(
         observation_days=observation_days,
@@ -59,8 +67,12 @@ def test_selected_observations_dataset_preserves_overlapping_forecast_windows(tm
 
     result = pandas.DataFrame(
         {
-            "time": pandas.to_datetime(selected[Dimension.TIME.key()].values).strftime("%Y-%m-%d"),
-            "first_day": pandas.to_datetime(selected[Dimension.FIRST_DAY_DATETIME.key()].values).strftime("%Y-%m-%d"),
+            "time": pandas.to_datetime(selected[Dimension.TIME.key()].values).strftime(
+                "%Y-%m-%d"
+            ),
+            "first_day": pandas.to_datetime(
+                selected[Dimension.FIRST_DAY_DATETIME.key()].values
+            ).strftime("%Y-%m-%d"),
             "value": selected[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()].values,
         }
     )
@@ -81,7 +93,9 @@ def test_selected_observations_dataset_preserves_overlapping_forecast_windows(tm
         lead_days_count=10,
     )
 
-    assert observations_dataframe[["observation_value", "lead_day"]].to_dict(orient="records") == [
+    assert observations_dataframe[["observation_value", "lead_day"]].to_dict(
+        orient="records"
+    ) == [
         {"observation_value": 1.0, "lead_day": 0},
         {"observation_value": 2.0, "lead_day": 7},
         {"observation_value": 3.0, "lead_day": 9},
@@ -91,10 +105,20 @@ def test_selected_observations_dataset_preserves_overlapping_forecast_windows(tm
     ]
 
 
-def test_observations_by_start_are_the_parts_of_the_observations_of_all_starts(monkeypatch) -> None:
-    monkeypatch.setattr(observations, "open_remote_multizarr", lambda *_args, **_kwargs: _observation_source())
-    monkeypatch.setattr(observations, "_should_stage_observations_locally", lambda: False)
-    first_day_datetimes = numpy.array(["2024-01-03", "2024-01-10"], dtype="datetime64[ns]")
+def test_observations_by_start_are_the_parts_of_the_observations_of_all_starts(
+    monkeypatch,
+) -> None:
+    monkeypatch.setattr(
+        observations,
+        "open_remote_multizarr",
+        lambda *_args, **_kwargs: _observation_source(),
+    )
+    monkeypatch.setattr(
+        observations, "_should_stage_observations_locally", lambda: False
+    )
+    first_day_datetimes = numpy.array(
+        ["2024-01-03", "2024-01-10"], dtype="datetime64[ns]"
+    )
     challenger_dataset = xarray.Dataset(
         coords={
             Dimension.FIRST_DAY_DATETIME.key(): first_day_datetimes,
@@ -103,33 +127,53 @@ def test_observations_by_start_are_the_parts_of_the_observations_of_all_starts(m
     )
 
     every_start = observations.observations(challenger_dataset).load()
-    by_start = [start.load() for start in observations.observations_by_start(challenger_dataset)]
+    by_start = [
+        start.load() for start in observations.observations_by_start(challenger_dataset)
+    ]
 
     assert observations.has_increasing_start_dates(challenger_dataset)
     assert len(by_start) == len(first_day_datetimes)
     for first_day, start in zip(first_day_datetimes, by_start):
-        part = every_start.isel(observations=every_start[Dimension.FIRST_DAY_DATETIME.key()].values == first_day)
+        part = every_start.isel(
+            observations=every_start[Dimension.FIRST_DAY_DATETIME.key()].values
+            == first_day
+        )
         xarray.testing.assert_identical(start, part)
 
 
 def test_observations_stage_path_uses_overlap_safe_version() -> None:
     assert (
         observations._observations_stage_path(
-            pandas.to_datetime(["2024-12-25", "2024-01-03"]), "2024-01-03", "2025-01-03", 10
+            pandas.to_datetime(["2024-12-25", "2024-01-03"]),
+            "2024-01-03",
+            "2025-01-03",
+            10,
         ).name
         == "observations-v5-20240103-20250103-10d-2starts-4fb144071950.zarr"
     )
 
 
-def test_staged_observations_match_the_start_dates_of_each_challenger(tmp_path, monkeypatch) -> None:
+def test_staged_observations_match_the_start_dates_of_each_challenger(
+    tmp_path, monkeypatch
+) -> None:
     monkeypatch.setattr(
         runtime_configuration,
         "_runtime_configuration",
-        runtime_configuration.RuntimeConfiguration(stage_directory=str(tmp_path / "stage")),
+        runtime_configuration.RuntimeConfiguration(
+            stage_directory=str(tmp_path / "stage")
+        ),
     )
-    monkeypatch.setattr(observations, "open_remote_multizarr", lambda *_args, **_kwargs: _observation_source())
-    every_start = numpy.array(["2024-01-03", "2024-01-05", "2024-01-10"], dtype="datetime64[ns]")
-    same_span_fewer_starts = numpy.array(["2024-01-03", "2024-01-10"], dtype="datetime64[ns]")
+    monkeypatch.setattr(
+        observations,
+        "open_remote_multizarr",
+        lambda *_args, **_kwargs: _observation_source(),
+    )
+    every_start = numpy.array(
+        ["2024-01-03", "2024-01-05", "2024-01-10"], dtype="datetime64[ns]"
+    )
+    same_span_fewer_starts = numpy.array(
+        ["2024-01-03", "2024-01-10"], dtype="datetime64[ns]"
+    )
 
     for first_day_datetimes in (every_start, same_span_fewer_starts):
         challenger_dataset = xarray.Dataset(
@@ -140,7 +184,9 @@ def test_staged_observations_match_the_start_dates_of_each_challenger(tmp_path, 
         )
         selected = observations.observations(challenger_dataset)
 
-        assert set(numpy.unique(selected[Dimension.FIRST_DAY_DATETIME.key()].values)) == set(first_day_datetimes)
+        assert set(
+            numpy.unique(selected[Dimension.FIRST_DAY_DATETIME.key()].values)
+        ) == set(first_day_datetimes)
 
 
 def _write_observation_day_store(
@@ -153,18 +199,27 @@ def _write_observation_day_store(
         {
             Dimension.TIME.key(): (
                 "obs",
-                source[Dimension.TIME.key()].values.astype("datetime64[ns]").astype("int64"),
+                source[Dimension.TIME.key()]
+                .values.astype("datetime64[ns]")
+                .astype("int64"),
             ),
-            "obs_id": ("obs", numpy.array(["a", "b", "c", "d"], dtype="<U96")[observation_indices]),
+            "obs_id": (
+                "obs",
+                numpy.array(["a", "b", "c", "d"], dtype="<U96")[observation_indices],
+            ),
         }
     )
     day_store.attrs[observations.OBSERVATIONS_BASIS_VERSION_ATTRIBUTE] = basis_version
     day_store.to_zarr(store_path, mode="w")
 
 
-def test_expected_observation_basis_version_opens_and_drops_extra_columns(tmp_path, monkeypatch) -> None:
+def test_expected_observation_basis_version_opens_and_drops_extra_columns(
+    tmp_path, monkeypatch
+) -> None:
     store_path = tmp_path / "20240103.zarr"
-    _write_observation_day_store(store_path, observations.EXPECTED_OBSERVATIONS_BASIS_VERSION)
+    _write_observation_day_store(
+        store_path, observations.EXPECTED_OBSERVATIONS_BASIS_VERSION
+    )
     monkeypatch.setattr(observations, "observation_path", lambda _day: str(store_path))
     first_day_datetimes = numpy.array(["2024-01-03"], dtype="datetime64[ns]")
 
@@ -176,10 +231,14 @@ def test_expected_observation_basis_version_opens_and_drops_extra_columns(tmp_pa
     )
 
     assert "obs_id" not in selected.variables
-    assert set(observations._consumed_observation_variable_keys()) <= set(selected.variables)
+    assert set(observations._consumed_observation_variable_keys()) <= set(
+        selected.variables
+    )
 
 
-def test_unexpected_observation_basis_version_raises_with_found_version(tmp_path, monkeypatch) -> None:
+def test_unexpected_observation_basis_version_raises_with_found_version(
+    tmp_path, monkeypatch
+) -> None:
     store_path = tmp_path / "20240103.zarr"
     _write_observation_day_store(store_path, "2024-v2.0.1")
     monkeypatch.setattr(observations, "observation_path", lambda _day: str(store_path))
@@ -197,8 +256,12 @@ def test_unexpected_observation_basis_version_raises_with_found_version(tmp_path
     assert observations.EXPECTED_OBSERVATIONS_BASIS_VERSION in str(raised_error.value)
 
 
-def test_observation_basis_version_is_required_on_every_day_store(tmp_path, monkeypatch) -> None:
-    _write_observation_day_store(tmp_path / "20240103.zarr", observations.EXPECTED_OBSERVATIONS_BASIS_VERSION)
+def test_observation_basis_version_is_required_on_every_day_store(
+    tmp_path, monkeypatch
+) -> None:
+    _write_observation_day_store(
+        tmp_path / "20240103.zarr", observations.EXPECTED_OBSERVATIONS_BASIS_VERSION
+    )
     _write_observation_day_store(tmp_path / "20240104.zarr", "2024-v2.0.1")
     monkeypatch.setattr(
         observations,
@@ -209,7 +272,9 @@ def test_observation_basis_version_is_required_on_every_day_store(tmp_path, monk
 
     with pytest.raises(observations.ObservationBasisVersionError, match="2024-v2.0.1"):
         observations._selected_observations_dataset(
-            observation_days=numpy.array(["2024-01-03", "2024-01-04"], dtype="datetime64[D]"),
+            observation_days=numpy.array(
+                ["2024-01-03", "2024-01-04"], dtype="datetime64[D]"
+            ),
             first_day_timestamps=pandas.to_datetime(first_day_datetimes),
             first_day_datetimes=first_day_datetimes,
             lead_days_count=10,

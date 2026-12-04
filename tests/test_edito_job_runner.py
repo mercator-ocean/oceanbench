@@ -25,7 +25,8 @@ S3_ENVIRONMENT = {"AWS_S3_ENDPOINT": "s3.example.org", "AWS_ACCESS_KEY_ID": "key
 
 
 @pytest.mark.parametrize(
-    "text, expected", [("TRUE", True), (" yes ", True), ("On", True), ("0", False), ("off", False)]
+    "text, expected",
+    [("TRUE", True), (" yes ", True), ("On", True), ("0", False), ("off", False)],
 )
 def test_booleans_are_case_insensitive(text, expected):
     assert parse_boolean("NAME", text, not expected) is expected
@@ -57,7 +58,9 @@ def _settings(**environment):
 def test_settings_defaults_match_the_job_form():
     settings = _settings()
     assert (settings.mode, settings.overwrite) == ("evaluate", False)
-    assert settings.print_scores is None and settings.work_directory == Path("/tmp/oceanbench-job")
+    assert settings.print_scores is None and settings.work_directory == Path(
+        "/tmp/oceanbench-job"
+    )
 
 
 def test_upload_false_ignores_the_bucket():
@@ -84,7 +87,10 @@ def test_garbage_booleans_are_refused():
         ({"MODE": "merge", "SHARD_PREFIXES": "a"}, "needs the upload"),
         ({"MODE": "merge"}, "needs SHARD_PREFIXES"),
         ({"MODE": "mld-store"}, "needs OCEANBENCH_MLD_STORE"),
-        ({"MODE": "mld-store", "OCEANBENCH_MLD_STORE": "s3://b", "REGION": "arctic"}, "global store"),
+        (
+            {"MODE": "mld-store", "OCEANBENCH_MLD_STORE": "s3://b", "REGION": "arctic"},
+            "global store",
+        ),
         ({"OUTPUT_BUCKET": "bucket"}, "OUTPUT_PREFIX is not set"),
     ],
 )
@@ -101,7 +107,9 @@ def test_a_bucket_without_s3_variables_is_refused():
 
 
 def test_global_mld_store_is_accepted():
-    job_runner.validate(_settings(MODE="mld-store", OCEANBENCH_MLD_STORE="s3://b", REGION="Global"), {})
+    job_runner.validate(
+        _settings(MODE="mld-store", OCEANBENCH_MLD_STORE="s3://b", REGION="Global"), {}
+    )
 
 
 PATHS = job_runner.JobPaths(Path("/work"))
@@ -109,11 +117,19 @@ CHALLENGER_FILE = Path("/work/challenger/glonet.py")
 
 
 def _command(**environment):
-    return job_runner.main_command(_settings(**environment), PATHS, CHALLENGER_FILE, [Path("/s/1"), Path("/s/2")])
+    return job_runner.main_command(
+        _settings(**environment), PATHS, CHALLENGER_FILE, [Path("/s/1"), Path("/s/2")]
+    )
 
 
 def test_evaluate_dispatch():
-    assert _command(REGION="arctic")[:5] == ["oceanbench", "evaluate", str(CHALLENGER_FILE), "--max-workers", "1"]
+    assert _command(REGION="arctic")[:5] == [
+        "oceanbench",
+        "evaluate",
+        str(CHALLENGER_FILE),
+        "--max-workers",
+        "1",
+    ]
     assert _command(REGION="arctic")[5:] == ["--region", "arctic"]
 
 
@@ -122,22 +138,39 @@ def test_evaluate_dispatch():
     [("shard", "evaluate-shard"), ("merge", "merge")],
 )
 def test_shard_modes_dispatch_to_the_shards_helper(mode, subcommand):
-    command = _command(MODE=mode, LAGRANGIAN_SEEDING_START_DATE="a", LAST_START_DATE="b")
-    assert command[1:4] == [str(job_runner.SHARDS_HELPER), subcommand, str(CHALLENGER_FILE)]
+    command = _command(
+        MODE=mode, LAGRANGIAN_SEEDING_START_DATE="a", LAST_START_DATE="b"
+    )
+    assert command[1:4] == [
+        str(job_runner.SHARDS_HELPER),
+        subcommand,
+        str(CHALLENGER_FILE),
+    ]
     assert ("/s/1" in command) == mode.endswith("merge")
-    assert "--step-markers" in command if mode == "shard" else "--step-markers" not in command
+    assert (
+        "--step-markers" in command
+        if mode == "shard"
+        else "--step-markers" not in command
+    )
 
 
 def test_mld_store_dispatch():
     command = _command(MODE="mld-store")
-    assert command[1] == "-c" and "mixed_layer_depth_store.build" in command[2] and command[3] == str(CHALLENGER_FILE)
+    assert (
+        command[1] == "-c"
+        and "mixed_layer_depth_store.build" in command[2]
+        and command[3] == str(CHALLENGER_FILE)
+    )
 
 
 def test_run_name_and_region_name_the_scores_file():
-    assert job_runner.scores_file_name(_settings(CHALLENGER="https://x/y/model.py", REGION="arctic")) == (
-        "model.arctic.scores.json"
+    assert job_runner.scores_file_name(
+        _settings(CHALLENGER="https://x/y/model.py", REGION="arctic")
+    ) == ("model.arctic.scores.json")
+    assert (
+        job_runner.scores_file_name(_settings(RUN_NAME="run"))
+        == "run.global.scores.json"
     )
-    assert job_runner.scores_file_name(_settings(RUN_NAME="run")) == "run.global.scores.json"
 
 
 def test_upload_sources_per_mode():
@@ -150,7 +183,11 @@ def test_upload_sources_per_mode():
 
 @pytest.mark.parametrize(
     "environment, printed",
-    [({}, True), ({"OUTPUT_BUCKET": "b"}, False), ({"OUTPUT_BUCKET": "b", "PRINT_SCORES": "yes"}, True)]
+    [
+        ({}, True),
+        ({"OUTPUT_BUCKET": "b"}, False),
+        ({"OUTPUT_BUCKET": "b", "PRINT_SCORES": "yes"}, True),
+    ]
     + [({"PRINT_SCORES": "false"}, False), ({"PRINT_SCORES": "true"}, True)],
 )
 def test_scores_are_printed_without_upload_or_on_request(environment, printed):
@@ -158,14 +195,23 @@ def test_scores_are_printed_without_upload_or_on_request(environment, printed):
 
 
 def test_child_environment_drops_the_output_variables():
-    child = job_runner.child_environment({"OCEANBENCH_OUTPUT_BUCKET": "b", "KEEP": "1"}, _settings(START_COUNT="3"))
+    child = job_runner.child_environment(
+        {"OCEANBENCH_OUTPUT_BUCKET": "b", "KEEP": "1"}, _settings(START_COUNT="3")
+    )
     assert "OCEANBENCH_OUTPUT_BUCKET" not in child and child["KEEP"] == "1"
-    assert (child["OCEANBENCH_START_COUNT"], child["OCEANBENCH_START_DATES"]) == ("3", "")
+    assert (child["OCEANBENCH_START_COUNT"], child["OCEANBENCH_START_DATES"]) == (
+        "3",
+        "",
+    )
 
 
 def test_run_with_timestamps_keeps_a_last_line_without_newline(capsys, tmp_path):
-    job_runner.run_with_timestamps(["printf", "first\\nlast"], tmp_path, {"PATH": "/usr/bin:/bin"})
-    assert [line.split("] ", 1)[1] for line in capsys.readouterr().out.splitlines()] == ["first", "last"]
+    job_runner.run_with_timestamps(
+        ["printf", "first\\nlast"], tmp_path, {"PATH": "/usr/bin:/bin"}
+    )
+    assert [
+        line.split("] ", 1)[1] for line in capsys.readouterr().out.splitlines()
+    ] == ["first", "last"]
 
 
 def test_run_with_timestamps_raises_on_failure(tmp_path):
@@ -185,7 +231,11 @@ def test_memory_sample_reads_cgroup_v2_files(tmp_path):
     (tmp_path / "memory.events").write_text("low 0\nhigh 1\nmax 2\noom 3\noom_kill 4\n")
     (tmp_path / "memory.peak").write_text("400\n")
     sample = memory_monitor.read_sample(tmp_path)
-    assert (sample.usage_bytes, sample.anonymous_bytes, sample.events) == (300, 200, (1, 2, 3, 4))
+    assert (sample.usage_bytes, sample.anonymous_bytes, sample.events) == (
+        300,
+        200,
+        (1, 2, 3, 4),
+    )
     assert memory_monitor.kernel_peak_bytes(tmp_path) == 400
 
 
@@ -194,7 +244,11 @@ def test_memory_sample_reads_cgroup_v1_files(tmp_path):
     (tmp_path / "memory" / "memory.usage_in_bytes").write_text("30")
     (tmp_path / "memory" / "memory.stat").write_text("rss 10\ntotal_rss 20\n")
     sample = memory_monitor.read_sample(tmp_path)
-    assert (sample.usage_bytes, sample.anonymous_bytes, sample.events) == (30, 20, (-1, -1, -1, -1))
+    assert (sample.usage_bytes, sample.anonymous_bytes, sample.events) == (
+        30,
+        20,
+        (-1, -1, -1, -1),
+    )
     assert memory_monitor.kernel_peak_bytes(tmp_path) is None
 
 
@@ -209,7 +263,10 @@ def _fake_reads(values):
 def test_memory_monitor_keeps_stage_and_job_peaks(tmp_path):
     lines = []
     monitor = memory_monitor.MemoryMonitor(
-        tmp_path / "memory.csv", lines.append, alert_bytes=50, read=_fake_reads([(10, 5), (90, 60), (20, 8)])
+        tmp_path / "memory.csv",
+        lines.append,
+        alert_bytes=50,
+        read=_fake_reads([(10, 5), (90, 60), (20, 8)]),
     )
     (tmp_path / "memory.csv").write_text(memory_monitor.CSV_HEADER)
     monitor.sample()
@@ -238,9 +295,16 @@ def test_memory_monitor_thread_stops_and_never_prints_the_csv(tmp_path, capsys):
 
 
 def test_memory_summary_line():
-    line = memory_monitor.summary_line(memory_monitor.MemoryPeak(3_000_000_000, 2_000_000_000), None)
-    assert line == "peak memory: anonymous (RSS) 2.00 GB, with page cache 3.00 GB, cgroup peak not exposed"
-    assert memory_monitor.summary_line(memory_monitor.MemoryPeak(), 5 * 10**9).endswith("cgroup peak 5.00 GB")
+    line = memory_monitor.summary_line(
+        memory_monitor.MemoryPeak(3_000_000_000, 2_000_000_000), None
+    )
+    assert (
+        line
+        == "peak memory: anonymous (RSS) 2.00 GB, with page cache 3.00 GB, cgroup peak not exposed"
+    )
+    assert memory_monitor.summary_line(
+        memory_monitor.MemoryPeak(), 5 * 10**9
+    ).endswith("cgroup peak 5.00 GB")
 
 
 def test_upload_sends_every_file_of_a_directory(monkeypatch, tmp_path):
@@ -250,7 +314,9 @@ def test_upload_sends_every_file_of_a_directory(monkeypatch, tmp_path):
         (results / relative).write_text("{}")
     uploaded = []
     monkeypatch.setattr(edito_job, "_s3_client", lambda: None)
-    monkeypatch.setattr(edito_job, "_upload_one", lambda client, bucket, path, key: uploaded.append(key))
+    monkeypatch.setattr(
+        edito_job, "_upload_one", lambda client, bucket, path, key: uploaded.append(key)
+    )
     edito_job.upload("bucket", "dev/run", [str(results)])
     assert sorted(uploaded) == [
         "dev/run/results/data/field.zarr/.zarray",
@@ -261,9 +327,14 @@ def test_upload_sends_every_file_of_a_directory(monkeypatch, tmp_path):
 
 def test_main_reports_invalid_inputs_without_running(tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(
-        job_runner.memory_monitor, "read_sample", lambda *a: memory_monitor.MemorySample(0, 0, 0, (0, 0, 0, 0))
+        job_runner.memory_monitor,
+        "read_sample",
+        lambda *a: memory_monitor.MemorySample(0, 0, 0, (0, 0, 0, 0)),
     )
-    status = job_runner.main({"WORK_DIR": str(tmp_path), "CHALLENGER": "", "MEMORY_ALERT_GB": "1"}, print_line=print)
+    status = job_runner.main(
+        {"WORK_DIR": str(tmp_path), "CHALLENGER": "", "MEMORY_ALERT_GB": "1"},
+        print_line=print,
+    )
     assert status == 1
     assert "FAILED in stage 'setup'" in capsys.readouterr().out
 
@@ -305,7 +376,11 @@ def test_read_ahead_raises_the_producer_error():
 
 @pytest.mark.parametrize(
     "environment, label",
-    [({}, "all"), ({"START_COUNT": "4"}, "first 4"), ({"START_DATES": "2024-01-03"}, "2024-01-03")],
+    [
+        ({}, "all"),
+        ({"START_COUNT": "4"}, "first 4"),
+        ({"START_DATES": "2024-01-03"}, "2024-01-03"),
+    ],
 )
 def test_summary_names_the_start_dates_of_the_job(environment, label):
     assert job_runner._start_dates_label(_settings(**environment)) == label
@@ -313,7 +388,9 @@ def test_summary_names_the_start_dates_of_the_job(environment, label):
 
 def test_run_with_timestamps_stops_a_command_after_its_time(tmp_path):
     with pytest.raises(TimeoutError):
-        job_runner.run_with_timestamps(["sleep", "30"], tmp_path, {"PATH": "/usr/bin:/bin"}, timeout_seconds=0.2)
+        job_runner.run_with_timestamps(
+            ["sleep", "30"], tmp_path, {"PATH": "/usr/bin:/bin"}, timeout_seconds=0.2
+        )
 
 
 @pytest.mark.parametrize(
@@ -330,14 +407,24 @@ def test_button_inputs_are_refused_in_other_modes(environment):
 
 
 def test_the_comparison_with_main_is_uploaded():
-    bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run", "COMPARE_WITH_MAIN": "true"}
+    bucket = {
+        "OUTPUT_BUCKET": "bucket",
+        "OUTPUT_PREFIX": "dev/run",
+        "COMPARE_WITH_MAIN": "true",
+    }
     sources = job_runner.upload_sources(_settings(**bucket), PATHS)
     assert sources[0] == PATHS.run / edito_job.COMPARISON_FILE_NAME
 
 
 @pytest.mark.parametrize(
     "start_count, shard_count, sizes",
-    [(52, 4, [14, 14, 12, 12]), (4, 2, [2, 2]), (5, 2, [4, 1]), (3, 4, [2, 1]), (52, 1, [52])],
+    [
+        (52, 4, [14, 14, 12, 12]),
+        (4, 2, [2, 2]),
+        (5, 2, [4, 1]),
+        (3, 4, [2, 1]),
+        (52, 1, [52]),
+    ],
 )
 def test_shards_hold_pairs_of_start_dates(start_count, shard_count, sizes):
     assert edito_job.shard_sizes(start_count, shard_count) == sizes
@@ -372,7 +459,10 @@ class _MarkerBucket:
 
     def list_objects_v2(self, Bucket, Prefix, MaxKeys=1000):
         keys = sorted(key for key in self.objects if key.startswith(Prefix))[:MaxKeys]
-        return {"KeyCount": len(keys), "Contents": [{"Key": k, "LastModified": self.objects[k]} for k in keys]}
+        return {
+            "KeyCount": len(keys),
+            "Contents": [{"Key": k, "LastModified": self.objects[k]} for k in keys],
+        }
 
 
 def _at(seconds):
@@ -391,7 +481,9 @@ class _ConditionalBucket(_MarkerBucket):
     def put_object(self, Bucket, Key, Body, IfNoneMatch=None, **_):
         with self.lock:
             if IfNoneMatch == "*" and Key in self.objects:
-                raise RuntimeError("An error occurred (PreconditionFailed) when calling the PutObject operation")
+                raise RuntimeError(
+                    "An error occurred (PreconditionFailed) when calling the PutObject operation"
+                )
             self.objects[Key] = _at(0)
 
     def get_object(self, Bucket, Key):
@@ -421,7 +513,9 @@ SHARD_ENVIRONMENT = {
 
 def _shard(index, tmp_path):
     settings = _settings(
-        **SHARD_ENVIRONMENT, OUTPUT_PREFIX=f"p/shards/shard-{index}", WORK_DIR=str(tmp_path / f"shard-{index}")
+        **SHARD_ENVIRONMENT,
+        OUTPUT_PREFIX=f"p/shards/shard-{index}",
+        WORK_DIR=str(tmp_path / f"shard-{index}"),
     )
     job_runner.validate(settings, SHARD_ENVIRONMENT)
     return settings
@@ -431,7 +525,9 @@ def _record_merges(monkeypatch):
     merges = []
     monkeypatch.setattr(edito_job, "check_destination", lambda *_: None)
     monkeypatch.setattr(
-        job_runner, "_compute_and_upload", lambda settings, *_: merges.append((settings.mode, settings.output_prefix))
+        job_runner,
+        "_compute_and_upload",
+        lambda settings, *_: merges.append((settings.mode, settings.output_prefix)),
     )
     return merges
 
@@ -454,7 +550,8 @@ def test_two_shards_that_finish_together_merge_once(monkeypatch, tmp_path):
     threads = [
         threading.Thread(
             target=lambda s=settings: results.__setitem__(
-                s.output_prefix, job_runner.merge_if_last(s, PATHS, _StubClock(), {}, client=bucket)
+                s.output_prefix,
+                job_runner.merge_if_last(s, PATHS, _StubClock(), {}, client=bucket),
             )
         )
         for settings in shards
@@ -482,13 +579,20 @@ def test_a_failed_sibling_means_no_merge(monkeypatch, tmp_path):
     bucket, merges = _ConditionalBucket(), _record_merges(monkeypatch)
     bucket.objects["p/shards/shard-1/_SHARD_FAILED"] = _at(0)
     bucket.objects["p/shards/shard-2/_SHARD_DONE"] = _at(0)
-    assert not job_runner.merge_if_last(_shard(2, tmp_path), PATHS, _StubClock(), {}, client=bucket)
+    assert not job_runner.merge_if_last(
+        _shard(2, tmp_path), PATHS, _StubClock(), {}, client=bucket
+    )
     assert merges == [] and "p/_MERGE_CLAIM" not in bucket.objects
 
 
 def test_the_merge_inputs_are_those_of_a_merge_job(tmp_path):
     merge = job_runner.merge_settings(_shard(2, tmp_path))
-    assert (merge.mode, merge.output_prefix, merge.start_dates, merge.compare_with_main) == (
+    assert (
+        merge.mode,
+        merge.output_prefix,
+        merge.start_dates,
+        merge.compare_with_main,
+    ) == (
         "merge",
         "p/merged",
         "",
@@ -496,9 +600,9 @@ def test_the_merge_inputs_are_those_of_a_merge_job(tmp_path):
     )
     assert merge.work_directory == tmp_path / "shard-2" / "merge"
     job_runner.validate(merge, SHARD_ENVIRONMENT)
-    assert job_runner.upload_sources(merge, job_runner.JobPaths(merge.work_directory))[0].name == (
-        edito_job.COMPARISON_FILE_NAME
-    )
+    assert job_runner.upload_sources(merge, job_runner.JobPaths(merge.work_directory))[
+        0
+    ].name == (edito_job.COMPARISON_FILE_NAME)
 
 
 def test_a_failed_merge_marks_the_merge_not_the_shard(monkeypatch, tmp_path):
@@ -507,8 +611,16 @@ def test_a_failed_merge_marks_the_merge_not_the_shard(monkeypatch, tmp_path):
         bucket.objects[f"p/shards/shard-{index}/_SHARD_DONE"] = _at(0)
     markers = []
     monkeypatch.setattr(edito_job, "check_destination", lambda *_: None)
-    monkeypatch.setattr(edito_job, "put_marker", lambda bucket_name, prefix, name, message="": markers.append(name))
-    monkeypatch.setattr(job_runner, "_compute_and_upload", lambda *_: (_ for _ in ()).throw(OSError("disk full")))
+    monkeypatch.setattr(
+        edito_job,
+        "put_marker",
+        lambda bucket_name, prefix, name, message="": markers.append(name),
+    )
+    monkeypatch.setattr(
+        job_runner,
+        "_compute_and_upload",
+        lambda *_: (_ for _ in ()).throw(OSError("disk full")),
+    )
     settings = _shard(2, tmp_path)
     with pytest.raises(job_runner.MergeFailed) as error:
         job_runner.merge_if_last(settings, PATHS, _StubClock(), {}, client=bucket)
@@ -517,9 +629,13 @@ def test_a_failed_merge_marks_the_merge_not_the_shard(monkeypatch, tmp_path):
     assert markers == [edito_job.MERGE_FAILED]
 
 
-def test_a_timeout_marks_the_shard_relaunchable_not_an_evaluation_failure(monkeypatch, tmp_path):
+def test_a_timeout_marks_the_shard_relaunchable_not_an_evaluation_failure(
+    monkeypatch, tmp_path
+):
     messages = []
-    monkeypatch.setattr(job_runner, "_mark_shard", lambda _s, _name, message: messages.append(message))
+    monkeypatch.setattr(
+        job_runner, "_mark_shard", lambda _s, _name, message: messages.append(message)
+    )
     clock = _StubClock()
     clock.computing, clock.shard_done = True, False
     error = TimeoutError("python shards.py stopped after MAX_RUNTIME_HOURS")
@@ -527,15 +643,21 @@ def test_a_timeout_marks_the_shard_relaunchable_not_an_evaluation_failure(monkey
     body = json.dumps({"message": messages[0]}).encode()
     assert messages[0].startswith(edito_job.TIMEOUT_FAILURE)
     assert edito_job.is_timeout_failure(body) and not edito_job.is_setup_failure(body)
-    assert not edito_job.is_timeout_failure(json.dumps({"message": "setup: failed"}).encode())
+    assert not edito_job.is_timeout_failure(
+        json.dumps({"message": "setup: failed"}).encode()
+    )
 
 
 def test_a_dead_shard_has_a_stale_heartbeat_or_none_long_after_its_launch():
     bucket, now = _MarkerBucket(), 1_000_000.0
     assert edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 600) == ""
-    assert "no heartbeat" in edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 4 * 3600)
+    assert "no heartbeat" in edito_job.dead_shard_reason(
+        bucket, "b", "p/s1", now, now - 4 * 3600
+    )
     bucket.objects["p/s1/_SHARD_HEARTBEAT"] = _at(now - 3600)
-    assert "last heartbeat 60 min ago" in edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 4 * 3600)
+    assert "last heartbeat 60 min ago" in edito_job.dead_shard_reason(
+        bucket, "b", "p/s1", now, now - 4 * 3600
+    )
     bucket.objects["p/s1/_SHARD_HEARTBEAT"] = _at(now - 60)
     assert edito_job.dead_shard_reason(bucket, "b", "p/s1", now, now - 4 * 3600) == ""
 
@@ -547,10 +669,22 @@ def test_a_marker_key_is_matched_exactly():
 
 
 def test_a_quick_test_comparison_says_it_is_not_comparable():
-    row = {"metric": "rmsd", "reference": "glorys", "variable": "t", "depth": "0", "lead_day": 1, "value": 1.0}
-    lines = edito_job.comparison_lines({"rows": [row]}, {"rows": [row]}, "main", "the first 4 start dates")
+    row = {
+        "metric": "rmsd",
+        "reference": "glorys",
+        "variable": "t",
+        "depth": "0",
+        "lead_day": 1,
+        "value": 1.0,
+    }
+    lines = edito_job.comparison_lines(
+        {"rows": [row]}, {"rows": [row]}, "main", "the first 4 start dates"
+    )
     assert any("Not comparable" in line for line in lines)
-    assert not any("Not comparable" in line for line in edito_job.comparison_lines({"rows": []}, {"rows": []}, "m"))
+    assert not any(
+        "Not comparable" in line
+        for line in edito_job.comparison_lines({"rows": []}, {"rows": []}, "m")
+    )
 
 
 def test_the_mld_store_hits_and_misses_are_summed_into_the_summary(tmp_path):
@@ -564,9 +698,13 @@ def test_the_mld_store_hits_and_misses_are_summed_into_the_summary(tmp_path):
 
 def test_the_memory_alert_follows_the_pod_limit(tmp_path):
     assert memory_monitor.alert_bytes(1.5, tmp_path) == 1_500_000_000
-    assert memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
+    assert (
+        memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
+    )
     (tmp_path / "memory.max").write_text("max\n")
-    assert memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
+    assert (
+        memory_monitor.alert_bytes(0, tmp_path) == memory_monitor.FALLBACK_ALERT_BYTES
+    )
     (tmp_path / "memory.max").write_text(f"{28 * 2**30}\n")
     assert memory_monitor.alert_bytes(0, tmp_path) == int(28 * 2**30 * 0.8)
 
@@ -576,9 +714,14 @@ def test_a_missing_main_file_is_a_visible_warning(monkeypatch, tmp_path):
     paths = job_runner.JobPaths(tmp_path)
     paths.run.mkdir(parents=True, exist_ok=True)
     (paths.run / job_runner.scores_file_name(settings)).write_text("{}")
-    monkeypatch.setattr(job_runner, "_main_scores_url", lambda _s: (_ for _ in ()).throw(OSError("404")))
+    monkeypatch.setattr(
+        job_runner, "_main_scores_url", lambda _s: (_ for _ in ()).throw(OSError("404"))
+    )
     job_runner.compare_with_main(settings, paths)
-    assert edito_job.NOT_COMPARED in (paths.run / edito_job.COMPARISON_FILE_NAME).read_text()
+    assert (
+        edito_job.NOT_COMPARED
+        in (paths.run / edito_job.COMPARISON_FILE_NAME).read_text()
+    )
 
 
 def test_clearing_another_prefix_than_dev_says_why():

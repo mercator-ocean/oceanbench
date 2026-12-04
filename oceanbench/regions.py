@@ -13,7 +13,9 @@ import xarray
 from oceanbench.core.regions import RegionLike
 from oceanbench.core.regions import RegionSpec
 from oceanbench.core.regions import custom_region as _custom_region
-from oceanbench.core.regions import get_pre_defined_region_names as _get_pre_defined_region_names
+from oceanbench.core.regions import (
+    get_pre_defined_region_names as _get_pre_defined_region_names,
+)
 from oceanbench.core.regions import load_region_file as _load_region_file
 from oceanbench.core.regions import subset_dataset_to_region
 

@@ -41,13 +41,13 @@ def get_dataset_resolution(dataset: Dataset) -> str:
         longitude_spacing, ONE_DEGREE_SPACING, rtol=0.1
     ):
         return "one_degree"
-    if numpy.isclose(latitude_spacing, QUARTER_DEGREE_SPACING, rtol=0.1) and numpy.isclose(
-        longitude_spacing, QUARTER_DEGREE_SPACING, rtol=0.1
-    ):
+    if numpy.isclose(
+        latitude_spacing, QUARTER_DEGREE_SPACING, rtol=0.1
+    ) and numpy.isclose(longitude_spacing, QUARTER_DEGREE_SPACING, rtol=0.1):
         return "quarter_degree"
-    if numpy.isclose(latitude_spacing, TWELFTH_DEGREE_SPACING, rtol=0.1) and numpy.isclose(
-        longitude_spacing, TWELFTH_DEGREE_SPACING, rtol=0.1
-    ):
+    if numpy.isclose(
+        latitude_spacing, TWELFTH_DEGREE_SPACING, rtol=0.1
+    ) and numpy.isclose(longitude_spacing, TWELFTH_DEGREE_SPACING, rtol=0.1):
         return "twelfth_degree"
 
     raise ValueError(

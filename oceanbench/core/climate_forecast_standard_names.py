@@ -20,7 +20,9 @@ class StandardVariable(Enum):
     NORTHWARD_SEA_WATER_VELOCITY = "northward_sea_water_velocity"
     EASTWARD_SEA_WATER_VELOCITY = "eastward_sea_water_velocity"
     MIXED_LAYER_THICKNESS = "ocean_mixed_layer_thickness"
-    GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY = "geostrophic_northward_sea_water_velocity"
+    GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY = (
+        "geostrophic_northward_sea_water_velocity"
+    )
     GEOSTROPHIC_EASTWARD_SEA_WATER_VELOCITY = "geostrophic_eastward_sea_water_velocity"
 
 

@@ -17,7 +17,9 @@ from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.remote_http import open_field_zarr, remote_zarr_store
 
 
-_ADDITIONAL_DATA_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/additionnal-data"
+_ADDITIONAL_DATA_URL = (
+    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/additionnal-data"
+)
 
 
 def _glo12_nowcast_datetimes() -> list[datetime]:
@@ -38,7 +40,9 @@ def glo12_nowcasts() -> xarray.Dataset:
 
 def _glo12_nowcast_dataset_path(start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
-    return f"{_ADDITIONAL_DATA_URL}/GLO12/glo12_rg_1d-m_nwct_R{start_datetime_string}.zarr"
+    return (
+        f"{_ADDITIONAL_DATA_URL}/GLO12/glo12_rg_1d-m_nwct_R{start_datetime_string}.zarr"
+    )
 
 
 def ifs_forcings() -> xarray.Dataset:
@@ -60,15 +64,23 @@ def _open_weekly_zarr_datasets(
     concat_dim: str,
     rename: dict[str, str] | None = None,
 ) -> xarray.Dataset:
-    datasets = [_open_grouped_zarr_dataset(dataset_path_from_datetime(dt)) for dt in datetimes]
-    dataset = xarray.concat(datasets, dim=concat_dim, combine_attrs="override").sortby(concat_dim)
+    datasets = [
+        _open_grouped_zarr_dataset(dataset_path_from_datetime(dt)) for dt in datetimes
+    ]
+    dataset = xarray.concat(datasets, dim=concat_dim, combine_attrs="override").sortby(
+        concat_dim
+    )
     return dataset.rename(rename) if rename is not None else dataset
 
 
 def _open_grouped_zarr_dataset(dataset_path: str) -> xarray.Dataset:
-    groups = tuple(zarr.open_consolidated(remote_zarr_store(dataset_path), mode="r").group_keys())
+    groups = tuple(
+        zarr.open_consolidated(remote_zarr_store(dataset_path), mode="r").group_keys()
+    )
     datasets = [_open_zarr_group_dataset(dataset_path, group) for group in groups]
-    return xarray.merge(datasets, compat="override", combine_attrs="override", join="override")
+    return xarray.merge(
+        datasets, compat="override", combine_attrs="override", join="override"
+    )
 
 
 def _open_zarr_group_dataset(dataset_path: str, group: str) -> xarray.Dataset:
@@ -80,6 +92,12 @@ def _deduplicate_indexed_dimensions(dataset: xarray.Dataset) -> xarray.Dataset:
     return reduce(_deduplicate_dimension_index, dataset.indexes, dataset)
 
 
-def _deduplicate_dimension_index(dataset: xarray.Dataset, dimension: str) -> xarray.Dataset:
+def _deduplicate_dimension_index(
+    dataset: xarray.Dataset, dimension: str
+) -> xarray.Dataset:
     index = dataset.indexes[dimension]
-    return dataset.isel({dimension: ~index.duplicated()}) if index.has_duplicates else dataset
+    return (
+        dataset.isel({dimension: ~index.duplicated()})
+        if index.has_duplicates
+        else dataset
+    )

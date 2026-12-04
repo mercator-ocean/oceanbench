@@ -27,7 +27,9 @@ def _profiles(*columns: list[float]) -> numpy.ndarray:
     return numpy.array(columns, dtype=float).T
 
 
-def test_bracket_interpolation_clamps_observations_outside_the_model_column_to_the_end_levels() -> None:
+def test_bracket_interpolation_clamps_observations_outside_the_model_column_to_the_end_levels() -> (
+    None
+):
     interpolated = _interpolate_vertically_bracket(
         _profiles([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]),
         MODEL_DEPTHS,
@@ -37,7 +39,9 @@ def test_bracket_interpolation_clamps_observations_outside_the_model_column_to_t
     numpy.testing.assert_array_equal(interpolated, [1.0, 3.0])
 
 
-def test_bracket_interpolation_propagates_nan_from_the_shallower_bracketing_level() -> None:
+def test_bracket_interpolation_propagates_nan_from_the_shallower_bracketing_level() -> (
+    None
+):
     interpolated = _interpolate_vertically_bracket(
         _profiles([numpy.nan, 2.0, 3.0], [1.0, 2.0, 3.0]),
         MODEL_DEPTHS,
@@ -48,7 +52,9 @@ def test_bracket_interpolation_propagates_nan_from_the_shallower_bracketing_leve
     assert interpolated[1] == 2.5
 
 
-def test_bracket_interpolation_propagates_nan_from_the_deeper_bracketing_level() -> None:
+def test_bracket_interpolation_propagates_nan_from_the_deeper_bracketing_level() -> (
+    None
+):
     interpolated = _interpolate_vertically_bracket(
         _profiles([1.0, 2.0, numpy.nan], [1.0, 2.0, 3.0]),
         MODEL_DEPTHS,
@@ -83,7 +89,9 @@ def test_bracket_interpolation_clamped_to_a_missing_deepest_level_returns_nan() 
 def test_bracket_interpolation_is_invariant_under_model_level_order() -> None:
     # Values that are not linear in depth, so a wrong pair of bracketing levels changes the result.
     target_depths = numpy.array([5.0, 15.0, 25.0, 35.0])
-    sorted_result = _interpolate_vertically_bracket(_profiles(*[[1.0, 4.0, 2.0]] * 4), MODEL_DEPTHS, target_depths)
+    sorted_result = _interpolate_vertically_bracket(
+        _profiles(*[[1.0, 4.0, 2.0]] * 4), MODEL_DEPTHS, target_depths
+    )
     permuted_result = _interpolate_vertically_bracket(
         _profiles(*[[2.0, 1.0, 4.0]] * 4),
         numpy.array([30.0, 10.0, 20.0]),
@@ -94,10 +102,13 @@ def test_bracket_interpolation_is_invariant_under_model_level_order() -> None:
     numpy.testing.assert_array_equal(permuted_result, sorted_result)
 
 
-def test_formatted_results_report_the_first_lead_day_count_per_variable_and_depth_bin() -> None:
+def test_formatted_results_report_the_first_lead_day_count_per_variable_and_depth_bin() -> (
+    None
+):
     results_dataframe = pandas.DataFrame(
         {
-            "variable": [Variable.SEA_WATER_SALINITY.key()] * 4 + [Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()] * 2,
+            "variable": [Variable.SEA_WATER_SALINITY.key()] * 4
+            + [Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()] * 2,
             "depth_bin": ["0-5m", "0-5m", "5-100m", "5-100m", "surface", "surface"],
             "lead_day": [0, 1, 0, 1, 0, 1],
             "rmsd": [0.1, 0.2, 0.3, 0.4, 0.5, 0.6],
@@ -114,7 +125,9 @@ def test_formatted_results_report_the_first_lead_day_count_per_variable_and_dept
     assert formatted["Lead day 2"].tolist() == [0.6, 0.2, 0.4]
 
 
-def test_rmsd_table_counts_every_eligible_observation_and_reports_the_missing_ones() -> None:
+def test_rmsd_table_counts_every_eligible_observation_and_reports_the_missing_ones() -> (
+    None
+):
     dataframe = pandas.DataFrame(
         {
             "depth_bin": ["0-5m"] * 4,
@@ -131,9 +144,13 @@ def test_rmsd_table_counts_every_eligible_observation_and_reports_the_missing_on
     assert table["rmsd"].tolist() == [numpy.sqrt(2.0)]
 
 
-def test_forecast_sea_surface_height_becomes_sla_by_removing_mdt_and_the_reanalysis_shift(monkeypatch) -> None:
+def test_forecast_sea_surface_height_becomes_sla_by_removing_mdt_and_the_reanalysis_shift(
+    monkeypatch,
+) -> None:
     coordinates = {
-        Dimension.FIRST_DAY_DATETIME.key(): numpy.array(["2024-01-03"], dtype="datetime64[ns]"),
+        Dimension.FIRST_DAY_DATETIME.key(): numpy.array(
+            ["2024-01-03"], dtype="datetime64[ns]"
+        ),
         Dimension.LEAD_DAY_INDEX.key(): [0],
         Dimension.LATITUDE.key(): [0.0, 1.0],
         Dimension.LONGITUDE.key(): [10.0, 11.0],
@@ -147,18 +164,33 @@ def test_forecast_sea_surface_height_becomes_sla_by_removing_mdt_and_the_reanaly
     mean_dynamic_topography = xarray.DataArray(
         [[0.3, 0.3], [0.5, 0.5]],
         dims=[Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
-        coords={Dimension.LATITUDE.key(): [0.0, 1.0], Dimension.LONGITUDE.key(): [10.0, 11.0]},
+        coords={
+            Dimension.LATITUDE.key(): [0.0, 1.0],
+            Dimension.LONGITUDE.key(): [10.0, 11.0],
+        },
     )
-    monkeypatch.setattr(classIV_support, "load_mean_dynamic_topography", lambda _resolution: mean_dynamic_topography)
+    monkeypatch.setattr(
+        classIV_support,
+        "load_mean_dynamic_topography",
+        lambda _resolution: mean_dynamic_topography,
+    )
 
-    sla = _convert_forecast_ssh_to_sla(zos, Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key())
+    sla = _convert_forecast_ssh_to_sla(
+        zos, Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()
+    )
 
-    numpy.testing.assert_allclose(sla.values[0, 0], [[0.8148, 0.8148], [0.6148, 0.6148]])
+    numpy.testing.assert_allclose(
+        sla.values[0, 0], [[0.8148, 0.8148], [0.6148, 0.6148]]
+    )
 
 
-def _quarter_degree_sea_surface_height(latitudes: numpy.ndarray, longitudes: numpy.ndarray) -> xarray.DataArray:
+def _quarter_degree_sea_surface_height(
+    latitudes: numpy.ndarray, longitudes: numpy.ndarray
+) -> xarray.DataArray:
     coordinates = {
-        Dimension.FIRST_DAY_DATETIME.key(): numpy.array(["2024-01-03"], dtype="datetime64[ns]"),
+        Dimension.FIRST_DAY_DATETIME.key(): numpy.array(
+            ["2024-01-03"], dtype="datetime64[ns]"
+        ),
         Dimension.LEAD_DAY_INDEX.key(): [0],
         Dimension.LATITUDE.key(): latitudes,
         Dimension.LONGITUDE.key(): longitudes,
@@ -171,7 +203,9 @@ def _quarter_degree_sea_surface_height(latitudes: numpy.ndarray, longitudes: num
     )
 
 
-def _quarter_degree_mean_dynamic_topography(latitudes: numpy.ndarray, longitudes: numpy.ndarray) -> xarray.DataArray:
+def _quarter_degree_mean_dynamic_topography(
+    latitudes: numpy.ndarray, longitudes: numpy.ndarray
+) -> xarray.DataArray:
     return xarray.DataArray(
         numpy.full((latitudes.size, longitudes.size), 0.3, dtype=numpy.float32),
         dims=[Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
@@ -188,37 +222,67 @@ def test_sla_keeps_the_full_challenger_grid_when_its_coordinates_differ_from_the
     latitudes = numpy.arange(-10.0, 10.0, 0.25)
     longitudes = numpy.arange(-20.0, 20.0, 0.25)
     zos = _quarter_degree_sea_surface_height(latitudes + 1e-6, longitudes + 1e-6)
-    mean_dynamic_topography = _quarter_degree_mean_dynamic_topography(latitudes, longitudes)
-    monkeypatch.setattr(classIV_support, "load_mean_dynamic_topography", lambda _resolution: mean_dynamic_topography)
+    mean_dynamic_topography = _quarter_degree_mean_dynamic_topography(
+        latitudes, longitudes
+    )
+    monkeypatch.setattr(
+        classIV_support,
+        "load_mean_dynamic_topography",
+        lambda _resolution: mean_dynamic_topography,
+    )
 
-    sla = _convert_forecast_ssh_to_sla(zos, Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key())
+    sla = _convert_forecast_ssh_to_sla(
+        zos, Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()
+    )
 
     assert sla.sizes == zos.sizes
-    numpy.testing.assert_array_equal(sla[Dimension.LATITUDE.key()], zos[Dimension.LATITUDE.key()])
-    numpy.testing.assert_array_equal(sla[Dimension.LONGITUDE.key()], zos[Dimension.LONGITUDE.key()])
+    numpy.testing.assert_array_equal(
+        sla[Dimension.LATITUDE.key()], zos[Dimension.LATITUDE.key()]
+    )
+    numpy.testing.assert_array_equal(
+        sla[Dimension.LONGITUDE.key()], zos[Dimension.LONGITUDE.key()]
+    )
     numpy.testing.assert_allclose(sla.values, 0.8148, rtol=1e-6)
 
 
-def test_sla_is_missing_where_the_challenger_grid_extends_beyond_the_mdt(monkeypatch) -> None:
+def test_sla_is_missing_where_the_challenger_grid_extends_beyond_the_mdt(
+    monkeypatch,
+) -> None:
     latitudes = numpy.arange(-10.0, 10.0, 0.25)
     longitudes = numpy.arange(-20.0, 20.0, 0.25)
     zos = _quarter_degree_sea_surface_height(latitudes, longitudes)
-    mean_dynamic_topography = _quarter_degree_mean_dynamic_topography(latitudes[4:], longitudes)
-    monkeypatch.setattr(classIV_support, "load_mean_dynamic_topography", lambda _resolution: mean_dynamic_topography)
+    mean_dynamic_topography = _quarter_degree_mean_dynamic_topography(
+        latitudes[4:], longitudes
+    )
+    monkeypatch.setattr(
+        classIV_support,
+        "load_mean_dynamic_topography",
+        lambda _resolution: mean_dynamic_topography,
+    )
 
-    sla = _convert_forecast_ssh_to_sla(zos, Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key())
+    sla = _convert_forecast_ssh_to_sla(
+        zos, Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()
+    )
 
     assert sla.sizes == zos.sizes
     assert numpy.isnan(sla.values[..., :4, :]).all()
     numpy.testing.assert_allclose(sla.values[..., 4:, :], 0.8148, rtol=1e-6)
 
 
-def test_sla_conversion_fails_when_the_challenger_grid_is_shifted_from_the_mdt(monkeypatch) -> None:
+def test_sla_conversion_fails_when_the_challenger_grid_is_shifted_from_the_mdt(
+    monkeypatch,
+) -> None:
     latitudes = numpy.arange(-10.0, 10.0, 0.25)
     longitudes = numpy.arange(-20.0, 20.0, 0.25)
     zos = _quarter_degree_sea_surface_height(latitudes + 0.125, longitudes)
-    mean_dynamic_topography = _quarter_degree_mean_dynamic_topography(latitudes, longitudes)
-    monkeypatch.setattr(classIV_support, "load_mean_dynamic_topography", lambda _resolution: mean_dynamic_topography)
+    mean_dynamic_topography = _quarter_degree_mean_dynamic_topography(
+        latitudes, longitudes
+    )
+    monkeypatch.setattr(
+        classIV_support,
+        "load_mean_dynamic_topography",
+        lambda _resolution: mean_dynamic_topography,
+    )
 
     with pytest.raises(ValueError, match="latitude"):
         _convert_forecast_ssh_to_sla(zos, Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key())
@@ -271,11 +335,17 @@ def _twelfth_degree_ocean_mask(
     _, latitude_count, longitude_count = is_wet.shape
     return xarray.DataArray(
         is_wet,
-        dims=[Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
+        dims=[
+            Dimension.DEPTH.key(),
+            Dimension.LATITUDE.key(),
+            Dimension.LONGITUDE.key(),
+        ],
         coords={
             Dimension.DEPTH.key(): OCEAN_MASK_DEPTHS,
-            Dimension.LATITUDE.key(): first_latitude + numpy.arange(latitude_count) / 12.0,
-            Dimension.LONGITUDE.key(): first_longitude + numpy.arange(longitude_count) / 12.0,
+            Dimension.LATITUDE.key(): first_latitude
+            + numpy.arange(latitude_count) / 12.0,
+            Dimension.LONGITUDE.key(): first_longitude
+            + numpy.arange(longitude_count) / 12.0,
         },
     )
 
@@ -297,21 +367,40 @@ def _salinity_observations_dataset() -> xarray.Dataset:
     return xarray.Dataset(
         {
             Dimension.TIME.key(): (observation_dimension, numpy.repeat(FIRST_DAYS, 3)),
-            Dimension.LATITUDE.key(): (observation_dimension, numpy.array([0.25, 1.5, 0.5])),
-            Dimension.LONGITUDE.key(): (observation_dimension, numpy.array([10.25, 11.5, 11.5])),
-            Dimension.FIRST_DAY_DATETIME.key(): (observation_dimension, numpy.repeat(FIRST_DAYS, 3)),
-            Dimension.DEPTH.key(): (observation_dimension, numpy.array([20.0, 20.0, 20.0])),
-            Variable.SEA_WATER_SALINITY.key(): (observation_dimension, numpy.array([35.0, 35.0, 35.0])),
+            Dimension.LATITUDE.key(): (
+                observation_dimension,
+                numpy.array([0.25, 1.5, 0.5]),
+            ),
+            Dimension.LONGITUDE.key(): (
+                observation_dimension,
+                numpy.array([10.25, 11.5, 11.5]),
+            ),
+            Dimension.FIRST_DAY_DATETIME.key(): (
+                observation_dimension,
+                numpy.repeat(FIRST_DAYS, 3),
+            ),
+            Dimension.DEPTH.key(): (
+                observation_dimension,
+                numpy.array([20.0, 20.0, 20.0]),
+            ),
+            Variable.SEA_WATER_SALINITY.key(): (
+                observation_dimension,
+                numpy.array([35.0, 35.0, 35.0]),
+            ),
         }
     )
 
 
-def test_challengers_with_different_vertical_axes_share_the_scored_observation_population() -> None:
+def test_challengers_with_different_vertical_axes_share_the_scored_observation_population() -> (
+    None
+):
     observations_dataset = _salinity_observations_dataset()
 
     formatted_tables = [
         rmsd_class4_validation(
-            challenger_dataset=_salinity_dataset(challenger_depths, missing_column=missing_column),
+            challenger_dataset=_salinity_dataset(
+                challenger_depths, missing_column=missing_column
+            ),
             reference_dataset=observations_dataset,
             ocean_mask=_ocean_mask(),
             variables=[Variable.SEA_WATER_SALINITY],
@@ -324,10 +413,14 @@ def test_challengers_with_different_vertical_axes_share_the_scored_observation_p
 
     assert [table["Observations"].tolist() for table in formatted_tables] == [[2], [2]]
     assert [table["Missing"].tolist() for table in formatted_tables] == [[0], [1]]
-    assert [table.index.tolist() for table in formatted_tables] == [["Salinity (PSU) [sea_water_salinity]{5-100m}"]] * 2
+    assert [table.index.tolist() for table in formatted_tables] == [
+        ["Salinity (PSU) [sea_water_salinity]{5-100m}"]
+    ] * 2
 
 
-def _gated_depths(latitudes: list[float], longitudes: list[float], depths: list[float]) -> list[float]:
+def _gated_depths(
+    latitudes: list[float], longitudes: list[float], depths: list[float]
+) -> list[float]:
     observations_dataframe = pandas.DataFrame(
         {
             Dimension.LATITUDE.key(): latitudes,
@@ -335,7 +428,9 @@ def _gated_depths(latitudes: list[float], longitudes: list[float], depths: list[
             Dimension.DEPTH.key(): depths,
         }
     )
-    gated = class4_observations_in_shared_population(observations_dataframe, class4_population_layers(_ocean_mask()))
+    gated = class4_observations_in_shared_population(
+        observations_dataframe, class4_population_layers(_ocean_mask())
+    )
     return gated.index.tolist()
 
 
@@ -345,7 +440,9 @@ def test_gate_keeps_a_surface_observation_where_the_first_mask_level_is_wet() ->
     assert _gated_depths([0.0, 0.0], [10.0, 12.0], [0.0, 0.0]) == [0, 1]
 
 
-def test_gate_clamps_an_observation_deeper_than_the_last_mask_level_to_that_level() -> None:
+def test_gate_clamps_an_observation_deeper_than_the_last_mask_level_to_that_level() -> (
+    None
+):
     is_wet = _all_wet(25, 25)
     is_wet[-1, 18, 18] = False
     observations_dataframe = pandas.DataFrame(
@@ -357,7 +454,8 @@ def test_gate_clamps_an_observation_deeper_than_the_last_mask_level_to_that_leve
     )
 
     gated = class4_observations_in_shared_population(
-        observations_dataframe, class4_population_layers(_twelfth_degree_ocean_mask(is_wet))
+        observations_dataframe,
+        class4_population_layers(_twelfth_degree_ocean_mask(is_wet)),
     )
 
     assert gated.index.tolist() == [0]
@@ -369,7 +467,9 @@ def _mask_on_the_ocean_mask_depths(wet_below_600_meters: bool) -> xarray.DataArr
     return _twelfth_degree_ocean_mask(is_wet)
 
 
-def test_gate_vets_an_observation_of_the_deepest_depth_bin_against_the_level_below_600_meters() -> None:
+def test_gate_vets_an_observation_of_the_deepest_depth_bin_against_the_level_below_600_meters() -> (
+    None
+):
     observations_dataframe = pandas.DataFrame(
         {
             Dimension.LATITUDE.key(): [1.0],
@@ -380,21 +480,28 @@ def test_gate_vets_an_observation_of_the_deepest_depth_bin_against_the_level_bel
 
     dry_below = class4_observations_in_shared_population(
         observations_dataframe,
-        class4_population_layers(_mask_on_the_ocean_mask_depths(wet_below_600_meters=False)),
+        class4_population_layers(
+            _mask_on_the_ocean_mask_depths(wet_below_600_meters=False)
+        ),
     )
     wet_below = class4_observations_in_shared_population(
         observations_dataframe,
-        class4_population_layers(_mask_on_the_ocean_mask_depths(wet_below_600_meters=True)),
+        class4_population_layers(
+            _mask_on_the_ocean_mask_depths(wet_below_600_meters=True)
+        ),
     )
 
     assert dry_below.index.tolist() == []
     assert wet_below.index.tolist() == [0]
 
 
-def test_formatted_results_keep_a_variable_and_depth_bin_whose_scores_are_all_missing() -> None:
+def test_formatted_results_keep_a_variable_and_depth_bin_whose_scores_are_all_missing() -> (
+    None
+):
     results_dataframe = pandas.DataFrame(
         {
-            "variable": [Variable.SEA_WATER_SALINITY.key()] * 2 + [Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()] * 2,
+            "variable": [Variable.SEA_WATER_SALINITY.key()] * 2
+            + [Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()] * 2,
             "depth_bin": ["0-5m", "0-5m", "surface", "surface"],
             "lead_day": [0, 1, 0, 1],
             "rmsd": [numpy.nan, numpy.nan, 0.5, 0.6],
@@ -410,7 +517,9 @@ def test_formatted_results_keep_a_variable_and_depth_bin_whose_scores_are_all_mi
         "Salinity (PSU) [sea_water_salinity]{0-5m}",
     ]
     assert formatted["Missing"].tolist() == [0, 10]
-    assert numpy.isnan(formatted.loc["Salinity (PSU) [sea_water_salinity]{0-5m}", "Lead day 1"])
+    assert numpy.isnan(
+        formatted.loc["Salinity (PSU) [sea_water_salinity]{0-5m}", "Lead day 1"]
+    )
 
 
 def test_formatted_results_keep_a_lead_day_with_no_scored_value_at_all() -> None:
@@ -427,14 +536,22 @@ def test_formatted_results_keep_a_lead_day_with_no_scored_value_at_all() -> None
 
     formatted = format_class4_results(results_dataframe, 3)
 
-    assert formatted.columns.tolist() == ["Lead day 1", "Lead day 2", "Lead day 3", "Observations", "Missing"]
+    assert formatted.columns.tolist() == [
+        "Lead day 1",
+        "Lead day 2",
+        "Lead day 3",
+        "Observations",
+        "Missing",
+    ]
     assert formatted["Lead day 1"].tolist() == [0.1]
     assert numpy.isnan(formatted["Lead day 2"]).all()
     assert numpy.isnan(formatted["Lead day 3"]).all()
 
 
 def test_gate_keeps_observations_across_the_dateline_on_a_global_mask() -> None:
-    ocean_mask = _twelfth_degree_ocean_mask(_all_wet(25, 4320), first_latitude=-1.0, first_longitude=-180.0)
+    ocean_mask = _twelfth_degree_ocean_mask(
+        _all_wet(25, 4320), first_latitude=-1.0, first_longitude=-180.0
+    )
     observations_dataframe = pandas.DataFrame(
         {
             Dimension.LATITUDE.key(): [0.0, 0.0, 0.0, 0.0],
@@ -443,12 +560,16 @@ def test_gate_keeps_observations_across_the_dateline_on_a_global_mask() -> None:
         }
     )
 
-    gated = class4_observations_in_shared_population(observations_dataframe, class4_population_layers(ocean_mask))
+    gated = class4_observations_in_shared_population(
+        observations_dataframe, class4_population_layers(ocean_mask)
+    )
 
     assert gated.index.tolist() == [0, 1, 2, 3]
 
 
-def test_gate_keeps_a_surface_observation_over_a_shallow_shelf_and_drops_one_below_its_seafloor() -> None:
+def test_gate_keeps_a_surface_observation_over_a_shallow_shelf_and_drops_one_below_its_seafloor() -> (
+    None
+):
     is_wet = _all_wet(61, 61)
     is_wet[2:, 20:41, 20:41] = False
     observations_dataframe = pandas.DataFrame(
@@ -460,7 +581,8 @@ def test_gate_keeps_a_surface_observation_over_a_shallow_shelf_and_drops_one_bel
     )
 
     gated = class4_observations_in_shared_population(
-        observations_dataframe, class4_population_layers(_twelfth_degree_ocean_mask(is_wet))
+        observations_dataframe,
+        class4_population_layers(_twelfth_degree_ocean_mask(is_wet)),
     )
 
     assert gated.index.tolist() == [0]
