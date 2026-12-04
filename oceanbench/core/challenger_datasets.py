@@ -131,7 +131,10 @@ def _glonet_dataset_path(start_datetime: datetime) -> str:
 
 
 def njord(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return _open_multizarr_forecasts_as_challenger_dataset(_njord_dataset_path, first_day_datetimes=first_day_datetimes)
+    # Njord starts at 80°S; the GLORYS quarter-degree reference starts at 78°S, so the 8 rows south of it are dropped.
+    return _open_multizarr_forecasts_as_challenger_dataset(
+        _njord_dataset_path, first_day_datetimes=first_day_datetimes
+    ).sel(latitude=slice(-78.0, None))
 
 
 def _njord_dataset_path(start_datetime: datetime) -> str:

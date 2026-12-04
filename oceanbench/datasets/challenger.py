@@ -191,21 +191,21 @@ def njord(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     Examples
     --------
     >>> njord() # doctest: +ELLIPSIS
-    <xarray.Dataset> Size: 102GB
+    <xarray.Dataset> Size: 101GB
     Dimensions:             (first_day_datetime: 52, lead_day_index: 10, depth: 6,
-                             latitude: 680, longitude: 1440)
+                             latitude: 672, longitude: 1440)
     Coordinates:
       * depth               (depth) float64 48B 0.494 47.37 92.33 222.5 318.1 541.1
-      * latitude            (latitude) float64 5kB -80.0 -79.75 -79.5 ... 89.5 89.75
+      * latitude            (latitude) float64 5kB -78.0 -77.75 -77.5 ... 89.5 89.75
       * longitude           (longitude) float64 12kB -180.0 -179.8 ... 179.5 179.8
       * lead_day_index      (lead_day_index) int64 80B 0 1 2 3 4 5 6 7 8 9
       * first_day_datetime  (first_day_datetime) datetime64[...] 416B 2024-01-03 ....
     Data variables:
-        so                  (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 24GB dask.array<chunksize=(1, 2, 3, 680, 1440), meta=np.ndarray>
-        thetao              (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 24GB dask.array<chunksize=(1, 2, 3, 680, 1440), meta=np.ndarray>
-        uo                  (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 24GB dask.array<chunksize=(1, 2, 3, 680, 1440), meta=np.ndarray>
-        vo                  (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 24GB dask.array<chunksize=(1, 2, 3, 680, 1440), meta=np.ndarray>
-        zos                 (first_day_datetime, lead_day_index, latitude, longitude) float64 4GB dask.array<chunksize=(1, 2, 680, 1440), meta=np.ndarray>
+        so                  (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 24GB dask.array<chunksize=(1, 2, 3, 672, 1440), meta=np.ndarray>
+        thetao              (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 24GB dask.array<chunksize=(1, 2, 3, 672, 1440), meta=np.ndarray>
+        uo                  (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 24GB dask.array<chunksize=(1, 2, 3, 672, 1440), meta=np.ndarray>
+        vo                  (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 24GB dask.array<chunksize=(1, 2, 3, 672, 1440), meta=np.ndarray>
+        zos                 (first_day_datetime, lead_day_index, latitude, longitude) float64 4GB dask.array<chunksize=(1, 2, 672, 1440), meta=np.ndarray>
     Attributes:
         Conventions:              CF-1.8
         area:                     Global
