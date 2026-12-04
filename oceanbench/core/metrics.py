@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
@@ -21,7 +22,7 @@ from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
-from oceanbench.core.references.swot_observations import swot_observations
+from oceanbench.core.references.swot_observations import swot_observations, swot_observations_by_start
 from oceanbench.core.references.observations import (
     ObservationDataUnavailableError,
     has_increasing_start_dates,
@@ -194,6 +195,65 @@ def class4_rmsd_and_sums_compared_to_observations(
     return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
 
 
+def _class4_compared_to_swot_observations(
+    challenger_dataset: xarray.Dataset,
+    region: RegionLike,
+    keep_sums: bool,
+) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
+    """The SWOT Class IV score table, and its sums by start date when ``keep_sums`` is set."""
+    challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
+
+    def _swot_start_observations_in_region() -> Iterator[xarray.Dataset]:
+        for swot_observations_of_start in swot_observations_by_start(challenger_dataset):
+            try:
+                yield subset_dataset_to_region(swot_observations_of_start, region)
+            except RegionDoesNotOverlapError:
+                continue
+
+    try:
+        if has_increasing_start_dates(challenger_dataset):
+            score_table, sums = class4_rmsd_and_sums_by_start(
+                challenger_dataset=challenger_dataset,
+                start_reference_datasets=_swot_start_observations_in_region(),
+                ocean_mask=ocean_mask(),
+                variables=[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID],
+                keep_sums=keep_sums,
+            )
+        else:
+            score_table = _rmsd_of_sea_level_anomaly_compared_to_swot_observations(challenger_dataset, region)
+            sums = None
+    except ObservationDataUnavailableError as error:
+        logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
+        return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
+    if score_table.empty:
+        logging.getLogger(__name__).warning(
+            "SWOT sea level anomaly score table is empty for this challenger: no SWOT observation matched its forecasts."
+        )
+    return score_table.rename(index=_swot_score_label), sums
+
+
+def _class4_rmsd_and_sums_compared_to_observations_with_swot(
+    challenger_dataset: xarray.Dataset,
+    region: RegionLike = GLOBAL_REGION_NAME,
+    last_start_date: date | None = None,
+) -> tuple[pandas.DataFrame, pandas.DataFrame | None, pandas.DataFrame | None]:
+    """
+    The Class IV score table with the SWOT sea level anomaly row, and the sums by start date they are computed
+    from: the nadir and in situ sums and the SWOT sums. This is the shard entry point: the merged scores of all
+    the shards give the same table as one evaluation.
+    """
+    observation_scores, observation_sums = _class4_compared_to_observations(
+        challenger_dataset, region, keep_sums=True, last_start_date=last_start_date
+    )
+    swot_scores, swot_sums = _class4_compared_to_swot_observations(challenger_dataset, region, keep_sums=True)
+    scores = [
+        score_table
+        for score_table in (observation_scores, swot_scores)
+        if not score_table.empty and MESSAGE_COLUMN not in score_table.columns
+    ]
+    return (pandas.concat(scores) if scores else pandas.DataFrame()), observation_sums, swot_sums
+
+
 def _rmsd_of_sea_level_anomaly_compared_to_swot_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike,
@@ -201,7 +261,8 @@ def _rmsd_of_sea_level_anomaly_compared_to_swot_observations(
     challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     try:
         swot_observation_dataset = subset_dataset_to_region(swot_observations(challenger_dataset), region)
-    except ObservationDataUnavailableError:
+    except ObservationDataUnavailableError as error:
+        logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
         return pandas.DataFrame()
     return class4_rmsd_and_sums(
         challenger_dataset=challenger_dataset,
