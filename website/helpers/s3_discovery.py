@@ -9,8 +9,10 @@ import requests
 
 from helpers.published_regions import published_region_ids
 
-S3_BASE_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket"
-REPORTS_ROOT_PREFIX = "public/evaluation-reports"
+# A branch deployment can read its scores from another prefix (or another server, for a local build) without
+# changing main, which keeps the production defaults below.
+S3_BASE_URL = os.environ.get("OCEANBENCH_REPORTS_BASE_URL", "https://s3.waw3-1.cloudferro.com/oceanbench-bucket")
+REPORTS_ROOT_PREFIX = os.environ.get("OCEANBENCH_REPORTS_PREFIX", "public/evaluation-reports").strip("/")
 EVALUATION_INDEX_URL = f"{S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/index.json"
 SCORES_FILE_SUFFIX = ".scores.json"
 DOWNLOADED_SCORES_DIRECTORY = "downloaded-scores"
@@ -60,6 +62,12 @@ def default_version() -> str:
 
 def challengers_for_version(version: str) -> list[str]:
     return _evaluation_index().get("versions", {}).get(version, {}).get("challengers", [])
+
+
+def challenger_sources(version: str) -> dict[str, str]:
+    """Where the scores of each challenger of a version come from, on a branch site that shows main's scores next to
+    its own ("this branch" or "from main"); empty otherwise."""
+    return _evaluation_index().get("versions", {}).get(version, {}).get("sources", {})
 
 
 def published_file_url(version: str, file_name: str) -> str:
