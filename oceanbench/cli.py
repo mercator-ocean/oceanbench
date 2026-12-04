@@ -134,6 +134,9 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
         remote_retries=(
             args.remote_retries if args.remote_retries is not None else environment_configuration.remote_retries
         ),
+        evaluation_year=(
+            args.evaluation_year if args.evaluation_year is not None else environment_configuration.evaluation_year
+        ),
         class4_fast_interpolation=environment_configuration.class4_fast_interpolation,
     )
 
