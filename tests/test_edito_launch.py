@@ -21,6 +21,7 @@ import edito_client  # noqa: E402
 import run_state  # noqa: E402
 import job_launch  # noqa: E402
 import launch  # noqa: E402
+import planning  # noqa: E402
 from edito_fakes import (  # noqa: E402
     StubEdito,
     StubS3,
@@ -72,7 +73,11 @@ def test_cleanup_of_a_cancelled_run_deletes_every_service_running_or_not(monkeyp
 def test_the_cleanup_on_cancel_uses_the_prefix_of_the_launch_and_its_run_id():
     workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/evaluate-on-edito.yml").read_text())
     step = workflow["jobs"]["cleanup-on-cancel"]["steps"][-1]
-    assert step["env"]["OUTPUT_PREFIX"].startswith("${{ needs.evaluate-on-edito.outputs.output_prefix ||")
+    assert step["env"]["OUTPUT_PREFIX"] == (
+        "${{ needs.evaluate-on-edito.outputs.output_prefix || format('"
+        + planning.LAUNCH_PREFIX_ROOT
+        + "/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}"
+    )
     assert step["env"]["RUN_ATTEMPT"] == "${{ github.run_attempt }}"
     assert '--run-id "$RUN_NUMBER-$RUN_ATTEMPT"' in step["run"]
     # A cancelled job may not set its outputs: the cleanup reads the manifests, and deletes only this run's services.
@@ -241,8 +246,8 @@ def test_only_an_earlier_attempt_of_the_same_shard_has_its_heartbeat_ignored(mon
 
 def test_the_workflow_leaves_both_time_limits_empty():
     workflow = (Path(__file__).parents[1] / ".github/workflows/evaluate-on-edito.yml").read_text()
-    inputs = workflow.split("max_runtime_hours:", 1)[1]
-    assert "default: ''" in inputs.split("mld_store:", 1)[0]
+    assert "MAX_RUNTIME_HOURS: ''\n" in workflow
+    assert "DEADLINE_HOURS: ''\n" in workflow
     assert "--max-runtime-hours" not in workflow.split("launch.py watch", 1)[1].split("\n", 1)[0]
     assert '--deadline-hours "$DEADLINE_HOURS"' in workflow
 
@@ -374,3 +379,30 @@ def test_the_events_of_each_job_are_appended_without_repeats_or_secrets():
         f"2026-12-03T10:00:00Z\tPod/{name}-ab1cd\tScheduled\tassigned to node-1",
         edito_client.HIDDEN_LINE,
     ]
+
+
+def test_a_new_challenger_launches_with_a_warning_in_the_summary(monkeypatch, tmp_path):
+    monkeypatch.setattr(planning, "available_challengers", lambda: ["glonet", "new_model"])
+    monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
+    launched = run_launch(monkeypatch, StubEdito(), StubS3(), challengers="new_model")
+    assert len(launched) == 13
+    assert "no measured time per start date for new_model" in (tmp_path / "summary").read_text()
+
+
+@pytest.mark.parametrize(
+    "action, run, prefix",
+    [
+        ("launch", "", f"{planning.LAUNCH_PREFIX_ROOT}/feature/12-1"),
+        ("report", "", f"{planning.LAUNCH_PREFIX_ROOT}/feature/9-1"),
+    ],
+)
+def test_the_output_prefix_of_a_launch_is_new_and_the_other_actions_find_the_latest(
+    monkeypatch, capsys, action, run, prefix
+):
+    s3 = StubS3({f"{planning.LAUNCH_PREFIX_ROOT}/feature/9-1/_planned.json": b"[]"})
+    patch_edito(monkeypatch, "s3_client", lambda: s3)
+    arguments = launch._parser().parse_args(
+        ["output-prefix", "--action", action, "--branch", "feature", "--run-id", "12-1", "--run", run]
+    )
+    launch.output_prefix(arguments)
+    assert capsys.readouterr().out.strip() == prefix

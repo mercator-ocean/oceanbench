@@ -5,9 +5,11 @@
 """The plan of a run: challengers, start dates, shards, job inputs and service names."""
 
 import argparse
+import json
 import os
 import re
 import sys
+import urllib.request
 from pathlib import Path
 
 from edito_job import (
@@ -107,6 +109,9 @@ MINUTES_PER_START = {
     "glonet_1_degree": 2.5,
     "hclimrep_1_degree": 2.0,
 }
+# A challenger with no measured time per start date (one new on a branch): planned as a 1/4 degree model, so its auto
+# shards stay about an hour.
+DEFAULT_MINUTES_PER_START = 15.0
 # Setup before the evaluation and the merge of the last shard, counted in the max_runtime_hours guard.
 SHARD_OVERHEAD_HOURS = 0.5
 # auto: shards of about this many minutes of evaluation, so the 2 to 3 min of fixed setup stay near 5%.
@@ -116,6 +121,8 @@ DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
 # The reference mixed layer depths of the full year, built once by a MODE=mld-store job: every job reads them, and
 # checks one date against a fresh computation (VERIFY), never writes them.
 DEFAULT_MLD_STORE = "s3://oceanbench-bucket/public/benchmark/mld-store"
+# A launch writes under <root>/<branch>/<run number>-<run attempt>; the other actions find a run there.
+LAUNCH_PREFIX_ROOT = "dev/benchmark/edito-button"
 
 
 def job_prefix(text: str) -> str:
@@ -141,7 +148,12 @@ def service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) -> 
 
 
 def minutes_per_start(challenger: str) -> float:
-    return MINUTES_PER_START.get(challenger, max(MINUTES_PER_START.values()))
+    return MINUTES_PER_START.get(challenger, DEFAULT_MINUTES_PER_START)
+
+
+def unmeasured_challengers(challengers: list[str]) -> list[str]:
+    """The challengers planned with DEFAULT_MINUTES_PER_START."""
+    return [challenger for challenger in challengers if challenger not in MINUTES_PER_START]
 
 
 def auto_shard_count(challenger: str, start_count: int) -> int:
@@ -163,7 +175,10 @@ def _challengers(text: str) -> list[str]:
     names = [name.strip().removesuffix(".py") for name in text.split(",") if name.strip()]
     unknown = [name for name in names if name not in available]
     if unknown or not names:
-        sys.exit(f"Unknown challengers {unknown}: choose among {', '.join(available)} or all")
+        sys.exit(
+            f"Unknown challenger {', '.join(unknown) or repr(text)}: the challengers of this branch are the files of"
+            f" challenger_datasets/: {', '.join(available)}, or all"
+        )
     return names
 
 
@@ -185,6 +200,68 @@ def dev_prefix(text: str) -> str:
     if not base.startswith("dev/") or ".." in base.split("/"):
         sys.exit(f"The output prefix must be under dev/, not {base!r}")
     return base
+
+
+def launch_prefix(branch: str, run_id: str) -> str:
+    """The output prefix of a launch: ``<LAUNCH_PREFIX_ROOT>/<branch>/<run number>-<run attempt>``."""
+    return dev_prefix(f"{LAUNCH_PREFIX_ROOT}/{branch}/{run_id}")
+
+
+def _launch_runs(client, branch: str) -> list[tuple[int, int]]:
+    root = f"{LAUNCH_PREFIX_ROOT}/{branch}/"
+    folders = {
+        key[len(root) :].split("/", 1)[0]
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=root)
+        for key in (entry["Key"] for entry in page.get("Contents", []))
+    }
+    return sorted(
+        tuple(int(part) for part in folder.split("-")) for folder in folders if re.fullmatch(r"\d+-\d+", folder)
+    )
+
+
+def _github_run(url_run_id: str, attempt: str) -> tuple[str, str]:
+    """The branch and ``<run number>-<run attempt>`` of a run given by its id in a GitHub URL."""
+    repository = os.environ.get("GITHUB_REPOSITORY", "mercator-ocean/oceanbench")
+    request = urllib.request.Request(
+        f"https://api.github.com/repos/{repository}/actions/runs/{url_run_id}",
+        headers={
+            "Accept": "application/vnd.github+json",
+            "Authorization": f"Bearer {os.environ.get('GITHUB_TOKEN', '')}",
+        },
+    )
+    with urllib.request.urlopen(request, timeout=30) as response:
+        run = json.load(response)
+    return run["head_branch"], f"{run['run_number']}-{attempt or run['run_attempt']}"
+
+
+def run_prefix(client, branch: str, run: str) -> str:
+    """The output prefix of the run named in the form: empty for the latest launch of the branch, a run number
+    (``47``, ``#47``, ``47-2``), the URL of the run on GitHub, or a ``dev/`` prefix."""
+    text = run.strip()
+    if "<" in text or ">" in text:
+        sys.exit(f"{text!r} is a placeholder: leave the run empty for the latest launch of branch {branch}")
+    if text.startswith("dev/"):
+        return dev_prefix(text)
+    url = re.fullmatch(r"https://github\.com/[^/]+/[^/]+/actions/runs/(\d+)(?:/attempts/(\d+))?/?(?:job/\d+)?/?", text)
+    if url:
+        run_branch, run_id = _github_run(url.group(1), url.group(2) or "")
+        return launch_prefix(run_branch, run_id)
+    number = re.fullmatch(r"#?(\d+)(?:-(\d+))?", text)
+    if text and not number:
+        sys.exit(f"The run {text!r} is not a run number such as 47, a run URL or empty (the latest launch)")
+    runs = _launch_runs(client, branch)
+    if number and number.group(2):
+        runs = (
+            [(int(number.group(1)), int(number.group(2)))]
+            if (int(number.group(1)), int(number.group(2))) in runs
+            else []
+        )
+    elif number:
+        runs = [entry for entry in runs if entry[0] == int(number.group(1))]
+    if not runs:
+        which = f"run {text}" if text else "any launch"
+        sys.exit(f"No output of {which} of branch {branch} under s3://{BUCKET}/{LAUNCH_PREFIX_ROOT}/{branch}/")
+    return launch_prefix(branch, "-".join(str(part) for part in runs[-1]))
 
 
 def plan(arguments: argparse.Namespace) -> list[dict]:

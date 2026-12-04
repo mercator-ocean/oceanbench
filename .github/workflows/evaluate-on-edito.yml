@@ -7,41 +7,20 @@ on:
   workflow_dispatch:
     inputs:
       challenger:
-        description: 'Challenger to evaluate. "all" plans every challenger; the launch starts the jobs that fit in the free project quota and the watch starts the others as room frees, sharing the quota evenly with other runs.'
+        description: 'Challenger to evaluate: the name of its file in challenger_datasets/ on this branch (glonet, wenhai_1_degree...), several separated by commas, or all.'
         required: true
         default: glonet
-        type: choice
-        options:
-          - glonet
-          - glo12
-          - glo12_1_degree
-          - glo12_persistence
-          - glo12_persistence_1_degree
-          - glonet_1_degree
-          - hclimrep
-          - hclimrep_1_degree
-          - langya
-          - langya_1_degree
-          - wenhai
-          - wenhai_1_degree
-          - xihe
-          - xihe_1_degree
-          - all
+        type: string
       scope:
-        description: 'Full year (52 start dates) or quick test (the first 4).'
+        description: 'Full year (52 start dates) or quick test (the first 4, never published to the website).'
         required: true
         default: full year
         type: choice
         options:
           - full year
           - quick test
-      shards:
-        description: 'Jobs per challenger: "auto" (shards of about 1 h, table in edito/process/README.md) or a number.'
-        required: false
-        default: auto
-        type: string
       region:
-        description: 'Region the challengers are scored on; outside global, the outputs go under <output prefix>/<region>/.'
+        description: 'Region the challengers are scored on.'
         required: false
         default: global
         type: choice
@@ -49,7 +28,7 @@ on:
           - global
           - ibi
       action:
-        description: 'launch the jobs, then watch them: a resume pass every 10 min relaunches the jobs that died until every challenger has merged; watch only watches an output prefix; report lists the merged scores files of an output prefix and the dead shards; resume launches again the jobs of an output prefix with no marker and no live service; cleanup deletes the services of an output prefix that succeeded.'
+        description: 'launch evaluates and publishes the scores on the website of the branch. The others act on an earlier launch: watch takes over its watch, report lists its scores and dead jobs, resume relaunches its dead jobs, cleanup deletes its finished services.'
         required: false
         default: launch
         type: choice
@@ -59,32 +38,18 @@ on:
           - report
           - resume
           - cleanup
-      output_prefix:
-        description: 'Output prefix in oceanbench-bucket, under dev/. Empty on launch gives dev/benchmark/edito-button/<branch>/<run number>-<attempt>. Required by watch, report, resume and cleanup.'
+      run:
+        description: 'For watch, report, resume and cleanup: empty for the latest launch of this branch, or the run number of a launch (47) or its URL.'
         required: false
         default: ''
         type: string
       job_prefix:
-        description: 'Prefix of the EDITO service names: at most 12 lowercase letters, digits and dashes.'
+        description: 'Leave ob- (tests only): prefix of the EDITO service names.'
         required: false
         default: ob-
         type: string
-      max_runtime_hours:
-        description: 'Per-job time limit in hours (empty: 12; the last shard merges within its own time).'
-        required: false
-        default: ''
-        type: string
-      deadline_hours:
-        description: 'Run deadline in hours after the first launch, separate from the job limit (empty: 48).'
-        required: false
-        default: ''
-        type: string
-      mld_store:
-        description: 'S3 prefix of the stored reference mixed layer depth fields; empty computes them in each job.'
-        required: false
-        default: 's3://oceanbench-bucket/public/benchmark/mld-store'
-        type: string
 permissions:
+  actions: read
   contents: read
 jobs:
   evaluate-on-edito:
@@ -96,24 +61,30 @@ jobs:
       output_prefix: ${{ steps.prefix.outputs.output_prefix }}
       claimed: ${{ steps.run.outputs.claimed }}
     steps:
-      - name: Output prefix
-        id: prefix
-        env:
-          ACTION: ${{ inputs.action }}
-          OUTPUT_PREFIX: ${{ inputs.output_prefix }}
-          BRANCH: ${{ github.ref_name }}
-          RUN_NUMBER: ${{ github.run_number }}
-          RUN_ATTEMPT: ${{ github.run_attempt }}
-        run: |
-          if [ -z "$OUTPUT_PREFIX" ] && [ "$ACTION" != launch ]; then
-            echo "::error::Action $ACTION needs the output prefix of a run"
-            exit 1
-          fi
-          echo "output_prefix=${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" >> "$GITHUB_OUTPUT"
       - name: Check out code
         uses: actions/checkout@v4
       - name: Install boto3
         run: python3 -m pip install --quiet boto3
+      - name: Output prefix
+        id: prefix
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+          RUN: ${{ inputs.run }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        # A launch writes under dev/benchmark/edito-button/<branch>/<run number>-<attempt>; the other actions find
+        # the run of the form there.
+        run: |
+          prefix=$(python3 edito/process/launch.py output-prefix --action "$ACTION" --branch "$BRANCH" \
+            --run-id "$RUN_NUMBER-$RUN_ATTEMPT" --run "$RUN")
+          echo "Output prefix: $prefix"
+          echo "output_prefix=$prefix" >> "$GITHUB_OUTPUT"
       - name: Run
         id: run
         env:
@@ -128,11 +99,12 @@ jobs:
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
           REGION: ${{ inputs.region }}
-          SHARDS: ${{ inputs.shards }}
+          # Defaults kept off the form: shards of about 1 h, a 12 h job limit, the stored mixed layer depths.
+          SHARDS: auto
           JOB_PREFIX: ${{ inputs.job_prefix }}
           OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
-          MAX_RUNTIME_HOURS: ${{ inputs.max_runtime_hours }}
-          MLD_STORE: ${{ inputs.mld_store }}
+          MAX_RUNTIME_HOURS: ''
+          MLD_STORE: s3://oceanbench-bucket/public/benchmark/mld-store
           BRANCH: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
@@ -161,13 +133,13 @@ jobs:
   watch:
     # A resume pass every 10 min launches the jobs waiting for room as the project quota frees (a fair share when other
     # runs wait too) and relaunches the jobs that died (at start or later) until every challenger has merged or the run
-    # is past its deadline (deadline_hours, 48 by default, plus 1 h). A job is relaunched 4 times at most after an
+    # is past its deadline (DEADLINE_HOURS, 48 by default, plus 1 h). A job is relaunched 4 times at most after an
     # attempt that started computing or wrote a failed marker; an attempt that died before starting (a failed clone)
     # is relaunched about 3 min later without using that budget, 6 times in a row at most. A timed-out shard is reported
     # (rerun with more shards), never relaunched, and a setup failure stops at once when its message repeats. Each failed shard or merge is shown in the summary with its
     # step and log tail, secrets hidden, and each pass saves the events of each job to its diagnostics/ folder. A GitHub job
     # stops at 6 h, so the watch runs in 3 parts of 320 min (about 16 h); a part that finds the run ended stops at
-    # once, and action watch on the same output prefix goes on after the third part, until the deadline. It
+    # once, and action watch on the same run goes on after the third part, until the deadline. It
     # also runs after a launch that failed once the launch claimed a prefix (some jobs may have started), never on a
     # prefix that the launch refused. A lease object in the prefix keeps a second watcher from acting there. Only a
     # run where every challenger merged ends green.
@@ -195,7 +167,8 @@ jobs:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
           OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix }}
-          DEADLINE_HOURS: ${{ inputs.deadline_hours }}
+          # Empty: 48 h after the first launch.
+          DEADLINE_HOURS: ''
           PART: ${{ matrix.part }}
         # 320 min of passes, each ending before then, plus setup, within the 355 min timeout.
         run: >-
@@ -220,7 +193,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
           AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
           AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
-          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || inputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
           RUN_NUMBER: ${{ github.run_number }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: >-

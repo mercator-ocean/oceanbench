@@ -47,9 +47,13 @@ from edito_client import (  # noqa: E402
 from planning import (  # noqa: E402
     BUCKET,
     DEFAULT_MLD_STORE,
+    DEFAULT_MINUTES_PER_START,
     DEFAULT_REPOSITORY,
     dev_prefix,
+    launch_prefix,
     plan,
+    run_prefix,
+    unmeasured_challengers,
 )
 from run_state import (  # noqa: E402
     LAUNCH_FAILED,
@@ -71,6 +75,7 @@ from job_launch import (  # noqa: E402
 from report import (  # noqa: E402
     report,
     write_launch_summary,
+    write_text_summary,
 )
 from watch import (  # noqa: E402
     WATCH_INTERVAL_MINUTES,
@@ -81,6 +86,12 @@ from watch import (  # noqa: E402
 
 def launch(arguments: argparse.Namespace) -> None:
     challengers = plan(arguments)
+    unmeasured = unmeasured_challengers([entry["challenger"] for entry in challengers])
+    if unmeasured:
+        write_text_summary(
+            f"Warning: no measured time per start date for {', '.join(unmeasured)}: its shards are planned at"
+            f" {DEFAULT_MINUTES_PER_START:g} min per start date (edito/process/planning.py MINUTES_PER_START).\n\n"
+        )
     edito = Edito(arguments.project, arguments.region)
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
         mask(os.environ.get(name, ""))
@@ -240,7 +251,20 @@ def _parser() -> argparse.ArgumentParser:
     command.add_argument("--output-prefix", required=True)
     command.add_argument("--cancelled", action="store_true", help="the run was cancelled: delete all its services")
     command.add_argument("--run-id", default="", help="with --cancelled: the run id whose jobs to delete")
+    command = commands.add_parser("output-prefix")
+    command.add_argument("--action", required=True)
+    command.add_argument("--branch", required=True)
+    command.add_argument("--run-id", required=True, help="run number and attempt of this workflow run")
+    command.add_argument("--run", default="", help="the run of the form: empty for the latest launch of the branch")
     return parser
+
+
+def output_prefix(arguments: argparse.Namespace) -> None:
+    """Print the output prefix of the action: a new one for a launch, the run named in the form for the others."""
+    if arguments.action == "launch":
+        print(launch_prefix(arguments.branch, arguments.run_id))
+    else:
+        print(run_prefix(s3_client(), arguments.branch, arguments.run))
 
 
 def main() -> None:
@@ -256,6 +280,8 @@ def main() -> None:
         resume(arguments)
     elif arguments.command == "watch":
         watch(arguments)
+    elif arguments.command == "output-prefix":
+        output_prefix(arguments)
     else:
         cleanup(arguments)
 

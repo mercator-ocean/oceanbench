@@ -35,11 +35,18 @@ def test_start_dates_are_those_of_the_challengers():
     ]
 
 
-def test_workflow_offers_every_challenger():
+def test_the_form_has_six_fields_and_takes_any_challenger_file_of_the_branch():
     workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text())
-    options = workflow[True]["workflow_dispatch"]["inputs"]["challenger"]["options"]
-    assert options[0] == "glonet" and options[-1] == "all"
-    assert sorted(options[:-1]) == sorted(planning.available_challengers())
+    inputs = workflow[True]["workflow_dispatch"]["inputs"]
+    assert list(inputs) == ["challenger", "scope", "region", "action", "run", "job_prefix"]
+    assert inputs["challenger"]["type"] == "string" and inputs["challenger"]["default"] == "glonet"
+    assert inputs["run"]["default"] == "" and inputs["job_prefix"]["default"] == "ob-"
+
+
+def test_an_unknown_challenger_is_refused_with_the_challengers_of_the_branch():
+    with pytest.raises(SystemExit, match="glonet_1_degree.*or all") as refusal:
+        plan_of(challengers="glonett")
+    assert "Unknown challenger glonett" in str(refusal.value)
 
 
 def test_all_leaves_out_the_reference_rows():
@@ -86,11 +93,74 @@ def test_auto_shards_last_about_an_hour(challenger, sizes):
     assert max(sizes) * planning.minutes_per_start(challenger) <= 75
 
 
-def test_every_challenger_of_the_workflow_has_its_own_minutes_per_start():
-    workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github/workflows/evaluate-on-edito.yml").read_text())
-    options = workflow[True]["workflow_dispatch"]["inputs"]["challenger"]["options"]
-    assert {option for option in options if option != "all"} == set(planning.MINUTES_PER_START)
-    assert planning.minutes_per_start("unknown_model") == max(planning.MINUTES_PER_START.values())
+def test_every_challenger_has_its_own_minutes_per_start_and_a_new_one_shards_of_about_an_hour():
+    assert set(planning.available_challengers()) == set(planning.MINUTES_PER_START)
+    assert planning.unmeasured_challengers(["glonet", "new_model"]) == ["new_model"]
+    assert planning.minutes_per_start("new_model") == 15
+    assert planning.auto_shard_count("new_model", 52) == 13
+
+
+def _launches(*runs):
+    return StubS3({f"{planning.LAUNCH_PREFIX_ROOT}/feature/{run}/_planned.json": b"[]" for run in runs})
+
+
+@pytest.mark.parametrize(
+    "run, prefix",
+    [
+        ("", "9-1"),
+        ("8", "8-2"),
+        ("#8", "8-2"),
+        ("8-1", "8-1"),
+        (" 10-1 ", "10-1"),
+        ("dev/benchmark/other/3-1", None),
+    ],
+)
+def test_the_run_of_the_form_names_a_launch_of_the_branch_by_default_the_latest(run, prefix):
+    s3 = _launches("8-1", "8-2", "9-1", "10-1")
+    expected = prefix and f"{planning.LAUNCH_PREFIX_ROOT}/feature/{prefix}"
+    if run == "":
+        expected = f"{planning.LAUNCH_PREFIX_ROOT}/feature/10-1"
+    assert planning.run_prefix(s3, "feature", run) == (expected or run)
+
+
+@pytest.mark.parametrize(
+    "run, message",
+    [
+        ("<PREFIX>", "placeholder: leave the run empty"),
+        ("dev/benchmark/edito-button/<branch>/<run>", "placeholder"),
+        ("7", "No output of run 7 of branch feature"),
+        ("public/evaluation-reports", "not a run number"),
+    ],
+)
+def test_a_placeholder_or_a_missing_run_is_refused(run, message):
+    with pytest.raises(SystemExit, match=message):
+        planning.run_prefix(_launches("8-1"), "feature", run)
+
+
+def test_a_branch_never_launched_is_refused():
+    with pytest.raises(SystemExit, match="No output of any launch of branch feature"):
+        planning.run_prefix(StubS3(), "feature", "")
+
+
+def test_a_run_url_names_the_launch_of_its_branch(monkeypatch):
+    calls = []
+
+    def github_run(run_id, attempt):
+        calls.append((run_id, attempt))
+        return "other-branch", f"12-{attempt or 1}"
+
+    monkeypatch.setattr(planning, "_github_run", github_run)
+    url = "https://github.com/mercator-ocean/oceanbench/actions/runs/47295601056"
+    assert planning.run_prefix(StubS3(), "feature", url) == f"{planning.LAUNCH_PREFIX_ROOT}/other-branch/12-1"
+    assert (
+        planning.run_prefix(StubS3(), "feature", url + "/attempts/2")
+        == f"{planning.LAUNCH_PREFIX_ROOT}/other-branch/12-2"
+    )
+    assert calls == [("47295601056", ""), ("47295601056", "2")]
+
+
+def test_a_launch_writes_under_its_branch_and_run():
+    assert planning.launch_prefix("feature/x", "12-1") == f"{planning.LAUNCH_PREFIX_ROOT}/feature/x/12-1"
 
 
 def test_the_runtime_guard_counts_setup_and_merge():
@@ -152,8 +222,7 @@ def test_the_mld_store_is_a_launch_setting():
     (entry,) = planning.plan(launch_arguments(challengers="glonet", scope="quick", mld_store=""))
     assert "OCEANBENCH_MLD_STORE" not in entry["jobs"][0]["inputs"]
     workflow = (REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text()
-    inputs = yaml.safe_load(workflow)[True]["workflow_dispatch"]["inputs"]
-    assert inputs["mld_store"]["default"] == planning.DEFAULT_MLD_STORE and "--mld-store" in workflow
+    assert f"MLD_STORE: {planning.DEFAULT_MLD_STORE}\n" in workflow and "--mld-store" in workflow
 
 
 def test_a_relaunch_takes_a_new_name_within_the_length_limit():
