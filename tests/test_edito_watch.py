@@ -818,6 +818,29 @@ def test_a_podless_merge_or_evaluate_job_is_dead_only_without_a_fresh_heartbeat(
     assert run_state.dead_without_pod(edito, s3, job, lambda: []) == ""
 
 
+def test_a_podless_job_whose_job_gave_up_is_dead_at_once_and_relaunched_on_the_next_pass(monkeypatch):
+    job = {"name": "j", "inputs": {"MODE": "shard", "OUTPUT_PREFIX": "c/s1"}}
+    s3 = StubS3()
+    s3.objects["c/s1/_SHARD_HEARTBEAT"] = b"{}"
+    s3.times["c/s1/_SHARD_HEARTBEAT"] = time.time() - 60
+    edito = PodlessEdito(minutes=5)
+    assert run_state.dead_without_pod(edito, s3, job, lambda: []) == ""
+    gave_up = [event("j-ab1cd", "Scheduled"), event("j", "BackoffLimitExceeded", kind="Job")]
+    assert run_state.dead_without_pod(edito, s3, job, lambda: gave_up) == "no pod 5 min after its start, job gave up"
+    assert run_state.dead_without_pod(edito, s3, job, lambda: None) == ""
+    entry, s3, manifest_key = resume_bucket(time.time())
+    name = entry["jobs"][1]["name"]
+    edito = PodlessEdito(
+        minutes=5, events=[event(f"{name}-ab1cd", "Scheduled"), event(name, "BackoffLimitExceeded", kind="Job")]
+    )
+    run_pass(monkeypatch, s3, edito)
+    assert edito.put_names == [name + "-r1"]
+    edito = PodlessEdito(minutes=5)
+    entry, s3, manifest_key = resume_bucket(time.time())
+    run_pass(monkeypatch, s3, edito)
+    assert edito.put_names == []
+
+
 def test_the_watch_and_report_show_the_last_trace_of_a_dead_shard(monkeypatch, tmp_path, capsys):
     import edito_job
 

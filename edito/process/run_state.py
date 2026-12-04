@@ -207,10 +207,11 @@ def attempt_started(client, job: dict, manifest: dict) -> bool:
 
 def dead_without_pod(edito, client, job: dict, events, state: str = "pending", manifest: dict | None = None) -> str:
     """Why a shard that EDITO lists with no pod (``pending``), or whose service cannot be read (``unread``), is dead,
-    or '' while it may still start: ``NO_POD_DEAD_MINUTES`` after the service started (for an unread service: after
-    the attempt was launched, from the manifest), no object written under the shard in the last
-    ``STALE_HEARTBEAT_MINUTES`` (heartbeat included, from any attempt), and no event that it waits for the quota or
-    runs. ``events`` reads the event stream once per pass; when it cannot be read, nothing is counted dead. A merge
+    or '' while it may still start. A job whose Kubernetes Job gave up (``BackoffLimitExceeded`` or
+    ``DeadlineExceeded``) is dead at once. Otherwise it needs ``NO_POD_DEAD_MINUTES`` after the service started (for
+    an unread service: after the attempt was launched, from the manifest), no object written under the shard in the
+    last ``STALE_HEARTBEAT_MINUTES`` (heartbeat included, from any attempt), and no event that it waits for the quota
+    or runs. ``events`` reads the event stream once per pass; when it cannot be read, nothing is counted dead. A merge
     or evaluate job counts too: its heartbeat goes to ``<output prefix>-heartbeat``, and its output is listed as well.
     """
     if state == "unread":
@@ -218,7 +219,19 @@ def dead_without_pod(edito, client, job: dict, events, state: str = "pending", m
         minutes = (time.time() - launched) / 60 if launched else None
     else:
         minutes = edito.podless_minutes(job["name"])
-    if minutes is None or minutes < NO_POD_DEAD_MINUTES:
+    if minutes is None:
+        return ""
+    where = "service unreadable" if state == "unread" else "no pod"
+    read = events()
+    # Without the events a job queued for the quota cannot be told from a dead one: it is left alone.
+    if read is None:
+        return ""
+    event_state = job_state(read, job["name"])
+    if event_state == QUOTA_EXPIRED:
+        return f"{where} {round(minutes)} min after its start, {QUOTA_EXPIRED_REASON}"
+    if event_state == "failed":
+        return f"{where} {round(minutes)} min after its start, job gave up"
+    if minutes < NO_POD_DEAD_MINUTES or event_state in ("queued", "started"):
         return ""
     mode, output = job["inputs"].get("MODE", ""), job["inputs"]["OUTPUT_PREFIX"].strip("/")
     written = list_keys(client, heartbeat_prefix(mode, output))
@@ -226,19 +239,7 @@ def dead_without_pod(edito, client, job: dict, events, state: str = "pending", m
         written.update(list_keys(client, output))
     if written and time.time() - max(written.values()) < STALE_HEARTBEAT_MINUTES * 60:
         return ""
-    read = events()
-    # Without the events a job queued for the quota cannot be told from a dead one: it is left alone.
-    if read is None:
-        return ""
-    event_state = job_state(read, job["name"])
-    if event_state in ("queued", "started"):
-        return ""
-    where = "service unreadable" if state == "unread" else "no pod"
-    if event_state == QUOTA_EXPIRED:
-        return f"{where} {round(minutes)} min after its start, {QUOTA_EXPIRED_REASON}"
-    return f"{where} {round(minutes)} min after its start and nothing written under its shard since" + (
-        " (job gave up)" if event_state == "failed" else ""
-    )
+    return f"{where} {round(minutes)} min after its start and nothing written under its shard since"
 
 
 def job_trace(client, job: dict) -> str:
