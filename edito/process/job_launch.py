@@ -141,7 +141,7 @@ def save_events(client, events, jobs: list[dict]) -> None:
 def wave_pause(arguments: argparse.Namespace, launched: int) -> None:
     """Pause after each wave of launches: the nodes the cluster adds then take their pods a few at a time, which
     avoids the OutOfcpu of pods placed on a node still starting."""
-    wave, pause = int(getattr(arguments, "wave_size", 10)), float(getattr(arguments, "wave_pause_seconds", 0))
+    wave, pause = int(arguments.wave_size), float(arguments.wave_pause_seconds)
     if pause and launched and launched % wave == 0:
         print(f"{launched} jobs launched: pausing {pause:.0f} s", flush=True)
         time.sleep(pause)

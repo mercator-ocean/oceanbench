@@ -33,6 +33,7 @@ from edito_client import (
 )
 from planning import (
     BUCKET,
+    DEFAULT_JOB_HOURS,
 )
 
 
@@ -216,8 +217,7 @@ def dead_without_pod(edito, client, job: dict, events, state: str = "pending", m
         launched = attempt_launched_at(job, manifest or {})
         minutes = (time.time() - launched) / 60 if launched else None
     else:
-        podless = getattr(edito, "podless_minutes", None)
-        minutes = podless(job["name"]) if podless else None
+        minutes = edito.podless_minutes(job["name"])
     if minutes is None or minutes < NO_POD_DEAD_MINUTES:
         return ""
     mode, output = job["inputs"].get("MODE", ""), job["inputs"]["OUTPUT_PREFIX"].strip("/")
@@ -287,8 +287,6 @@ def budget_spent(client, job: dict, manifest: dict, cap: int = MAX_RELAUNCHES) -
 
 def stopped_at_time_limit(client, key: str) -> bool:
     """Whether the failed marker at ``key`` records a stop at MAX_RUNTIME_HOURS."""
-    if client is None:
-        return False
     try:
         return is_timeout_failure(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
     except Exception:  # noqa: BLE001 (unread: no timeout warning)
@@ -297,8 +295,6 @@ def stopped_at_time_limit(client, key: str) -> bool:
 
 def marker_text(client, key: str) -> str:
     """The message of the failed marker at ``key`` ('' when unread)."""
-    if client is None:
-        return ""
     try:
         return marker_message(client.get_object(Bucket=BUCKET, Key=key)["Body"].read())
     except Exception:  # noqa: BLE001 (unread)
@@ -352,19 +348,19 @@ def merge_to_resume(listing: dict[str, float], client, manifest: dict, manifest_
         beat = listing.get(f"{heartbeat_prefix('merge', f'{challenger}/merged')}/{HEARTBEAT_MARKER}")
         if beat is not None:
             return "" if now - beat < stale else "stalled"
-        hours = max(float(job["inputs"].get("MAX_RUNTIME_HOURS") or 12) for job in shards)
+        hours = max(float(job["inputs"].get("MAX_RUNTIME_HOURS") or DEFAULT_JOB_HOURS) for job in shards)
         return "" if now - claim < 3600 * (hours + 1) else "stalled"
     return "" if now - max(listing[job["success_key"]] for job in shards) < stale else "stalled"
 
 
-def shard_failed(listing: dict[str, float], job: dict, client=None) -> bool:
+def shard_failed(listing: dict[str, float], job: dict, client) -> bool:
     """Whether the job failed for good: a shard with its failed marker, or a merge job whose merge failed, a timeout
     included (the same size would time out again). A job that died before its process (or was killed) has no marker,
     and a marker that records a setup failure (read with ``client``) does not count until ``setup_stop`` stops it."""
     key = failed_marker_key(job)
     if not key or key not in listing:
         return False
-    message = marker_text(client, key) if client is not None else ""
+    message = marker_text(client, key)
     return not message.startswith(SETUP_FAILURE) or bool(setup_stop(message, job.get("setup_failures", [])))
 
 

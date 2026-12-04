@@ -28,7 +28,7 @@ from planning import (
     dev_prefix,
     starts_label,
 )
-from publish import SCORES_SUFFIX, reports_prefix, site_url
+from publish import SCORES_SUFFIX, quick_test, reports_prefix, site_url
 from run_state import (
     LAUNCH_FAILED,
     PLANNED_FILE_NAME,
@@ -58,7 +58,7 @@ STATE_LABELS = {
 }
 
 
-def _write_summary(text: str) -> None:
+def write_text_summary(text: str) -> None:
     print(text)
     summary_file = os.environ.get("GITHUB_STEP_SUMMARY")
     if summary_file:
@@ -96,9 +96,10 @@ def write_launch_summary(arguments, challengers, launched, refused) -> None:
         "",
         "The scores file of each challenger ends up under `<output prefix>/<challenger>/merged/`.",
         "The watch job of this workflow run follows the jobs, relaunches the dead ones, deletes their services,"
-        " then publishes the merged scores to the dev website of the branch and ends its summary with its link.",
+        " publishes the scores of each challenger to the dev website of the branch as it merges (not for a quick"
+        " test: its scores would replace the full-year ones) and ends its summary with the link of the website.",
     ]
-    _write_summary("\n".join(lines) + "\n")
+    write_text_summary("\n".join(lines) + "\n")
 
 
 def report(arguments: argparse.Namespace) -> None:
@@ -170,7 +171,7 @@ def report(arguments: argparse.Namespace) -> None:
             + f". Run action `resume` with output prefix `{base}`: it launches a `MODE=merge` job.\n\n"
         )
     rows, state = run_state(client, edito, base) if edito is not None else ([], "empty")
-    _write_summary(header + _report_state(rows, state) + "\n".join(_scores_lines(manifests, keys)))
+    write_text_summary(header + _report_state(rows, state) + "\n".join(_scores_lines(manifests, keys)))
     ending = REPORT_ENDINGS[state]
     if state == "ended" or (state == "empty" and not keys):
         sys.exit(ending)
@@ -196,7 +197,8 @@ def _scores_lines(manifests, keys: list[str]) -> list[str]:
     lines = [f"- `s3://{BUCKET}/{key}`" for key in keys]
     branches = {manifest["jobs"][0].get("branch", "") for _, manifest, _ in manifests}
     branch = branches.pop() if len(branches) == 1 else ""
-    if keys and branch and reports_prefix(branch):
+    quick = any(quick_test(manifest) for _, manifest, _ in manifests)
+    if keys and branch and reports_prefix(branch) and not quick:
         lines += [
             "",
             f"The watch publishes them to `s3://{BUCKET}/{reports_prefix(branch)}/`, read by the dev website of the"
@@ -329,4 +331,4 @@ def watch_summary(
         f"Action `report` with output prefix `{base}` shows the state of the run again.",
         *scores,
     ]
-    _write_summary("\n".join(lines) + "\n")
+    write_text_summary("\n".join(lines) + "\n")

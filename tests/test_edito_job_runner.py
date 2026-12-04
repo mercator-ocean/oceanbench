@@ -558,3 +558,27 @@ def test_the_memory_alert_follows_the_pod_limit(tmp_path):
 def test_clearing_another_prefix_than_dev_says_why():
     with pytest.raises(SystemExit, match="clears only a dev/"):
         edito_job.clear_shard_output("b", "benchmark/run/glonet/shards/shard-1")
+
+
+@pytest.mark.parametrize("prefix", ["/dev/benchmark/run", "dev/benchmark/run/", "/dev/benchmark/run/"])
+def test_check_destination_lists_the_prefix_upload_writes_to(prefix):
+    listed_prefixes = []
+
+    class Client:
+        def list_objects_v2(self, Bucket, Prefix, MaxKeys):
+            listed_prefixes.append(Prefix)
+            return {}
+
+    edito_job._existing_keys(Client(), "bucket", prefix)
+    assert listed_prefixes == ["dev/benchmark/run/"]
+
+
+def test_destination_prefix_never_is_the_bucket_root():
+    with pytest.raises(ValueError):
+        edito_job._normalized_prefix("/")
+
+
+def test_upload_refuses_missing_sources(monkeypatch, tmp_path):
+    monkeypatch.setattr(edito_job, "s3_client", lambda: None)
+    with pytest.raises(FileNotFoundError):
+        edito_job.upload("bucket", "dev/run", [str(tmp_path / "missing.json")])

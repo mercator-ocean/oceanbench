@@ -22,6 +22,8 @@ readonly CURL_TIMEOUT_EXIT_CODE=28
 readonly HEALTH_CHECK_ATTEMPTS="${HEALTH_CHECK_ATTEMPTS:-60}"
 readonly HEALTH_CHECK_INTERVAL_SECONDS=10
 readonly SERVICE_NAME_MAXIMUM_LENGTH=40
+readonly NAME_HASH_LENGTH=6
+readonly DELETE_WAIT_ATTEMPTS=18
 
 readonly BRANCH="${BRANCH:-$(git branch --show-current)}"
 readonly SERVICE_BRANCH="${SERVICE_BRANCH:-${BRANCH}}"
@@ -37,12 +39,16 @@ readonly MEMORY_LIMIT="${MEMORY_LIMIT:-32Gi}"
 # Empty keeps the production scores prefix of website/helpers/s3_discovery.py.
 readonly REPORTS_PREFIX="${REPORTS_PREFIX:-}"
 
+# A name cut to fit ends with a short hash of the whole branch name, so that two long branches never share a site.
 branch_service_name() {
-  echo "${MAIN_SERVICE_NAME}-${SERVICE_BRANCH}" |
-    tr '[:upper:]' '[:lower:]' |
-    tr -c 'a-z0-9\n' '-' |
-    cut -c1-"${SERVICE_NAME_MAXIMUM_LENGTH}" |
-    sed 's/-*$//'
+  local name hash
+  name="$(echo "${MAIN_SERVICE_NAME}-${SERVICE_BRANCH}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-')"
+  if [ "${#name}" -le "${SERVICE_NAME_MAXIMUM_LENGTH}" ]; then
+    echo "${name}" | sed 's/-*$//'
+    return
+  fi
+  hash="$(printf '%s' "${SERVICE_BRANCH}" | sha1sum | cut -c1-"${NAME_HASH_LENGTH}")"
+  echo "$(echo "${name}" | cut -c1-"$((SERVICE_NAME_MAXIMUM_LENGTH - NAME_HASH_LENGTH - 1))" | sed 's/-*$//')-${hash}"
 }
 
 default_service_name() {
@@ -66,6 +72,12 @@ access_token_from_offline_token() {
     jq -r '.access_token'
 }
 
+mask() {
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "::add-mask::$1" >&2
+  fi
+}
+
 access_token() {
   case "${EDITO_ACCESS_TOKEN}:${EDITO_OFFLINE_TOKEN}" in
   ":")
@@ -75,6 +87,16 @@ access_token() {
   ":"*) access_token_from_offline_token ;;
   *) echo "${EDITO_ACCESS_TOKEN}" ;;
   esac
+}
+
+onyxia_api() {
+  local method="$1" path="$2" token="$3"
+  shift 3
+  curl --fail-with-body -sS -X "${method}" "${API_URL}${path}" \
+    -H "Authorization: Bearer ${token}" \
+    -H "ONYXIA-PROJECT: ${ONYXIA_PROJECT}" \
+    -H "ONYXIA-REGION: ${ONYXIA_REGION}" \
+    "$@"
 }
 
 launch_request_body() {
@@ -115,22 +137,46 @@ launch_request_body() {
         }'
 }
 
+# The response lists the Kubernetes objects of the service, a Secret among them: it is not printed.
 launch_service() {
-  local token="$1"
-  curl --fail-with-body -sS -X PUT "${API_URL}/my-lab/app" \
-    -H "Authorization: Bearer ${token}" \
-    -H "ONYXIA-PROJECT: ${ONYXIA_PROJECT}" \
-    -H "ONYXIA-REGION: ${ONYXIA_REGION}" \
-    -H "Content-Type: application/json" \
-    -d "$(launch_request_body)"
-  echo
+  onyxia_api PUT /my-lab/app "$1" -H "Content-Type: application/json" -d "$(launch_request_body)" >/dev/null ||
+    { echo "Creating ${SERVICE_NAME} failed" >&2 && return 1; }
+}
+
+edito_token() {
+  local token
+  token="$(access_token)"
+  mask "${token}"
+  echo "${token}"
 }
 
 create_service() {
   local token
-  token="$(access_token)"
+  token="$(edito_token)"
   echo "Creating ${SERVICE_NAME} on branch ${BRANCH}"
   launch_service "${token}"
+}
+
+# Onyxia keeps the environment variables of a service on update: a site that reads its scores from another prefix
+# is deleted and created again. A site built before it wrote reports-prefix.txt is recreated once.
+served_reports_prefix() {
+  curl -fsS --max-time 10 "${SERVICE_URL}/reports-prefix.txt" 2>/dev/null || true
+}
+
+delete_service() {
+  local token attempt
+  token="$(edito_token)"
+  echo "Deleting ${SERVICE_NAME}: it reads its scores from another prefix than ${REPORTS_PREFIX}"
+  onyxia_api DELETE "/my-lab/app?path=${SERVICE_NAME}" "${token}" >/dev/null
+  for attempt in $(seq 1 "${DELETE_WAIT_ATTEMPTS}"); do
+    if ! curl -fsS --max-time 10 "${SERVICE_URL}/" >/dev/null 2>&1; then
+      return 0
+    fi
+    echo "Attempt ${attempt}/${DELETE_WAIT_ATTEMPTS}: ${SERVICE_URL} still answers"
+    sleep "${HEALTH_CHECK_INTERVAL_SECONDS}"
+  done
+  echo "${SERVICE_URL} still answers after its deletion" >&2
+  return 1
 }
 
 update_service() {
@@ -143,6 +189,12 @@ update_service() {
 }
 
 create_or_update_service() {
+  if [ -n "${REPORTS_PREFIX}" ] && serves_expected_content &&
+    [ "$(served_reports_prefix)" != "${REPORTS_PREFIX}" ]; then
+    delete_service
+    create_service
+    return
+  fi
   if update_service; then
     echo "Updated existing ${SERVICE_NAME}"
     return 0

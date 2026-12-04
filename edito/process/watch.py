@@ -83,6 +83,7 @@ from report import (
     failure_sections,
     report_failures,
     watch_summary,
+    write_text_summary,
 )
 
 
@@ -98,6 +99,7 @@ WATCH_INTERVAL_MINUTES = 10.0
 # for instance) is launched again within minutes.
 START_RECHECK_MINUTES = 3.0
 WATCH_LEASE_FILE_NAME = "_WATCH_LEASE"
+WATCH_ENDED_FILE_NAME = "_WATCH_ENDED"
 # The longest a pass may take (its reads, deletes and PUTs): it starts only if this much is left of --for-minutes.
 PASS_MINUTES = 15.0
 # A pass deletes the service of a finished job this long after its success object, so that the last upload of its
@@ -522,6 +524,29 @@ def _release_lease(client, base: str, owner: str) -> None:
         print(f"lease not released: {error}")
 
 
+def _mark_ended(client, base: str, owner: str, part: int, ending: str) -> None:
+    body = {"owner": owner, "part": part, "ending": ending, "at": time.time()}
+    try:
+        client.put_object(Bucket=BUCKET, Key=f"{base}/{WATCH_ENDED_FILE_NAME}", Body=json.dumps(body).encode())
+    except Exception as error:  # noqa: BLE001 (the next part only shows the same ending again)
+        warn(f"end of the watch not recorded: {type(error).__name__}")
+
+
+def _stop_if_an_earlier_part_ended(base: str, owner: str, part: int) -> None:
+    """A later part of the same GitHub run ends green at once when an earlier part ended the run: that part shows
+    the table, and a failed run shows one red part, not three."""
+    if part <= 1:
+        return
+    try:
+        ended = _read_lease(s3_client(), f"{base}/{WATCH_ENDED_FILE_NAME}") or {}
+    except Exception:  # noqa: BLE001 (unreadable: this part watches as usual)
+        return
+    if ended.get("owner") == owner and int(ended.get("part", part)) < part:
+        text = f"Part {ended['part']} of this watch ended the run ({ended.get('ending')}): its summary has the table."
+        write_text_summary(f"## Evaluate on EDITO: watch\n\n{text}\n")
+        sys.exit(0)
+
+
 def _sweep_targets(edito, existing: set, manifest: dict, finished: bool) -> list[dict]:
     """The services of the jobs of a challenger to delete at the end of the watch, as jobs named after them: every
     service of a challenger that merged or failed for good, whatever its state (a leftover retry, a pod still pending
@@ -588,13 +613,14 @@ def watch(arguments: argparse.Namespace) -> None:
     pass_seconds = 60 * PASS_MINUTES
     stop = time.monotonic() + budget
     owner = _watcher_id()
+    _stop_if_an_earlier_part_ended(base, owner, int(arguments.part))
     client, edito, deadline, rows, state, ending = None, None, None, [], "open", None
     while ending is None:
         launched = 0
         try:
             client = client or s3_client()
             edito = edito or Edito(arguments.project, arguments.region)
-            deadline = deadline or _run_deadline(client, base, getattr(arguments, "deadline_hours", ""))
+            deadline = deadline or _run_deadline(client, base, arguments.deadline_hours)
             view = PassView(edito)
             rows, state = run_state(client, view, base, MAX_RELAUNCHES)
             if state != "open":
@@ -605,6 +631,7 @@ def watch(arguments: argparse.Namespace) -> None:
                 pass
             elif _take_lease(client, base, owner, interval + pass_seconds):
                 launched = _resume_pass(arguments, client, view, base, cap=MAX_RELAUNCHES)
+                publish(client, base)
             else:
                 warn(f"another watcher holds the lease of {base}/: this pass does nothing")
         except TRANSIENT_ERRORS as error:
@@ -625,6 +652,7 @@ def watch(arguments: argparse.Namespace) -> None:
         _release_lease(client, base, owner)
         if ending != "handover":
             post_waiting(client, base, 0)
+            _mark_ended(client, base, owner, int(arguments.part), ending)
         try:
             failures = failure_sections(failure_details(client, list_keys(client, base)))
         except Exception as error:  # noqa: BLE001 (the table is written without them)

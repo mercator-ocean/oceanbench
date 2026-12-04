@@ -163,7 +163,7 @@ jobs:
     # runs wait too) and relaunches the jobs that died (at start or later) until every challenger has merged or the run
     # is past its deadline (deadline_hours, 48 by default, plus 1 h). A job is relaunched 4 times at most after an
     # attempt that started computing or wrote a failed marker; an attempt that died before starting (a failed clone)
-    # is relaunched about 3 min later without using that budget, until the deadline. A timed-out shard is reported
+    # is relaunched about 3 min later without using that budget, 6 times in a row at most. A timed-out shard is reported
     # (rerun with more shards), never relaunched, and a setup failure stops at once when its message repeats. Each failed shard or merge is shown in the summary with its
     # step and log tail, secrets hidden, and each pass saves the events of each job to its diagnostics/ folder. A GitHub job
     # stops at 6 h, so the watch runs in 3 parts of 320 min (about 16 h); a part that finds the run ended stops at

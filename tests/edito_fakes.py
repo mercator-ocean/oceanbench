@@ -33,6 +33,13 @@ def patch_edito(monkeypatch, name: str, value) -> None:
         monkeypatch.setattr(module, name, value)
 
 
+def action_arguments(**arguments):
+    """The arguments of an action other than launch, as the parser gives them, without the pause between waves."""
+    defaults = {"output_prefix": "dev/benchmark/test", "project": "p", "region": "r", "wave_size": "10"}
+    defaults.update(wave_pause_seconds="0", deadline_hours="", cancelled=False, run_id="")
+    return argparse.Namespace(**{**defaults, **arguments})
+
+
 def plan_of(**arguments):
     defaults = {"challengers": "glo12", "shards": "auto", "scope": "year", "output_prefix": "dev/benchmark/test"}
     defaults["max_runtime_hours"] = "12"
@@ -89,12 +96,16 @@ class StubS3:
 class StubEdito:
     def __init__(self, services=(), quota=(128.0, 512.0), states=None, room=(1000, 1000)):
         self.deleted, self.launched, self.quota_spec = [], [], quota
+        self.retry_gets = True
         self._services = list(services)
         self.states = dict(states or {})
         self.free_room = room
 
     def room(self):
         return self.free_room
+
+    def podless_minutes(self, name):
+        return None
 
     def service_state(self, name):
         return self.states.get(name, "running" if name in self._services else "missing")
@@ -127,7 +138,7 @@ def run_cleanup(monkeypatch, entry, s3, state="succeeded"):
     edito = StubEdito(services=names, states={name: state for name in names})
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     patch_edito(monkeypatch, "Edito", lambda *_: edito)
-    launch.cleanup(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    launch.cleanup(action_arguments())
     return edito.deleted
 
 
@@ -167,6 +178,8 @@ def launch_arguments(**arguments):
         "region": "r",
         "repository": "x",
         "branch": "b",
+        "wave_size": "10",
+        "wave_pause_seconds": "0",
     }
     return argparse.Namespace(**{**defaults, **arguments})
 
@@ -181,9 +194,9 @@ def run_launch(monkeypatch, edito, s3, **arguments):
     return launched
 
 
-def resume_bucket(now):
+def resume_bucket(now, scope="quick"):
     """A glo12 quick test in 2 shards launched 4 h ago: shard 1 done, shard 2 killed without a marker."""
-    entry = plan_of(challengers="glo12", shards="2", scope="quick")[0]
+    entry = plan_of(challengers="glo12", shards="2", scope=scope)[0]
     for job in entry["jobs"]:
         job.update(repository="https://x/repo.git", branch="feature")
     s3 = StubS3()
@@ -202,7 +215,7 @@ def run_resume(monkeypatch, s3, services=(), states=None):
     patch_edito(monkeypatch, "Edito", lambda *_: edito)
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     patch_edito(monkeypatch, "put_job", lambda _e, job: put.append((dict(job), job["branch"])))
-    watch.resume(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    watch.resume(action_arguments())
     return put
 
 
@@ -238,7 +251,7 @@ class PutEdito(StubEdito):
 
 def run_pass(monkeypatch, s3, edito, cap=run_state.MAX_RELAUNCHES):
     patch_edito(monkeypatch, "launch_body", lambda name, *_: {"name": name})
-    arguments = argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r")
+    arguments = action_arguments()
     return watch._resume_pass(arguments, s3, edito, "dev/benchmark/test", cap=cap)
 
 
@@ -283,10 +296,7 @@ def run_watch(monkeypatch, s3, tmp_path, passes, part="1", parts="1", edito=None
     monkeypatch.setattr(time, "monotonic", lambda: clock[0])
     monkeypatch.setattr(time, "sleep", lambda seconds: clock.__setitem__(0, clock[0] + seconds))
     monkeypatch.setenv("GITHUB_STEP_SUMMARY", str(tmp_path / "summary"))
-    arguments = argparse.Namespace(
-        output_prefix="dev/benchmark/test",
-        project="p",
-        region="r",
+    arguments = action_arguments(
         for_minutes="320",
         interval_minutes="10",
         max_start_minutes="15",

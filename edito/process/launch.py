@@ -119,9 +119,11 @@ def launch(arguments: argparse.Namespace) -> None:
                     waiting.append((entry["challenger"], job))
                     continue
                 wave_pause(arguments, len(launched))
-                # A PUT that raises may still have created the service: counted as an attempt that exists.
+                # A PUT that raises may still have created the service: counted as an attempt that exists. The
+                # manifest records it before the PUT, so that a launch cancelled meanwhile leaves no service unlisted.
                 job["state"] = UNKNOWN
                 job["launched_at"] = time.time()
+                write_manifest(client, entry)
                 put_job(edito, job)
                 launched.append((entry["challenger"], job))
             write_manifest(client, entry)
@@ -147,8 +149,7 @@ def cleanup(arguments: argparse.Namespace) -> None:
     its logs. With ``cancelled`` (the run was cancelled), delete every service of the run, running or not, but only
     those of the jobs launched with the run id ``run_id`` (other runs may share the output prefix), and take the run
     off the waiting board. A failed delete fails the command, so that it shows red."""
-    cancelled = bool(getattr(arguments, "cancelled", False))
-    run_id = str(getattr(arguments, "run_id", "") or "")
+    cancelled, run_id = arguments.cancelled, arguments.run_id
     if cancelled and not run_id:
         raise SystemExit("cleanup --cancelled needs --run-id: it deletes only the services of that run")
     base = dev_prefix(arguments.output_prefix)

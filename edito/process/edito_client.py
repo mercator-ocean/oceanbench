@@ -94,7 +94,7 @@ class Edito:
 
     def call(self, method: str, path: str, body=None, _retried: bool = False):
         """(HTTP status, payload); a GET is tried again on a server error or a connection error (status 0)."""
-        waits = list(GET_RETRY_SECONDS) if method == "GET" and getattr(self, "retry_gets", True) else []
+        waits = list(GET_RETRY_SECONDS) if method == "GET" and self.retry_gets else []
         while True:
             status, payload = self._call_once(method, path, body, _retried)
             if (status == 0 or status >= 500) and waits:
@@ -348,7 +348,7 @@ class PassView:
         return self._cached("service_state", name)
 
     def podless_minutes(self, name: str) -> float | None:
-        return self._cached("podless_minutes", name) if hasattr(self._edito, "podless_minutes") else None
+        return self._cached("podless_minutes", name)
 
 
 def pass_events(edito):

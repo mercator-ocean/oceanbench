@@ -25,6 +25,7 @@ import report  # noqa: E402
 import watch  # noqa: E402
 import launch  # noqa: E402
 from edito_fakes import (  # noqa: E402
+    action_arguments,
     EventsEdito,
     LeaseS3,
     PodlessEdito,
@@ -342,7 +343,7 @@ def test_resume_leaves_a_shard_that_finished_since_the_listing(monkeypatch):
     patch_edito(monkeypatch, "Edito", lambda *_: _FinishesWhileRead(services=[job["name"]]))
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     patch_edito(monkeypatch, "put_job", lambda _e, relaunched: put.append(relaunched["name"]))
-    watch.resume(argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r"))
+    watch.resume(action_arguments())
     assert put == []
 
 
@@ -613,14 +614,12 @@ def test_resume_refuses_a_prefix_held_by_a_watch(monkeypatch):
     patch_edito(monkeypatch, "Edito", lambda *_: StubEdito())
     patch_edito(monkeypatch, "s3_client", lambda: s3)
     with pytest.raises(SystemExit, match="Another watch"):
-        watch.resume(
-            argparse.Namespace(output_prefix="dev/benchmark/test", project="p", region="r", max_start_minutes="45")
-        )
+        watch.resume(action_arguments(max_start_minutes="45"))
 
 
 def test_watch_survives_errors_and_ends_green_once_every_challenger_has_merged(monkeypatch, tmp_path):
     now = time.time()
-    entry, s3, _ = resume_bucket(now)
+    entry, s3, _ = resume_bucket(now, scope="year")
     merged = f"{entry['prefix']}/merged/glo12.global.scores.json"
     sites = []
 
@@ -693,6 +692,23 @@ def test_watch_ends_red_past_the_deadline(monkeypatch, tmp_path):
     assert error is not None and "past its deadline" in summary
 
 
+def test_a_run_that_ended_red_shows_one_red_part(monkeypatch, tmp_path):
+    now = time.time()
+    _entry, s3, manifest_key = resume_bucket(now)
+    manifest = run_state.read_manifest(s3, manifest_key)
+    manifest["launched_at"] = now - 50 * 3600
+    s3.objects[manifest_key] = json.dumps(manifest).encode()
+    monkeypatch.setenv("GITHUB_RUN_ID", "41")
+    (tmp_path / "1").mkdir(), (tmp_path / "2").mkdir(), (tmp_path / "3").mkdir()
+    first, _summary, _ = run_watch(monkeypatch, s3, tmp_path / "1", iter([]), part="1", parts="3")
+    second, summary, _ = run_watch(monkeypatch, s3, tmp_path / "2", iter([]), part="2", parts="3")
+    assert first.code and second.code == 0
+    assert "Part 1 of this watch ended the run (deadline)" in summary
+    monkeypatch.setenv("GITHUB_RUN_ID", "42")
+    other, summary, _ = run_watch(monkeypatch, s3, tmp_path / "3", iter([]), part="2", parts="3")
+    assert other.code and "past its deadline" in summary
+
+
 @pytest.mark.parametrize("part, red", [("1", False), ("3", True)])
 def test_watch_hands_over_or_ends_red_at_its_time_with_a_margin(monkeypatch, tmp_path, part, red):
     now = time.time()
@@ -762,7 +778,7 @@ def test_watch_takes_over_a_run_launched_before_the_lease_and_the_watch_budget(m
     entry, s3, manifest_key = resume_bucket(time.time())
     old = json.loads(s3.objects[manifest_key])
     for job in old["jobs"]:
-        for field in ("relaunches", "dead_names", "name_parts", "state"):
+        for field in ("relaunches", "dead_names", "state"):
             job.pop(field, None)
     s3.objects[manifest_key] = json.dumps(old).encode()
     assert watch._take_lease(s3, "dev/benchmark/test", "github-1", 60)

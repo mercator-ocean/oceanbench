@@ -136,6 +136,21 @@ def test_a_connection_reset_on_a_launch_call_does_not_stop_the_other_challengers
     assert states.count(run_state.UNKNOWN) == 1, states
 
 
+def test_each_job_is_in_the_manifest_before_its_launch_call(monkeypatch):
+    s3, seen = StubS3(), []
+
+    def _put(_edito, job):
+        manifest = json.loads(s3.objects[f"dev/benchmark/test/{job['inputs']['CHALLENGER']}/_services.json"])
+        seen.append({entry["name"]: entry["state"] for entry in manifest["jobs"]}[job["name"]])
+
+    patch_edito(monkeypatch, "Edito", lambda *_: StubEdito())
+    patch_edito(monkeypatch, "s3_client", lambda: s3)
+    patch_edito(monkeypatch, "put_job", _put)
+    patch_edito(monkeypatch, "write_launch_summary", lambda *_: None)
+    launch.launch(launch_arguments(challengers="glonet,xihe", scope="quick"))
+    assert seen == [run_state.UNKNOWN, run_state.UNKNOWN]
+
+
 def test_a_job_refused_by_edito_for_the_quota_is_recorded_not_fatal(monkeypatch):
     class _Refusing(StubEdito):
         def call(self, method, path, body=None):

@@ -58,6 +58,7 @@ def test_a_status_read_that_fails_on_the_server_is_tried_again(monkeypatch):
     sleeps, answers, calls = [], iter([(500, "error"), (0, "reset"), (200, {"status": "deployed"})]), []
     monkeypatch.setattr(time, "sleep", sleeps.append)
     edito = edito_client.Edito.__new__(edito_client.Edito)
+    edito.retry_gets = True
     monkeypatch.setattr(edito, "_call_once", lambda *args: calls.append(args) or next(answers), raising=False)
     assert edito.service_status("ob-a") == "deployed"
     assert sleeps == list(edito_client.GET_RETRY_SECONDS[:2]) and len(calls) == 3
@@ -67,6 +68,7 @@ def test_a_put_is_not_tried_again_on_a_server_error(monkeypatch):
     sleeps = []
     monkeypatch.setattr(time, "sleep", sleeps.append)
     edito = edito_client.Edito.__new__(edito_client.Edito)
+    edito.retry_gets = True
     monkeypatch.setattr(edito, "_call_once", lambda *args: (500, "error"), raising=False)
     assert edito.call("PUT", "/my-lab/app", {}) == (500, "error") and sleeps == []
 
@@ -94,6 +96,7 @@ def test_quota_memory_units():
 
 def test_a_service_absent_from_the_list_is_missing(monkeypatch):
     edito = edito_client.Edito.__new__(edito_client.Edito)
+    edito.retry_gets = True
     monkeypatch.setattr(edito, "call", lambda *_a, **_k: (500, {}), raising=False)
     monkeypatch.setattr(edito, "services", lambda: [{"id": "other"}], raising=False)
     assert edito.service_state("gone") == "missing"
@@ -125,6 +128,7 @@ def test_an_expired_token_is_refreshed_once(monkeypatch):
 
 def test_podless_minutes_reads_tasks_and_start(monkeypatch):
     edito = edito_client.Edito.__new__(edito_client.Edito)
+    edito.retry_gets = True
     started = (time.time() - 3600) * 1000
     answers = {"a": {"tasks": [], "startedAt": started}, "b": {"tasks": [{"status": "Running"}], "startedAt": started}}
     edito.call = lambda _m, path: (200, answers[path.rsplit("=", 1)[1]])
@@ -160,5 +164,6 @@ def test_the_room_comes_from_the_quota_usage_finished_pods_included():
         "usage": {"requests.cpu": "7900m", "requests.memory": "20Gi", "count/pods": "100"},
     }
     edito = edito_client.Edito.__new__(edito_client.Edito)
+    edito.retry_gets = True
     edito.call = lambda method, path, body=None: (200, quota)
     assert edito.room()[1] == 0

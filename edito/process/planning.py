@@ -325,12 +325,8 @@ def starts_label(inputs: dict) -> str:
 
 def _retry_name(job: dict, attempt: int) -> str:
     """The name of a relaunch: the run id and suffix stay whole, only the challenger is shortened to fit."""
-    suffix = f"-r{attempt}"
-    if job.get("name_parts"):
-        prefix, challenger, run_id, job_suffix = job["name_parts"]
-        return service_name(prefix, challenger, run_id, f"{job_suffix}{suffix}")
-    stem = re.sub(r"-r[0-9]+$", "", job["name"])
-    return f"{stem[: MAX_SERVICE_NAME_LENGTH - len(suffix)].rstrip('-')}{suffix}"
+    prefix, challenger, run_id, job_suffix = job["name_parts"]
+    return service_name(prefix, challenger, run_id, f"{job_suffix}-r{attempt}")
 
 
 def next_retry_name(job: dict) -> str:

@@ -230,3 +230,60 @@ def test_the_stored_code_hash_matches_the_mixed_layer_depth_code():
         "oceanbench/core/mixed_layer_depth.py changed: if the values change, increment ALGORITHM_VERSION, recompute"
         " the reference store and add its hash to ALGORITHM_CODE_HASHES; otherwise update the hash of this version"
     )
+
+
+def test_spill_directory_stays_off_on_a_memory_file_system(monkeypatch, tmp_path):
+    monkeypatch.setenv("OCEANBENCH_MLD_SPILL_DIR", str(tmp_path))
+    monkeypatch.setattr(mixed_layer_depth_cache, "_file_system_type", lambda path: "tmpfs")
+    with mixed_layer_depth_cache.evaluation_cache() as cache:
+        assert cache.spill_directory() is None
+        assert cache.spill_directory() is None
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_mld_store_endpoint_keeps_a_given_scheme(monkeypatch):
+    monkeypatch.delenv("BOTO3_ENDPOINT_URL", raising=False)
+    monkeypatch.setenv("AWS_S3_ENDPOINT", "https://s3.example.org")
+    assert mixed_layer_depth_store._endpoint_url() == "https://s3.example.org"
+    monkeypatch.setenv("AWS_S3_ENDPOINT", "s3.example.org")
+    assert mixed_layer_depth_store._endpoint_url() == "https://s3.example.org"
+
+
+def test_mld_store_key_has_no_leading_slash_on_a_bucket_only_store(monkeypatch):
+    monkeypatch.setenv("OCEANBENCH_MLD_STORE", "s3://bucket")
+    assert mixed_layer_depth_store.entry_key("glorys/v1", "2024-01-03") == "glorys/v1/2024-01-03.zarr"
+    monkeypatch.setenv("OCEANBENCH_MLD_STORE", "s3://bucket/store/")
+    assert mixed_layer_depth_store.entry_key("glorys/v1", "2024-01-03") == "store/glorys/v1/2024-01-03.zarr"
+
+
+def test_mld_store_verify_count_refuses_negative_values(monkeypatch):
+    monkeypatch.setenv("OCEANBENCH_MLD_STORE_VERIFY", "-1")
+    with pytest.raises(ValueError):
+        mixed_layer_depth_store.verify_count()
+
+
+def test_mld_store_local_directory_depends_on_the_reference(monkeypatch, tmp_path):
+    monkeypatch.setenv("OCEANBENCH_MLD_SPILL_DIR", str(tmp_path))
+    monkeypatch.setattr(mixed_layer_depth_cache, "_file_system_type", lambda path: "ext4")
+    with mixed_layer_depth_cache.evaluation_cache() as cache:
+        assert cache.store_directory("glorys/grid-a") != cache.store_directory("glo12/grid-a")
+    assert list(tmp_path.iterdir()) == []
+
+
+def test_mld_store_fetch_removes_stale_files_before_download(monkeypatch, tmp_path):
+    monkeypatch.setenv("OCEANBENCH_MLD_STORE", "s3://bucket")
+    monkeypatch.setattr(mixed_layer_depth_store, "_client", lambda: None)
+    stale_file = tmp_path / "2024-01-03.zarr" / "stale"
+    stale_file.parent.mkdir()
+    stale_file.write_text("stale")
+    seen_stale = []
+
+    def download(client, bucket, key_prefix, local):
+        seen_stale.append(stale_file.exists())
+        return False
+
+    monkeypatch.setattr(mixed_layer_depth_store, "_download", download)
+    mixed_layer_depth_store.fetch(
+        {"2024-01-03": "glorys/2024-01-03.zarr"}, str(tmp_path), xarray.DataArray(numpy.zeros(2))
+    )
+    assert seen_stale == [False]

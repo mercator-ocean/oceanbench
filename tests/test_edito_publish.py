@@ -19,13 +19,23 @@ import publish  # noqa: E402
 import run_state  # noqa: E402
 from edito_fakes import StubS3, plan_of  # noqa: E402
 
-BRANCHES = ["feature/AI-12_new.Thing", "julien-test-publish", "x" * 60, "a-b-c-d-e-f-g-h-i-j-k-l-m-n-o-p-q"]
+LONG = "ai-200-smoothing-controlled-runs"
+BRANCHES = [
+    "feature/AI-12_new.Thing",
+    "julien-test-publish",
+    "x" * 60,
+    "a-b-c-d-e-f-g-h-i-j-k-l-m-n-o-p-q",
+    f"{LONG}-one",
+    f"{LONG}-two",
+    "x" * 29,
+    "x" * 30,
+]
 
 
 def _shell_site_name(branch: str) -> str:
     script = (REPOSITORY_DIRECTORY / "edito" / "deploy-website.sh").read_text()
     function = script[script.index("branch_service_name() {") : script.index("default_service_name()")]
-    variables = 'MAIN_SERVICE_NAME=oceanbench SERVICE_NAME_MAXIMUM_LENGTH=40 SERVICE_BRANCH="$1"'
+    variables = 'MAIN_SERVICE_NAME=oceanbench SERVICE_NAME_MAXIMUM_LENGTH=40 NAME_HASH_LENGTH=6 SERVICE_BRANCH="$1"'
     command = f"{variables}\n{function}\nbranch_service_name"
     return subprocess.run(
         ["bash", "-c", command, "bash", branch], capture_output=True, text=True, check=True
@@ -35,13 +45,21 @@ def _shell_site_name(branch: str) -> str:
 @pytest.mark.parametrize("branch", BRANCHES)
 def test_the_site_name_is_the_one_of_the_deploy_script(branch):
     assert publish.site_name(branch) == _shell_site_name(branch)
+    assert len(publish.site_name(branch)) <= publish.SITE_NAME_LENGTH
+
+
+def test_long_branches_sharing_their_start_get_their_own_site():
+    assert publish.site_name("x" * 29) == f"oceanbench-{'x' * 29}"
+    names = {publish.site_name(branch) for branch in (f"{LONG}-one", f"{LONG}-two", "x" * 30, "x" * 31)}
+    assert len(names) == 4
 
 
 def test_the_reports_prefix_follows_the_site_name_and_skips_main_and_reserved_folders():
     assert (
         publish.reports_prefix("feature/AI-12_new.Thing") == "dev/benchmark/feature-ai-12-new-thing/evaluation-reports"
     )
-    assert publish.reports_prefix("x" * 60) == f"dev/benchmark/{'x' * 29}/evaluation-reports"
+    digest = publish.site_name("x" * 60)[-6:]
+    assert publish.reports_prefix("x" * 60) == f"dev/benchmark/{'x' * 22}-{digest}/evaluation-reports"
     assert publish.site_url("main") == "https://oceanbench.lab.dive.edito.eu"
     for branch in ("main", "AI-200", "rebuild_preview", "---"):
         assert publish.reports_prefix(branch) == ""
@@ -89,8 +107,8 @@ def test_the_last_index_written_keeps_the_challengers_of_a_concurrent_run(monkey
     assert json.loads(s3.objects[f"{prefix}/index.json"]) == index
 
 
-def _merged_run(s3, challenger, version):
-    entry = plan_of(challengers=challenger, scope="quick")[0]
+def _merged_run(s3, challenger, version, scope="year"):
+    entry = plan_of(challengers=challenger, scope=scope)[0]
     for job in entry["jobs"]:
         job.update(repository="https://x/repo.git", branch="julien-test-publish")
     run_state.write_manifest(s3, entry)
@@ -120,6 +138,7 @@ def test_a_run_overwrites_its_challengers_keeps_the_others_and_names_the_unmerge
 
 def test_a_failed_site_update_says_how_to_update_it_by_hand():
     result = {"branch": "b", "prefix": "dev/benchmark/b/evaluation-reports", "published": ["k"], "unmerged": []}
+    result["quick"] = ""
     lines = "\n".join(publish.publish_lines(result, (False, "Unhealthy")))
     assert "**The dev website was not updated** (Unhealthy)" in lines
     assert "reportsPrefix `dev/benchmark/b/evaluation-reports`" in lines
@@ -127,7 +146,7 @@ def test_a_failed_site_update_says_how_to_update_it_by_hand():
 
 def test_main_is_never_published(monkeypatch):
     s3 = StubS3()
-    entry = plan_of(challengers="glonet", scope="quick")[0]
+    entry = plan_of(challengers="glonet")[0]
     for job in entry["jobs"]:
         job.update(repository="https://x/repo.git", branch="main")
     run_state.write_manifest(s3, entry)
@@ -148,3 +167,42 @@ def test_a_later_part_of_the_watch_does_not_publish_again(monkeypatch):
     second = publish.publish(s3, "dev/benchmark/test")
     assert sites == ["julien-test-publish"] and first == second
     assert second[-1].endswith("https://oceanbench-julien-test-publish.lab.dive.edito.eu")
+
+
+def test_a_quick_test_is_not_published_and_says_where_its_scores_are(monkeypatch):
+    s3 = StubS3()
+    entry = _merged_run(s3, "glonet", "0.7.0", scope="quick")
+    before = dict(s3.objects)
+    monkeypatch.setattr(publish, "update_site", lambda *_: pytest.fail("a quick test updates no site"))
+    lines = "\n".join(publish.publish(s3, "dev/benchmark/test"))
+    assert s3.objects == before
+    assert "this quick test scores only the first 4 start dates" in lines
+    assert f"s3://{publish.BUCKET}/{run_state.merged_key(entry['prefix'] + '/_services.json', entry)}" in lines
+
+
+def test_each_challenger_is_published_once_as_it_merges(monkeypatch):
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    s3, sites = StubS3(), []
+    _merged_run(s3, "glonet", "0.7.0")
+    stuck = _merged_run(s3, "xihe", "")
+    monkeypatch.setattr(publish, "update_site", lambda branch, prefix: sites.append(branch) or (True, "ok"))
+    first = "\n".join(publish.publish(s3, "dev/benchmark/test"))
+    assert sites == ["julien-test-publish"] and "glonet.global.scores.json" in first and "`xihe`" in first
+    publish.publish(s3, "dev/benchmark/test")
+    assert sites == ["julien-test-publish"]
+    key = run_state.merged_key(f"{stuck['prefix']}/_services.json", stuck)
+    s3.objects[key] = json.dumps({"oceanbench_version": "0.7.0"}).encode()
+    last = "\n".join(publish.publish(s3, "dev/benchmark/test"))
+    assert sites == ["julien-test-publish"] * 2
+    assert "glonet.global.scores.json" in last and "xihe.global.scores.json" in last
+
+
+def test_the_deploy_output_hides_secrets_and_passes_the_mask_on(monkeypatch, capsys):
+    monkeypatch.setattr(
+        publish.subprocess,
+        "run",
+        lambda *_a, **_k: subprocess.CompletedProcess([], 0, "::add-mask::abc\nBearer abc\nHealthy\n", ""),
+    )
+    assert publish.update_site("b", "dev/benchmark/b/evaluation-reports") == (True, "Healthy")
+    output = capsys.readouterr().out
+    assert output.startswith("::add-mask::abc\n") and "Bearer" not in output

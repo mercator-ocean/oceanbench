@@ -157,8 +157,9 @@ def test_the_mld_store_is_a_launch_setting():
 
 
 def test_a_relaunch_takes_a_new_name_within_the_length_limit():
-    name = planning.service_name("ob-", "x" * 80, "12", "merge")
-    retried = planning._retry_name({"name": planning._retry_name({"name": name}, 1)}, 2)
+    parts = ["ob-", "x" * 80, "12", "merge"]
+    first = planning._retry_name({"name": planning.service_name(*parts), "name_parts": parts}, 1)
+    retried = planning._retry_name({"name": first, "name_parts": parts}, 2)
     assert retried.endswith("-r2") and "-r1" not in retried and len(retried) <= edito_job.MAX_SERVICE_NAME_LENGTH
 
 
