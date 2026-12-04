@@ -74,6 +74,12 @@ def _parse_input_mandatory(
     return parsed_variable
 
 
+def _derive_output_notebook_file_name(challenger_path: str, region: str, evaluation_year: int | str) -> str:
+    """Return the year-aware report filename used by the EDITO evaluation jobs."""
+    challenger_name = PurePosixPath(challenger_path).stem
+    return f"{challenger_name}.{evaluation_year}.{region}.report.ipynb"
+
+
 def _resolve_region_input(region: RegionLike) -> RegionLike:
     if region is not None:
         return region
