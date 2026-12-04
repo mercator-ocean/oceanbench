@@ -64,6 +64,12 @@ def challengers_for_version(version: str) -> list[str]:
     return _evaluation_index().get("versions", {}).get(version, {}).get("challengers", [])
 
 
+def challenger_sources(version: str) -> dict[str, str]:
+    """Where the scores of each challenger of a version come from, on a branch site that shows main's scores next to
+    its own ("this branch" or "from main"); empty otherwise."""
+    return _evaluation_index().get("versions", {}).get(version, {}).get("sources", {})
+
+
 def published_file_url(version: str, file_name: str) -> str:
     return f"{S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/{version}/{file_name}"
 

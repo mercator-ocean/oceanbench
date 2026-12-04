@@ -228,6 +228,12 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--branch", default="main")
         command.add_argument("--commit", default="", help="the commit the jobs check out (default: branch head)")
         command.add_argument(
+            "--main-scores",
+            choices=("true", "false"),
+            default="false",
+            help="also show on the website the latest scores of main for the challengers the branch did not score",
+        )
+        command.add_argument(
             "--mld-store",
             default=DEFAULT_MLD_STORE,
             help="S3 prefix of the stored reference mixed layer depth fields (empty: compute them in each job)",

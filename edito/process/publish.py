@@ -37,6 +37,12 @@ DEPLOY_TIMEOUT_SECONDS = 30 * 60
 # Written in the run prefix with the merged files published once the website is updated: later passes and parts of
 # the watch do not publish them again.
 PUBLISHED_MARKER = "_PUBLISHED"
+# The official scores of main, read only: with the main scores option, the watch copies the latest version of the
+# challengers a branch did not score next to its own, and records each copied file in FROM_MAIN_RECORD.
+MAIN_REPORTS_PREFIX = "public/evaluation-reports"
+FROM_MAIN_RECORD = "_from_main.json"
+BRANCH_SOURCE = "this branch"
+MAIN_SOURCE = "from main"
 
 
 def site_name(branch: str) -> str:
@@ -68,19 +74,103 @@ def _version_sort_key(version: str) -> list[int]:
     return [int(component) if component.isdigit() else -1 for component in version.split(".")]
 
 
-def index_from_listing(prefix: str, listing) -> dict:
-    """The ``index.json`` of a reports prefix from the scores files under it, as ``website/helpers/s3_discovery.py``
-    reads it: every version folder with its challengers, the newest version as default."""
-    versions: dict[str, set[str]] = {}
+def _challenger_of(file_name: str) -> str:
+    return file_name.rsplit(".", 3)[0]
+
+
+def _scores_files(prefix: str, listing) -> dict[str, list[str]]:
+    """The scores file names under each version folder of a reports prefix."""
+    versions: dict[str, list[str]] = {}
     for key in listing:
         parts = key.removeprefix(f"{prefix}/").split("/")
         if len(parts) == 2 and parts[1].endswith(SCORES_SUFFIX) and parts[1].count(".") >= 3:
-            versions.setdefault(parts[0], set()).add(parts[1].rsplit(".", 3)[0])
+            versions.setdefault(parts[0], []).append(parts[1])
+    return versions
+
+
+def _source_tags(file_names: list[str], copied: dict[str, str]) -> dict[str, str]:
+    """Where the scores of each challenger of a version folder come from, given the files copied from main: a
+    challenger with a file of its own is scored by the branch."""
+    tags: dict[str, str] = {}
+    for file_name in file_names:
+        challenger = _challenger_of(file_name)
+        if file_name not in copied:
+            tags[challenger] = BRANCH_SOURCE
+        else:
+            tags.setdefault(challenger, MAIN_SOURCE)
+    return tags
+
+
+def index_from_listing(prefix: str, listing, from_main: dict | None = None) -> dict:
+    """The ``index.json`` of a reports prefix from the scores files under it, as ``website/helpers/s3_discovery.py``
+    reads it: every version folder with its challengers, the newest version as default. A version folder holding
+    scores copied from main (``from_main``: the copied file names of each version with the version of main) also
+    gets the source of each challenger, which the website shows next to its name."""
+    versions = _scores_files(prefix, listing)
     ordered = sorted(versions, key=_version_sort_key, reverse=True)
-    return {
-        "default": ordered[0] if ordered else "",
-        "versions": {version: {"challengers": sorted(versions[version])} for version in ordered},
-    }
+
+    def entry(version: str) -> dict:
+        copied = (from_main or {}).get(version, {})
+        tags = _source_tags(versions[version], copied)
+        return {"challengers": sorted(tags), **({"sources": dict(sorted(tags.items()))} if copied else {})}
+
+    return {"default": ordered[0] if ordered else "", "versions": {version: entry(version) for version in ordered}}
+
+
+def _read_from_main(client, prefix: str, listing) -> dict:
+    key = f"{prefix}/{FROM_MAIN_RECORD}"
+    return json.loads(client.get_object(Bucket=BUCKET, Key=key)["Body"].read()) if key in listing else {}
+
+
+def _main_scores(client) -> tuple[str, dict[str, str]]:
+    """The latest version of main's official scores and the key of each of its scores files, by file name."""
+    index = json.loads(client.get_object(Bucket=BUCKET, Key=f"{MAIN_REPORTS_PREFIX}/index.json")["Body"].read())
+    versions = sorted(index.get("versions", {}), key=_version_sort_key, reverse=True)
+    version = index.get("default") if index.get("default") in versions else (versions[0] if versions else "")
+    if not version:
+        return "", {}
+    files = _scores_files(MAIN_REPORTS_PREFIX, list_keys(client, f"{MAIN_REPORTS_PREFIX}/{version}"))
+    return version, {name: f"{MAIN_REPORTS_PREFIX}/{version}/{name}" for name in files.get(version, [])}
+
+
+def sync_main_scores(client, prefix: str, versions: set[str], scored_now: set[str], wanted: bool) -> list[str]:
+    """In each version folder of ``versions``, copy the latest scores of main of every challenger the branch did not
+    score (``wanted``), or delete the copies (not ``wanted``). A challenger the branch scored, now (``scored_now``,
+    its published keys) or before, has its copies deleted and none made: the branch scores replace main's. Never
+    writes outside ``prefix``. Records the copies in ``FROM_MAIN_RECORD``; returns the keys copied."""
+    listing = list_keys(client, prefix)
+    record = _read_from_main(client, prefix, listing)
+    on_disk = _scores_files(prefix, listing)
+    main_version, main_files = _main_scores(client) if wanted else ("", {})
+    copied_keys = []
+    for version in sorted(versions):
+        files = on_disk.get(version, [])
+        copied = {
+            name: source
+            for name, source in record.get(version, {}).items()
+            if name in files and f"{prefix}/{version}/{name}" not in scored_now
+        }
+        scored = {_challenger_of(name) for name in files if name not in copied}
+        stale = [name for name in copied if not wanted or _challenger_of(name) in scored]
+        for name in stale:
+            client.delete_object(Bucket=BUCKET, Key=f"{prefix}/{version}/{name}")
+        copied = {name: source for name, source in copied.items() if name not in stale}
+        for name, source_key in main_files.items():
+            if _challenger_of(name) in scored or copied.get(name) == main_version:
+                continue
+            body = client.get_object(Bucket=BUCKET, Key=source_key)["Body"].read()
+            destination = f"{prefix}/{version}/{name}"
+            client.put_object(Bucket=BUCKET, Key=destination, Body=body, ContentType="application/json")
+            copied[name] = main_version
+            copied_keys.append(destination)
+        record[version] = copied
+    client.put_object(
+        Bucket=BUCKET,
+        Key=f"{prefix}/{FROM_MAIN_RECORD}",
+        Body=json.dumps({version: copied for version, copied in record.items() if copied}, indent=2).encode(),
+        ContentType="application/json",
+    )
+    return copied_keys
 
 
 def write_index(client, prefix: str) -> dict:
@@ -88,7 +178,8 @@ def write_index(client, prefix: str) -> dict:
     two runs of the same branch publishing at once, the last index written holds the challengers of both."""
     index = {}
     for _attempt in range(INDEX_ATTEMPTS):
-        index = index_from_listing(prefix, list_keys(client, prefix))
+        listing = list_keys(client, prefix)
+        index = index_from_listing(prefix, listing, _read_from_main(client, prefix, listing))
         client.put_object(
             Bucket=BUCKET,
             Key=f"{prefix}/index.json",
@@ -96,7 +187,8 @@ def write_index(client, prefix: str) -> dict:
             ContentType="application/json",
         )
         time.sleep(INDEX_SETTLE_SECONDS)
-        if index_from_listing(prefix, list_keys(client, prefix)) == index:
+        listing = list_keys(client, prefix)
+        if index_from_listing(prefix, listing, _read_from_main(client, prefix, listing)) == index:
             return index
     print(f"warning: the scores under {prefix}/ kept changing: run the watch again to rebuild its index", flush=True)
     return index
@@ -123,9 +215,10 @@ def publish_scores(client, base: str) -> dict:
     full-year ones. Returns the branch, its reports prefix, every file published (``new``: by this call, by merged
     file) and the challengers not merged."""
     listing = list_keys(client, base)
-    branches, unmerged, merged_keys, quick = set(), [], [], ""
+    branches, unmerged, merged_keys, quick, main_scores = set(), [], [], "", False
     for key, manifest, _launched_at in read_manifests(client, listing):
         branches.add(manifest["jobs"][0].get("branch", MAIN_BRANCH))
+        main_scores = main_scores or bool(manifest.get("main_scores"))
         quick = quick or quick_test(manifest)
         merged = merged_key(key, manifest)
         if merged in listing:
@@ -135,6 +228,7 @@ def publish_scores(client, base: str) -> dict:
     branch = branches.pop() if len(branches) == 1 else ""
     prefix = reports_prefix(branch) if branch and not quick else ""
     result = {"branch": branch, "prefix": prefix, "quick": quick, "unmerged": unmerged, "merged": merged_keys}
+    result["main_scores"] = main_scores
     earlier = _read_marker(client, base, listing) if prefix and merged_keys else {}
     result.update(published=earlier.get("published", []), new={}, done=earlier.get("merged", []))
     for merged in merged_keys if prefix else []:
@@ -148,7 +242,10 @@ def publish_scores(client, base: str) -> dict:
         destination = f"{prefix}/{version}/{merged.rsplit('/', 1)[1]}"
         client.put_object(Bucket=BUCKET, Key=destination, Body=body, ContentType="application/json")
         result["new"][merged] = destination
+    result["from_main"] = []
     if result["new"]:
+        versions = {key.removeprefix(f"{prefix}/").split("/")[0] for key in result["new"].values()}
+        result["from_main"] = sync_main_scores(client, prefix, versions, set(result["new"].values()), main_scores)
         result["index"] = write_index(client, prefix)
     result["published"] = [*result["published"], *result["new"].values()]
     return result
@@ -204,6 +301,9 @@ def publish_lines(result: dict, site: tuple[bool, str] | None) -> list[str]:
         lines += [f"- `{key.removeprefix(prefix + '/')}`" for key in published]
     else:
         lines.append(f"No challenger merged: nothing published to `s3://{BUCKET}/{prefix}/`.")
+    if result.get("from_main"):
+        names = sorted({_challenger_of(key.rsplit("/", 1)[1]) for key in result["from_main"]})
+        lines += ["", "Also shown, from the latest scores of main: " + ", ".join(f"`{name}`" for name in names)]
     if result["unmerged"]:
         lines += [
             "",

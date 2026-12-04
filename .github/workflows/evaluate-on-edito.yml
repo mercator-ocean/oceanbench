@@ -43,6 +43,11 @@ on:
         required: false
         default: ''
         type: string
+      main_scores:
+        description: "Also show main's scores for the other models: tick it when the branch only adds or changes a model, leave it off when it changes how scores are computed."
+        required: false
+        default: false
+        type: boolean
       job_prefix:
         description: 'Leave ob- (tests only): prefix of the EDITO service names.'
         required: false
@@ -99,6 +104,7 @@ jobs:
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
           REGION: ${{ inputs.region }}
+          MAIN_SCORES: ${{ inputs.main_scores }}
           # Defaults kept off the form: shards of about 1 h, a 12 h job limit, the stored mixed layer depths.
           SHARDS: auto
           JOB_PREFIX: ${{ inputs.job_prefix }}
@@ -128,7 +134,8 @@ jobs:
                 --output-prefix "$OUTPUT_PREFIX" \
                 --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
                 --max-runtime-hours "$MAX_RUNTIME_HOURS" --mld-store "$MLD_STORE" \
-                --repository "$REPOSITORY" --branch "$BRANCH" --commit "$COMMIT" ;;
+                --repository "$REPOSITORY" --branch "$BRANCH" --commit "$COMMIT" \
+                --main-scores "${MAIN_SCORES:-false}" ;;
           esac
   watch:
     # A resume pass every 10 min launches the jobs waiting for room as the project quota frees (a fair share when other

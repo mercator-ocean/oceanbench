@@ -131,7 +131,7 @@ Nothing else needs typing: the output prefix comes from the branch and the run.
 
 The GitHub workflow "Evaluate on EDITO" launches these jobs for anyone with write access to the repository.
 It runs the workflow and `launch.py` from the branch it is pressed on, not from `main`: a branch made before the current button code only gets the current watch, relaunches and reports once it is rebased on `main`.
-The form has six fields:
+The form has seven fields:
 
 | Field | Meaning |
 |---|---|
@@ -140,7 +140,10 @@ The form has six fields:
 | `region` | `global` or `ibi` |
 | `action` | `launch`, or `watch`, `report`, `resume` or `cleanup` on an earlier launch |
 | `run` | For the actions other than `launch`: empty for the latest launch of the branch, or the run number (`47`, `47-2` for an attempt) or URL of a launch |
+| `main_scores` | Also show main's scores for the other models (off by default) |
 | `job_prefix` | Leave `ob-`; tests only |
+
+Tick `main_scores` when your branch only adds or changes a model; leave it off when it changes how scores are computed. When it is on, each publish copies, for every challenger the branch has not scored itself, the scores files of the latest version of `main` under `public/evaluation-reports/` (read only) into the version folder of the branch; the website tags those challengers "from main" and the others "this branch". A copy never replaces a file scored by the branch, a later run of the branch on that challenger replaces the copy, and a publish with the box off removes the copies.
 
 The shards (`auto`, see "Size"), the time limit of a job (12 hours), the deadline of the watch (48 hours) and the mixed layer depth store (`s3://oceanbench-bucket/public/benchmark/mld-store`) keep their defaults, set in the workflow; `launch.py` still takes them on its command line.
 For each challenger, `launch.py` starts the shard jobs; the last one to finish merges them into the scores file of the challenger.

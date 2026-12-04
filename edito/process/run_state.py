@@ -143,6 +143,7 @@ def write_manifest(client, entry: dict) -> None:
     manifest = {
         "version": 2,
         "launched_at": entry.setdefault("launched_at", time.time()),
+        "main_scores": entry.get("main_scores", False),
         "jobs": [
             {
                 "name": job["name"],

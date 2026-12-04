@@ -333,7 +333,14 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
                 branch=getattr(arguments, "branch", "main"),
                 dead_names=[],
             )
-        challengers.append({"challenger": challenger, "prefix": prefix, "jobs": jobs})
+        challengers.append(
+            {
+                "challenger": challenger,
+                "prefix": prefix,
+                "jobs": jobs,
+                "main_scores": getattr(arguments, "main_scores", "false") == "true",
+            }
+        )
     challengers.sort(key=lambda entry: -len(entry["jobs"]))
     return challengers
 

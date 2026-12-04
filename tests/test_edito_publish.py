@@ -197,6 +197,88 @@ def test_each_challenger_is_published_once_as_it_merges(monkeypatch):
     assert "glonet.global.scores.json" in last and "xihe.global.scores.json" in last
 
 
+MAIN = publish.MAIN_REPORTS_PREFIX
+PREFIX = "dev/benchmark/julien-test-publish/evaluation-reports"
+
+
+def _bucket_with_main(**objects):
+    index = {"default": "0.6.0", "versions": {"0.6.0": {"challengers": ["glo12", "glonet", "xihe"]}}}
+    return StubS3(
+        {
+            f"{MAIN}/index.json": json.dumps(index).encode(),
+            f"{MAIN}/0.5.0/glo12.global.scores.json": b"old main",
+            f"{MAIN}/0.6.0/glo12.global.scores.json": b"main glo12",
+            f"{MAIN}/0.6.0/glonet.global.scores.json": b"main glonet",
+            f"{MAIN}/0.6.0/xihe.global.scores.json": b"main xihe",
+            f"{MAIN}/0.6.0/xihe.ibi.scores.json": b"main xihe ibi",
+            **objects,
+        }
+    )
+
+
+def _publish_with_main_scores(s3, challenger, version, flag):
+    entry = _merged_run(s3, challenger, "")
+    entry["main_scores"] = flag
+    run_state.write_manifest(s3, entry)
+    key = run_state.merged_key(f"{entry['prefix']}/_services.json", entry)
+    s3.objects[key] = json.dumps({"oceanbench_version": version}).encode()
+    return publish.publish_scores(s3, "dev/benchmark/test")
+
+
+def test_main_scores_fill_the_challengers_the_branch_did_not_score_and_are_tagged(monkeypatch):
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    s3 = _bucket_with_main()
+    public = {key: value for key, value in s3.objects.items() if key.startswith("public/")}
+    result = _publish_with_main_scores(s3, "glonet", "0.7.0", True)
+    assert sorted(result["from_main"]) == [
+        f"{PREFIX}/0.7.0/glo12.global.scores.json",
+        f"{PREFIX}/0.7.0/xihe.global.scores.json",
+        f"{PREFIX}/0.7.0/xihe.ibi.scores.json",
+    ]
+    assert json.loads(s3.objects[f"{PREFIX}/0.7.0/glonet.global.scores.json"]) == {"oceanbench_version": "0.7.0"}
+    assert s3.objects[f"{PREFIX}/0.7.0/xihe.ibi.scores.json"] == b"main xihe ibi"
+    assert result["index"]["versions"]["0.7.0"] == {
+        "challengers": ["glo12", "glonet", "xihe"],
+        "sources": {"glo12": "from main", "glonet": "this branch", "xihe": "from main"},
+    }
+    assert {key: value for key, value in s3.objects.items() if key.startswith("public/")} == public
+    lines = "\n".join(publish.publish_lines(result, (True, "ok")))
+    assert "Also shown, from the latest scores of main: `glo12`, `xihe`" in lines
+
+
+def test_a_later_branch_run_replaces_the_copy_of_main_and_never_a_branch_file_is_overwritten(monkeypatch):
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    s3 = _bucket_with_main(**{f"{PREFIX}/0.7.0/glo12.global.scores.json": b"branch glo12"})
+    _publish_with_main_scores(s3, "glonet", "0.7.0", True)
+    assert s3.objects[f"{PREFIX}/0.7.0/glo12.global.scores.json"] == b"branch glo12"
+    assert s3.objects[f"{PREFIX}/0.7.0/xihe.ibi.scores.json"] == b"main xihe ibi"
+    s3.objects = {key: value for key, value in s3.objects.items() if not key.startswith("dev/benchmark/test/")}
+    entry = plan_of(challengers="xihe", evaluation_region="global")[0]
+    for job in entry["jobs"]:
+        job.update(repository="https://x/repo.git", branch="julien-test-publish")
+    entry["main_scores"] = True
+    run_state.write_manifest(s3, entry)
+    key = run_state.merged_key(f"{entry['prefix']}/_services.json", entry)
+    s3.objects[key] = json.dumps({"oceanbench_version": "0.7.0"}).encode()
+    result = publish.publish_scores(s3, "dev/benchmark/test")
+    assert result["from_main"] == []
+    assert f"{PREFIX}/0.7.0/xihe.ibi.scores.json" not in s3.objects
+    assert json.loads(s3.objects[f"{PREFIX}/0.7.0/xihe.global.scores.json"]) == {"oceanbench_version": "0.7.0"}
+    assert result["index"]["versions"]["0.7.0"] == {"challengers": ["glo12", "glonet", "xihe"]}
+
+
+def test_without_the_option_the_page_shows_only_the_branch_scores(monkeypatch):
+    monkeypatch.setattr(time, "sleep", lambda _seconds: None)
+    s3 = _bucket_with_main()
+    _publish_with_main_scores(s3, "glonet", "0.7.0", True)
+    s3.objects = {key: value for key, value in s3.objects.items() if not key.startswith("dev/benchmark/test/")}
+    result = _publish_with_main_scores(s3, "glonet", "0.7.0", False)
+    assert result["index"]["versions"]["0.7.0"] == {"challengers": ["glonet"]}
+    assert sorted(key for key in s3.objects if key.startswith(f"{PREFIX}/0.7.0/")) == [
+        f"{PREFIX}/0.7.0/glonet.global.scores.json"
+    ]
+
+
 def test_the_deploy_output_hides_secrets_and_passes_the_mask_on(monkeypatch, capsys):
     monkeypatch.setattr(
         publish.subprocess,

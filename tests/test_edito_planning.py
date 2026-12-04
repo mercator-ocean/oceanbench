@@ -4,6 +4,7 @@
 
 """Tests of the plan of a run: challengers, start dates, shards and job inputs."""
 
+import json
 import sys
 from pathlib import Path
 
@@ -18,6 +19,7 @@ sys.path.insert(0, str(REPOSITORY_DIRECTORY / "edito" / "process"))
 import edito_job  # noqa: E402
 import edito_client  # noqa: E402
 import planning  # noqa: E402
+import run_state  # noqa: E402
 from edito_fakes import (  # noqa: E402
     StubEdito,
     StubS3,
@@ -35,12 +37,29 @@ def test_start_dates_are_those_of_the_challengers():
     ]
 
 
-def test_the_form_has_six_fields_and_takes_any_challenger_file_of_the_branch():
+def test_the_form_has_seven_fields_and_takes_any_challenger_file_of_the_branch():
     workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text())
     inputs = workflow[True]["workflow_dispatch"]["inputs"]
-    assert list(inputs) == ["challenger", "scope", "region", "action", "run", "job_prefix"]
+    assert list(inputs) == ["challenger", "scope", "region", "action", "run", "main_scores", "job_prefix"]
     assert inputs["challenger"]["type"] == "string" and inputs["challenger"]["default"] == "glonet"
     assert inputs["run"]["default"] == "" and inputs["job_prefix"]["default"] == "ob-"
+    assert inputs["main_scores"]["type"] == "boolean" and inputs["main_scores"]["default"] is False
+
+
+def test_several_challengers_are_taken_separated_by_commas():
+    assert sorted(entry["challenger"] for entry in plan_of(challengers="glo12, glonet")) == ["glo12", "glonet"]
+    with pytest.raises(SystemExit, match="Unknown challenger glonett: .*glonet_1_degree.*or all"):
+        plan_of(challengers="glo12,glonett")
+
+
+def test_the_main_scores_option_is_recorded_in_the_manifest():
+    s3 = StubS3()
+    for flag, expected in (("true", True), ("false", False)):
+        entry = plan_of(challengers="glonet", main_scores=flag)[0]
+        for job in entry["jobs"]:
+            job.update(repository="r", branch="b")
+        run_state.write_manifest(s3, entry)
+        assert json.loads(s3.objects[f"{entry['prefix']}/_services.json"])["main_scores"] is expected
 
 
 def test_an_unknown_challenger_is_refused_with_the_challengers_of_the_branch():
