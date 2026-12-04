@@ -2,10 +2,14 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+from collections.abc import Callable
+
+import dask
 import numpy
 import xarray
 import pandas
 
+from oceanbench.core import runtime_configuration
 from oceanbench.core.climate_forecast_standard_names import (
     rename_dataset_with_standard_names,
 )
@@ -194,7 +198,15 @@ def _missing_fractions(
     )
 
 
-def _rmsd(
+def _missing_fractions_computed_first_when_depth_resolved(missing_fraction_dataset: xarray.Dataset) -> xarray.Dataset:
+    has_depth_resolved_variable = any(
+        Dimension.DEPTH.key() in missing_fraction_dataset[variable_name].dims
+        for variable_name in missing_fraction_dataset.data_vars
+    )
+    return missing_fraction_dataset.compute() if has_depth_resolved_variable else missing_fraction_dataset
+
+
+def _rmsd_by_start(
     challenger_dataset: xarray.Dataset,
     reference_dataset: xarray.Dataset,
     ocean_mask: xarray.DataArray,
@@ -205,7 +217,19 @@ def _rmsd(
     area_weighted_mean_squared_error = squared_error.weighted(_spatial_area_weights(squared_error)).mean(
         dim=[Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
     )
-    return numpy.sqrt(area_weighted_mean_squared_error).mean(dim=Dimension.FIRST_DAY_DATETIME.key())
+    return numpy.sqrt(area_weighted_mean_squared_error)
+
+
+def _mean_over_starts(rmsd_by_start_dataset: xarray.Dataset) -> xarray.Dataset:
+    return rmsd_by_start_dataset.mean(dim=Dimension.FIRST_DAY_DATETIME.key())
+
+
+def _rmsd(
+    challenger_dataset: xarray.Dataset,
+    reference_dataset: xarray.Dataset,
+    ocean_mask: xarray.DataArray,
+) -> xarray.Dataset:
+    return _mean_over_starts(_rmsd_by_start(challenger_dataset, reference_dataset, ocean_mask))
 
 
 def _has_depths(dataset: xarray.Dataset, variable_name: str) -> bool:
@@ -282,6 +306,30 @@ def _select_variables(dataset: xarray.Dataset, variables: list[Variable]) -> xar
     return dataset[[variable.key() for variable in variables]]
 
 
+def _lazy_rmsd(
+    challenger_dataset: xarray.Dataset,
+    reference_dataset: xarray.Dataset,
+    variables: list[Variable],
+    ocean_mask: xarray.DataArray,
+) -> tuple[tuple, Callable[[tuple], pandas.DataFrame]]:
+    """The lazy datasets of ``rmsd`` and the function that makes its result from them once computed."""
+    prepared_challenger_dataset = _select_variables(_harmonise_dataset(challenger_dataset), variables)
+    prepared_reference_dataset = _snap_reference_spatial_coordinates_to_challenger(
+        prepared_challenger_dataset, _select_variables(_harmonise_dataset(reference_dataset), variables)
+    )
+    challenger_ocean_mask = _ocean_mask_on_challenger_grid(ocean_mask, prepared_challenger_dataset)
+    missing_fraction_dataset = _missing_fractions_computed_first_when_depth_resolved(
+        _missing_fractions(prepared_challenger_dataset, prepared_reference_dataset, challenger_ocean_mask)
+    )
+
+    def table(computed: tuple) -> pandas.DataFrame:
+        computed_missing_fraction_dataset, computed_rmsd_dataset = computed
+        return _to_pretty_dataframe(computed_rmsd_dataset, variables, computed_missing_fraction_dataset)
+
+    lazy_rmsd_dataset = _rmsd(prepared_challenger_dataset, prepared_reference_dataset, challenger_ocean_mask)
+    return (missing_fraction_dataset, lazy_rmsd_dataset), table
+
+
 def rmsd(
     challenger_dataset: xarray.Dataset,
     reference_dataset: xarray.Dataset,
@@ -295,16 +343,24 @@ def rmsd(
     is ocean and both the challenger and the reference have a value. Ocean cells where the reference
     has a value and the challenger has none are not scored: the Missing fraction column reports their
     area-weighted share.
+
+    The score is the mean over start dates of the RMSD of each start date.
     """
-    prepared_challenger_dataset = _select_variables(_harmonise_dataset(challenger_dataset), variables)
-    prepared_reference_dataset = _snap_reference_spatial_coordinates_to_challenger(
-        prepared_challenger_dataset, _select_variables(_harmonise_dataset(reference_dataset), variables)
-    )
-    challenger_ocean_mask = _ocean_mask_on_challenger_grid(ocean_mask, prepared_challenger_dataset)
-    missing_fraction_dataset = _missing_fractions(
-        prepared_challenger_dataset, prepared_reference_dataset, challenger_ocean_mask
-    ).compute()
-    computed_rmsd_dataset = _rmsd(
-        prepared_challenger_dataset, prepared_reference_dataset, challenger_ocean_mask
-    ).compute()
-    return _to_pretty_dataframe(computed_rmsd_dataset, variables, missing_fraction_dataset)
+    with dask.config.set(gridded_dask_configuration()):
+        lazy_datasets, make_result = _lazy_rmsd(
+            challenger_dataset=challenger_dataset,
+            reference_dataset=reference_dataset,
+            variables=variables,
+            ocean_mask=ocean_mask,
+        )
+        (computed_datasets,) = dask.compute(lazy_datasets)
+    return make_result(computed_datasets)
+
+
+def gridded_dask_configuration() -> dict:
+    """
+    More dask threads for the gridded RMSD pass, which waits on many small reads of the references
+    (OCEANBENCH_GRIDDED_DASK_WORKERS; unset keeps the global setting).
+    """
+    workers = runtime_configuration.gridded_dask_workers()
+    return {} if workers is None else {"num_workers": workers}

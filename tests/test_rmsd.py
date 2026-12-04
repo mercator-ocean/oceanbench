@@ -2,12 +2,14 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import dask
 import numpy
 import pytest
 import xarray
 
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.ocean_mask import OCEAN_MASK_DEPTHS, OCEAN_MASK_STANDARD_DEPTHS
+from oceanbench.core import rmsd as rmsd_module
 from oceanbench.core.rmsd import (
     MISSING_FRACTION_COLUMN,
     DEPTH_LABELS,
@@ -517,3 +519,22 @@ def test_rmsd_reports_as_missing_only_the_ocean_cells_where_the_reference_has_a_
         table.loc[MIXED_LAYER_DEPTH_LABEL, MISSING_FRACTION_COLUMN],
         numpy.cos(numpy.deg2rad(30.0)) / (numpy.cos(numpy.deg2rad(30.0)) + numpy.cos(numpy.deg2rad(60.0))),
     )
+
+
+def test_gridded_dask_workers_cover_the_depth_resolved_missing_fractions(monkeypatch):
+    monkeypatch.setenv("OCEANBENCH_GRIDDED_DASK_WORKERS", "3")
+    seen_workers = []
+
+    def lazy_rmsd(**arguments):
+        seen_workers.append(dask.config.get("num_workers", None))
+        return (), lambda computed: None
+
+    monkeypatch.setattr(rmsd_module, "_lazy_rmsd", lazy_rmsd)
+    rmsd_module.rmsd(None, None, [], None)
+    assert seen_workers == [3]
+
+
+def test_gridded_dask_workers_must_be_positive(monkeypatch):
+    monkeypatch.setenv("OCEANBENCH_GRIDDED_DASK_WORKERS", "0")
+    with pytest.raises(ValueError):
+        rmsd_module.gridded_dask_configuration()
