@@ -76,7 +76,7 @@ from job_launch import (
     save_events,
     wave_pause,
 )
-from publish import publish
+from publish import DEPLOY_TIMEOUT_SECONDS, publish
 from report import (
     WATCH_ENDINGS,
     failure_details,
@@ -629,7 +629,8 @@ def watch(arguments: argparse.Namespace) -> None:
                 ending = "deadline"
             elif stop - time.monotonic() < pass_seconds:
                 pass
-            elif _take_lease(client, base, owner, interval + pass_seconds):
+            # The lease outlasts the pass and the website deploy that publish may run.
+            elif _take_lease(client, base, owner, interval + pass_seconds + DEPLOY_TIMEOUT_SECONDS):
                 launched = _resume_pass(arguments, client, view, base, cap=MAX_RELAUNCHES)
                 publish(client, base)
             else:

@@ -644,6 +644,25 @@ def test_watch_survives_errors_and_ends_green_once_every_challenger_has_merged(m
     assert "dev/benchmark/test/_WATCH_LEASE" not in s3.objects
 
 
+def test_the_watch_lease_outlasts_a_pass_and_the_website_deploy(monkeypatch, tmp_path):
+    entry, s3, _ = resume_bucket(time.time(), scope="year")
+    lease_seconds = []
+    take_lease = watch._take_lease
+
+    def recorded(client, base, owner, seconds):
+        lease_seconds.append(seconds)
+        return take_lease(client, base, owner, seconds)
+
+    monkeypatch.setattr(watch, "_take_lease", recorded)
+
+    def merges():
+        s3.objects[f"{entry['prefix']}/merged/glo12.global.scores.json"] = b'{"oceanbench_version": "0.7.0"}'
+        return []
+
+    run_watch(monkeypatch, s3, tmp_path, iter([merges]))
+    assert lease_seconds and min(lease_seconds) > 60 * watch.PASS_MINUTES + watch.DEPLOY_TIMEOUT_SECONDS
+
+
 def test_watch_stops_on_an_error_that_is_not_transient(monkeypatch, tmp_path):
     now = time.time()
     _entry, s3, _ = resume_bucket(now)
