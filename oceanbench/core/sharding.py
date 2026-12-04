@@ -43,7 +43,7 @@ from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import LAGRANGIAN_ROW_LABEL, mean_weekly_lagrangian_deviations
 from oceanbench.core.lead_day_utils import lead_day_labels
-from oceanbench.core.metrics import MESSAGE_COLUMN
+from oceanbench.core.metrics import MESSAGE_COLUMN, _swot_score_label
 from oceanbench.core.regions import RegionSpec
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
@@ -66,6 +66,7 @@ GRIDDED_DIRECTORY = "gridded-start-scores"
 LAGRANGIAN_FILE = "lagrangian-deviations.json"
 CLASS4_LAST_START_DATE_FILE = "class4-last-start-date.json"
 CLASS4_SUMS_FILE = "class4-sums.json"
+CLASS4_SWOT_SUMS_FILE = "class4-swot-sums.json"
 
 
 def start_dates(dataset: xarray.Dataset) -> list[str]:
@@ -260,6 +261,7 @@ def write_merge_inputs(
     for name, scores in results.gridded_start_scores.items():
         write_gridded_start_scores(scores, merge_inputs_directory / GRIDDED_DIRECTORY / name)
     write_class4_sums(results.class4_sums, merge_inputs_directory / CLASS4_SUMS_FILE)
+    write_class4_sums(results.class4_swot_sums, merge_inputs_directory / CLASS4_SWOT_SUMS_FILE)
     _write_json(
         {
             name: _lagrangian_record(deviations, seeding_start_date)
@@ -333,6 +335,7 @@ class _Shard:
     lagrangian: dict
     class4_last_start_date: str
     class4_sums: pandas.DataFrame | None
+    class4_swot_sums: pandas.DataFrame | None
 
     @property
     def merge_inputs(self) -> Path:
@@ -354,6 +357,11 @@ def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _S
         lagrangian=_read_json(merge_inputs / LAGRANGIAN_FILE),
         class4_last_start_date=_read_json(merge_inputs / CLASS4_LAST_START_DATE_FILE),
         class4_sums=read_class4_sums(merge_inputs / CLASS4_SUMS_FILE),
+        class4_swot_sums=(
+            read_class4_sums(merge_inputs / CLASS4_SWOT_SUMS_FILE)
+            if (merge_inputs / CLASS4_SWOT_SUMS_FILE).exists()
+            else None
+        ),
     )
 
 
@@ -504,14 +512,35 @@ def merged_class4_sums(shards: list[_Shard]) -> pandas.DataFrame | None:
     return sums
 
 
-def _class4_rows(sums: pandas.DataFrame | None, shards: list[_Shard], lead_days_count: int) -> list[dict]:
+def merged_class4_swot_sums(shards: list[_Shard]) -> pandas.DataFrame | None:
+    """The SWOT Class IV sums by start date of all the shards, in start date order; None when no shard computed any."""
+    if all(shard.class4_swot_sums is None for shard in shards):
+        return None
+    if any(shard.class4_swot_sums is None for shard in shards):
+        raise ValueError("Some shards hold no SWOT Class IV sums while others do: they cannot be merged")
+    sums = pandas.concat([shard.class4_swot_sums for shard in shards], ignore_index=True)
+    if sums.duplicated(["variable", "first_day", "depth_bin", "lead_day"]).any():
+        raise ValueError("Two shards hold the SWOT Class IV sums of the same start date")
+    return sums
+
+
+def _class4_rows(
+    sums: pandas.DataFrame | None,
+    swot_sums: pandas.DataFrame | None,
+    shards: list[_Shard],
+    lead_days_count: int,
+) -> list[dict]:
     if sums is None or sums.empty:
         rows = [row for row in shards[0].document["rows"] if row["reference"] == "observations"]
         if any(isinstance(row.get("value"), (int, float)) for row in rows):
             raise ValueError("The shards hold Class IV scores but no Class IV sums: they cannot be merged")
         return rows
     table = class4_table_from_sums(sums, lead_days_count)
-    return [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
+    rows = [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
+    if swot_sums is not None and not swot_sums.empty:
+        swot_table = class4_table_from_sums(swot_sums, lead_days_count).rename(index=_swot_score_label)
+        rows += [] if swot_table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, swot_table)
+    return rows
 
 
 def _merged_timings(shards: list[_Shard]) -> dict[str, float]:
@@ -522,13 +551,19 @@ def _merged_timings(shards: list[_Shard]) -> dict[str, float]:
     return timings
 
 
-def _merged_rows(shards: list[_Shard], start_tables: dict, class4_sums, lead_days_count: int) -> list[dict]:
+def _merged_rows(
+    shards: list[_Shard],
+    start_tables: dict,
+    class4_sums,
+    class4_swot_sums,
+    lead_days_count: int,
+) -> list[dict]:
     rows: list[dict] = []
     for name in METRIC_FUNCTION_NAMES:
         if name in start_tables:
             rows += _gridded_rows(name, start_tables[name])
         elif name == CLASS4_METRIC_FUNCTION_NAME:
-            rows += _class4_rows(class4_sums, shards, lead_days_count)
+            rows += _class4_rows(class4_sums, class4_swot_sums, shards, lead_days_count)
         elif name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
             rows += _lagrangian_rows(name, shards, lead_days_count)
         elif any(f"{row['metric']}_compared_to_{row['reference']}" == name for row in shards[0].document["rows"]):
@@ -559,12 +594,13 @@ def merge(
 
     start_tables = _merged_start_tables(shards)
     class4_sums = merged_class4_sums(shards)
+    class4_swot_sums = merged_class4_swot_sums(shards)
     document = {
         **shards[0].document,
         "challenger_code": challenger_python_code,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "timings": _merged_timings(shards),
-        "rows": _merged_rows(shards, start_tables, class4_sums, lead_days_count),
+        "rows": _merged_rows(shards, start_tables, class4_sums, class4_swot_sums, lead_days_count),
     }
     validate_against_schema(document, f"scores-v{SCORES_SCHEMA_VERSION}")
     Path(output_directory).mkdir(parents=True, exist_ok=True)

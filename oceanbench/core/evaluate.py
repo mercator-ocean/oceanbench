@@ -211,6 +211,7 @@ class MetricResults:
     tables: dict[str, pandas.DataFrame]
     gridded_start_scores: dict
     class4_sums: object
+    class4_swot_sums: object
     lagrangian_start_deviations: dict
 
 
@@ -224,7 +225,7 @@ def _metric_result(
     class4_last_start_date: date | None,
 ):
     if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
-        return core_metrics.class4_rmsd_and_sums_compared_to_observations(
+        return core_metrics._class4_rmsd_and_sums_compared_to_observations_with_swot(
             challenger_dataset, region, last_start_date=class4_last_start_date
         )
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
@@ -300,18 +301,22 @@ def evaluate_metrics(
             lagrangian_seeding_mask,
             class4_last_start_date,
         )
+    class4_result = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None, None))
+    if len(class4_result) == 2:
+        class4_result = (*class4_result, None)
     return MetricResults(
-        tables={name: table for name, (table, _) in results.items()},
+        tables={name: result[0] for name, result in results.items()},
         gridded_start_scores={
-            name: kept
-            for name, (_, kept) in results.items()
-            if name in GRIDDED_METRIC_FUNCTION_NAMES and kept is not None
+            name: result[1]
+            for name, result in results.items()
+            if name in GRIDDED_METRIC_FUNCTION_NAMES and len(result) > 1 and result[1] is not None
         },
-        class4_sums=results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1],
+        class4_sums=class4_result[1],
+        class4_swot_sums=class4_result[2],
         lagrangian_start_deviations={
-            name: kept
-            for name, (_, kept) in results.items()
-            if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
+            name: result[1]
+            for name, result in results.items()
+            if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and len(result) > 1 and result[1] is not None
         },
     )
 
