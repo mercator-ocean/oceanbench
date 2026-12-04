@@ -9,7 +9,7 @@ set -euo pipefail
 readonly API_URL="https://datalab.dive.edito.eu/api"
 readonly CATALOG_ID="data-visualization"
 readonly PACKAGE_NAME="static-pages"
-readonly PACKAGE_VERSION="1.3.1"
+readonly PACKAGE_VERSION="1.3.2"
 readonly BUILD_SCRIPT_PATH="website/build-website.sh"
 readonly MAIN_BRANCH="main"
 readonly MAIN_SERVICE_NAME="${MAIN_SERVICE_NAME:-oceanbench}"
