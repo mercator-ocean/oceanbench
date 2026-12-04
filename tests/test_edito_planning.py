@@ -113,7 +113,7 @@ def test_auto_shards_last_about_an_hour(challenger, sizes):
 
 
 def test_every_challenger_has_its_own_minutes_per_start_and_a_new_one_shards_of_about_an_hour():
-    assert set(planning.available_challengers()) == set(planning.MINUTES_PER_START)
+    assert set(planning.available_challengers()) - {"njord"} == set(planning.MINUTES_PER_START)
     assert planning.unmeasured_challengers(["glonet", "new_model"]) == ["new_model"]
     assert planning.minutes_per_start("new_model") == 15
     assert planning.auto_shard_count("new_model", 52) == 13

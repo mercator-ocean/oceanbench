@@ -81,6 +81,18 @@ _HCLIMREP = {
     "resolution": "1/4°",
 }
 
+_NJORD = {
+    "label": "Njord",
+    "url": "https://arxiv.org/abs/2605.15470",
+    "organisation": "University of Helsinki and Linköping University",
+    "organisation_url": "https://www.helsinki.fi/en",
+    "forecasts_run_by": "Authors",
+    "method": "ML-based",
+    "forecast_type": "Ensemble mean (20 members)",
+    "initial_conditions": "GLO12/IFS",
+    "resolution": "1/4°",
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -96,6 +108,7 @@ CHALLENGERS = {
     "glo12_persistence_1_degree": {**_GLO12_PERSISTENCE, "resolution": "1°"},
     "hclimrep": _HCLIMREP,
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
+    "njord": _NJORD,
 }
 
 

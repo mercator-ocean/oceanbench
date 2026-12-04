@@ -122,6 +122,9 @@ CATALOG_ENTRIES = (
     _challenger("langya", "LangYa forecasts", "public/ml-forecast-outputs/langya/v2/{first_day}.zarr"),
     _challenger("hclimrep", "HClimRep forecasts", "public/ml-forecast-outputs/hclimrep/{first_day}.zarr"),
     _challenger(
+        "njord", "Njord forecasts", "dev/ml-forecast-outputs/njord/{first_day}.zarr", OneDegreeVariant.UNAVAILABLE
+    ),
+    _challenger(
         "glo12_persistence",
         "GLO12 persistence forecasts",
         "public/baseline-forecasts/persistence/{first_day}.zarr",
