@@ -63,13 +63,6 @@ def parse_boolean(name: str, text: str | None, default: bool) -> bool:
         return default
     normalized = text.strip().lower()
     if normalized in TRUE_TEXTS:
-=======
-def _parse_zero_one_environment_variable(
-    environment_variable: OceanbenchEnvironmentVariable,
-) -> bool:
-    raw_value = os.environ.get(environment_variable.value, FALSE_ENVIRONMENT_VALUE)
-    if raw_value == TRUE_ENVIRONMENT_VALUE:
->>>>>>> 2ddcfd2 (fix evaluation year)
         return True
     if normalized in FALSE_TEXTS:
         return False
