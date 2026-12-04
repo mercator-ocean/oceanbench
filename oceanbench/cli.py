@@ -5,6 +5,7 @@
 import argparse
 import json
 import sys
+import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from urllib.request import Request, urlopen
@@ -75,7 +76,8 @@ def _evaluate_one(
         )
         return EvaluationResult(challenger=challenger)
     except Exception as exception:
-        return EvaluationResult(challenger=challenger, error=str(exception))
+        traceback.print_exc()
+        return EvaluationResult(challenger=challenger, error=f"{type(exception).__name__}: {exception}")
 
 
 def _resolve_challengers(args: argparse.Namespace) -> list[str]:
@@ -311,6 +313,9 @@ def main():
         sys.exit(1)
 
     if args.command == "evaluate":
+        from oceanbench.core.mixed_layer_depth_store import log_progress
+
+        log_progress()
         if args.all_challengers and args.challengers:
             evaluate_parser.error("--all-challengers cannot be used with positional challenger arguments")
         sys.exit(_run_evaluate(args))

@@ -11,7 +11,7 @@ from datetime import datetime, timedelta
 from collections.abc import Callable
 
 from oceanbench.core.datetime_utils import generate_dates
-from oceanbench.core.dataset_utils import LEAD_DAYS_COUNT
+from oceanbench.core.dataset_utils import FIELD_CHUNKS, LEAD_DAYS_COUNT
 from oceanbench.core.remote_http import (
     open_remote_multizarr,
     open_remote_zarr,
@@ -62,7 +62,9 @@ def _open_glo12_forecast_week(first_day_datetime: datetime) -> xarray.Dataset:
     forecast_url = _glo12_dataset_path(first_day_datetime)
     forecast_week_dataset = xarray.merge(
         [
-            xarray.open_zarr(remote_zarr_store(forecast_url), group=variable_name, consolidated=True)[[variable_name]]
+            xarray.open_zarr(
+                remote_zarr_store(forecast_url), group=variable_name, consolidated=True, chunks=FIELD_CHUNKS
+            )[[variable_name]]
             for variable_name in _GLO12_FORECAST_VARIABLE_NAMES
         ]
     ).isel(time=slice(0, LEAD_DAYS_COUNT))
@@ -226,13 +228,23 @@ def _prepared_challenger_week_dataset(
     )
 
 
+# The 1/12 degree challengers stored in small tiles (256 x 512 for LangYa, WenHai and XiHe) are opened like the GLO12
+# forecasts and the references, one dask chunk per horizontal field, so their chunks align with the references.
+_FIELD_CHUNKED_CHALLENGERS = frozenset({"langya", "wenhai", "xihe", "glo12_persistence"})
+
+
+def _field_chunks(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> dict | None:
+    name = _challenger_dataset_name(forecast_zarr_path_from_start_datetime)
+    return FIELD_CHUNKS if name in _FIELD_CHUNKED_CHALLENGERS else None
+
+
 def _opened_challenger_week_dataset(
     forecast_zarr_path_from_start_datetime: Callable[[datetime], str],
     first_day_datetime: datetime,
 ) -> xarray.Dataset:
     return open_remote_zarr(
         forecast_zarr_path_from_start_datetime(first_day_datetime),
-        chunks="auto",
+        chunks=_field_chunks(forecast_zarr_path_from_start_datetime) or "auto",
     )
 
 
@@ -243,6 +255,7 @@ def _remote_multizarr_forecasts_as_challenger_dataset(
 ) -> xarray.Dataset:
     challenger_dataset: xarray.Dataset = open_remote_multizarr(
         list(map(forecast_zarr_path_from_start_datetime, first_day_datetimes)),
+        chunks=_field_chunks(forecast_zarr_path_from_start_datetime),
         preprocess=lambda dataset: _prepared_challenger_week_dataset(
             dataset,
             f"{dataset_name} challenger dataset open",
