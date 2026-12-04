@@ -137,6 +137,10 @@ def njord(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     ).sel(latitude=slice(-78.0, None))
 
 
+def njord_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    return interpolate_1_degree(njord(first_day_datetimes))
+
+
 def _njord_dataset_path(start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
     return f"{_CLOUDFERRO_DEV_ML_FORECASTS_URL}/njord/{start_datetime_string}.zarr"

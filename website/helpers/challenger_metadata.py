@@ -109,6 +109,7 @@ CHALLENGERS = {
     "hclimrep": _HCLIMREP,
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
     "njord": _NJORD,
+    "njord_1_degree": {**_NJORD, "resolution": "1°"},
 }
 
 

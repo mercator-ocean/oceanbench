@@ -219,6 +219,49 @@ def njord(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     return challenger_datasets.njord(first_day_datetimes)
 
 
+def njord_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the Njord challenger dataset (ensemble mean of 20 members) interpolated to the 1 degree resolution.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing Njord ensemble-mean forecasts interpolated to 1 degree resolution.
+
+    Examples
+    --------
+    >>> njord_1_degree() # doctest: +ELLIPSIS
+    <xarray.Dataset> Size: 6GB
+    Dimensions:                          (first_day_datetime: 52,
+                                          lead_day_index: 10, depth: 6,
+                                          latitude: 168, longitude: 360)
+    Coordinates:
+      * depth                            (depth) float64 48B 0.494 47.37 ... 541.1
+      * lead_day_index                   (lead_day_index) int64 80B 0 1 2 ... 7 8 9
+      * first_day_datetime               (first_day_datetime) datetime64[...] 416B ...
+      * latitude                         (latitude) float64 1kB -77.5 -76.5 ... 89.5
+      * longitude                        (longitude) float64 3kB -179.5 ... 179.5
+    Data variables:
+        sea_water_salinity               (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 2GB dask.array<chunksize=(1, 2, 1, 168, 360), meta=np.ndarray>
+        sea_water_potential_temperature  (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 2GB dask.array<chunksize=(1, 2, 1, 168, 360), meta=np.ndarray>
+        eastward_sea_water_velocity      (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 2GB dask.array<chunksize=(1, 2, 1, 168, 360), meta=np.ndarray>
+        northward_sea_water_velocity     (first_day_datetime, lead_day_index, depth, latitude, longitude) float64 2GB dask.array<chunksize=(1, 2, 1, 168, 360), meta=np.ndarray>
+        sea_surface_height_above_geoid   (first_day_datetime, lead_day_index, latitude, longitude) float64 252MB dask.array<chunksize=(1, 2, 168, 360), meta=np.ndarray>
+    Attributes:
+        Conventions:              CF-1.8
+        area:                     Global
+        challenger:               njord
+        ...
+    """
+
+    return challenger_datasets.njord_1_degree(first_day_datetimes)
+
+
 def glonet_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     """
     Open the GLONET challenger dataset interpolated to the 1 degree resolution.
