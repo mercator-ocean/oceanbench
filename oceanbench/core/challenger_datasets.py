@@ -10,32 +10,35 @@ import xarray
 from datetime import datetime, timedelta
 from collections.abc import Callable
 
+from oceanbench.core.cloudferro import cloudferro_public_url, zarr_open_kwargs
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.dataset_utils import LEAD_DAYS_COUNT
+from oceanbench.core.evaluation_year import (
+    evaluation_year_first_day_datetimes,
+    validate_evaluation_year,
+)
 from oceanbench.core.remote_http import (
     open_remote_multizarr,
     open_remote_zarr,
-    remote_zarr_store,
     require_remote_dataset_dimensions,
 )
 from oceanbench.core.runtime_configuration import current_runtime_configuration
 from oceanbench.core.weekly_stage import maybe_stage_weekly_dataset
 from oceanbench.core.interpolate import interpolate_1_degree
 
-_CLOUDFERRO_ML_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs"
-_CLOUDFERRO_BASELINE_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/baseline-forecasts"
-_GLO12_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/additionnal-data/GLO12"
+_CLOUDFERRO_ML_FORECASTS_URL = cloudferro_public_url("ml-forecast-outputs")
+_GLO12_FORECASTS_URL = "s3://oceanbench-bucket/dev/additionnal-data/GLO12"
 _GLO12_FORECAST_VARIABLE_NAMES = ["so", "thetao", "uo", "vo", "zos"]
 _GLO36V1_LEAD_DAYS_COUNT = 7
+_CLOUDFERRO_BASELINE_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/baseline-forecasts"
 _LANGYA_LEAD_DAYS_COUNT = 7
 
 
-def _default_first_day_datetimes() -> list[datetime]:
-    return generate_dates("2024-01-03", "2024-12-25", 7)
-
-
-def glo12(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    first_day_datetimes = _resolved_first_day_datetimes(first_day_datetimes)
+def glo12(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
+    first_day_datetimes = _resolved_first_day_datetimes(first_day_datetimes, evaluation_year)
 
     return maybe_stage_weekly_dataset(
         stage_key="challenger",
@@ -49,8 +52,11 @@ def glo12(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     )
 
 
-def glo12_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return interpolate_1_degree(glo12(first_day_datetimes))
+def glo12_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
+    return interpolate_1_degree(glo12(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year))
 
 
 def _glo12_dataset_path(start_datetime: datetime) -> str:
@@ -62,7 +68,12 @@ def _open_glo12_forecast_week(first_day_datetime: datetime) -> xarray.Dataset:
     forecast_url = _glo12_dataset_path(first_day_datetime)
     forecast_week_dataset = xarray.merge(
         [
-            xarray.open_zarr(remote_zarr_store(forecast_url), group=variable_name, consolidated=True)[[variable_name]]
+            xarray.open_zarr(
+                forecast_url,
+                group=variable_name,
+                consolidated=True,
+                **zarr_open_kwargs(forecast_url),
+            )[[variable_name]]
             for variable_name in _GLO12_FORECAST_VARIABLE_NAMES
         ]
     ).isel(time=slice(0, LEAD_DAYS_COUNT))
@@ -98,10 +109,9 @@ def _glo36v1_dataset_path(start_datetime: datetime) -> str:
 
 
 def _open_glo36v1_forecast_week(first_day_datetime: datetime) -> xarray.Dataset:
-    return open_remote_zarr(
-        _glo36v1_dataset_path(first_day_datetime),
-        chunks="auto",
-    ).rename({"lat": "latitude", "lon": "longitude"})
+    return open_remote_zarr(_glo36v1_dataset_path(first_day_datetime), chunks="auto").rename(
+        {"lat": "latitude", "lon": "longitude"}
+    )
 
 
 def _remote_glo36v1_dataset(first_day_datetimes: list[datetime]) -> xarray.Dataset:
@@ -117,14 +127,22 @@ def _remote_glo36v1_dataset(first_day_datetimes: list[datetime]) -> xarray.Datas
     )
 
 
-def glonet(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def glonet(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
     return _open_multizarr_forecasts_as_challenger_dataset(
-        _glonet_dataset_path, first_day_datetimes=first_day_datetimes
+        _glonet_dataset_path,
+        first_day_datetimes=first_day_datetimes,
+        evaluation_year=evaluation_year,
     )
 
 
-def glonet_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return interpolate_1_degree(glonet(first_day_datetimes))
+def glonet_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
+    return interpolate_1_degree(glonet(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year))
 
 
 def _glonet_dataset_path(start_datetime: datetime) -> str:
@@ -132,12 +150,22 @@ def _glonet_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/glonet/{start_datetime_string}.zarr"
 
 
-def xihe(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return _open_multizarr_forecasts_as_challenger_dataset(_xihe_dataset_path, first_day_datetimes=first_day_datetimes)
+def xihe(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
+    return _open_multizarr_forecasts_as_challenger_dataset(
+        _xihe_dataset_path,
+        first_day_datetimes=first_day_datetimes,
+        evaluation_year=evaluation_year,
+    )
 
 
-def xihe_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return interpolate_1_degree(xihe(first_day_datetimes))
+def xihe_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
+    return interpolate_1_degree(xihe(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year))
 
 
 def _xihe_dataset_path(start_datetime: datetime) -> str:
@@ -145,74 +173,121 @@ def _xihe_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/xihe/{start_datetime_string}.zarr"
 
 
-def wenhai(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def wenhai(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
     return _open_multizarr_forecasts_as_challenger_dataset(
-        _wenhai_dataset_path, first_day_datetimes=first_day_datetimes
+        _wenhai_dataset_path,
+        first_day_datetimes=first_day_datetimes,
+        evaluation_year=evaluation_year,
     )
 
 
-def wenhai_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return interpolate_1_degree(wenhai(first_day_datetimes))
+def wenhai_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
+    return interpolate_1_degree(wenhai(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year))
 
 
 def _wenhai_dataset_path(start_datetime: datetime) -> str:
+    return _ml_forecast_output_dataset_path("wenhai", start_datetime)
+
+
+def _ml_forecast_output_dataset_path(model_name: str, start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
-    return f"{_CLOUDFERRO_ML_FORECASTS_URL}/wenhai/v2/{start_datetime_string}.zarr"
+    model_path = "wenhai/v2" if model_name == "wenhai" else model_name
+    return f"{_CLOUDFERRO_ML_FORECASTS_URL}/{model_path}/{start_datetime_string}.zarr"
 
 
-def langya(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def langyaV2(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
     return _open_multizarr_forecasts_as_challenger_dataset(
-        _langya_dataset_path,
+        _langyaV2_dataset_path,
         first_day_datetimes=first_day_datetimes,
+        evaluation_year=evaluation_year,
         lead_days_count=_LANGYA_LEAD_DAYS_COUNT,
     )
 
 
-def langya_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return interpolate_1_degree(langya(first_day_datetimes))
+def langyaV2_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
+    return interpolate_1_degree(langyaV2(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year))
 
 
-def _langya_dataset_path(start_datetime: datetime) -> str:
+def _langyaV2_dataset_path(start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/langya/v2/{start_datetime_string}.zarr"
 
 
-def glo12_persistence(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def glo12_persistence(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
     return _open_multizarr_forecasts_as_challenger_dataset(
-        _glo12_persistence_dataset_path, first_day_datetimes=first_day_datetimes
+        _glo12_persistence_dataset_path,
+        first_day_datetimes=first_day_datetimes,
+        evaluation_year=evaluation_year,
     )
 
 
-def glo12_persistence_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return interpolate_1_degree(glo12_persistence(first_day_datetimes))
+def glo12_persistence_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
+    return interpolate_1_degree(
+        glo12_persistence(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
+    )
 
 
 def _glo12_persistence_dataset_path(start_datetime: datetime) -> str:
-    start_datetime_string = start_datetime.strftime("%Y%m%d")
-    return f"{_CLOUDFERRO_BASELINE_FORECASTS_URL}/persistence/{start_datetime_string}.zarr"
+    return f"{_CLOUDFERRO_BASELINE_FORECASTS_URL}/persistence/{start_datetime.strftime('%Y%m%d')}.zarr"
 
 
-def hclimrep(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def hclimrep(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
     return _open_multizarr_forecasts_as_challenger_dataset(
-        _hclimrep_dataset_path, first_day_datetimes=first_day_datetimes
+        _hclimrep_dataset_path,
+        first_day_datetimes=first_day_datetimes,
+        evaluation_year=evaluation_year,
     )
 
 
-def hclimrep_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return interpolate_1_degree(hclimrep(first_day_datetimes))
+def hclimrep_1_degree(
+    first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+) -> xarray.Dataset:
+    return interpolate_1_degree(hclimrep(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year))
 
 
 def _hclimrep_dataset_path(start_datetime: datetime) -> str:
-    start_datetime_string = start_datetime.strftime("%Y%m%d")
-    return f"{_CLOUDFERRO_ML_FORECASTS_URL}/hclimrep/{start_datetime_string}.zarr"
+    return f"{_CLOUDFERRO_ML_FORECASTS_URL}/hclimrep/{start_datetime.strftime('%Y%m%d')}.zarr"
 
 
 def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> str:
     return forecast_zarr_path_from_start_datetime.__name__.removeprefix("_").replace("_dataset_path", "")
 
 
-def _resolved_first_day_datetimes(first_day_datetimes: list[datetime] | None) -> list[datetime]:
-    return first_day_datetimes if first_day_datetimes is not None else _default_first_day_datetimes()
+def _resolved_evaluation_year(evaluation_year: int | str | None) -> int:
+    return validate_evaluation_year(
+        evaluation_year if evaluation_year is not None else current_runtime_configuration().evaluation_year
+    )
+
+
+def _resolved_first_day_datetimes(
+    first_day_datetimes: list[datetime] | None,
+    evaluation_year: int | str | None,
+) -> list[datetime]:
+    if first_day_datetimes is not None:
+        return first_day_datetimes
+    return evaluation_year_first_day_datetimes(_resolved_evaluation_year(evaluation_year))
 
 
 def _prepared_challenger_week_dataset(
@@ -228,28 +303,35 @@ def _prepared_challenger_week_dataset(
 
 def _opened_challenger_week_dataset(
     forecast_zarr_path_from_start_datetime: Callable[[datetime], str],
+    preprocess_dataset: Callable[[xarray.Dataset], xarray.Dataset] | None,
     first_day_datetime: datetime,
 ) -> xarray.Dataset:
-    return open_remote_zarr(
-        forecast_zarr_path_from_start_datetime(first_day_datetime),
+    dataset_path = forecast_zarr_path_from_start_datetime(first_day_datetime)
+    opened_dataset = open_remote_zarr(
+        dataset_path,
         chunks="auto",
+        **zarr_open_kwargs(dataset_path),
     )
+    return preprocess_dataset(opened_dataset) if preprocess_dataset is not None else opened_dataset
 
 
 def _remote_multizarr_forecasts_as_challenger_dataset(
     dataset_name: str,
     forecast_zarr_path_from_start_datetime: Callable[[datetime], str],
     first_day_datetimes: list[datetime],
+    preprocess_dataset: Callable[[xarray.Dataset], xarray.Dataset] | None,
 ) -> xarray.Dataset:
+    dataset_paths = list(map(forecast_zarr_path_from_start_datetime, first_day_datetimes))
     challenger_dataset: xarray.Dataset = open_remote_multizarr(
-        list(map(forecast_zarr_path_from_start_datetime, first_day_datetimes)),
+        dataset_paths,
         preprocess=lambda dataset: _prepared_challenger_week_dataset(
-            dataset,
+            preprocess_dataset(dataset) if preprocess_dataset is not None else dataset,
             f"{dataset_name} challenger dataset open",
         ),
         combine="nested",
         concat_dim="first_day_datetime",
         parallel=False,
+        **zarr_open_kwargs(dataset_paths[0]),
     ).assign({"first_day_datetime": first_day_datetimes})
     return challenger_dataset
 
@@ -258,9 +340,11 @@ def _open_multizarr_forecasts_as_challenger_dataset(
     forecast_zarr_path_from_start_datetime: Callable[[datetime], str],
     *,
     first_day_datetimes: list[datetime] | None = None,
+    evaluation_year: int | str | None = None,
+    preprocess_dataset: Callable[[xarray.Dataset], xarray.Dataset] | None = None,
     lead_days_count: int = LEAD_DAYS_COUNT,
 ) -> xarray.Dataset:
-    resolved_first_day_datetimes = _resolved_first_day_datetimes(first_day_datetimes)
+    resolved_first_day_datetimes = _resolved_first_day_datetimes(first_day_datetimes, evaluation_year)
     dataset_name = _challenger_dataset_name(forecast_zarr_path_from_start_datetime)
 
     return maybe_stage_weekly_dataset(
@@ -272,6 +356,7 @@ def _open_multizarr_forecasts_as_challenger_dataset(
         open_week_dataset=lambda first_day_datetime: _prepared_challenger_week_dataset(
             _opened_challenger_week_dataset(
                 forecast_zarr_path_from_start_datetime,
+                preprocess_dataset,
                 first_day_datetime,
             ),
             f"{dataset_name} challenger dataset open",
@@ -280,6 +365,7 @@ def _open_multizarr_forecasts_as_challenger_dataset(
             dataset_name,
             forecast_zarr_path_from_start_datetime,
             resolved_first_day_datetimes,
+            preprocess_dataset,
         ),
         attach_source_metadata_when_not_staged=current_runtime_configuration().has_local_stage(),
     )

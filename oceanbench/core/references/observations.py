@@ -2,16 +2,22 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-import hashlib
 from pathlib import Path
 
 import numpy
 import pandas
 from xarray import Dataset, open_dataset
 
-from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
+from oceanbench.core.climate_forecast_standard_names import (
+    rename_dataset_with_standard_names,
+)
+from oceanbench.core.cloudferro import cloudferro_public_url, zarr_open_kwargs
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.dataset_utils import Dimension, Variable
+from oceanbench.core.evaluation_year import (
+    DEFAULT_EVALUATION_YEAR,
+    validate_evaluation_year,
+)
 from oceanbench.core.local_stage import (
     local_stage_directory,
     open_or_create_local_stage_dataset,
@@ -25,18 +31,15 @@ from oceanbench.core.remote_http import (
     require_remote_dataset_dimensions,
 )
 
-OBSERVATIONS_FIRST_AVAILABLE_DATE = numpy.datetime64("2024-01-01")
+OBSERVATIONS_FIRST_AVAILABLE_DATE = numpy.datetime64("2023-01-01")
 LOCAL_STAGE_OBSERVATIONS_KEY = "observations"
-OBSERVATIONS_STAGE_VERSION = "v5"
+OBSERVATIONS_STAGE_VERSION = "v4"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
 EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v2.1.0"
+_CLOUDFERRO_OBSERVATION_YEARS = (2025,)
 
 
 class ObservationDataUnavailableError(ValueError):
-    pass
-
-
-class ObservationBasisVersionError(ValueError):
     pass
 
 
@@ -97,9 +100,16 @@ def load_mean_dynamic_topography(resolution: str) -> Dataset:
     return dataset[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()]
 
 
-def observation_path(day_datetime: numpy.datetime64) -> str:
+def observation_path(day_datetime: numpy.datetime64, evaluation_year: int = DEFAULT_EVALUATION_YEAR) -> str:
+    resolved_evaluation_year = validate_evaluation_year(evaluation_year)
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
+    if resolved_evaluation_year in _CLOUDFERRO_OBSERVATION_YEARS:
+        return cloudferro_public_url(f"observations{resolved_evaluation_year}", f"{day_string}.zarr")
     return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v2/{day_string}.zarr"
+
+
+class ObservationBasisVersionError(ValueError):
+    pass
 
 
 def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dataset:
@@ -127,7 +137,9 @@ def _consumed_observation_variable_keys() -> list[str]:
     ]
 
 
-def _select_consumed_observation_variables(day_observations_dataset: Dataset) -> Dataset:
+def _select_consumed_observation_variables(
+    day_observations_dataset: Dataset,
+) -> Dataset:
     consumed_variable_keys = _consumed_observation_variable_keys()
     missing_variable_keys = [
         variable_key
@@ -136,17 +148,15 @@ def _select_consumed_observation_variables(day_observations_dataset: Dataset) ->
     ]
     if missing_variable_keys:
         raise IncompleteRemoteDatasetError(
-            f"Remote dataset opened without expected variables {missing_variable_keys} "
-            "during observation dataset open. "
+            "Remote dataset opened without expected variables "
+            f"{missing_variable_keys} during observation dataset open. "
             f"Available variables: {sorted(day_observations_dataset.variables)}"
         )
     return day_observations_dataset[consumed_variable_keys]
 
 
 def _prepare_day_observations_dataset(day_observations_dataset: Dataset) -> Dataset:
-    return _select_consumed_observation_variables(
-        _require_observation_basis_version(day_observations_dataset),
-    )
+    return _select_consumed_observation_variables(_require_observation_basis_version(day_observations_dataset))
 
 
 def _assign_standard_names(observations_dataset: Dataset) -> Dataset:
@@ -170,18 +180,10 @@ def _should_stage_observations_locally() -> bool:
     return should_stage_locally(LOCAL_STAGE_OBSERVATIONS_KEY)
 
 
-def _observations_stage_path(
-    first_day_timestamps: pandas.DatetimeIndex,
-    first_day_start: str,
-    last_day_end: str,
-    lead_days_count: int,
-) -> Path:
-    first_day_payload = ",".join(first_day_timestamps.sort_values().strftime("%Y-%m-%dT%H:%M:%S"))
-    first_day_hash = hashlib.sha256(first_day_payload.encode("ascii")).hexdigest()[:12]
+def _observations_stage_path(first_day_start: str, last_day_end: str, lead_days_count: int) -> Path:
     return local_stage_directory() / (
         f"observations-{OBSERVATIONS_STAGE_VERSION}-"
-        f"{first_day_start.replace('-', '')}-{last_day_end.replace('-', '')}-{lead_days_count}d-"
-        f"{len(first_day_timestamps)}starts-{first_day_hash}.zarr"
+        f"{first_day_start.replace('-', '')}-{last_day_end.replace('-', '')}-{lead_days_count}d.zarr"
     )
 
 
@@ -195,12 +197,14 @@ def _build_staged_observations_dataset(
     first_day_timestamps: pandas.DatetimeIndex,
     first_day_datetimes: numpy.ndarray,
     lead_days_count: int,
+    evaluation_year: int,
 ) -> None:
     observations_dataset = _selected_observations_dataset(
         observation_days=observation_days,
         first_day_timestamps=first_day_timestamps,
         first_day_datetimes=first_day_datetimes,
         lead_days_count=lead_days_count,
+        evaluation_year=evaluation_year,
     )
     try:
         write_dataset_to_local_stage(
@@ -242,20 +246,33 @@ def _selected_observations_dataset(
     first_day_timestamps: pandas.DatetimeIndex,
     first_day_datetimes: numpy.ndarray,
     lead_days_count: int,
+    evaluation_year: int,
 ) -> Dataset:
     time_key = Dimension.TIME.key()
     source_observation_dimension_key = "obs"
     observation_dimension_key = "observations"
     first_day_datetime_key = Dimension.FIRST_DAY_DATETIME.key()
 
-    observations_dataset = open_remote_multizarr(
-        list(map(observation_path, observation_days)),
-        decode_cf=False,
-        parallel=False,
-        concat_dim=source_observation_dimension_key,
-        combine="nested",
-        preprocess=_prepare_day_observations_dataset,
-    )
+    observation_paths = [observation_path(observation_day, evaluation_year) for observation_day in observation_days]
+    preprocess = _prepare_day_observations_dataset if evaluation_year == 2024 else None
+    if evaluation_year == 2024:
+        observations_dataset = open_remote_multizarr(
+            observation_paths,
+            preprocess=preprocess,
+            decode_cf=False,
+            parallel=False,
+            concat_dim=source_observation_dimension_key,
+            combine="nested",
+        )
+    else:
+        observations_dataset = open_remote_multizarr(
+            observation_paths,
+            decode_cf=False,
+            parallel=False,
+            concat_dim=source_observation_dimension_key,
+            combine="nested",
+            **zarr_open_kwargs(observation_paths[0]),
+        )
     observations_dataset = require_remote_dataset_dimensions(
         observations_dataset,
         [source_observation_dimension_key],
@@ -308,10 +325,11 @@ def observations(challenger_dataset: Dataset) -> Dataset:
         )
 
     first_day_timestamps = pandas.to_datetime(first_day_datetimes)
+    evaluation_year = validate_evaluation_year(first_day_timestamps.min().year)
     first_day_start = first_day_timestamps.min().strftime("%Y-%m-%d")
     last_day_end = (first_day_timestamps.max() + pandas.Timedelta(days=lead_days_count - 1)).strftime("%Y-%m-%d")
     observation_days = numpy.array(generate_dates(first_day_start, last_day_end, 1), dtype="datetime64[D]")
-    local_stage_path = _observations_stage_path(first_day_timestamps, first_day_start, last_day_end, lead_days_count)
+    local_stage_path = _observations_stage_path(first_day_start, last_day_end, lead_days_count)
 
     def open_selected_observations() -> Dataset:
         if not _should_stage_observations_locally():
@@ -320,6 +338,7 @@ def observations(challenger_dataset: Dataset) -> Dataset:
                 first_day_timestamps=first_day_timestamps,
                 first_day_datetimes=first_day_datetimes,
                 lead_days_count=lead_days_count,
+                evaluation_year=evaluation_year,
             )
         return open_or_create_local_stage_dataset(
             local_stage_path,
@@ -330,6 +349,7 @@ def observations(challenger_dataset: Dataset) -> Dataset:
                 first_day_timestamps=first_day_timestamps,
                 first_day_datetimes=first_day_datetimes,
                 lead_days_count=lead_days_count,
+                evaluation_year=evaluation_year,
             ),
         )
 

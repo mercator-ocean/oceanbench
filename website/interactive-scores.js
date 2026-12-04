@@ -589,6 +589,20 @@ function buildTabsInnerHtml(sections) {
   return markup;
 }
 
+function buildTrackTabsInnerHtml(trackKeys) {
+  let markup = "";
+  for (const trackKey of trackKeys) {
+    const isActive = trackKey === activeTrack;
+    markup += `<button type="button" class="score-tab score-mode-link${isActive ? " active" : ""}" data-track="${trackKey}"${isActive ? ' aria-current="page"' : ""}>${TRACK_LABELS[trackKey]}</button>`;
+  }
+  return markup;
+}
+
+function buildTrackNoteInnerHtml() {
+  const hiddenClass = activeTrack === "one_degree" ? "" : " track-keynote--hidden";
+  return `<div class="track-keynote${hiddenClass}">${ONE_DEGREE_TRACK_NOTE}</div>`;
+}
+
 function attachTabListeners() {
   document.querySelectorAll(".score-track-link").forEach((link) => {
     link.addEventListener("click", (event) => {
@@ -596,6 +610,19 @@ function attachTabListeners() {
       const sectionKey = link.dataset.section;
       if (sectionKey === activeSection) return;
       navigateToSection(sectionKey, { replaceHistory: false, updateHash: true });
+    });
+  });
+}
+
+function attachTrackListeners() {
+  document.querySelectorAll(".score-mode-link").forEach((button) => {
+    button.addEventListener("click", () => {
+      const trackKey = button.dataset.track;
+      if (!trackKey || trackKey === activeTrack) return;
+      activeTrack = trackKey;
+      selectedDepths = new Set();
+      showAllMode = true;
+      renderAllTables();
     });
   });
 }
@@ -2027,6 +2054,7 @@ function renderAllTables() {
   attachSelectorListeners();
   attachControlListeners();
   attachTabListeners();
+  setActiveTrackUi();
   setActiveSection(activeSection);
   refreshScrollSpy();
   setupCellHighlight();
