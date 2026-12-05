@@ -41,7 +41,8 @@ _STEP_LOGGER = logging.getLogger("oceanbench.steps")
 
 
 def _log_store_use(hits: int, misses: int, seconds: float, why: str = "") -> None:
-    """Log the store hits and misses (as a warning when the store could not be used), and as a step marker."""
+    """Log the store hits and misses (as a warning when the store could not be used), and as a step marker that the
+    EDITO job summary counts."""
     level = logging.WARNING if why else logging.INFO
     logger.log(level, "MLD STORE: %d hits, %d misses%s", hits, misses, f" ({why})" if why else "")
     _STEP_LOGGER.info(
