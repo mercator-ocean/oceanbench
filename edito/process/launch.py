@@ -29,10 +29,15 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
-from oceanbench.core.evaluation_year import SUPPORTED_EVALUATION_YEARS, evaluation_year_first_day_datetimes
-
+REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(REPOSITORY_DIRECTORY))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from edito_job import COMPARISON_FILE_NAME, DONE_MARKER, FAILED_MARKER, shard_sizes  # noqa: E402
+
+from oceanbench.core.evaluation_year import (
+    SUPPORTED_EVALUATION_YEARS,
+    evaluation_year_first_day_datetimes,
+)  # noqa: E402
 
 AUTH_URL = "https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-connect/token"
 API_URL = "https://datalab.dive.edito.eu/api"
@@ -114,7 +119,6 @@ MAX_SERVICE_NAME_LENGTH = 50
 MAX_JOB_PREFIX_LENGTH = 12
 # One 1/12 degree start date takes about 18 h / 52 in one job (README, Size).
 TWELFTH_DEGREE_HOURS_PER_START = 18 / 52
-REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 
 
 def _on_github() -> bool:
