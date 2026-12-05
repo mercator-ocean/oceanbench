@@ -27,17 +27,13 @@ import time
 import urllib.error
 import urllib.parse
 import urllib.request
+from datetime import date, timedelta
 from pathlib import Path
 
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(REPOSITORY_DIRECTORY))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from edito_job import COMPARISON_FILE_NAME, DONE_MARKER, FAILED_MARKER, shard_sizes  # noqa: E402
-
-from oceanbench.core.evaluation_year import (
-    SUPPORTED_EVALUATION_YEARS,
-    evaluation_year_first_day_datetimes,
-)  # noqa: E402
 
 AUTH_URL = "https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-connect/token"
 API_URL = "https://datalab.dive.edito.eu/api"
@@ -108,10 +104,24 @@ START_DATES = tuple(
         (12, 25),
     )
 )
-START_DATES_BY_YEAR = {
-    year: tuple(date.strftime("%Y-%m-%d") for date in evaluation_year_first_day_datetimes(year))
-    for year in SUPPORTED_EVALUATION_YEARS
-}
+
+SUPPORTED_EVALUATION_YEARS = (2024, 2025)
+
+
+def _evaluation_year_start_dates(year: int) -> tuple[str, ...]:
+    first = date(year, 1, 1)
+    first += timedelta(days=(2 - first.weekday()) % 7)
+    last = date(year, 12, 31)
+    last -= timedelta(days=(last.weekday() - 2) % 7)
+    dates = []
+    current = first
+    while current <= last:
+        dates.append(current.isoformat())
+        current += timedelta(days=7)
+    return tuple(dates)
+
+
+START_DATES_BY_YEAR = {year: _evaluation_year_start_dates(year) for year in SUPPORTED_EVALUATION_YEARS}
 QUICK_TEST_START_COUNT = 4
 TWELFTH_DEGREE_SHARDS = 4
 OTHER_SHARDS = 1
