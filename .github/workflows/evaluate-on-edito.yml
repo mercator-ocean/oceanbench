@@ -35,6 +35,14 @@ on:
         options:
           - full year
           - quick test
+      evaluation_year:
+        description: 'Evaluation year used for challenger, references and observations.'
+        required: true
+        default: '2025'
+        type: choice
+        options:
+          - '2024'
+          - '2025'
       shards:
         description: 'Jobs per challenger. "auto" gives 4 to the 1/12 degree challengers and 1 to the others.'
         required: false
@@ -99,6 +107,7 @@ jobs:
           ACTION: ${{ inputs.action }}
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
+          EVALUATION_YEAR: ${{ inputs.evaluation_year }}
           SHARDS: ${{ inputs.shards }}
           JOB_PREFIX: ${{ inputs.job_prefix }}
           OUTPUT_PREFIX: ${{ inputs.output_prefix }}
@@ -118,6 +127,7 @@ jobs:
               if [ "$SCOPE" = "quick test" ]; then launch_scope=quick; else launch_scope=year; fi
               python3 edito/process/launch.py --job-prefix "$JOB_PREFIX" launch \
                 --challengers "$CHALLENGER" --shards "$SHARDS" --scope "$launch_scope" \
+                --evaluation-year "$EVALUATION_YEAR" \
                 --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" \
                 --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
                 --max-cpu "$MAX_CPU" --max-runtime-hours "$MAX_RUNTIME_HOURS" \

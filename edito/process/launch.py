@@ -29,6 +29,8 @@ import urllib.parse
 import urllib.request
 from pathlib import Path
 
+from oceanbench.core.evaluation_year import SUPPORTED_EVALUATION_YEARS, evaluation_year_first_day_datetimes
+
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from edito_job import COMPARISON_FILE_NAME, DONE_MARKER, FAILED_MARKER, shard_sizes  # noqa: E402
 
@@ -101,6 +103,10 @@ START_DATES = tuple(
         (12, 25),
     )
 )
+START_DATES_BY_YEAR = {
+    year: tuple(date.strftime("%Y-%m-%d") for date in evaluation_year_first_day_datetimes(year))
+    for year in SUPPORTED_EVALUATION_YEARS
+}
 QUICK_TEST_START_COUNT = 4
 TWELFTH_DEGREE_SHARDS = 4
 OTHER_SHARDS = 1
@@ -265,11 +271,12 @@ def _start_groups(start_dates: tuple[str, ...], sizes: list[int]) -> list[tuple[
     return [start_dates[end - size : end] for size, end in zip(sizes, ends)]
 
 
-def selected_start_dates(scope: str) -> tuple[str, ...]:
+def selected_start_dates(scope: str, evaluation_year: int = 2024) -> tuple[str, ...]:
+    start_dates = START_DATES_BY_YEAR[evaluation_year]
     if scope == "year":
-        return START_DATES
+        return start_dates
     if scope == "quick":
-        return START_DATES[:QUICK_TEST_START_COUNT]
+        return start_dates[:QUICK_TEST_START_COUNT]
     sys.exit(f"The scope is year or quick, not {scope!r}")
 
 
@@ -282,7 +289,8 @@ def _dev_prefix(text: str) -> str:
 
 def plan(arguments: argparse.Namespace) -> list[dict]:
     """The jobs of every challenger: shards, then the merge, challengers with most CPU first."""
-    start_dates = selected_start_dates(arguments.scope)
+    evaluation_year = getattr(arguments, "evaluation_year", 2024)
+    start_dates = selected_start_dates(arguments.scope, evaluation_year)
     start_count = None if arguments.scope == "year" else len(start_dates)
     base = _dev_prefix(arguments.output_prefix)
     name_prefix = job_prefix(arguments.job_prefix)
@@ -307,6 +315,7 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             "CHALLENGER": challenger,
             "OUTPUT_BUCKET": BUCKET,
             "MAX_RUNTIME_HOURS": arguments.max_runtime_hours,
+            "OCEANBENCH_EVALUATION_YEAR": str(evaluation_year),
         }
         jobs = []
         if len(sizes) == 1:
@@ -707,6 +716,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--challengers", required=True)
         command.add_argument("--shards", default="auto")
         command.add_argument("--scope", choices=("year", "quick"), default="year")
+        command.add_argument("--evaluation-year", type=int, choices=SUPPORTED_EVALUATION_YEARS, default=2024)
         command.add_argument("--output-prefix", required=True)
         command.add_argument("--run-id", required=True)
         command.add_argument("--max-cpu", default="100")

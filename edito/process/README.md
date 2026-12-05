@@ -43,6 +43,7 @@ Only `CHALLENGER` is required; leave the others out to use their default.
 | `LAST_START_DATE` | `2024-12-25` | With `MODE=shard`, required: the last start date of the whole year, up to whose forecast every shard reads the Class IV observations |
 | `RUN_NAME` | `glonet` | Name of the scores file, by default the challenger file name (not set by the button) |
 | `REGION` | `ibi` | Official region, `global` by default |
+| `OCEANBENCH_EVALUATION_YEAR` | `2025` | Evaluation year, either 2024 or 2025 |
 | `OUTPUT_BUCKET` | `oceanbench-bucket` | Bucket to upload to. Without it nothing touches S3 and the scores are printed to the log (see Logs) |
 | `UPLOAD` | `true` | `false` ignores `OUTPUT_BUCKET`: no S3 check, no upload |
 | `PRINT_SCORES` | `auto` | Print the scores to the log: `auto` (only without upload), `true` or `false` (not set by the button) |
