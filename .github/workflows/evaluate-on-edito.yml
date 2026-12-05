@@ -21,8 +21,8 @@ on:
           - glonet_1_degree
           - hclimrep
           - hclimrep_1_degree
-          - langya
-          - langya_1_degree
+          - langyaV2
+          - langyaV2_1_degree
           - wenhai
           - wenhai_1_degree
           - xihe
@@ -43,6 +43,14 @@ on:
         options:
           - '2024'
           - '2025'
+      evaluation_region:
+        description: 'Evaluation region.'
+        required: true
+        default: global
+        type: choice
+        options:
+          - global
+          - ibi
       shards:
         description: 'Jobs per challenger. "auto" gives 4 to the 1/12 degree challengers and 1 to the others.'
         required: false
@@ -108,6 +116,7 @@ jobs:
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
           EVALUATION_YEAR: ${{ inputs.evaluation_year }}
+          EVALUATION_REGION: ${{ inputs.evaluation_region }}
           SHARDS: ${{ inputs.shards }}
           JOB_PREFIX: ${{ inputs.job_prefix }}
           OUTPUT_PREFIX: ${{ inputs.output_prefix }}
@@ -128,6 +137,7 @@ jobs:
               python3 edito/process/launch.py --job-prefix "$JOB_PREFIX" launch \
                 --challengers "$CHALLENGER" --shards "$SHARDS" --scope "$launch_scope" \
                 --evaluation-year "$EVALUATION_YEAR" \
+                --evaluation-region "$EVALUATION_REGION" \
                 --output-prefix "${OUTPUT_PREFIX:-dev/benchmark/edito-button/$BRANCH/$RUN_NUMBER-$RUN_ATTEMPT}" \
                 --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
                 --max-cpu "$MAX_CPU" --max-runtime-hours "$MAX_RUNTIME_HOURS" \

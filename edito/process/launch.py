@@ -316,6 +316,7 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             "OUTPUT_BUCKET": BUCKET,
             "MAX_RUNTIME_HOURS": arguments.max_runtime_hours,
             "OCEANBENCH_EVALUATION_YEAR": str(evaluation_year),
+            "REGION": arguments.region,
         }
         jobs = []
         if len(sizes) == 1:
@@ -717,6 +718,9 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--shards", default="auto")
         command.add_argument("--scope", choices=("year", "quick"), default="year")
         command.add_argument("--evaluation-year", type=int, choices=SUPPORTED_EVALUATION_YEARS, default=2024)
+        command.add_argument(
+            "--evaluation-region", dest="evaluation_region", choices=("global", "ibi"), default="global"
+        )
         command.add_argument("--output-prefix", required=True)
         command.add_argument("--run-id", required=True)
         command.add_argument("--max-cpu", default="100")
