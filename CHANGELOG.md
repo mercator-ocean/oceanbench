@@ -60,6 +60,8 @@ and the affected reports are re-published (never silently overwritten).
 
 ### Changed
 
+- HClimRep challenger forecasts are now read from the v2 stores, and the corresponding
+  0.6.0 reports were re-evaluated from these stores.
 - `--stage-dir` or `OCEANBENCH_STAGE_DIR` on its own stages every dataset. `--stage` and `OCEANBENCH_STAGE` still select only some ([#361](https://github.com/mercator-ocean/oceanbench/pull/361)).
 - OceanBench never deletes a stage folder given with `--stage-dir` or `OCEANBENCH_STAGE_DIR`. It only deletes its default temporary folder, after a successful `oceanbench evaluate` without `--keep-stage` ([#361](https://github.com/mercator-ocean/oceanbench/pull/361)).
 - With staging on, `oceanbench evaluate` also copies the ocean mask into the stage directory ([#355](https://github.com/mercator-ocean/oceanbench/pull/355)).
