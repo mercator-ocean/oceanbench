@@ -316,7 +316,7 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
             "OUTPUT_BUCKET": BUCKET,
             "MAX_RUNTIME_HOURS": arguments.max_runtime_hours,
             "OCEANBENCH_EVALUATION_YEAR": str(evaluation_year),
-            "REGION": getattr(arguments, "region", "global"),
+            "REGION": getattr(arguments, "evaluation_region", "global"),
         }
         jobs = []
         if len(sizes) == 1:
