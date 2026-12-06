@@ -17,6 +17,9 @@ from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.scores import SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME, score_rows
 from oceanbench.core.smoothing_controlled_rmsd import (
+    ACTIVITY_ROW_FIELD,
+    SMOOTHING_SLOPE_ROW_FIELD,
+    SMOOTHING_WIDTH_ROW_FIELD,
     SUFFICIENT_STATISTICS_ATTRIBUTE,
     class4_validation_table_from_statistics,
     merged_sufficient_statistics,
@@ -33,12 +36,36 @@ _METRIC_FUNCTION_NAMES = [
     "rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis",
     "rmsd_of_variables_compared_to_observations",
     "deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis",
+    SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME,
 ]
 _CHALLENGER_CODE = """
 from tests import synthetic_sharding
 
 challenger_dataset = synthetic_sharding.challenger_dataset()
 """
+
+
+def _synthetic_climatology() -> xarray.Dataset:
+    challenger = synthetic_sharding.challenger_dataset()
+    months = pandas.date_range("2004-01-01", periods=12, freq="MS").values
+    return xarray.Dataset(
+        {
+            variable.key(): (
+                [Dimension.TIME.key(), Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
+                numpy.broadcast_to(
+                    challenger[variable.key()].isel(first_day_datetime=0, lead_day_index=0).values,
+                    (len(months),) + challenger[variable.key()].shape[2:],
+                ).copy(),
+            )
+            for variable in synthetic_class4.VARIABLES
+        },
+        coords={
+            Dimension.TIME.key(): months,
+            Dimension.DEPTH.key(): synthetic_sharding.DEPTHS,
+            Dimension.LATITUDE.key(): synthetic_sharding.LATITUDES,
+            Dimension.LONGITUDE.key(): synthetic_sharding.LONGITUDES,
+        },
+    )
 
 
 @pytest.fixture
@@ -51,6 +78,13 @@ def synthetic_references(monkeypatch, tmp_path):
     monkeypatch.setattr(core_metrics, "observations_by_start", synthetic_sharding.observations_by_start)
     monkeypatch.setattr(core_metrics, "CLASS4_VARIABLES", synthetic_class4.VARIABLES)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_sharding.ocean_mask)
+    monkeypatch.setattr(core_metrics, "glorys_monthly_climatology_dataset", _synthetic_climatology)
+    validation = core_metrics.smoothing_controlled_rmsd_class4_validation
+    monkeypatch.setattr(
+        core_metrics,
+        "smoothing_controlled_rmsd_class4_validation",
+        lambda **arguments: validation(**(arguments | {"variables": synthetic_class4.VARIABLES})),
+    )
 
 
 def _rows_by_metric(rows: list[dict]) -> dict:
@@ -89,6 +123,11 @@ def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references
     for name in _METRIC_FUNCTION_NAMES:
         assert any(isinstance(row.get("value"), float) for row in unsplit_by_metric[name]), name
         assert merged_by_metric[name] == unsplit_by_metric[name], name
+    # The smoothing-controlled rows carry their diagnostics, merged from the shards as one evaluation computes them.
+    assert all(
+        {SMOOTHING_WIDTH_ROW_FIELD, SMOOTHING_SLOPE_ROW_FIELD, ACTIVITY_ROW_FIELD} <= set(row)
+        for row in merged_by_metric[SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME]
+    )
 
 
 def test_a_shard_seeding_on_its_own_first_start_date_is_refused(synthetic_references, tmp_path) -> None:
@@ -160,42 +199,12 @@ def test_the_start_dates_are_selected_from_the_environment(monkeypatch) -> None:
     assert evaluate._start_date_selection_from_environment().count == 2
 
 
-def _synthetic_climatology() -> xarray.Dataset:
-    challenger = synthetic_sharding.challenger_dataset()
-    months = pandas.date_range("2004-01-01", periods=12, freq="MS").values
-    return xarray.Dataset(
-        {
-            variable.key(): (
-                [Dimension.TIME.key(), Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
-                numpy.broadcast_to(
-                    challenger[variable.key()].isel(first_day_datetime=0, lead_day_index=0).values,
-                    (len(months),) + challenger[variable.key()].shape[2:],
-                ).copy(),
-            )
-            for variable in synthetic_class4.VARIABLES
-        },
-        coords={
-            Dimension.TIME.key(): months,
-            Dimension.DEPTH.key(): synthetic_sharding.DEPTHS,
-            Dimension.LATITUDE.key(): synthetic_sharding.LATITUDES,
-            Dimension.LONGITUDE.key(): synthetic_sharding.LONGITUDES,
-        },
-    )
-
-
 def test_shards_of_odd_sizes_merge_in_any_order_into_the_smoothing_controlled_scores_of_one_evaluation(
     synthetic_references, monkeypatch, tmp_path
 ) -> None:
     metric_function_names = [SMOOTHING_CONTROLLED_RMSD_METRIC_FUNCTION_NAME]
     monkeypatch.setattr(evaluate, "METRIC_FUNCTION_NAMES", metric_function_names)
     monkeypatch.setattr(sharding, "METRIC_FUNCTION_NAMES", metric_function_names)
-    monkeypatch.setattr(core_metrics, "glorys_monthly_climatology_dataset", _synthetic_climatology)
-    validation = core_metrics.smoothing_controlled_rmsd_class4_validation
-    monkeypatch.setattr(
-        core_metrics,
-        "smoothing_controlled_rmsd_class4_validation",
-        lambda **arguments: validation(**(arguments | {"variables": synthetic_class4.VARIABLES})),
-    )
     region = resolve_region("global")
     all_dates = ["2023-01-04", "2023-01-11", "2023-01-18"]
     challenger = evaluate.open_challenger_dataset(_CHALLENGER_CODE, start_date_selection(",".join(all_dates)))
