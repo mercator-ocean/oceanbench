@@ -102,6 +102,22 @@ _GLOW_NEXTGEN_21M = {
     "resolution": "1/4°",
 }
 
+_GLOWCASCADE_V5_RING_D10 = {
+    "label": "GLOW 10-day (dev)",
+    "url": "https://mercator-ocean.eu",
+    "organisation": "Mercator Ocean",
+    "organisation_url": "https://mercator-ocean.eu",
+    "note": (
+        "The served GLOW cascade (glowcascade_v5_ring) run to 10 lead days, initialised from the as-issued GLO12"
+        " nowcast of the Tuesday before each start and forced by IFS forecasts. Lead days 1-9 are bit-equal to the"
+        " 9-day store; lead day 10 is forced by the IFS ENS control day 11."
+    ),
+    "method": "ML-based",
+    "forecast_type": "Deterministic",
+    "initial_conditions": "GLO12/IFS",
+    "resolution": "1/4°",
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -118,6 +134,7 @@ CHALLENGERS = {
     "hclimrep": _HCLIMREP,
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
     "glow-nextgen-21m": _GLOW_NEXTGEN_21M,
+    "glowcascade_v5_ring_d10": _GLOWCASCADE_V5_RING_D10,
 }
 
 
