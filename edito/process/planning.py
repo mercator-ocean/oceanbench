@@ -109,6 +109,7 @@ MINUTES_PER_START = {
     "langya_1_degree": 7.5,
     "glonet_1_degree": 2.5,
     "hclimrep_1_degree": 2.0,
+    "glowcascade_v5_ring_d10": 5.0,
 }
 # A challenger with no measured time per start date (one new on a branch): planned as a 1/4 degree model, so its auto
 # shards stay about an hour.
