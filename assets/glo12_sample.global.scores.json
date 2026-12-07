@@ -7813,11 +7813,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.5931,
+      "value": 0.595081,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.971074337949982,
+      "smoothing_slope": 0.9691035017839097,
       "activity": 1.0136745516304884
     },
     {
@@ -7828,11 +7828,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.760577,
+      "value": 0.762753,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8900759543764973,
+      "smoothing_slope": 0.8877473338368642,
       "activity": 0.9873465793252623
     },
     {
@@ -7843,11 +7843,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.734977,
+      "value": 0.736524,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9471441769317989,
+      "smoothing_slope": 0.9459875709920216,
       "activity": 0.9342310332592488
     },
     {
@@ -7858,11 +7858,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.720691,
+      "value": 0.721507,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9982243324831874,
+      "smoothing_slope": 0.9976390121161196,
       "activity": 0.8816305592459145
     },
     {
@@ -7873,11 +7873,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.647373,
+      "value": 0.648354,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 1.020165748983337,
+      "smoothing_slope": 1.019914617534338,
       "activity": 0.9041336275580695
     },
     {
@@ -7888,11 +7888,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.667217,
+      "value": 0.667901,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 1.0063474402460013,
+      "smoothing_slope": 1.0058594505944896,
       "activity": 0.8963324325265782
     },
     {
@@ -7903,11 +7903,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.705216,
+      "value": 0.706048,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9816322574895696,
+      "smoothing_slope": 0.9807660114743962,
       "activity": 0.8924953434877948
     },
     {
@@ -7918,11 +7918,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.721744,
+      "value": 0.722506,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9212987046709958,
+      "smoothing_slope": 0.9209425710473825,
       "activity": 0.9644988588356902
     },
     {
@@ -7933,11 +7933,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.747532,
+      "value": 0.748489,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.963290444327485,
+      "smoothing_slope": 0.9636775867995135,
       "activity": 0.8906880689055766
     },
     {
@@ -7948,11 +7948,11 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.727566,
+      "value": 0.728494,
       "observations": 3003,
       "missing": 0,
       "smoothing_width_km": 60.0,
-      "smoothing_slope": 0.9920041738549628,
+      "smoothing_slope": 0.9916436970092141,
       "activity": 0.8961399918780879
     },
     {
@@ -7963,11 +7963,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.441681,
+      "value": 0.442464,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 60.0,
-      "smoothing_slope": 1.063317986499022,
+      "smoothing_slope": 1.0630393480392246,
       "activity": 0.955988202789423
     },
     {
@@ -7978,11 +7978,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.452485,
+      "value": 0.453764,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 1.0445254825608348,
+      "smoothing_slope": 1.0453573726889773,
       "activity": 0.890602899783227
     },
     {
@@ -7993,11 +7993,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.39391,
+      "value": 0.39732,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 1.0428167880981682,
+      "smoothing_slope": 1.0458785039322072,
       "activity": 0.9655800011542904
     },
     {
@@ -8008,11 +8008,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.468553,
+      "value": 0.46597,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 1.0390148446126581,
+      "smoothing_slope": 1.0430332898604242,
       "activity": 0.9083854246961531
     },
     {
@@ -8023,11 +8023,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.503956,
+      "value": 0.505354,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 60.0,
-      "smoothing_slope": 1.0685502154146427,
+      "smoothing_slope": 1.069318884727827,
       "activity": 0.942556242410927
     },
     {
@@ -8038,11 +8038,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.468657,
+      "value": 0.469124,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 1.0160009045410607,
+      "smoothing_slope": 1.0191851518322708,
       "activity": 0.9003712125811565
     },
     {
@@ -8053,11 +8053,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.651943,
+      "value": 0.653925,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9899606235202668,
+      "smoothing_slope": 0.9922018683797058,
       "activity": 0.8211301696709751
     },
     {
@@ -8068,11 +8068,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.548741,
+      "value": 0.549478,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 90.0,
-      "smoothing_slope": 1.0984287770064267,
+      "smoothing_slope": 1.101787461170736,
       "activity": 1.2106243351093322
     },
     {
@@ -8083,11 +8083,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.455181,
+      "value": 0.453746,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9429451297680537,
+      "smoothing_slope": 0.9471311490935379,
       "activity": 1.0107410576156934
     },
     {
@@ -8098,11 +8098,11 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.560249,
+      "value": 0.56124,
       "observations": 3784,
       "missing": 0,
       "smoothing_width_km": 90.0,
-      "smoothing_slope": 1.0750477406706214,
+      "smoothing_slope": 1.0751647012802288,
       "activity": 0.9072252251188644
     },
     {
@@ -8113,11 +8113,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.812103,
+      "value": 0.813225,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 1.0357544630217914,
+      "smoothing_slope": 1.033826623425697,
       "activity": 0.8663811890209541
     },
     {
@@ -8128,11 +8128,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.82599,
+      "value": 0.827017,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9522669781596672,
+      "smoothing_slope": 0.9516434137620136,
       "activity": 0.8855221134651504
     },
     {
@@ -8143,11 +8143,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.593508,
+      "value": 0.595088,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9942575871368795,
+      "smoothing_slope": 0.9930039813740444,
       "activity": 0.9292533254788103
     },
     {
@@ -8158,11 +8158,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.815798,
+      "value": 0.815824,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9985797329513177,
+      "smoothing_slope": 0.9990781580174581,
       "activity": 0.9580553835688833
     },
     {
@@ -8173,11 +8173,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.792827,
+      "value": 0.794786,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 90.0,
-      "smoothing_slope": 1.1078318576111776,
+      "smoothing_slope": 1.1050072405428029,
       "activity": 0.8852624194748161
     },
     {
@@ -8188,11 +8188,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.775717,
+      "value": 0.776274,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9825429873249576,
+      "smoothing_slope": 0.9822869254597429,
       "activity": 0.8399871709446433
     },
     {
@@ -8203,11 +8203,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.816944,
+      "value": 0.818998,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9271741375231904,
+      "smoothing_slope": 0.9252064991112644,
       "activity": 0.9609674180213119
     },
     {
@@ -8218,11 +8218,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.755793,
+      "value": 0.755288,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 60.0,
-      "smoothing_slope": 1.0487380521095944,
+      "smoothing_slope": 1.0506891081692142,
       "activity": 1.1288209878323974
     },
     {
@@ -8233,11 +8233,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.782273,
+      "value": 0.781832,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.990244155240506,
+      "smoothing_slope": 0.9902660428667476,
       "activity": 0.9121832210795819
     },
     {
@@ -8248,11 +8248,11 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.86617,
+      "value": 0.869202,
       "observations": 55628,
       "missing": 0,
       "smoothing_width_km": 90.0,
-      "smoothing_slope": 1.1136239036571882,
+      "smoothing_slope": 1.1076950650109418,
       "activity": 0.8759537905985487
     },
     {
@@ -8263,11 +8263,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.690401,
+      "value": 0.690309,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.979683800755831,
+      "smoothing_slope": 0.9796688318864973,
       "activity": 0.9126808425278629
     },
     {
@@ -8278,11 +8278,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.793114,
+      "value": 0.793261,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8958293393381503,
+      "smoothing_slope": 0.8952694148701411,
       "activity": 0.9576635804750555
     },
     {
@@ -8293,11 +8293,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.657525,
+      "value": 0.656999,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9682132037196003,
+      "smoothing_slope": 0.9676791073461926,
       "activity": 0.9193589732061995
     },
     {
@@ -8308,11 +8308,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.762292,
+      "value": 0.761763,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 1.0120324804956065,
+      "smoothing_slope": 1.0134389349526967,
       "activity": 1.0347511159582914
     },
     {
@@ -8323,11 +8323,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.739368,
+      "value": 0.739554,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.977095808405806,
+      "smoothing_slope": 0.9763652871124613,
       "activity": 0.9557167595974534
     },
     {
@@ -8338,11 +8338,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.736807,
+      "value": 0.736377,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 1.04432320931722,
+      "smoothing_slope": 1.0437971383681313,
       "activity": 0.8996039889846102
     },
     {
@@ -8353,11 +8353,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.793198,
+      "value": 0.79307,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 1.0445740212824983,
+      "smoothing_slope": 1.0439506662951137,
       "activity": 0.9253619695666007
     },
     {
@@ -8368,11 +8368,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.870304,
+      "value": 0.869653,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 60.0,
-      "smoothing_slope": 1.0749988959559529,
+      "smoothing_slope": 1.0746719556405064,
       "activity": 0.8607597566003303
     },
     {
@@ -8383,11 +8383,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.779454,
+      "value": 0.779552,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.760144074687691,
+      "smoothing_slope": 0.7596592016336134,
       "activity": 1.0914658236256913
     },
     {
@@ -8398,11 +8398,11 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.84382,
+      "value": 0.843811,
       "observations": 49367,
       "missing": 0,
       "smoothing_width_km": 90.0,
-      "smoothing_slope": 1.189938268893093,
+      "smoothing_slope": 1.188875099982192,
       "activity": 0.8452841481562597
     },
     {
@@ -8413,11 +8413,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.465143,
+      "value": 0.465095,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8854739469501488,
+      "smoothing_slope": 0.8855325522213691,
       "activity": 1.0998904637107272
     },
     {
@@ -8428,11 +8428,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.467623,
+      "value": 0.467482,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.7530879491193044,
+      "smoothing_slope": 0.7538098154243361,
       "activity": 1.2328247850589398
     },
     {
@@ -8443,11 +8443,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.441522,
+      "value": 0.441561,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8381308614001245,
+      "smoothing_slope": 0.8378546928209955,
       "activity": 1.0419282344433605
     },
     {
@@ -8458,11 +8458,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.498832,
+      "value": 0.499064,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9505114526494383,
+      "smoothing_slope": 0.9503173603691086,
       "activity": 1.1206565562447797
     },
     {
@@ -8473,11 +8473,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.484749,
+      "value": 0.484933,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8755792444393716,
+      "smoothing_slope": 0.8750942353121673,
       "activity": 1.0478244041781646
     },
     {
@@ -8488,11 +8488,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.448156,
+      "value": 0.448141,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9282173994654368,
+      "smoothing_slope": 0.9277822247625473,
       "activity": 1.0141555414103054
     },
     {
@@ -8503,11 +8503,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.475565,
+      "value": 0.475485,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8996057583906663,
+      "smoothing_slope": 0.8991416448095477,
       "activity": 1.0760235685206354
     },
     {
@@ -8518,11 +8518,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.549316,
+      "value": 0.549475,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8689090909461391,
+      "smoothing_slope": 0.8687523698235762,
       "activity": 1.011821144489682
     },
     {
@@ -8533,11 +8533,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.493273,
+      "value": 0.493269,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 15.0,
-      "smoothing_slope": 0.6676409750851501,
+      "smoothing_slope": 0.6678805907605195,
       "activity": 1.1209650467996455
     },
     {
@@ -8548,11 +8548,11 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.577741,
+      "value": 0.578016,
       "observations": 48406,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8728955769087433,
+      "smoothing_slope": 0.8712729219124428,
       "activity": 1.0156607876400225
     },
     {
@@ -8563,11 +8563,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.150268,
+      "value": 0.150783,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9282783872168202,
+      "smoothing_slope": 0.9293930377038534,
       "activity": 1.0051787247959063
     },
     {
@@ -8578,11 +8578,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.18501,
+      "value": 0.185097,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 60.0,
-      "smoothing_slope": 0.7602796145690661,
+      "smoothing_slope": 0.7616317925029907,
       "activity": 1.2045184085493916
     },
     {
@@ -8593,11 +8593,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.215882,
+      "value": 0.215408,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.751742458618945,
+      "smoothing_slope": 0.7527744289996964,
       "activity": 1.1035061558739314
     },
     {
@@ -8608,11 +8608,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.262786,
+      "value": 0.262629,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 90.0,
-      "smoothing_slope": 1.5855587704950902,
+      "smoothing_slope": 1.5879575851136336,
       "activity": 0.6853332990219001
     },
     {
@@ -8623,11 +8623,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.161352,
+      "value": 0.161441,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.7568107091874512,
+      "smoothing_slope": 0.7576943051536906,
       "activity": 1.163312791761495
     },
     {
@@ -8638,11 +8638,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.161856,
+      "value": 0.16175,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 90.0,
-      "smoothing_slope": 0.9000198429077954,
+      "smoothing_slope": 0.9024912810216124,
       "activity": 1.034052470450668
     },
     {
@@ -8653,11 +8653,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.175822,
+      "value": 0.175876,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 1.1071462380764163,
+      "smoothing_slope": 1.1062935052673986,
       "activity": 0.8252017457484452
     },
     {
@@ -8668,11 +8668,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.177532,
+      "value": 0.17779,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 90.0,
-      "smoothing_slope": 0.9275142809614693,
+      "smoothing_slope": 0.9271806517238651,
       "activity": 1.4117869810863708
     },
     {
@@ -8683,11 +8683,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.175236,
+      "value": 0.174967,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.7513557510585803,
+      "smoothing_slope": 0.7541230481529039,
       "activity": 1.0703595380012374
     },
     {
@@ -8698,11 +8698,11 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.210016,
+      "value": 0.209688,
       "observations": 3334,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.6580296789814869,
+      "smoothing_slope": 0.6601291808021321,
       "activity": 1.0983569527399342
     },
     {
@@ -8713,11 +8713,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.145994,
+      "value": 0.146193,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 15.0,
-      "smoothing_slope": 0.7611395708692831,
+      "smoothing_slope": 0.7608974881669752,
       "activity": 1.0158791350481025
     },
     {
@@ -8728,11 +8728,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.188357,
+      "value": 0.188321,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.832489908356809,
+      "smoothing_slope": 0.8339843710785732,
       "activity": 1.0588308853443182
     },
     {
@@ -8743,11 +8743,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.173571,
+      "value": 0.173343,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9275217473038461,
+      "smoothing_slope": 0.9281942203873011,
       "activity": 0.9497763839200453
     },
     {
@@ -8758,11 +8758,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.182547,
+      "value": 0.18261,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9135994859437858,
+      "smoothing_slope": 0.9143531613725531,
       "activity": 1.0145858996640156
     },
     {
@@ -8773,11 +8773,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.196091,
+      "value": 0.196331,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.7523395892712056,
+      "smoothing_slope": 0.7520702951042709,
       "activity": 0.9466959624265378
     },
     {
@@ -8788,11 +8788,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.166853,
+      "value": 0.166972,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8197357185973236,
+      "smoothing_slope": 0.8202870054051118,
       "activity": 1.0118024162890042
     },
     {
@@ -8803,11 +8803,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.206843,
+      "value": 0.206926,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 1.035198402504436,
+      "smoothing_slope": 1.0348117088007796,
       "activity": 0.8435920669342885
     },
     {
@@ -8818,11 +8818,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.17918,
+      "value": 0.179251,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 90.0,
-      "smoothing_slope": 0.9492421228715335,
+      "smoothing_slope": 0.9500646165480099,
       "activity": 1.2906456838499196
     },
     {
@@ -8833,11 +8833,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.176654,
+      "value": 0.176621,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.7150387287018362,
+      "smoothing_slope": 0.7157688871921398,
       "activity": 0.977462593512481
     },
     {
@@ -8848,11 +8848,11 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.19561,
+      "value": 0.19541,
       "observations": 44699,
       "missing": 0,
       "smoothing_width_km": 60.0,
-      "smoothing_slope": 0.8285609658650995,
+      "smoothing_slope": 0.8299886674488821,
       "activity": 1.0373764695871068
     },
     {
@@ -8863,11 +8863,11 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.119196,
+      "value": 0.119178,
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8528090265866481,
+      "smoothing_slope": 0.8532941994936354,
       "activity": 0.9223204803082469
     },
     {
@@ -8878,11 +8878,11 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.126789,
+      "value": 0.126776,
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 60.0,
-      "smoothing_slope": 0.9405929535256043,
+      "smoothing_slope": 0.9409494449776469,
       "activity": 0.9930972208576146
     },
     {
@@ -8893,11 +8893,11 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.094463,
+      "value": 0.094456,
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8499646533542349,
+      "smoothing_slope": 0.8498951276226162,
       "activity": 1.1016587213272937
     },
     {
@@ -8908,11 +8908,11 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.125621,
+      "value": 0.125608,
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9017092403239242,
+      "smoothing_slope": 0.9025025589338629,
       "activity": 1.0971586927865786
     },
     {
@@ -8923,11 +8923,11 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.11552,
+      "value": 0.115512,
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9789616038396801,
+      "smoothing_slope": 0.9793446938544309,
       "activity": 0.9975573963243202
     },
     {
@@ -8938,11 +8938,11 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.110705,
+      "value": 0.110682,
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9290605935568952,
+      "smoothing_slope": 0.9291825698463226,
       "activity": 0.9382282473628373
     },
     {
@@ -8953,11 +8953,11 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.12991,
+      "value": 0.129901,
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.7011393099695479,
+      "smoothing_slope": 0.7011068232617896,
       "activity": 1.0768013905217304
     },
     {
@@ -8968,11 +8968,11 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.117965,
+      "value": 0.117955,
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.7679381485673391,
+      "smoothing_slope": 0.7685338663582048,
       "activity": 1.110466325884215
     },
     {
@@ -8983,11 +8983,11 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.116749,
+      "value": 0.116747,
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.7397845125779394,
+      "smoothing_slope": 0.7397940432289591,
       "activity": 1.0694491693249886
     },
     {
@@ -9002,7 +9002,7 @@
       "observations": 40755,
       "missing": 0,
       "smoothing_width_km": 60.0,
-      "smoothing_slope": 1.0602630876454335,
+      "smoothing_slope": 1.0600117514533334,
       "activity": 0.8279086729877735
     },
     {
@@ -9013,11 +9013,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.069784,
+      "value": 0.069777,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9219575845488173,
+      "smoothing_slope": 0.9221994250910758,
       "activity": 1.17762063278202
     },
     {
@@ -9028,11 +9028,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.072662,
+      "value": 0.072649,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.5952508807502833,
+      "smoothing_slope": 0.5957519928242999,
       "activity": 1.3721541777188884
     },
     {
@@ -9043,11 +9043,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.065262,
+      "value": 0.06527,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.7411718553580909,
+      "smoothing_slope": 0.740848700615048,
       "activity": 1.187608463789889
     },
     {
@@ -9058,11 +9058,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.08048,
+      "value": 0.080494,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.7642877002741482,
+      "smoothing_slope": 0.7642755210682897,
       "activity": 1.1948406646107372
     },
     {
@@ -9073,11 +9073,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.073693,
+      "value": 0.073669,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.7905367160663973,
+      "smoothing_slope": 0.7905172618242248,
       "activity": 1.1281331119046312
     },
     {
@@ -9088,11 +9088,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.06551,
+      "value": 0.065478,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.7647343909886154,
+      "smoothing_slope": 0.764676591990018,
       "activity": 1.0794301491084466
     },
     {
@@ -9103,11 +9103,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.06613,
+      "value": 0.066118,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.822310384084224,
+      "smoothing_slope": 0.8220879190382693,
       "activity": 1.1716197686165568
     },
     {
@@ -9118,11 +9118,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.079755,
+      "value": 0.079761,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8172910154758048,
+      "smoothing_slope": 0.8172755647987946,
       "activity": 1.0777345257622097
     },
     {
@@ -9133,11 +9133,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.072963,
+      "value": 0.072966,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 15.0,
-      "smoothing_slope": 0.5580688004695972,
+      "smoothing_slope": 0.5582724391701147,
       "activity": 1.1795026178447563
     },
     {
@@ -9148,11 +9148,11 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.087797,
+      "value": 0.087721,
       "observations": 41131,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9626539766754907,
+      "smoothing_slope": 0.9625775243845796,
       "activity": 0.9532848636056181
     },
     {
@@ -9163,11 +9163,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 1,
-      "value": 0.047273,
+      "value": 0.047288,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 15.0,
-      "smoothing_slope": 0.9029494435638075,
+      "smoothing_slope": 0.9021912942770866,
       "activity": 1.0124889070866248
     },
     {
@@ -9178,11 +9178,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 2,
-      "value": 0.049228,
+      "value": 0.049271,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 15.0,
-      "smoothing_slope": 0.8964189375235833,
+      "smoothing_slope": 0.8954218847346668,
       "activity": 1.0178890637390645
     },
     {
@@ -9193,11 +9193,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 3,
-      "value": 0.050752,
+      "value": 0.050796,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9167786366477325,
+      "smoothing_slope": 0.9156882248049064,
       "activity": 1.029863180439654
     },
     {
@@ -9208,11 +9208,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 4,
-      "value": 0.053129,
+      "value": 0.053162,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9281196270383687,
+      "smoothing_slope": 0.9270059330496312,
       "activity": 1.0041963343656826
     },
     {
@@ -9223,11 +9223,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 5,
-      "value": 0.05493,
+      "value": 0.054967,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.890855393297929,
+      "smoothing_slope": 0.8897049959859885,
       "activity": 1.0273555410396333
     },
     {
@@ -9238,11 +9238,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 6,
-      "value": 0.059026,
+      "value": 0.059063,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8741167950902559,
+      "smoothing_slope": 0.8729448604652337,
       "activity": 1.0198882256214348
     },
     {
@@ -9253,11 +9253,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 7,
-      "value": 0.059099,
+      "value": 0.059138,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8697102549519408,
+      "smoothing_slope": 0.8685453819936356,
       "activity": 1.0329613765458936
     },
     {
@@ -9268,11 +9268,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 8,
-      "value": 0.061734,
+      "value": 0.061756,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8567335518483422,
+      "smoothing_slope": 0.8557882149120449,
       "activity": 1.044875729462159
     },
     {
@@ -9283,11 +9283,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 9,
-      "value": 0.062447,
+      "value": 0.062469,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8641890757958758,
+      "smoothing_slope": 0.8630853322424628,
       "activity": 1.0306899864910408
     },
     {
@@ -9298,11 +9298,11 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 10,
-      "value": 0.064237,
+      "value": 0.064246,
       "observations": 298130,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8289908404099627,
+      "smoothing_slope": 0.8280980811891577,
       "activity": 1.0349871271395308
     },
     {
@@ -9313,11 +9313,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.103966,
+      "value": 0.103944,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9468445586196953,
+      "smoothing_slope": 0.947503924935812,
       "activity": 0.9970879375743978
     },
     {
@@ -9328,11 +9328,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.10492,
+      "value": 0.104887,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9778052309072139,
+      "smoothing_slope": 0.9783382357398315,
       "activity": 0.972272086341286
     },
     {
@@ -9343,11 +9343,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.114289,
+      "value": 0.114279,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8783275809039911,
+      "smoothing_slope": 0.8786637457646412,
       "activity": 0.9644012826049545
     },
     {
@@ -9358,11 +9358,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.122693,
+      "value": 0.122705,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9695516924847554,
+      "smoothing_slope": 0.969673653226853,
       "activity": 0.9230261343985358
     },
     {
@@ -9373,11 +9373,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.119029,
+      "value": 0.119049,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 1.0109168356149723,
+      "smoothing_slope": 1.0106631400826696,
       "activity": 0.9234750746605068
     },
     {
@@ -9388,11 +9388,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.118494,
+      "value": 0.118526,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.783753459758751,
+      "smoothing_slope": 0.7833340622817333,
       "activity": 0.9733276338031625
     },
     {
@@ -9403,11 +9403,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.121461,
+      "value": 0.12149,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.7204758096454581,
+      "smoothing_slope": 0.7200626027981468,
       "activity": 0.9680215940965828
     },
     {
@@ -9418,11 +9418,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.125179,
+      "value": 0.125193,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.6369037080966491,
+      "smoothing_slope": 0.63664865251931,
       "activity": 0.9884447545243352
     },
     {
@@ -9433,11 +9433,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.126896,
+      "value": 0.126906,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8003167498897852,
+      "smoothing_slope": 0.8001408581216746,
       "activity": 0.9931799894426312
     },
     {
@@ -9448,11 +9448,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.128565,
+      "value": 0.128576,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.6472982081307133,
+      "smoothing_slope": 0.6469647702240223,
       "activity": 1.0083604409971805
     },
     {
@@ -9463,11 +9463,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 1,
-      "value": 0.105062,
+      "value": 0.105094,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.9070815021810222,
+      "smoothing_slope": 0.9061568667273707,
       "activity": 0.9908046410868245
     },
     {
@@ -9478,11 +9478,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 2,
-      "value": 0.101389,
+      "value": 0.10142,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8275536150646383,
+      "smoothing_slope": 0.8269133109336528,
       "activity": 1.1232764426215316
     },
     {
@@ -9493,11 +9493,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 3,
-      "value": 0.104463,
+      "value": 0.104489,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8048012140392591,
+      "smoothing_slope": 0.8042460737365755,
       "activity": 1.12592485337613
     },
     {
@@ -9508,11 +9508,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 4,
-      "value": 0.11367,
+      "value": 0.113691,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 30.0,
-      "smoothing_slope": 0.8029384969885949,
+      "smoothing_slope": 0.802295859806801,
       "activity": 1.048590377053219
     },
     {
@@ -9523,11 +9523,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 5,
-      "value": 0.113639,
+      "value": 0.113658,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.9115608953147558,
+      "smoothing_slope": 0.9109482052003085,
       "activity": 1.0532506998952065
     },
     {
@@ -9538,11 +9538,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 6,
-      "value": 0.123708,
+      "value": 0.123766,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8188466597051506,
+      "smoothing_slope": 0.8171799209795318,
       "activity": 1.0502202933092042
     },
     {
@@ -9553,11 +9553,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 7,
-      "value": 0.119852,
+      "value": 0.119883,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8326247591109708,
+      "smoothing_slope": 0.8317069564897925,
       "activity": 1.1193689949462289
     },
     {
@@ -9568,11 +9568,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 8,
-      "value": 0.111927,
+      "value": 0.111949,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.844806170534314,
+      "smoothing_slope": 0.8441361145602352,
       "activity": 1.1686776083741364
     },
     {
@@ -9583,11 +9583,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 9,
-      "value": 0.114059,
+      "value": 0.114081,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.8505377585950543,
+      "smoothing_slope": 0.8499090625953791,
       "activity": 1.1252239978038168
     },
     {
@@ -9598,11 +9598,11 @@
       "depth": "15m",
       "unit": "m/s",
       "lead_day": 10,
-      "value": 0.114123,
+      "value": 0.114136,
       "observations": 22829,
       "missing": 0,
       "smoothing_width_km": 45.0,
-      "smoothing_slope": 0.7900010106404199,
+      "smoothing_slope": 0.7895329682814284,
       "activity": 1.1963195086563367
     }
   ]

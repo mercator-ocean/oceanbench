@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import datetime
+import functools
 
 import numpy
 import pandas
@@ -713,6 +714,79 @@ def test_the_cached_ocean_weights_give_the_gaussian_means_bit_for_bit() -> None:
         uncached,
         equal_nan=True,
     )
+
+
+def test_a_full_ocean_weights_cache_drops_the_least_recently_used_patterns_and_keeps_the_means() -> None:
+    latitudes, longitudes = _grid(1 / 12)
+    generator = numpy.random.default_rng(11)
+    fields = [generator.normal(0.0, 1.0, (len(latitudes), len(longitudes))) for _ in range(3)]
+    for index, field in enumerate(fields):
+        field[10 + 20 * index : 30 + 20 * index, 40:60] = numpy.nan
+    pattern_bytes = len(SIGMAS_KILOMETERS) * len(latitudes) * len(longitudes) * 8
+    cache = smoothing_controlled_rmsd.OceanWeightsCache(maximum_bytes=2 * pattern_bytes)
+
+    for field in fields + fields[:1]:
+        assert numpy.array_equal(
+            smoothing_controlled_rmsd.grid_gaussian_means(field, latitudes, longitudes, weights_cache=cache),
+            smoothing_controlled_rmsd.grid_gaussian_means(field, latitudes, longitudes),
+            equal_nan=True,
+        )
+
+    keys = [(field.shape, numpy.packbits(numpy.isfinite(field)).tobytes()) for field in fields]
+    assert list(cache.weights) == [keys[2], keys[0]]
+
+
+def _land_ocean_mask() -> xarray.DataArray:
+    ocean_mask = _ocean_mask()
+    ocean_mask[:, 30:60, 40:80] = False
+    return ocean_mask
+
+
+def _controlled_by_start(observations: xarray.Dataset, challenger: xarray.Dataset) -> pandas.DataFrame:
+    first_day_key = Dimension.FIRST_DAY_DATETIME.key()
+    return smoothing_controlled_rmsd_class4_validation(
+        challenger_dataset=challenger,
+        reference_dataset=[
+            observations.isel(observation=observations[first_day_key].values == first_day) for first_day in FIRST_DAYS
+        ],
+        ocean_mask=_land_ocean_mask(),
+        variables=[Variable.SEA_WATER_POTENTIAL_TEMPERATURE],
+        climatology_dataset=_climatology(),
+    )
+
+
+def _assert_identical_tables(table: pandas.DataFrame, expected: pandas.DataFrame) -> None:
+    pandas.testing.assert_frame_equal(table, expected, check_exact=True)
+    for variable_key, statistics in expected.attrs[smoothing_controlled_rmsd.SUFFICIENT_STATISTICS_ATTRIBUTE].items():
+        pandas.testing.assert_frame_equal(
+            table.attrs[smoothing_controlled_rmsd.SUFFICIENT_STATISTICS_ATTRIBUTE][variable_key],
+            statistics,
+            check_exact=True,
+        )
+
+
+def test_the_scores_do_not_depend_on_how_many_start_dates_are_scored_together(
+    monkeypatch, observations, displaced_anomalies
+) -> None:
+    challenger = _challenger(displaced_anomalies)
+    monkeypatch.setattr(smoothing_controlled_rmsd, "_STARTS_PER_STATISTICS_BATCH", len(FIRST_DAYS))
+    single_batch = _controlled_by_start(observations, challenger)
+
+    for starts_per_batch in (1, 4):
+        monkeypatch.setattr(smoothing_controlled_rmsd, "_STARTS_PER_STATISTICS_BATCH", starts_per_batch)
+        _assert_identical_tables(_controlled_by_start(observations, challenger), single_batch)
+
+
+def test_the_ocean_weights_cache_does_not_change_the_scores(monkeypatch, observations, displaced_anomalies) -> None:
+    challenger = _challenger(displaced_anomalies)
+    cached = _controlled_by_start(observations, challenger)
+    monkeypatch.setattr(
+        smoothing_controlled_rmsd,
+        "OceanWeightsCache",
+        functools.partial(smoothing_controlled_rmsd.OceanWeightsCache, maximum_bytes=0),
+    )
+
+    _assert_identical_tables(_controlled_by_start(observations, challenger), cached)
 
 
 def test_the_smoothed_anomaly_takes_the_climatology_at_the_observation_time() -> None:
