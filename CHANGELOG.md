@@ -27,6 +27,7 @@ and the affected reports are re-published (never silently overwritten).
 - The GLO12 forecast, the LangYa, WenHai, XiHe and GLO12 persistence challengers and the 1/12 degree GLORYS and GLO12 references return datasets with one dask chunk per horizontal field (one day, one depth) instead of their stored tiles. Code that relied on the previous chunks may rechunk.
 - With several increasing start dates, the Class IV scores are computed start by start and summed, instead of from one table of all the match-ups, so memory no longer grows with the number of starts.
 - During `oceanbench evaluate`, each mixed layer depth field is computed once and kept on disk until the evaluation ends; `OCEANBENCH_MLD_REUSE=0` turns this off.
+- `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates when they are set. Unset, every start date is evaluated, as before.
 - The http(s) stores that OceanBench opens retry transient errors (disconnects, timeouts, 429 and 5xx) with backoff. Challenger code that opens its own stores can get the same retries with `oceanbench.remote.zarr_store(url)`, as the GLONET and HClimRep samples do.
 - A chunk from these stores that arrives damaged (`error during blosc decompression`) is read again up to two times; a chunk still damaged raises the same error as before.
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`.
