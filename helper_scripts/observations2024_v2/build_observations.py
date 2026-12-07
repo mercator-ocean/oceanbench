@@ -12,7 +12,7 @@ flags and raw values preserved. The nine scored variables keep the names and
 dtypes read by oceanbench/core/references/observations.py; for a
 policy-failing row the scored columns are NaN.
 
-The default policy is basis version 2024-v2.1.0.
+The default basis version is 2024-v3.0.0.
 
 Environment variables:
   COPERNICUSMARINE_SERVICE_USERNAME, COPERNICUSMARINE_SERVICE_PASSWORD
@@ -35,6 +35,7 @@ import tempfile
 from pathlib import Path
 from typing import Any
 
+import gsw
 import numpy as np
 import pandas as pd
 import xarray as xr
@@ -124,8 +125,8 @@ SLA_SATELLITES = {
     "swon": "cmems_obs-sl_glo_phy-ssh_my_swon-l3-duacs_PT1S",
 }
 
-DEFAULT_TARGET = "s3://oceanbench-bucket/dev/observations2024-v2"
-DEFAULT_OBS_BASIS_VERSION = "2024-v2.1.0"
+DEFAULT_TARGET = "s3://oceanbench-bucket/dev/observations2024-v3"
+DEFAULT_OBS_BASIS_VERSION = "2024-v3.0.0"
 DEFAULT_MIN_SATELLITES = 5
 RECENT_DAYS = 183  # about 6 months
 
@@ -290,7 +291,7 @@ def sha256_of_file(path: Path) -> str:
 
 def package_versions() -> dict[str, str]:
     versions = {"python": sys.version.split()[0]}
-    for module_name in ["numpy", "pandas", "xarray", "zarr", "s3fs", "copernicusmarine"]:
+    for module_name in ["numpy", "pandas", "xarray", "zarr", "s3fs", "copernicusmarine", "gsw"]:
         try:
             module = __import__(module_name)
             versions[module_name] = getattr(module, "__version__", "unknown")
@@ -830,6 +831,33 @@ def apply_policy(frame: pd.DataFrame, date: dt.date, policy: dict[str, Any]) -> 
 
 
 # ============================================================
+# POTENTIAL TEMPERATURE
+# ============================================================
+
+
+PRACTICAL_SALINITY_WHERE_MISSING = 35.0
+
+
+def _convert_to_potential_temperature(frame: pd.DataFrame) -> pd.DataFrame:
+    in_situ_temperature = frame[VAR_TEMP].to_numpy(dtype=np.float64)
+    practical_salinity = frame[VAR_SAL].to_numpy(dtype=np.float64)
+    latitude = frame[VAR_LAT].to_numpy(dtype=np.float64)
+    depth_below_surface = np.maximum(frame[VAR_DEPTH].to_numpy(dtype=np.float64), 0.0)
+    sea_pressure = gsw.p_from_z(-depth_below_surface, latitude)
+    absolute_salinity = gsw.SA_from_SP(
+        np.where(np.isfinite(practical_salinity), practical_salinity, PRACTICAL_SALINITY_WHERE_MISSING),
+        sea_pressure,
+        frame[VAR_LON].to_numpy(dtype=np.float64),
+        latitude,
+    )
+    potential_temperature = gsw.pt0_from_t(absolute_salinity, in_situ_temperature, sea_pressure)
+    unconverted_rows = np.isfinite(in_situ_temperature) & ~np.isfinite(potential_temperature)
+    if unconverted_rows.any():
+        raise GateFailure(f"potential temperature conversion failed on {int(unconverted_rows.sum())} rows")
+    return frame.assign(**{VAR_TEMP: potential_temperature})
+
+
+# ============================================================
 # OBS ID AND DEDUP
 # ============================================================
 
@@ -1089,6 +1117,7 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
         combined = pd.concat(frames, ignore_index=True)
         combined = normalize_longitude(combined)
         combined = apply_policy(combined, date, POLICY)
+        combined = _convert_to_potential_temperature(combined)
         combined["obs_id"] = build_obs_ids(combined)
         combined, n_duplicates = dedup(combined, POLICY["dedup_strategy"])
 
