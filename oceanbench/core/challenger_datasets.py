@@ -47,7 +47,6 @@ def glo12(
         dataset_kind="challenger",
         dataset_name="glo12",
         first_day_datetimes=first_day_datetimes,
-        evaluation_year=evaluation_year,
         lead_days_count=LEAD_DAYS_COUNT,
         open_week_dataset=_open_glo12_forecast_week,
         open_remote_dataset=lambda: _remote_glo12_dataset(first_day_datetimes),
