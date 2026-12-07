@@ -11,6 +11,7 @@ from datetime import datetime, timedelta
 from collections.abc import Callable
 
 from oceanbench.core.datetime_utils import generate_dates
+from oceanbench.core.start_date_selection import selected_first_day_datetimes
 from oceanbench.core.dataset_utils import FIELD_CHUNKS, LEAD_DAYS_COUNT
 from oceanbench.core.remote_http import (
     open_remote_multizarr,
@@ -79,7 +80,7 @@ def _remote_glo12_dataset(first_day_datetimes: list[datetime]) -> xarray.Dataset
 
 
 def glo36v1(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    resolved_first_day_datetimes = (
+    resolved_first_day_datetimes = selected_first_day_datetimes(
         first_day_datetimes if first_day_datetimes is not None else generate_dates("2023-01-04", "2023-12-27", 7)
     )
 
@@ -214,7 +215,9 @@ def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[d
 
 
 def _resolved_first_day_datetimes(first_day_datetimes: list[datetime] | None) -> list[datetime]:
-    return first_day_datetimes if first_day_datetimes is not None else _default_first_day_datetimes()
+    return selected_first_day_datetimes(
+        first_day_datetimes if first_day_datetimes is not None else _default_first_day_datetimes()
+    )
 
 
 def _prepared_challenger_week_dataset(

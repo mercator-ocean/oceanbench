@@ -157,6 +157,14 @@ def _model_variables(challenger_dataset: xarray.Dataset, variable_keys: list[str
     return {variable_key: (lambda key=variable_key: model_variable(key)) for variable_key in variable_keys}
 
 
+def _start_observation_slices(observations: xarray.Dataset) -> list[slice] | None:
+    first_days = observations[Dimension.FIRST_DAY_DATETIME.key()].values
+    if len(first_days) == 0 or numpy.isnat(first_days).any() or (first_days[1:] < first_days[:-1]).any():
+        return None
+    edges = [0, *(numpy.flatnonzero(first_days[1:] != first_days[:-1]) + 1).tolist(), len(first_days)]
+    return [slice(begin, end) for begin, end in zip(edges[:-1], edges[1:])]
+
+
 def _class4_start_sums(observations_dataframe: pandas.DataFrame, variable_key: str) -> pandas.DataFrame:
     """
     The sums the Class IV RMSD of ``variable_key`` is computed from, by start date, depth bin and lead day: the
@@ -182,7 +190,7 @@ def _class4_start_sums(observations_dataframe: pandas.DataFrame, variable_key: s
     return sums[CLASS4_SUM_COLUMNS]
 
 
-def _class4_table_from_sums(sums: pandas.DataFrame, lead_days_count: int) -> pandas.DataFrame:
+def class4_table_from_sums(sums: pandas.DataFrame, lead_days_count: int) -> pandas.DataFrame:
     """
     The Class IV RMSD table of the start dates of ``sums``, summed in start date order, so that the sums of the
     start dates give the same table whether they come from one evaluation or from several, each on some of them.
@@ -228,6 +236,11 @@ def _class4_sums_by_start(
     return pandas.concat(sums, ignore_index=True) if sums else pandas.DataFrame(columns=CLASS4_SUM_COLUMNS)
 
 
+def _start_slices_observations(observations: xarray.Dataset, start_slices: list[slice]) -> Iterator[xarray.Dataset]:
+    observation_dimension = observations[Dimension.TIME.key()].dims[0]
+    return (observations.isel({observation_dimension: start_slice}) for start_slice in start_slices)
+
+
 def _class4_by_variable(
     observations: xarray.Dataset,
     variable_keys: list[str],
@@ -248,37 +261,55 @@ def _class4_by_variable(
     return tables
 
 
-def rmsd_class4_validation(
+def class4_rmsd_and_sums(
     challenger_dataset: xarray.Dataset,
     reference_dataset: xarray.Dataset,
     ocean_mask: xarray.DataArray,
     variables: list[Variable],
-) -> pandas.DataFrame:
+    keep_sums: bool,
+) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
+    """
+    The Class IV RMSD table and, when ``keep_sums`` is set, the sums by start date it is computed from
+    (``_class4_start_sums``).
+
+    The table is reduced one variable at a time, so only one variable's observations are held. Kept sums are
+    computed one start date at a time when the observations are sorted by start date, so that the memory does not
+    grow with the number of start dates; the table is then computed from them (``class4_table_from_sums``).
+    """
     reset_class4_observations_cache()
     lead_days_count = rename_dataset_with_standard_names(challenger_dataset).sizes[Dimension.LEAD_DAY_INDEX.key()]
+    population_layers = class4_population_layers(ocean_mask)
     variable_keys = [variable.key() for variable in variables]
+    model_variables = _model_variables(challenger_dataset, variable_keys)
+    if keep_sums:
+        start_slices = _start_observation_slices(reference_dataset)
+        sums = _class4_sums_by_start(
+            _start_slices_observations(reference_dataset, start_slices) if start_slices else [reference_dataset],
+            variable_keys,
+            lead_days_count,
+            population_layers,
+            model_variables,
+        )
+        return class4_table_from_sums(sums, lead_days_count), sums
     all_results = _class4_by_variable(
-        reference_dataset,
-        variable_keys,
-        lead_days_count,
-        class4_population_layers(ocean_mask),
-        _model_variables(challenger_dataset, variable_keys),
+        reference_dataset, variable_keys, lead_days_count, population_layers, model_variables
     )
     if not all_results:
-        return pandas.DataFrame()
-    return format_class4_results(pandas.concat(all_results, ignore_index=True), lead_days_count)
+        return pandas.DataFrame(), None
+    return format_class4_results(pandas.concat(all_results, ignore_index=True), lead_days_count), None
 
 
-def rmsd_class4_validation_by_start(
+def class4_rmsd_and_sums_by_start(
     challenger_dataset: xarray.Dataset,
     start_reference_datasets: Iterable[xarray.Dataset],
     ocean_mask: xarray.DataArray,
     variables: list[Variable],
-) -> pandas.DataFrame:
+    keep_sums: bool,
+) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
     """
-    ``rmsd_class4_validation`` with the observations given one start date at a time, in increasing start date
+    ``class4_rmsd_and_sums`` with the observations given one start date at a time, in increasing start date
     order, each opened only when it is used, so that the observations of every start date are never held at once.
-    The table is computed from the sums by start date.
+    The table is computed from the sums by start date, which are returned when ``keep_sums`` is set.
     """
     reset_class4_observations_cache()
     lead_days_count = rename_dataset_with_standard_names(challenger_dataset).sizes[Dimension.LEAD_DAY_INDEX.key()]
@@ -290,4 +321,4 @@ def rmsd_class4_validation_by_start(
         class4_population_layers(ocean_mask),
         _model_variables(challenger_dataset, variable_keys),
     )
-    return _class4_table_from_sums(sums, lead_days_count)
+    return class4_table_from_sums(sums, lead_days_count), (sums if keep_sums else None)

@@ -70,6 +70,8 @@ The same settings can be given as environment variables, for example in a batch 
 
 These ones have no command line option:
 
+-   `OCEANBENCH_START_DATES=2023-01-04,2023-01-11` evaluates only these start dates of the challenger.
+-   `OCEANBENCH_START_COUNT=N` evaluates only its first N start dates. It cannot be set together with `OCEANBENCH_START_DATES`.
 -   `OCEANBENCH_MLD_REUSE=0` turns off the reuse of mixed layer depths. By default, `oceanbench evaluate` computes each mixed layer depth field once, keeps it in the system temporary directory (`TMPDIR`) and deletes it when the evaluation ends.
 
 Command line options take precedence over environment variables. `--keep-stage` has no environment variable and must be passed on the command line.
