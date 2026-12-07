@@ -4,6 +4,7 @@
 
 import pytest
 
+from oceanbench.core.challenger_datasets import _resolved_first_day_datetimes
 from oceanbench.core.evaluate import _derive_output_notebook_file_name
 from oceanbench.core.evaluation_year import (
     evaluation_year_first_day_datetimes,
@@ -12,6 +13,7 @@ from oceanbench.core.evaluation_year import (
 from oceanbench.core.challenger_datasets import _langyaV2_dataset_path
 from oceanbench.core.references.glo12 import _glo12_1_4_path
 from oceanbench.core.references.observations import observation_path
+from oceanbench.core.start_date_selection import StartDateSelection, selecting_start_dates
 
 
 def test_evaluation_year_first_day_datetimes_use_wednesdays_in_supported_year() -> None:
@@ -24,6 +26,16 @@ def test_evaluation_year_first_day_datetimes_use_wednesdays_in_supported_year() 
     assert first_day_datetimes_2025[0].strftime("%Y-%m-%d") == "2025-01-01"
     assert first_day_datetimes_2025[-1].strftime("%Y-%m-%d") == "2025-12-31"
     assert len(first_day_datetimes_2025) == 53
+
+
+def test_challenger_year_follows_runtime_and_preserves_shard_selection(monkeypatch) -> None:
+    monkeypatch.setenv("OCEANBENCH_EVALUATION_YEAR", "2025")
+    selected_dates = evaluation_year_first_day_datetimes(2025)[10:24]
+
+    with selecting_start_dates(StartDateSelection(dates=tuple(value.date() for value in selected_dates))):
+        resolved_dates = _resolved_first_day_datetimes(None)
+
+    assert resolved_dates == selected_dates
 
 
 def test_validate_evaluation_year_rejects_unsupported_year() -> None:

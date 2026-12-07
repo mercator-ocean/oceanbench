@@ -203,13 +203,17 @@ def _langyaV2_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/langya/v2/{start_datetime_string}.zarr"
 
 
-def glo12_persistence(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def glo12_persistence(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     return _open_multizarr_forecasts_as_challenger_dataset(
         _glo12_persistence_dataset_path, first_day_datetimes=first_day_datetimes
     )
 
 
-def glo12_persistence_1_degree(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def glo12_persistence_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     return interpolate_1_degree(glo12_persistence(first_day_datetimes, evaluation_year=evaluation_year))
 
 
@@ -218,13 +222,17 @@ def _glo12_persistence_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_BASELINE_FORECASTS_URL}/persistence/{start_datetime_string}.zarr"
 
 
-def hclimrep(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def hclimrep(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     return _open_multizarr_forecasts_as_challenger_dataset(
         _hclimrep_dataset_path, first_day_datetimes=first_day_datetimes
     )
 
 
-def hclimrep_1_degree(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def hclimrep_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     return interpolate_1_degree(hclimrep(first_day_datetimes, evaluation_year=evaluation_year))
 
 
@@ -242,9 +250,11 @@ def _resolved_first_day_datetimes(
 ) -> list[datetime]:
     if first_day_datetimes is not None:
         return selected_first_day_datetimes(first_day_datetimes)
-    if evaluation_year is not None:
-        return evaluation_year_first_day_datetimes(validate_evaluation_year(evaluation_year))
-    return selected_first_day_datetimes(_default_first_day_datetimes())
+    if evaluation_year is None:
+        from oceanbench.core.runtime_configuration import runtime_configuration_from_environment
+
+        evaluation_year = runtime_configuration_from_environment().evaluation_year
+    return selected_first_day_datetimes(evaluation_year_first_day_datetimes(validate_evaluation_year(evaluation_year)))
 
 
 def _prepared_challenger_week_dataset(

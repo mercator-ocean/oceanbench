@@ -14,7 +14,8 @@ from xarray import Dataset, open_dataset
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.dataset_utils import Dimension, Variable
-from oceanbench.core.evaluation_year import DEFAULT_EVALUATION_YEAR, validate_evaluation_year
+from oceanbench.core.evaluation_year import validate_evaluation_year
+from oceanbench.core.runtime_configuration import current_runtime_configuration
 from oceanbench.core.cloudferro import cloudferro_public_url
 from oceanbench.core.local_stage import (
     local_stage_directory,
@@ -103,7 +104,9 @@ def load_mean_dynamic_topography(resolution: str) -> Dataset:
     return dataset[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()]
 
 
-def observation_path(day_datetime: numpy.datetime64, evaluation_year: int = DEFAULT_EVALUATION_YEAR) -> str:
+def observation_path(day_datetime: numpy.datetime64, evaluation_year: int | None = None) -> str:
+    if evaluation_year is None:
+        evaluation_year = current_runtime_configuration().evaluation_year
     resolved_evaluation_year = validate_evaluation_year(evaluation_year)
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
     if resolved_evaluation_year in _CLOUDFERRO_OBSERVATION_YEARS:
@@ -251,7 +254,7 @@ def _selected_observations_dataset(
     first_day_timestamps: pandas.DatetimeIndex,
     first_day_datetimes: numpy.ndarray,
     lead_days_count: int,
-    evaluation_year: int = DEFAULT_EVALUATION_YEAR,
+    evaluation_year: int | None = None,
 ) -> Dataset:
     time_key = Dimension.TIME.key()
     source_observation_dimension_key = "obs"
@@ -259,7 +262,14 @@ def _selected_observations_dataset(
     first_day_datetime_key = Dimension.FIRST_DAY_DATETIME.key()
 
     observations_dataset = open_remote_multizarr(
-        [observation_path(observation_day, evaluation_year) for observation_day in observation_days],
+        [
+            (
+                observation_path(observation_day)
+                if evaluation_year is None
+                else observation_path(observation_day, evaluation_year)
+            )
+            for observation_day in observation_days
+        ],
         decode_cf=False,
         parallel=False,
         concat_dim=source_observation_dimension_key,
