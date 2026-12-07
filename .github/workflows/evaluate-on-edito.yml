@@ -19,6 +19,14 @@ on:
         options:
           - full year
           - quick test
+      evaluation_year:
+        description: "Evaluation year used for challenger, references and observations."
+        required: true
+        default: "2025"
+        type: choice
+        options:
+          - "2024"
+          - "2025"
       region:
         description: 'Region the challengers are scored on.'
         required: false
@@ -106,6 +114,7 @@ jobs:
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
           REGION: ${{ inputs.region }}
+          EVALUATION_YEAR: ${{ inputs.evaluation_year }}
           MAIN_SCORES: ${{ inputs.main_scores }}
           # Defaults kept off the form: shards of about 1 h, a 12 h job limit, the stored mixed layer depths.
           SHARDS: auto
@@ -132,6 +141,7 @@ jobs:
               if [ "$SCOPE" = "quick test" ]; then launch_scope=quick; else launch_scope=year; fi
               python3 edito/process/launch.py --job-prefix "$JOB_PREFIX" launch \
                 --challengers "$CHALLENGER" --shards "$SHARDS" --scope "$launch_scope" \
+                --evaluation-year "$EVALUATION_YEAR" \
                 --evaluation-region "${REGION:-global}" \
                 --output-prefix "$OUTPUT_PREFIX" \
                 --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \

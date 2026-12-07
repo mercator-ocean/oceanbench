@@ -5,6 +5,7 @@
 """The plan of a run: challengers, start dates, shards, job inputs and service names."""
 
 import argparse
+from datetime import date, timedelta
 import json
 import os
 import re
@@ -87,6 +88,23 @@ START_DATES = tuple(
     )
 )
 QUICK_TEST_START_COUNT = 4
+SUPPORTED_EVALUATION_YEARS = (2024, 2025)
+
+
+def _evaluation_year_start_dates(year: int) -> tuple[str, ...]:
+    first = date(year, 1, 1)
+    first += timedelta(days=(2 - first.weekday()) % 7)
+    last = date(year, 12, 31)
+    last -= timedelta(days=(last.weekday() - 2) % 7)
+    dates = []
+    current = first
+    while current <= last:
+        dates.append(current.isoformat())
+        current += timedelta(days=7)
+    return tuple(dates)
+
+
+START_DATES_BY_YEAR = {year: _evaluation_year_start_dates(year) for year in SUPPORTED_EVALUATION_YEARS}
 MAX_JOB_PREFIX_LENGTH = 12
 # Minutes of evaluation per start date in one job, global region: the largest value measured on finished shards of
 # the code since b7b9468 (one shared field chunking), plus about 10%. glo12 assumes the reference mixed layer depth
@@ -99,14 +117,14 @@ MINUTES_PER_START = {
     "glo12_persistence": 14.5,
     "wenhai": 17.0,
     "xihe": 18.0,
-    "langya": 16.0,
+    "langyaV2": 16.0,
     "glonet": 2.5,
     "hclimrep": 2.0,
     "glo12_1_degree": 5.0,
     "glo12_persistence_1_degree": 6.5,
     "wenhai_1_degree": 10.0,
     "xihe_1_degree": 8.5,
-    "langya_1_degree": 7.5,
+    "langyaV2_1_degree": 7.5,
     "glonet_1_degree": 2.5,
     "hclimrep_1_degree": 2.0,
 }
@@ -188,11 +206,12 @@ def _start_groups(start_dates: tuple[str, ...], sizes: list[int]) -> list[tuple[
     return [start_dates[end - size : end] for size, end in zip(sizes, ends)]
 
 
-def selected_start_dates(scope: str) -> tuple[str, ...]:
+def selected_start_dates(scope: str, evaluation_year: int = 2024) -> tuple[str, ...]:
+    start_dates = START_DATES_BY_YEAR[evaluation_year]
     if scope == "year":
-        return START_DATES
+        return start_dates
     if scope == "quick":
-        return START_DATES[:QUICK_TEST_START_COUNT]
+        return start_dates[:QUICK_TEST_START_COUNT]
     sys.exit(f"The scope is year or quick, not {scope!r}")
 
 
@@ -276,7 +295,8 @@ def run_prefix(client, branch: str, run: str) -> str:
 
 def plan(arguments: argparse.Namespace) -> list[dict]:
     """The jobs of every challenger, challengers with most jobs first; the last shard to finish merges."""
-    start_dates = selected_start_dates(arguments.scope)
+    evaluation_year = getattr(arguments, "evaluation_year", 2024)
+    start_dates = selected_start_dates(arguments.scope, evaluation_year)
     start_count = None if arguments.scope == "year" else len(start_dates)
     base = dev_prefix(arguments.output_prefix)
     name_prefix = job_prefix(arguments.job_prefix)
@@ -299,6 +319,7 @@ def plan(arguments: argparse.Namespace) -> list[dict]:
         common = {
             "CHALLENGER": challenger,
             "REGION": region,
+            "OCEANBENCH_EVALUATION_YEAR": str(evaluation_year),
             "OUTPUT_BUCKET": BUCKET,
             "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
             **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),

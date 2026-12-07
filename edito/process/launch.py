@@ -53,6 +53,7 @@ from planning import (  # noqa: E402
     launch_prefix,
     plan,
     run_prefix,
+    SUPPORTED_EVALUATION_YEARS,
     unmeasured_challengers,
 )
 from run_state import (  # noqa: E402
@@ -220,6 +221,7 @@ def _parser() -> argparse.ArgumentParser:
         command.add_argument("--challengers", required=True)
         command.add_argument("--shards", default="auto")
         command.add_argument("--scope", choices=("year", "quick"), default="year")
+        command.add_argument("--evaluation-year", type=int, choices=SUPPORTED_EVALUATION_YEARS, default=2024)
         command.add_argument("--evaluation-region", choices=("global", "ibi"), default="global")
         command.add_argument("--output-prefix", required=True)
         command.add_argument("--run-id", required=True)
