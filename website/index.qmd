@@ -51,7 +51,7 @@ For the 1 degree track, the interpolation method used for challengers, the corre
 
 ## Comparison to observations <span class="source-icons"><span class="source-icon argo-profiler" role="img" aria-label="Argo profiler" title="Argo profiler"></span><span class="source-icon drifter-buoy" role="img" aria-label="Surface drifter" title="Surface drifter"></span><span class="source-icon satellite" role="img" aria-label="Satellite altimetry" title="Satellite altimetry"></span></span> {#comparison-to-observations}
 
-Absolute RMSD scores against 2024 [Argo profiles and surface drifters](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048) (temperature, salinity, velocity) and [along-track altimetry](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) (sea level anomaly) observations (Class IV validation). The colors denote % difference to the selected baseline. See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-observations).
+Absolute RMSD scores against 2024 Argo profiles and surface drifters ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_TSASSIM_DISCRETE_NRT_013_047), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UVASSIM_DISCRETE_NRT_013_054)) and [along-track altimetry](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) (sea level anomaly) observations (Class IV validation). The colors denote % difference to the selected baseline. See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-observations).
 
 <div id="observations-scores"></div>
 

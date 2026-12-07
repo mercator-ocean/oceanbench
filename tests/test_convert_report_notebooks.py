@@ -16,7 +16,8 @@ sys.path.insert(0, str(PROJECT_ROOT / "helper_scripts"))
 from convert_report_notebooks import scores_document_from_notebook  # noqa: E402
 
 NOTEBOOK_FIXTURE = PROJECT_ROOT / "tests" / "fixtures" / "glonet_sample.global.report.ipynb"
-SAMPLE_SCORES_FILE = PROJECT_ROOT / "assets" / "glonet_sample.global.scores.json"
+# Frozen: the notebook is a record of a 0.6.0 evaluation, so its scores must not follow the live sample scores file.
+CONVERTED_SCORES_FIXTURE = PROJECT_ROOT / "tests" / "fixtures" / "glonet_sample.global.converted.scores.json"
 SCHEMA = json.loads((PROJECT_ROOT / "oceanbench" / "schemas" / "scores-v1.schema.json").read_text(encoding="utf-8"))
 NOTEBOOK_METADATA = {"papermill": {"end_time": "2026-01-01T00:00:00.000000"}}
 
@@ -81,10 +82,10 @@ def test_a_converted_report_notebook_is_a_valid_scores_file() -> None:
     jsonschema.validate(_document_from_fixture(), SCHEMA)
 
 
-def test_a_converted_report_notebook_has_the_scores_of_the_sample_scores_file() -> None:
-    sample_scores = json.loads(SAMPLE_SCORES_FILE.read_text(encoding="utf-8"))
+def test_a_converted_report_notebook_is_its_frozen_scores_file() -> None:
+    converted_scores = json.loads(CONVERTED_SCORES_FIXTURE.read_text(encoding="utf-8"))
 
-    assert _lead_day_values(_document_from_fixture()) == _lead_day_values(sample_scores)
+    assert _document_from_fixture() == converted_scores
 
 
 def test_the_scores_of_each_metric_are_extracted_from_the_notebook_tables() -> None:

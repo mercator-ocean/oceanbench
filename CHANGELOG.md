@@ -18,6 +18,14 @@ A challenger added or a challenger's forecasts refreshed does not bump the versi
 recorded as a dated bullet under a **Challengers** heading in the current version's section,
 and the affected reports are re-published (never silently overwritten).
 
+## Unreleased
+
+**Scores:** Class IV temperature changes for every challenger, mostly at 300-600 m. All other scores are unchanged vs 0.7.0.
+
+### Fixed
+
+- Class IV now compares challengers with observed potential temperature. The observations held in situ temperature, which is warmer at depth (about 0.05 °C at 300-600 m). Class IV reads the new `observations2024-v3` store, where only the temperature column changes.
+
 ## 0.7.0 - 2026-11-18
 
 **Scores:** unchanged vs 0.6.2. Incompatible change: the evaluation output changes from a report notebook to a scores file.
