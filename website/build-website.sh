@@ -18,6 +18,7 @@ rm -rf downloaded-scores scores api documentation/api _site
 
 pip install -r requirements.txt
 python download_scores.py
+cp demo-scores/glo12.global.scores.json downloaded-scores/0.6.0/glo12.global.scores.json
 python generate_pages.py
 quarto render --to html
 
