@@ -5,10 +5,10 @@
 from datetime import datetime
 import numpy
 import pandas
-from xarray import Dataset, open_dataset, open_mfdataset, concat
+from xarray import Dataset, concat
 import logging
 import copernicusmarine
-from oceanbench.core.cloudferro import cloudferro_public_url, zarr_open_kwargs
+from oceanbench.core.cloudferro import cloudferro_public_url
 from oceanbench.core.resolution import get_dataset_resolution
 from oceanbench.core.dataset_utils import Dimension, chunked_by_field
 from oceanbench.core.climate_forecast_standard_names import StandardVariable
@@ -16,6 +16,7 @@ from oceanbench.core.reference_depths import (
     reference_depth_grid_stage_variant,
     with_reference_depth_grid_metadata,
 )
+from oceanbench.core.remote_http import open_remote_multizarr, open_remote_zarr
 from oceanbench.core.weekly_stage import (
     maybe_stage_weekly_dataset,
     prepare_reference_week_dataset,
@@ -79,13 +80,12 @@ def _glorys_reanalysis_dataset_1_4(challenger_dataset: Dataset) -> Dataset:
         first_day_datetimes=first_day_datetimes,
         lead_days_count=lead_days_count,
         open_week_dataset=lambda first_day_datetime: prepare_reference_week_dataset(
-            open_dataset(_glorys_1_4_path(first_day_datetime), engine="zarr"),
+            open_remote_zarr(_glorys_1_4_path(first_day_datetime)),
             lead_days_count=lead_days_count,
             operation_name="GLORYS quarter-degree dataset open",
         ),
-        open_remote_dataset=lambda: open_mfdataset(
+        open_remote_dataset=lambda: open_remote_multizarr(
             list(map(_glorys_1_4_path, first_day_datetimes)),
-            engine="zarr",
             preprocess=lambda dataset: prepare_reference_week_dataset(
                 dataset,
                 lead_days_count=lead_days_count,
@@ -192,7 +192,7 @@ def _glorys_reanalysis_dataset_1_degree(challenger_dataset: Dataset) -> Dataset:
 
 
 def _open_zarr_dataset(dataset_path: str) -> Dataset:
-    return open_dataset(dataset_path, engine="zarr", **zarr_open_kwargs(dataset_path))
+    return open_remote_zarr(dataset_path)
 
 
 def _open_weekly_reference_dataset(
@@ -201,7 +201,7 @@ def _open_weekly_reference_dataset(
     lead_days_count: int,
     operation_name: str,
 ) -> Dataset:
-    return open_mfdataset(
+    return open_remote_multizarr(
         dataset_paths,
         engine="zarr",
         preprocess=lambda dataset: prepare_reference_week_dataset(
@@ -212,7 +212,6 @@ def _open_weekly_reference_dataset(
         combine="nested",
         concat_dim=Dimension.FIRST_DAY_DATETIME.key(),
         parallel=False,
-        **zarr_open_kwargs(dataset_paths[0]),
     ).assign({Dimension.FIRST_DAY_DATETIME.key(): first_day_datetimes})
 
 
