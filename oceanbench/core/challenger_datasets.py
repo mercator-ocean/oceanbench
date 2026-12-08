@@ -146,9 +146,7 @@ def _glonet_dataset_path(start_datetime: datetime) -> str:
 
 
 def xihe(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
-    return _open_multizarr_forecasts_as_challenger_dataset(
-        _xihe_dataset_path, first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year
-    )
+    return _open_multizarr_forecasts_as_challenger_dataset(_xihe_dataset_path, first_day_datetimes=first_day_datetimes)
 
 
 def xihe_1_degree(
