@@ -183,6 +183,8 @@ def remote_zarr_store(
     url: str,
     storage_options: dict[str, Any] | None = None,
 ) -> zarr.storage.FSStore:
+    if storage_options is None:
+        storage_options = zarr_storage_options(url)
     return _FSStoreRereadingUndecodableChunks(
         url,
         mode="r",
