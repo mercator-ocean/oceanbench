@@ -3,7 +3,11 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 
-"""The one place where OceanBench builds its S3 clients, so every one retries the same way."""
+"""The one place where OceanBench and the EDITO scripts build their S3 clients, so every one retries the same way.
+
+It imports only boto3 and botocore: ``edito/process/edito_job.py`` loads this file by path in the GitHub workflow,
+where OceanBench itself is not installed.
+"""
 
 import os
 
