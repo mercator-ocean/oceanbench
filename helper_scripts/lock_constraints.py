@@ -4,7 +4,7 @@
 
 """Write poetry.lock as pip constraints, so `pip install -c constraints.txt .` installs exactly the locked versions.
 
-Used by the CI workflows, which install with pip and not with poetry.
+Used by the CI workflows and the EDITO process job, which install with pip and not with poetry.
 Usage: python3 helper_scripts/lock_constraints.py [poetry.lock] > constraints.txt
 """
 

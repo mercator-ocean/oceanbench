@@ -24,5 +24,7 @@ quarto render --to html
 mkdir -p /app/repository
 rm -rf /app/repository/reports
 cp -r _site/* /app/repository
+# edito/deploy-website.sh reads it to tell whether the site reads the scores of the prefix it deploys.
+echo "${OCEANBENCH_REPORTS_PREFIX:-public/evaluation-reports}" > /app/repository/reports-prefix.txt
 
 popd > /dev/null
