@@ -11,11 +11,12 @@ from time import perf_counter
 from typing import Callable
 from urllib.request import urlopen
 
-import boto3
 import xarray
 
 from oceanbench import metrics
+from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
+from oceanbench.core.s3_client import s3_client
 from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
 from oceanbench.core.runtime_configuration import (
     RuntimeConfiguration,
@@ -175,8 +176,7 @@ def _upload_scores_document(document: dict, output_file_name: str, output_bucket
 
 
 def _upload_scores_file(scores_file_name: str, output_bucket: str, output_name: str) -> None:
-    endpoint_url = environ.get("BOTO3_ENDPOINT_URL", f"https://{environ['AWS_S3_ENDPOINT']}")
-    boto3.client("s3", endpoint_url=endpoint_url).upload_file(
+    s3_client().upload_file(
         scores_file_name,
         output_bucket,
         output_name,
@@ -201,13 +201,14 @@ def _evaluate_challenger(
         lambda: open_challenger_dataset(challenger_python_code),
     )
     tables = {}
-    for metric_function_name in METRIC_FUNCTION_NAMES:
-        tables[metric_function_name] = _timed_step(
-            timings,
-            metric_function_name,
-            lambda: getattr(metrics, metric_function_name)(challenger_dataset, region=region),
-        )
-        print(f"\n{metric_function_name}\n{tables[metric_function_name].to_string()}")
+    with mixed_layer_depth_cache.evaluation_cache():
+        for metric_function_name in METRIC_FUNCTION_NAMES:
+            tables[metric_function_name] = _timed_step(
+                timings,
+                metric_function_name,
+                lambda: getattr(metrics, metric_function_name)(challenger_dataset, region=region),
+            )
+            print(f"\n{metric_function_name}\n{tables[metric_function_name].to_string()}")
     timings["total"] = perf_counter() - evaluation_start
 
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem

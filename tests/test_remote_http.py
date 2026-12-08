@@ -3,6 +3,10 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
 from http import HTTPStatus
 
 import aiohttp
@@ -15,19 +19,25 @@ from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.remote_http import RetryingHTTPFileSystem, _retry_backoff_seconds
 from oceanbench.core.runtime_configuration import DEFAULT_REMOTE_HTTP_RETRIES
 
+PROJECT_ROOT = Path(__file__).resolve().parents[1]
 URL = "http://remote.test/store.zarr/zos/0.0"
 PAYLOAD = b"chunk bytes"
 
 
-def _response_error(status: int) -> aiohttp.ClientResponseError:
+def _response_error(status: int, headers: dict[str, str] | None = None) -> aiohttp.ClientResponseError:
     request_info = aiohttp.RequestInfo(
-        yarl.URL(URL), "GET", multidict.CIMultiDictProxy(multidict.CIMultiDict()), yarl.URL(URL)
+        yarl.URL(URL), "GET", multidict.CIMultiDictProxy(multidict.CIMultiDict(headers or {})), yarl.URL(URL)
     )
     return aiohttp.ClientResponseError(request_info, (), status=status, message="simulated")
 
 
 def _payload_error() -> aiohttp.ClientPayloadError:
     return aiohttp.ClientPayloadError("Response payload is not completed: Not enough data to satisfy content length")
+
+
+def _environment() -> dict[str, str]:
+    python_path = os.pathsep.join(path for path in (str(PROJECT_ROOT), os.environ.get("PYTHONPATH", "")) if path)
+    return {**os.environ, "PYTHONPATH": python_path}
 
 
 @pytest.fixture
@@ -109,20 +119,71 @@ def test_exhausted_retries_reraise_the_original_error(attempts_count, parent_req
     assert len(calls) == attempts_count
 
 
-def test_retries_log_at_info_and_never_at_warning(attempts_count, parent_request, caplog) -> None:
+def test_each_retry_is_one_warning_without_the_request_headers(attempts_count, parent_request, caplog) -> None:
     caplog.set_level(logging.DEBUG)
     parent_request(
-        "_cat_file", [_response_error(HTTPStatus.SERVICE_UNAVAILABLE), aiohttp.ServerDisconnectedError()], PAYLOAD
+        "_cat_file",
+        [
+            _response_error(HTTPStatus.SERVICE_UNAVAILABLE, headers={"Authorization": "Bearer request-header-value"}),
+            aiohttp.ServerDisconnectedError(),
+        ],
+        PAYLOAD,
     )
 
     RetryingHTTPFileSystem().cat_file(URL)
 
     retry_records = [record for record in caplog.records if record.name == "oceanbench.core.remote_http"]
-    assert [record.levelno for record in retry_records] == [logging.INFO, logging.INFO]
-    assert all(URL in record.getMessage() for record in retry_records)
-    assert [record for record in caplog.records if record.levelno >= logging.WARNING] == []
+    assert [(record.levelno, record.getMessage()) for record in retry_records] == [
+        (logging.WARNING, f"Remote request for {URL} failed (1/{attempts_count}): HTTP 503 simulated. Retrying in 0s."),
+        (
+            logging.WARNING,
+            f"Remote request for {URL} failed (2/{attempts_count}): ServerDisconnectedError: Server disconnected. "
+            "Retrying in 0s.",
+        ),
+    ]
 
 
 def test_backoff_doubles_and_is_capped_so_default_retries_ride_out_a_minute() -> None:
     assert [_retry_backoff_seconds(attempt) for attempt in range(1, 7)] == [4, 8, 16, 32, 32, 32]
     assert sum(_retry_backoff_seconds(attempt) for attempt in range(1, DEFAULT_REMOTE_HTTP_RETRIES)) == 60
+
+
+def test_the_public_store_for_challenger_code_retries_a_server_disconnect(attempts_count, parent_request) -> None:
+    import oceanbench
+
+    calls = parent_request("_cat_file", [aiohttp.ServerDisconnectedError()] * 2, PAYLOAD)
+    store = oceanbench.remote.zarr_store("https://remote.test/store.zarr")
+
+    assert isinstance(store.fs, RetryingHTTPFileSystem)
+    assert store["zos/0.0"] == PAYLOAD
+    assert len(calls) == 3
+
+
+def test_importing_oceanbench_leaves_the_fsspec_http_file_systems_unchanged() -> None:
+    code = (
+        "import fsspec; before = {protocol: fsspec.get_filesystem_class(protocol) for protocol in ('http', 'https')}; "
+        "import oceanbench, oceanbench.cli; "
+        "after = {protocol: fsspec.get_filesystem_class(protocol) for protocol in ('http', 'https')}; "
+        "assert after == before, (before, after); "
+        "print(sorted(cls.__name__ for cls in after.values()))"
+    )
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, check=True, cwd=PROJECT_ROOT, env=_environment()
+    )
+
+    assert result.stdout.split() == ["['HTTPFileSystem',", "'HTTPFileSystem']"]
+
+
+@pytest.mark.parametrize("sample", sorted((PROJECT_ROOT / "assets").glob("*_sample.py")), ids=lambda path: path.name)
+def test_samples_that_open_https_stores_themselves_use_the_retrying_store(sample) -> None:
+    code = sample.read_text("utf-8")
+    opened_urls = code.count('"https://')
+
+    assert code.count("oceanbench.remote.zarr_store(") == opened_urls
+
+
+def test_metadata_requests_retry_a_server_disconnect(attempts_count, parent_request) -> None:
+    calls = parent_request("_info", [aiohttp.ServerDisconnectedError()], {"name": URL, "size": 1, "type": "file"})
+
+    assert RetryingHTTPFileSystem().info(URL)["size"] == 1
+    assert len(calls) == 2
