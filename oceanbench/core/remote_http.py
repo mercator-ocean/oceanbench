@@ -5,11 +5,16 @@
 from collections.abc import Awaitable, Callable, Iterable, Sequence
 from functools import partial
 from http import HTTPStatus
+from itertools import takewhile
 from typing import Any, TypeVar
 import asyncio
+import json
 import logging
+import re
 
 import aiohttp
+import numcodecs
+import numcodecs.abc
 import xarray
 import zarr
 from fsspec.implementations.http import HTTPFileSystem
@@ -25,6 +30,9 @@ RETRIABLE_REQUEST_ERRORS = (aiohttp.ClientConnectionError, aiohttp.ClientPayload
 REMOTE_ZARR_STORE_MISSING_KEY_EXCEPTIONS: tuple[type[BaseException], ...] = (KeyError,)
 
 REMOTE_ZARR_LOGGER = logging.getLogger(__name__)
+
+DAMAGED_CHUNK_READS_COUNT = 3
+CHUNK_COORDINATES_PATTERN = re.compile(r"[0-9]+(\.[0-9]+)*")
 
 CALLBACK_RESULT = TypeVar("CALLBACK_RESULT")
 DATASET = TypeVar("DATASET")
@@ -69,6 +77,9 @@ class RetryingHTTPFileSystem(HTTPFileSystem):
     async def _cat_file(self, url, start=None, end=None, **kwargs):
         return await _request_with_retries(url, partial(super()._cat_file, url, start=start, end=end, **kwargs))
 
+    async def _info(self, url, **kwargs):
+        return await _request_with_retries(url, partial(super()._info, url, **kwargs))
+
 
 def require_remote_dataset_dimensions(
     dataset: DATASET,
@@ -90,11 +101,60 @@ def _file_system_arguments(url: str, storage_options: dict[str, Any] | None) -> 
     return storage_options or {}
 
 
+def _array_path(chunk_key: str) -> str | None:
+    key_parts = chunk_key.split("/")
+    chunk_coordinates_count = len(list(takewhile(CHUNK_COORDINATES_PATTERN.fullmatch, reversed(key_parts))))
+    return "/".join(key_parts[:-chunk_coordinates_count]) if chunk_coordinates_count else None
+
+
+def _decodes(compressor: numcodecs.abc.Codec, chunk: Any) -> bool:
+    try:
+        compressor.decode(chunk)
+        return True
+    except Exception:
+        return False
+
+
+# zarr decodes a chunk after the store has returned it, so a chunk whose bytes arrive damaged (seen as "error during
+# blosc decompression") fails the whole read. This store decodes each chunk once to check it and reads a damaged one
+# again; a chunk still damaged after DAMAGED_CHUNK_READS_COUNT reads is returned as is, for zarr to raise its error.
+class _CheckedChunksFSStore(zarr.storage.FSStore):
+    def __init__(self, *arguments, **keyword_arguments) -> None:
+        super().__init__(*arguments, **keyword_arguments)
+        self._compressors: dict[str, numcodecs.abc.Codec | None] = {}
+
+    def getitems(self, keys, *, contexts):
+        chunks = super().getitems(keys, contexts=contexts)
+        return {key: self._checked_chunk(key, chunk) for key, chunk in chunks.items()}
+
+    def _compressor(self, array_path: str) -> numcodecs.abc.Codec | None:
+        if array_path not in self._compressors:
+            metadata_key = f"{array_path}/.zarray" if array_path else ".zarray"
+            try:
+                compressor = json.loads(self[metadata_key]).get("compressor")
+            except KeyError:
+                compressor = None
+            self._compressors[array_path] = numcodecs.get_codec(compressor) if compressor else None
+        return self._compressors[array_path]
+
+    def _checked_chunk(self, key: str, chunk: Any) -> Any:
+        array_path = _array_path(key)
+        compressor = self._compressor(array_path) if array_path is not None else None
+        for read in range(1, DAMAGED_CHUNK_READS_COUNT):
+            if compressor is None or _decodes(compressor, chunk):
+                return chunk
+            REMOTE_ZARR_LOGGER.info(
+                "Chunk %s did not decode (read %s/%s). Reading it again.", key, read, DAMAGED_CHUNK_READS_COUNT
+            )
+            chunk = self[key]
+        return chunk
+
+
 def remote_zarr_store(
     url: str,
     storage_options: dict[str, Any] | None = None,
 ) -> zarr.storage.FSStore:
-    return zarr.storage.FSStore(
+    return _CheckedChunksFSStore(
         url,
         mode="r",
         exceptions=REMOTE_ZARR_STORE_MISSING_KEY_EXCEPTIONS,
