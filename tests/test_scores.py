@@ -61,6 +61,23 @@ def test_write_scores_file_writes_missing_values_as_null(tmp_path):
     assert [row["value"] for row in json.loads(path.read_text(encoding="utf-8"))["rows"]] == [11.027288, None]
 
 
+def test_write_scores_file_puts_each_array_of_numbers_on_one_line_and_leaves_strings_as_they_are(tmp_path):
+    document = {
+        "name": "x = [\n 1,\n 2\n]",
+        "names": ["a", "b"],
+        "rows": [{"values": [1, -2.5e-07, None], "nested": [[1, 2], [3]]}],
+    }
+    path = tmp_path / "challenger.global.scores.json"
+
+    write_scores_file(document, path)
+
+    text = path.read_text(encoding="utf-8")
+    assert json.loads(text) == document
+    assert '"values": [1, -2.5e-07, null]' in text
+    assert '"names": [\n' in text
+    assert '"nested": [\n' in text
+
+
 SAMPLE_SCORES_FILES = sorted(Path(__file__).parent.parent.joinpath("assets").glob("*.scores.json"))
 
 

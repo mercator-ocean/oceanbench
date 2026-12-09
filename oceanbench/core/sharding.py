@@ -7,8 +7,8 @@ Evaluate a challenger as several evaluations, each on some of its start dates (a
 scores of one evaluation of all the start dates.
 
 ``evaluate_shard`` scores the start dates of one shard and writes, next to its scores file, what the merge needs:
-the gridded score tables of each start date, the Lagrangian deviations of each start date and the Class IV
-sums of each start date.
+the gridded score tables of each start date, the Lagrangian deviations of each start date, the Class IV
+sums of each start date and the sums of the Class IV anomalies of each start date.
 
 ``merge`` writes the scores file of all the start dates, as one evaluation would:
 
@@ -22,7 +22,8 @@ sums of each start date.
 - Class IV: the root of the mean of the sums of squared differences of all the start dates, read from the shards. One
   evaluation reads the observations up to the forecast of its last start date, so every shard is given that start
   date (``last_start_date``) and its start dates get the observations they get in one evaluation; the merge checks
-  it.
+  it. The captured and drawn field of the Class IV rows comes from the sums of the Class IV anomalies of all the
+  start dates.
 """
 
 import json
@@ -36,20 +37,27 @@ import pandas
 import xarray
 
 from oceanbench.core import evaluate, lagrangian_trajectory, rmsd
+from oceanbench.core.anomaly_statistics import (
+    merged_sufficient_statistics,
+    read_sufficient_statistics,
+    write_sufficient_statistics,
+)
 from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
-from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums
+from oceanbench.core.metrics import CLASS4_VARIABLES, MESSAGE_COLUMN, Class4StartSums
 from oceanbench.core.regions import RegionDoesNotOverlapError, RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.scores import (
+    CAPTURED_DRAWN_START_DATES_FIELD,
     CLASS4_METRIC_FUNCTION_NAME,
     GRIDDED_METRIC_FUNCTION_NAMES,
     LAGRANGIAN_METRIC_FUNCTION_NAMES,
     METRIC_FUNCTION_NAMES,
     SCORES_SCHEMA_VERSION,
+    document_with_captured_drawn,
     score_rows,
     scores_document,
     scores_file_name,
@@ -64,6 +72,9 @@ GRIDDED_DIRECTORY = "gridded-start-scores"
 LAGRANGIAN_FILE = "lagrangian-deviations.json"
 CLASS4_LAST_START_DATE_FILE = "class4-last-start-date.json"
 CLASS4_SUMS_FILE = "class4-sums.json"
+CLASS4_ANOMALY_STATISTICS_FILE = "class4-anomaly-statistics.npz"
+# The same sums, written under this name by the shards of the earlier smoothing-controlled RMSD.
+_EARLIER_CLASS4_ANOMALY_STATISTICS_FILE = "smoothing-controlled-statistics.npz"
 
 
 def _start_dates(dataset: xarray.Dataset) -> list[str]:
@@ -206,6 +217,10 @@ def _write_merge_inputs(
         },
         merge_inputs_directory / LAGRANGIAN_FILE,
     )
+    if results.class4_anomaly_statistics is not None:
+        write_sufficient_statistics(
+            results.class4_anomaly_statistics, merge_inputs_directory / CLASS4_ANOMALY_STATISTICS_FILE
+        )
 
 
 def evaluate_shard(
@@ -250,7 +265,13 @@ def evaluate_shard(
         class4_last_start_date=last_start_date,
     )
     document = scores_document(
-        challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings
+        challenger_name,
+        challenger_python_code,
+        challenger_dataset,
+        region,
+        results.tables,
+        timings,
+        results.class4_anomaly_statistics,
     )
     scores_file = output_directory / scores_file_name(challenger_name, region)
     write_scores_file(document, str(scores_file))
@@ -269,6 +290,19 @@ class _Shard:
     lagrangian: dict
     class4_last_start_date: str
     class4_sums: Class4StartSums | None
+    class4_anomaly_statistics: dict[str, pandas.DataFrame] | None
+
+
+def _read_class4_anomaly_statistics(merge_inputs: Path) -> dict[str, pandas.DataFrame] | None:
+    paths = [
+        path
+        for path in (
+            merge_inputs / CLASS4_ANOMALY_STATISTICS_FILE,
+            merge_inputs / _EARLIER_CLASS4_ANOMALY_STATISTICS_FILE,
+        )
+        if path.exists()
+    ]
+    return read_sufficient_statistics(paths[0]) if paths else None
 
 
 def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _Shard:
@@ -286,6 +320,7 @@ def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _S
         lagrangian=_read_json(merge_inputs / LAGRANGIAN_FILE),
         class4_last_start_date=_read_json(merge_inputs / CLASS4_LAST_START_DATE_FILE),
         class4_sums=_read_class4_sums(merge_inputs / CLASS4_SUMS_FILE),
+        class4_anomaly_statistics=_read_class4_anomaly_statistics(merge_inputs),
     )
 
 
@@ -460,6 +495,18 @@ def _class4_rows(sums: pandas.DataFrame | None, shards: list[_Shard], lead_days_
     return [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
 
 
+def _merged_class4_anomaly_statistics(shards: list[_Shard]) -> dict[str, pandas.DataFrame] | None:
+    if all(shard.class4_anomaly_statistics is None for shard in shards):
+        return None
+    if any(shard.class4_anomaly_statistics is None for shard in shards):
+        raise ValueError(
+            f"Some shards hold no {CLASS4_ANOMALY_STATISTICS_FILE}: the captured and drawn shares need all"
+        )
+    return merged_sufficient_statistics(
+        [shard.class4_anomaly_statistics for shard in shards], [variable.key() for variable in CLASS4_VARIABLES]
+    )
+
+
 def _merged_timings(shards: list[_Shard]) -> dict[str, float]:
     timings: dict[str, float] = {}
     for shard in shards:
@@ -515,13 +562,20 @@ def merge(
 
     start_tables = _merged_start_tables(shards)
     class4_sums = _merged_class4_sums(shards)
-    document = {
-        **shards[0].document,
-        "challenger_code": challenger_python_code,
-        "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "timings": _merged_timings(shards),
-        "rows": _merged_rows(shards, start_tables, class4_sums, lead_days_count),
-    }
+    class4_anomaly_statistics = _merged_class4_anomaly_statistics(shards)
+    rows = _merged_rows(shards, start_tables, class4_sums, lead_days_count)
+    document = document_with_captured_drawn(
+        {
+            **{
+                field: value for field, value in shards[0].document.items() if field != CAPTURED_DRAWN_START_DATES_FIELD
+            },
+            "challenger_code": challenger_python_code,
+            "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
+            "timings": _merged_timings(shards),
+            "rows": rows,
+        },
+        class4_anomaly_statistics,
+    )
     validate_against_schema(document, f"scores-v{SCORES_SCHEMA_VERSION}")
     Path(output_directory).mkdir(parents=True, exist_ok=True)
     output_file = Path(output_directory) / scores_file_name(challenger_name, region)

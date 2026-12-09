@@ -1770,3 +1770,425 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 #your-scores-status[data-level="error"] {
   color: var(--bs-danger, #b02a37);
 }
+
+/* --- Captured and drawn page --- */
+
+.cd-page {
+  --cd-ink: var(--bs-body-color, #333940);
+  --cd-ink-soft: #55595f;
+  --cd-muted: var(--ob-muted);
+  --cd-grid: var(--ob-border);
+  --cd-axis: #b8bdc2;
+  --cd-surface: #ffffff;
+  --cd-compared: var(--ob-accent);
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+  max-width: 50rem;
+}
+
+body.quarto-dark .cd-page {
+  --cd-ink: var(--ob-heading);
+  --cd-ink-soft: var(--ob-text);
+  --cd-grid: #373e47;
+  --cd-axis: #545d68;
+  --cd-surface: var(--ob-surface);
+}
+
+#captured-drawn-map {
+  display: flex;
+  flex-direction: column;
+  gap: 1.4rem;
+}
+
+.cd-lede {
+  max-width: 62ch;
+  margin: 0;
+  color: var(--cd-ink-soft);
+  font-size: 1.02rem;
+}
+
+.cd-filters {
+  --selector-label-width: 5rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+}
+
+.cd-filters .selector-chip:disabled {
+  cursor: default;
+}
+
+.cd-chart {
+  position: relative;
+}
+
+#cd-map {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: pan-y;
+  font-family: inherit;
+}
+
+.cd-zoom {
+  position: absolute;
+  top: 3.2%;
+  right: 2.6%;
+  z-index: 1;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.cd-zoom button {
+  min-width: 1.9rem;
+  height: 1.75rem;
+  padding: 0 0.5rem;
+  border: 1px solid var(--cd-axis);
+  border-radius: var(--ob-radius-sm);
+  background: var(--cd-surface);
+  color: var(--cd-ink);
+  font-size: 0.82rem;
+  cursor: pointer;
+}
+
+.cd-zoom button:hover {
+  border-color: var(--ob-accent);
+  color: var(--ob-accent);
+}
+
+.cd-tip {
+  position: absolute;
+  z-index: 2;
+  min-width: 10.5rem;
+  padding: 0.5rem 0.65rem;
+  border: 1px solid var(--cd-axis);
+  border-radius: var(--ob-radius-md);
+  background: var(--cd-surface);
+  box-shadow: var(--ob-soft-shadow);
+  color: var(--cd-ink);
+  font-size: 0.82rem;
+  line-height: 1.4;
+  pointer-events: none;
+}
+
+.cd-tip.cd-tip-in-flow {
+  position: static;
+  margin-top: 0.4rem;
+  box-shadow: none;
+}
+
+.cd-tip-close {
+  margin-top: 0.4rem;
+  padding-top: 0.4rem;
+  border-top: 1px solid var(--cd-grid);
+}
+
+.cd-tip-row {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.9rem;
+  color: var(--cd-ink-soft);
+}
+
+.cd-tip-row span:last-child {
+  color: var(--cd-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-hint {
+  margin: 0.4rem 0 0;
+  color: var(--cd-muted);
+  font-size: 0.82rem;
+}
+
+.cd-tip-note {
+  max-width: 16rem;
+  margin-top: 0.35rem;
+  color: var(--cd-muted);
+  font-size: 0.75rem;
+  line-height: 1.35;
+}
+
+.cd-details {
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--cd-grid);
+  color: var(--cd-ink-soft);
+  font-size: 0.88rem;
+}
+
+.cd-details summary {
+  color: var(--cd-ink);
+  font-size: 1.05rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cd-details ul {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  max-width: 74ch;
+  margin: 0.6rem 0 0;
+  padding-left: 1.1rem;
+}
+
+.cd-equation {
+  margin: 0.75rem 0 0.25rem;
+  color: var(--cd-ink);
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.cd-formula {
+  color: var(--cd-ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cd-plot {
+  fill: var(--cd-surface);
+}
+
+.cd-ring {
+  fill: none;
+  stroke: var(--cd-grid);
+  stroke-width: 1;
+}
+
+.cd-ring-reference {
+  stroke: var(--cd-ink-soft);
+  stroke-width: 1.25;
+  stroke-dasharray: 1 4;
+  stroke-linecap: round;
+}
+
+.cd-observed {
+  fill: none;
+  stroke: var(--cd-ink-soft);
+  stroke-width: 1.5;
+}
+
+.cd-places-what-it-draws {
+  fill: none;
+  stroke: var(--cd-muted);
+  stroke-width: 1.25;
+  stroke-dasharray: 5 4;
+}
+
+.cd-axis {
+  stroke: var(--cd-axis);
+  stroke-width: 1;
+}
+
+.cd-tick,
+.cd-note,
+.cd-note-strong,
+.cd-axis-title,
+.cd-label,
+.cd-curve-label {
+  font-family: inherit;
+}
+
+.cd-tick {
+  fill: var(--cd-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-note,
+.cd-note-strong,
+.cd-label,
+.cd-curve-label {
+  paint-order: stroke;
+  stroke: var(--cd-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+}
+
+.cd-note {
+  fill: var(--cd-muted);
+  font-size: 12px;
+}
+
+.cd-note-strong {
+  fill: var(--cd-ink-soft);
+  font-size: 12.5px;
+}
+
+.cd-axis-title {
+  fill: var(--cd-ink-soft);
+  font-size: 13px;
+}
+
+.cd-label {
+  fill: var(--cd-ink);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.cd-curve-label {
+  fill: var(--cd-ink-soft);
+  font-size: 11.5px;
+}
+
+.cd-point {
+  stroke: var(--cd-surface);
+  stroke-width: 2;
+}
+
+.cd-point-reference {
+  fill: var(--cd-surface);
+  stroke: var(--cd-muted);
+  stroke-width: 2.5;
+}
+
+.cd-point-compared {
+  fill: var(--cd-compared);
+}
+
+.cd-point-other {
+  fill: var(--cd-ink-soft);
+}
+
+.cd-compared-ring {
+  fill: none;
+  stroke: var(--cd-ink);
+  stroke-width: 1.5;
+}
+
+.cd-perfect {
+  fill: var(--cd-ink);
+}
+
+.cd-ellipse {
+  fill: var(--cd-ink-soft);
+  fill-opacity: 0.06;
+  stroke: var(--cd-ink-soft);
+  stroke-width: 0.75;
+  stroke-opacity: 0.35;
+}
+
+.cd-ellipse-reference {
+  fill: var(--cd-muted);
+  stroke: var(--cd-muted);
+}
+
+.cd-ellipse-compared {
+  fill: var(--cd-compared);
+  fill-opacity: 0.1;
+  stroke: var(--cd-compared);
+  stroke-opacity: 0.6;
+}
+
+.cd-ellipse.cd-ellipse-hover {
+  fill: var(--cd-ink);
+  fill-opacity: 0.1;
+  stroke: var(--cd-ink);
+  stroke-width: 1.25;
+  stroke-opacity: 0.8;
+}
+
+.cd-curve {
+  fill: none;
+  stroke: var(--cd-ink-soft);
+  stroke-width: 1.75;
+}
+
+.cd-curve-point {
+  fill: var(--cd-surface);
+  stroke: var(--cd-ink-soft);
+  stroke-width: 1.5;
+}
+
+.cd-curve-compared {
+  stroke: var(--cd-compared);
+}
+
+.cd-curve-reference {
+  stroke: var(--cd-muted);
+}
+
+.cd-curve-other {
+  stroke: var(--cd-ink-soft);
+}
+
+.cd-curve.cd-curve-thin {
+  stroke-width: 1;
+  opacity: 0.75;
+}
+
+.cd-curve-point.cd-curve-thin {
+  stroke-width: 1;
+}
+
+.cd-amplitude {
+  fill: none;
+  stroke: var(--cd-ink-soft);
+  stroke-width: 1;
+  opacity: 0.8;
+}
+
+.cd-amplitude-compared {
+  stroke: var(--cd-compared);
+}
+
+.cd-amplitude-reference {
+  stroke: var(--cd-muted);
+}
+
+.cd-amplitude-label {
+  paint-order: stroke;
+  fill: var(--cd-muted);
+  stroke: var(--cd-surface);
+  stroke-width: 3px;
+  stroke-linejoin: round;
+  font-family: inherit;
+  font-size: 12px;
+}
+
+.cd-lead {
+  align-items: center;
+  gap: 0.75rem;
+  flex-wrap: nowrap;
+}
+
+.cd-lead-slider {
+  flex: 1 1 auto;
+  min-width: 0;
+  max-width: 22rem;
+  accent-color: var(--ob-accent);
+  cursor: pointer;
+}
+
+.cd-lead-readout {
+  min-width: 3.5rem;
+  color: var(--cd-ink);
+  font-size: 0.85rem;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-hover-ring {
+  fill: none;
+  stroke: var(--cd-muted);
+  stroke-width: 1;
+  stroke-dasharray: 2 3;
+}
+
+.cd-target {
+  fill: transparent;
+  cursor: pointer;
+}
+
+.cd-target:focus-visible {
+  outline: none;
+  stroke: var(--ob-accent);
+  stroke-width: 2;
+}
+
+@media (max-width: 700px) {
+  .cd-filters {
+    --selector-label-width: 100%;
+  }
+}

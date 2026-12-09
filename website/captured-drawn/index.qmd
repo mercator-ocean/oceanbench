@@ -1,0 +1,100 @@
+---
+title: "Lower RMSD: better placed, or just drawing less?"
+pagetitle: "Captured and drawn"
+format:
+  html:
+    echo: false
+---
+
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+{{< include _captured-drawn-data.html >}}
+
+```{=html}
+<div class="cd-page">
+  <p class="cd-lede">
+    RMSD measures how close a forecast is to the observations. A forecast that draws fewer variations gets a lower RMSD
+    for the same signal put in the right place. This page separates the two. Version <span id="cd-version"></span>,
+    global region, forecasts against observations.
+  </p>
+
+  <div id="captured-drawn-map">
+    <div class="cd-filters">
+      <div class="selector-row">
+        <span class="selector-label">Variable</span>
+        <div class="selector-chips" id="cd-variables"></div>
+      </div>
+      <div class="selector-row">
+        <span class="selector-label">Depth</span>
+        <div class="selector-chips" id="cd-depths"></div>
+      </div>
+      <div class="selector-row">
+        <span class="selector-label">Lead</span>
+        <div class="selector-chips cd-lead" id="cd-lead-days"></div>
+      </div>
+      <div class="selector-row">
+        <span class="selector-label">Curves</span>
+        <div class="selector-chips" id="cd-curves"></div>
+      </div>
+    </div>
+
+    <section class="cd-section">
+      <div class="cd-chart">
+        <svg
+          id="cd-map"
+          viewBox="0 0 720 680"
+          role="img"
+          aria-label="Map of the models: observed variations put in the right place across, variations drawn in the wrong place up"
+        ></svg>
+        <div class="cd-zoom">
+          <button type="button" id="cd-zoom-in" aria-label="Zoom in on the models">+</button>
+          <button type="button" id="cd-zoom-out" aria-label="Zoom out">&minus;</button>
+          <button type="button" id="cd-zoom-reset">Whole map</button>
+        </div>
+        <div id="cd-tip" class="cd-tip" hidden></div>
+      </div>
+      <p class="cd-hint">
+        Each ellipse holds 95 % of the points of years redrawn from the 2024 start dates. Hover or tap a model for its
+        numbers and their 95 % ranges; click or tap it to keep its blur curve and amplitude line. Zoom with the buttons, a
+        pinch or a double-click. Drag to move.
+      </p>
+    </section>
+  </div>
+
+  <details class="cd-details">
+    <summary>The maths</summary>
+    <p class="cd-equation">RMSD² ∕ var(o) = 1 + Drawn − 2 × Captured</p>
+    <ul>
+      <li><b>Captured</b> = <span class="cd-formula">cov(f, o) ∕ var(o)</span>: the share of the observed variations that the forecast puts in the right place. <b>Drawn</b> = <span class="cd-formula">var(f) ∕ var(o)</span>: how much the forecast varies, compared with the observations. <i>f</i> and <i>o</i> are the forecast and the observation at the same place and time, as anomalies to the monthly GLORYS climatology (so the climatology itself sits in the bottom-left corner), with their mean over all the start dates removed.</li>
+      <li>The split is exact. With the mean offset added back, it gives the RMSD of the board. It is computed from per start sums during the evaluation.</li>
+      <li>Everything a forecast draws costs it once; everything it draws in the right place pays back twice. A feature that is less than half right costs more than it earns, so leaving it out lowers the RMSD.</li>
+      <li>The map: across is Captured; up is <span class="cd-formula">√(Drawn − Captured²)</span>, what is drawn but does not line up with the observations. Then the distance to the perfect forecast dot is exactly <span class="cd-formula">RMSD ∕ std(o)</span>, and the distance to the bottom-left corner is <span class="cd-formula">√Drawn</span>: on the solid arc a forecast varies as much as the observations.</li>
+      <li>Error bars: a redrawn year is 52 start dates drawn at random with replacement from the 52 of 2024, in blocks of 8 consecutive weeks (neighbouring weeks are not independent; the blocks wrap around the year). Captured, Drawn and RMSD are recomputed from the per start sums, 2000 times, from a fixed seed. The ellipse is the 95 % ellipse of the redrawn points; the ranges hold 95 % of the redrawn values. A model and GLO12 persistence are compared on the same redrawn start dates.</li>
+      <li>Rings around the perfect forecast dot mark equal RMSD; the dotted one passes through GLO12 persistence: inside it, RMSD is lower.</li>
+      <li>The dashed half circle is Captured = Drawn: a forecast that draws only what it places. For a given correlation, it is the amplitude with the lowest RMSD (Murphy, 1988; Jolliff et al., 2009).</li>
+      <li>Multiplying a forecast's variations by <i>a</i> moves it along the straight line through (0, 0); its RMSD is lowest where that line crosses the dashed half circle (<span class="cd-formula">a = Captured ∕ Drawn</span>).</li>
+      <li>This is a Taylor diagram (Taylor, 2001) read along its horizontal axis: the anomaly correlation is <span class="cd-formula">Captured ∕ √Drawn</span>, and √Drawn is what ECMWF shows as forecast activity.</li>
+    </ul>
+  </details>
+
+  <details class="cd-details">
+    <summary>Limits</summary>
+    <ul>
+      <li>The two numbers support three statements: lower error, more or less in the right place, draws more or less. Drawing less can come from lost small scales or from weaker variations at all scales; the two numbers do not tell which.</li>
+      <li>Multiplying a forecast by a constant moves it along a straight line from the bottom-left corner: Captured rises with no skill. Past the dashed half circle, its RMSD rises too.</li>
+      <li>The solid arc means "varies as much as the observations at a point". Physical forecasts and persistence can stay inside it, so compare the models with each other and not with the arc.</li>
+      <li>GLO12 uses a bulletin with one more day of observations than persistence. Persistence is the starting analysis held unchanged.</li>
+      <li>The challengers are scored on slightly different observation sets.</li>
+      <li>Blur curves: each forecast blurred with a Gaussian of 15 to 90 km (standard deviation), compared with the same untouched observations.</li>
+      <li>The ellipses and ranges cover only which start dates of 2024 were scored: not other years, nor the noise in the observations.</li>
+      <li>The RMSD on this page has the mean offset removed; the RMSD of the board includes it, so the two orders can differ.</li>
+    </ul>
+  </details>
+</div>
+```
+
+<script src="captured-drawn.js"></script>

@@ -69,6 +69,8 @@ website:
         menu:
           - href: evaluation-methods/index.qmd
             text: Evaluation methods
+          - href: captured-drawn/index.qmd
+            text: Captured and drawn
           - href: documentation/index.qmd
             text: Technical documentation
           - faq/index.qmd

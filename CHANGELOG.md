@@ -20,7 +20,12 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.7.0. A full-year global evaluation of every challenger gives the published scores to within 0.0001, and the sample score files are unchanged.
+**Scores:** comparable with 0.7.0. A full-year global evaluation of every challenger gives the published scores to within 0.0001, and the scores of the sample score files are unchanged.
+
+### Added
+
+- Each Class IV row of the scores file has a `captured_drawn` field. With the forecast and observed anomalies to the monthly GLORYS climatology, centred over all the start dates, captured is their covariance over the observed variance and drawn the forecast variance over the observed variance, for the forecast as is and smoothed by Gaussians of standard deviation 15, 30, 45, 60 and 90 km. The ranking stays on the RMSD. Score files without this field still load.
+- A "Captured and drawn" website page maps the challengers by captured and drawn for one variable, depth and lead day, next to the curve of the blurred GLO12 forecast.
 
 ### Changed
 
