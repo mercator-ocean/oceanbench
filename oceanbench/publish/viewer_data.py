@@ -43,6 +43,7 @@ from oceanbench.publish.viewer_artifacts import (
 )
 
 DATASETS_FILENAME = "datasets.json"
+RESOLUTION_SUFFIXES = (ONE_DEGREE_SUFFIX, "_twelfth_degree")
 INSIGHTS_FILENAME = "insights.json"
 SCORES_SUMMARY_FILENAME = "scores-summary.json"
 SCORES_BY_START_FILENAME = "scores-by-start.json"
@@ -330,14 +331,22 @@ def _resolution_label(cell_size_degrees: float) -> str:
     return f"{cell_size_degrees:g}°"
 
 
+def _model_name(dataset_slug: str) -> str:
+    model_slug = next(
+        (dataset_slug.removesuffix(suffix) for suffix in RESOLUTION_SUFFIXES if dataset_slug.endswith(suffix)),
+        dataset_slug,
+    )
+    return model_slug.replace("_", " ").upper()
+
+
 def default_dataset_label(directory: Path, dataset_slug: str) -> str:
     """Catalog label "MODEL (resolution)", e.g. "GLONET (1/4°)", the resolution read from the maps manifest."""
-    name = dataset_slug.removesuffix("_1_degree").replace("_", " ").upper()
+    name = _model_name(dataset_slug)
     manifest = _read_json(directory / f"{dataset_slug}{PYRAMID_MANIFEST_SUFFIX}", {})
     cell_sizes = [level["cell_size_deg"] for level in manifest.get("levels", []) if level.get("cell_size_deg")]
     if cell_sizes:
         return f"{name} ({_resolution_label(min(cell_sizes))})"
-    return f"{name} (1°)" if dataset_slug.endswith("_1_degree") else name
+    return f"{name} (1°)" if dataset_slug.endswith(ONE_DEGREE_SUFFIX) else name
 
 
 def _is_listed_in_menu(dataset_slug: str, dataset_slugs) -> bool:

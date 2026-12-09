@@ -290,6 +290,7 @@ def test_the_menu_lists_a_one_degree_entry_without_a_native_entry(tmp_path) -> N
         ("glonet", [0.25, 0.5, 1.0], "GLONET (1/4°)"),
         ("glo12_persistence", [1 / 12, 1 / 6], "GLO12 PERSISTENCE (1/12°)"),
         ("glo12_persistence_1_degree", [1.0], "GLO12 PERSISTENCE (1°)"),
+        ("glorys_twelfth_degree", [1 / 12, 1 / 6], "GLORYS (1/12°)"),
         ("xihe_1_degree", None, "XIHE (1°)"),
         ("your_model", None, "YOUR MODEL"),
     ],
