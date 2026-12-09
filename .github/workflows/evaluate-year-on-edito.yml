@@ -12,6 +12,9 @@
 # verdict the run shows in progress; the watch runs in as many parts as cover the deadline.
 name: Evaluate year on EDITO
 on:
+  # Test only: a push registers the workflow so that it can be dispatched from this branch; its jobs are skipped.
+  push:
+    branches: [julien-test-edito-ci]
   workflow_dispatch:
   schedule:
     # Nightly at 02:00 UTC
@@ -35,6 +38,7 @@ permissions:
   contents: read
 jobs:
   plan:
+    if: ${{ github.event_name != 'push' }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
