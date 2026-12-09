@@ -358,7 +358,7 @@ def test_kubernetes_starts_a_new_pod_for_a_job_whose_pod_failed(monkeypatch):
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "x")
     body = planning.launch_body("ob-a", {"MODE": "shard"}, "https://x/repo.git", "b")
     assert (body["packageName"], body["packageVersion"]) == ("generic", "1.4.2")
-    assert body["options"]["target"]["edito"]["backoffLimit"] == planning.JOB_BACKOFF_LIMIT == 40
+    assert body["options"]["target"]["edito"]["backoffLimit"] == planning.JOB_BACKOFF_LIMIT == 20
 
 
 def test_a_truncated_retry_name_is_still_an_earlier_attempt():
