@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import importlib.util
+import json
 import logging
 import os
 import sys
@@ -22,12 +24,14 @@ from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.s3_client import s3_client
-from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
+from oceanbench.core.classIV_matchups import Class4Matchups
+from oceanbench.core.regions import RegionLike, RegionSpec, region_to_dict, resolve_region
 from oceanbench.core.runtime_configuration import (
     RuntimeConfiguration,
     runtime_configuration_from_environment,
     set_runtime_configuration,
 )
+from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.start_date_selection import (
     StartDateSelection,
     select_start_dates,
@@ -39,11 +43,13 @@ from oceanbench.core.scores import (
     GRIDDED_METRIC_FUNCTION_NAMES,
     LAGRANGIAN_METRIC_FUNCTION_NAMES,
     METRIC_FUNCTION_NAMES,
+    SCORES_SCHEMA_VERSION,
     scores_document,
     scores_file_name,
     write_scores_file,
 )
 from oceanbench.core.scores_page import scores_page_instructions, uploaded_scores_file_url
+from oceanbench.core.version import __version__
 
 
 def _parse_variable_environment(
@@ -135,6 +141,9 @@ def evaluate_challenger(
     output_prefix: str | None = None,
     runtime_configuration: RuntimeConfiguration | None = None,
     region: RegionLike = None,
+    viewer_artifacts_directory: str | None = None,
+    viewer_only: bool = False,
+    scores_file: str | None = None,
 ):
     """
     Compute all the benchmark scores for the given challenger dataset, by calling all functions of the `metrics` module.
@@ -157,6 +166,12 @@ def evaluate_challenger(
         Runtime settings applied to the evaluation, including staging and remote retry behavior.
     region : str, RegionSpec, or None, optional
         The OceanBench region to evaluate on. This can be an official region id such as ``global`` or ``ibi``, or a custom ``oceanbench.regions.RegionSpec`` value.
+    viewer_artifacts_directory : str, optional
+        A local directory to also write the viewer data of the challenger to, after the scores file. The directory mirrors the viewer data prefix and can hold several challengers. Needs the optional ``viewer`` extra. Can also be configured with environment variable ``OCEANBENCH_VIEWER_ARTIFACTS_DIR``.
+    viewer_only : bool, optional
+        Build only the map viewer data, for a challenger that was already scored: the score rows are read from the scores file of a previous evaluation, only the Class IV match-ups are recomputed, and no scores file is written. Needs ``viewer_artifacts_directory``.
+    scores_file : str, optional
+        With ``viewer_only``, the local scores file to read. By default, the scores file of the challenger and region is read from ``output_bucket``/``output_prefix`` if a bucket is given, else from the current directory.
     """  # noqa
     resolved_challenger_python_code_uri_or_local_path = _parse_input_mandatory(
         challenger_python_code_uri_or_local_path,
@@ -172,12 +187,32 @@ def evaluate_challenger(
         OceanbenchEnvironmentVariable.OCEANBENCH_OUTPUT_PREFIX,
     )
     resolved_runtime_configuration = runtime_configuration or runtime_configuration_from_environment()
+    resolved_viewer_artifacts_directory = _parse_input_non_manadatory(
+        viewer_artifacts_directory,
+        OceanbenchEnvironmentVariable.OCEANBENCH_VIEWER_ARTIFACTS_DIR,
+    )
+    if viewer_only:
+        if not resolved_viewer_artifacts_directory:
+            raise ValueError("viewer_only needs a viewer artifacts directory")
+        _build_viewer_data_only(
+            resolved_challenger_python_code_uri_or_local_path,
+            resolved_output_bucket,
+            resolved_output_prefix,
+            resolved_runtime_configuration,
+            resolved_region,
+            resolved_viewer_artifacts_directory,
+            scores_file,
+        )
+        return
+    if scores_file:
+        raise ValueError("scores_file is only used with viewer_only")
     _evaluate_challenger(
         resolved_challenger_python_code_uri_or_local_path,
         resolved_output_bucket,
         resolved_output_prefix,
         resolved_runtime_configuration,
         resolved_region,
+        resolved_viewer_artifacts_directory,
     )
 
 
@@ -202,6 +237,7 @@ class MetricResults:
     gridded_start_scores: dict
     class4_sums: core_metrics.Class4StartSums | None
     lagrangian_start_deviations: dict
+    class4_matchups: Class4Matchups | None = None
 
 
 def _metric_result(
@@ -212,7 +248,10 @@ def _metric_result(
     keep_lagrangian_start_deviations: bool,
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
+    keep_class4_matchups: bool = False,
 ):
+    if keep_class4_matchups and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
+        return core_metrics.class4_rmsd_and_matchups_compared_to_observations(challenger_dataset, region)
     if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
         return core_metrics.class4_rmsd_and_sums_compared_to_observations(
             challenger_dataset, region, last_start_date=class4_last_start_date
@@ -239,6 +278,7 @@ def _metric_results(
     keep_lagrangian_start_deviations: bool,
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
+    keep_class4_matchups: bool = False,
 ) -> dict:
     return {
         metric_function_name: _printed(
@@ -254,6 +294,7 @@ def _metric_results(
                     keep_lagrangian_start_deviations,
                     lagrangian_seeding_mask,
                     class4_last_start_date,
+                    keep_class4_matchups,
                 ),
             ),
         )
@@ -269,6 +310,7 @@ def evaluate_metrics(
     keep_lagrangian_start_deviations: bool = False,
     lagrangian_seeding_mask: xarray.DataArray | None = None,
     class4_last_start_date: date | None = None,
+    keep_class4_matchups: bool = False,
 ) -> MetricResults:
     with mixed_layer_depth_cache.evaluation_cache():
         results = _metric_results(
@@ -279,7 +321,9 @@ def evaluate_metrics(
             keep_lagrangian_start_deviations,
             lagrangian_seeding_mask,
             class4_last_start_date,
+            keep_class4_matchups,
         )
+    class4_kept = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1]
     return MetricResults(
         tables={name: table for name, (table, _) in results.items()},
         gridded_start_scores={
@@ -287,13 +331,19 @@ def evaluate_metrics(
             for name, (_, kept) in results.items()
             if name in GRIDDED_METRIC_FUNCTION_NAMES and kept is not None
         },
-        class4_sums=results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1],
+        class4_sums=None if keep_class4_matchups else class4_kept,
         lagrangian_start_deviations={
             name: kept
             for name, (_, kept) in results.items()
             if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
         },
+        class4_matchups=class4_kept if keep_class4_matchups else None,
     )
+
+
+def start_tables_by_metric(gridded_start_scores: dict) -> dict:
+    """The score tables of each start date by gridded metric function name, as the viewer data takes them."""
+    return {name: list(scores.tables) for name, scores in gridded_start_scores.items()}
 
 
 def format_evaluation_timings(timings: dict[str, float], scores_name: str) -> str:
@@ -324,7 +374,10 @@ def _evaluate_challenger(
     output_prefix: str | None,
     runtime_configuration: RuntimeConfiguration,
     region: RegionSpec,
+    viewer_artifacts_directory: str | None = None,
 ):
+    if viewer_artifacts_directory:
+        require_viewer_extra()
     set_runtime_configuration(runtime_configuration)
     evaluation_start = perf_counter()
     timings: dict[str, float] = {}
@@ -335,7 +388,10 @@ def _evaluate_challenger(
         "open_challenger_dataset",
         lambda: open_challenger_dataset(challenger_python_code, selection),
     )
-    results = evaluate_metrics(challenger_dataset, region, timings)
+    with_viewer = bool(viewer_artifacts_directory)
+    results = evaluate_metrics(
+        challenger_dataset, region, timings, keep_start_scores=with_viewer, keep_class4_matchups=with_viewer
+    )
     timings["total"] = perf_counter() - evaluation_start
 
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
@@ -351,3 +407,113 @@ def _evaluate_challenger(
     print(format_evaluation_timings(timings, output_name))
     uploaded_url = uploaded_scores_file_url(output_bucket, output_name) if output_bucket else None
     print(scores_page_instructions(output_file_name, uploaded_url))
+    if viewer_artifacts_directory:
+        _build_viewer_data(
+            viewer_artifacts_directory,
+            challenger_name,
+            challenger_dataset,
+            region,
+            results.class4_matchups,
+            document,
+            start_tables_by_metric(results.gridded_start_scores),
+        )
+
+
+VIEWER_EXTRA_MODULES = ("pyarrow",)
+
+
+def require_viewer_extra() -> None:
+    """Fail early, before any scoring, when the optional ``viewer`` extra is not installed."""
+    missing = [name for name in VIEWER_EXTRA_MODULES if importlib.util.find_spec(name) is None]
+    if missing:
+        raise ImportError(
+            "Building the viewer data (--viewer-artifacts-dir or OCEANBENCH_VIEWER_ARTIFACTS_DIR) needs the optional "
+            f"'viewer' extra, missing: {', '.join(missing)}. Install it with: pip install \"oceanbench[viewer]\""
+        )
+
+
+def _build_viewer_data(
+    viewer_artifacts_directory: str,
+    challenger_name: str,
+    challenger_dataset: xarray.Dataset,
+    region: RegionSpec,
+    matchups,
+    document: dict,
+    start_tables: dict | None = None,
+) -> None:
+    # Imported here so that scoring alone never loads the viewer builder and its optional dependencies.
+    from oceanbench.publish.viewer_data import build_viewer_data
+
+    viewer_start = perf_counter()
+    build_viewer_data(
+        viewer_artifacts_directory,
+        challenger_name,
+        challenger_dataset,
+        region,
+        matchups,
+        document["rows"],
+        start_tables,
+    )
+    viewer_duration = perf_counter() - viewer_start
+    print(f"Viewer data for {challenger_name} written to {viewer_artifacts_directory} in {viewer_duration:.1f} s")
+
+
+def _read_scores_document(
+    challenger_name: str,
+    region: RegionSpec,
+    output_bucket: str | None,
+    output_prefix: str | None,
+    scores_file: str | None,
+) -> dict:
+    output_file_name = scores_file_name(challenger_name, region)
+    if scores_file:
+        location = scores_file
+    elif output_bucket:
+        output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
+        location = f"s3://{output_bucket}/{output_name}"
+    else:
+        location = output_file_name
+    try:
+        if scores_file or not output_bucket:
+            with open(location, encoding="utf-8") as file:
+                document = json.load(file)
+        else:
+            response = s3_client().get_object(Bucket=output_bucket, Key=output_name)
+            document = json.loads(response["Body"].read())
+    except FileNotFoundError:
+        raise ValueError(f"No scores file at {location}: run evaluate without viewer_only first") from None
+    try:
+        validate_against_schema(document, f"scores-v{SCORES_SCHEMA_VERSION}")
+    except Exception as error:
+        raise ValueError(f"{location} is not a valid scores file: {error}") from error
+    expected = {
+        "challenger": challenger_name,
+        "region": region_to_dict(region),
+        "oceanbench_version": __version__,
+    }
+    for field, value in expected.items():
+        if document[field] != value:
+            raise ValueError(
+                f"{location} does not match this evaluation: {field} is {document[field]!r}, expected {value!r}"
+            )
+    return document
+
+
+def _build_viewer_data_only(
+    challenger_python_code_uri_or_local_path: str,
+    output_bucket: str | None,
+    output_prefix: str | None,
+    runtime_configuration: RuntimeConfiguration,
+    region: RegionSpec,
+    viewer_artifacts_directory: str,
+    scores_file: str | None,
+) -> None:
+    require_viewer_extra()
+    set_runtime_configuration(runtime_configuration)
+    challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
+    # Checked before opening the dataset, so a missing or stale scores file fails fast.
+    document = _read_scores_document(challenger_name, region, output_bucket, output_prefix, scores_file)
+    challenger_python_code = read_challenger_python_code(challenger_python_code_uri_or_local_path)
+    challenger_dataset = open_challenger_dataset(challenger_python_code)
+    _, matchups = core_metrics.class4_rmsd_and_matchups_compared_to_observations(challenger_dataset, region)
+    _build_viewer_data(viewer_artifacts_directory, challenger_name, challenger_dataset, region, matchups, document)
