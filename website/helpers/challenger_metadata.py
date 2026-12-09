@@ -107,6 +107,9 @@ CHALLENGERS = {
     "hclimrep": _HCLIMREP,
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
     "glonet3": _GLONET_3,
+    "glonet3_1_degree": {**_GLONET_3, "resolution": "1°"},
+    "glonet3_21m": {**_GLONET_3, "label": "GLONET 3 21M"},
+    "glonet3_117m": {**_GLONET_3, "label": "GLONET 3 117M"},
 }
 
 

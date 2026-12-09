@@ -97,7 +97,8 @@ MAX_JOB_PREFIX_LENGTH = 12
 # Minutes of evaluation per start date in one job, global region: the largest value measured on finished shards of
 # the code since b7b9468 (one shared field chunking), plus about 10%. glo12 assumes the reference mixed layer depth
 # store hits (about 15.5 when it misses). Not measured: wenhai, xihe and langya at more than 2 starts per shard or
-# with store hits, every challenger but glo12 with store hits, and every IBI challenger but glonet (1.2). IBI runs use
+# with store hits, every challenger but glo12 with store hits, glonet3_1_degree (set to the glonet3 value, measured on
+# one shard of 52 starts), and every IBI challenger but glonet (1.2). IBI runs use
 # these global values, an upper bound for a smaller region. Nodes differ by up to 1.5 times in speed, so a shard
 # planned at one hour can take about 85 minutes on a slow pod. A challenger not listed takes the largest value.
 MINUTES_PER_START = {
@@ -108,6 +109,9 @@ MINUTES_PER_START = {
     "langya": 16.0,
     "glonet": 2.5,
     "hclimrep": 2.0,
+    "glonet3": 1.5,
+    "glonet3_21m": 1.5,
+    "glonet3_117m": 1.5,
     "glo12_1_degree": 5.0,
     "glo12_persistence_1_degree": 6.5,
     "wenhai_1_degree": 10.0,
@@ -115,6 +119,7 @@ MINUTES_PER_START = {
     "langya_1_degree": 7.5,
     "glonet_1_degree": 2.5,
     "hclimrep_1_degree": 2.0,
+    "glonet3_1_degree": 1.5,
 }
 # A challenger with no measured time per start date (one new on a branch): planned as a 1/4 degree model, so its auto
 # shards stay about an hour.
