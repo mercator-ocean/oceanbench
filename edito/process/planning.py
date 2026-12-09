@@ -29,10 +29,10 @@ PACKAGE_VERSION = "1.4.2"
 # How many times Kubernetes starts a new pod for a job whose pod failed (the backoffLimit of the chart's Job), before
 # the watch sees the job dead: a pod whose repository clone failed gets a new pod with a new clone. A job whose failure
 # is recorded in its failed marker exits 0 (run-evaluation.sh), so it is not run again. The clone fails on a node that
-# just joined for about its first 5 minutes, and the new pods of a Job come every 15 to 30 s on the same node: 20 lets
-# a Job outlive that window, where 3 spent it in about 1 minute. A pod that died while computing does not use them all
-# (``MAX_COMPUTING_PODS`` in ``job_runner.py``).
-JOB_BACKOFF_LIMIT = 20
+# just joined for about its first 5 minutes, and the new pods of a Job come every 13 to 15 s on the same node (no
+# growing delay on this cluster): 40 lets a Job last about 10 minutes there, twice that window, where 3 spent it in
+# under a minute. A pod that died while computing does not use them all (``MAX_COMPUTING_PODS`` in ``job_runner.py``).
+JOB_BACKOFF_LIMIT = 40
 BUCKET = "oceanbench-bucket"
 # The per-job time limit when max_runtime_hours is empty.
 DEFAULT_JOB_HOURS = 12
