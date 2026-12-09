@@ -30,7 +30,7 @@ from oceanbench.core.dataset_source import DEFAULT_CHALLENGER_KIND, get_challeng
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.regions import RegionSpec, region_to_dict
 from oceanbench.core.scores import CLASS4_METRIC_FUNCTION_NAME, GRIDDED_METRIC_FUNCTION_NAMES, score_rows
-from oceanbench.publish.column_store import COLUMN_STORE_SUFFIX
+from oceanbench.publish.column_store import COLUMN_STORE_SUFFIX, column_store_slug
 from oceanbench.publish.viewer_artifacts import (
     BOOTSTRAP_SEED,
     PYRAMID_MANIFEST_SUFFIX,
@@ -363,7 +363,7 @@ def update_viewer_indexes(
                 "kind": kind,
                 "store": f"./data/{dataset_slug}{PYRAMID_SUFFIX}",
                 "manifest": f"./data/{dataset_slug}{PYRAMID_MANIFEST_SUFFIX}",
-                "columns": f"./data/{dataset_slug}{COLUMN_STORE_SUFFIX}",
+                "columns": f"./data/{column_store_slug(dataset_slug)}{COLUMN_STORE_SUFFIX}",
             }
             _write_index({"datasets": [entries[slug] for slug in sorted(entries)]}, datasets_path)
 
