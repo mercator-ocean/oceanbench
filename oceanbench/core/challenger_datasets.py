@@ -13,7 +13,7 @@ from collections.abc import Callable
 
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.start_date_selection import selected_first_day_datetimes
-from oceanbench.core.dataset_utils import FIELD_CHUNKS, LEAD_DAYS_COUNT
+from oceanbench.core.dataset_utils import FIELD_CHUNKS, LEAD_DAYS_COUNT, Dimension
 from oceanbench.core.remote_http import (
     open_remote_multizarr,
     open_remote_zarr,
@@ -23,7 +23,12 @@ from oceanbench.core.remote_http import (
 from oceanbench.core.runtime_configuration import current_runtime_configuration
 from oceanbench.core.weekly_stage import maybe_stage_weekly_dataset
 from oceanbench.core.interpolate import interpolate_1_degree
-from oceanbench.core.dataset_source import with_challenger_kind, with_glorys_sea_surface_height_datum
+from oceanbench.core.dataset_source import (
+    with_challenger_kind,
+    with_challenger_own_reference,
+    with_glorys_sea_surface_height_datum,
+)
+from oceanbench.core.references import glo12 as glo12_references
 from oceanbench.core.references import glorys as glorys_references
 
 _CLOUDFERRO_ML_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs"
@@ -219,6 +224,10 @@ _GLORYS_DESCRIPTION = (
     "Reanalysis; assimilates the SLA, SST and T/S profiles scored here; values are analysis residuals, "
     "not forecast skill; lead is nominal (valid date)."
 )
+_GLO12_ANALYSIS_DESCRIPTION = (
+    "Analysis of the GLO12 system; assimilates SLA, SST and T/S profiles like the ones scored here; values are "
+    "analysis residuals, not forecast skill; lead is nominal (valid date)."
+)
 
 
 def _as_climatology(dataset: xarray.Dataset) -> xarray.Dataset:
@@ -252,18 +261,51 @@ def _forecast_shaped_template(first_day_datetimes: list[datetime]) -> xarray.Dat
     )
 
 
+_GLORYS_DIMENSION_NAMES = {"lat": "latitude", "lon": "longitude"}
+
+
 def _as_glorys(dataset: xarray.Dataset) -> xarray.Dataset:
-    return with_glorys_sea_surface_height_datum(with_challenger_kind(dataset, "reference", _GLORYS_DESCRIPTION))
+    return with_glorys_sea_surface_height_datum(
+        with_challenger_own_reference(
+            with_challenger_kind(dataset, "reference", _GLORYS_DESCRIPTION), "glorys_reanalysis"
+        )
+    )
 
 
 def glorys(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     template = _forecast_shaped_template(_resolved_first_day_datetimes(first_day_datetimes))
-    return _as_glorys(glorys_references._glorys_reanalysis_dataset_1_4(template))
+    dataset = glorys_references._glorys_reanalysis_dataset_1_4(template)
+    # The quarter-degree GLORYS files name their horizontal dimensions lat and lon, the challengers latitude and
+    # longitude.
+    return _as_glorys(
+        dataset.rename({name: standard for name, standard in _GLORYS_DIMENSION_NAMES.items() if name in dataset.dims})
+    )
 
 
 def glorys_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     template = _forecast_shaped_template(_resolved_first_day_datetimes(first_day_datetimes))
     return _as_glorys(glorys_references._glorys_reanalysis_dataset_1_degree(template))
+
+
+def _twelfth_degree_template(first_day_datetimes: list[datetime]) -> xarray.Dataset:
+    # The twelfth-degree reference openers also take their depths from a challenger: the GLO12 forecast ones.
+    depths = _open_glo12_forecast_week(first_day_datetimes[0])[Dimension.DEPTH.key()].values
+    return _forecast_shaped_template(first_day_datetimes).assign_coords({Dimension.DEPTH.key(): depths})
+
+
+def glorys_twelfth_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    template = _twelfth_degree_template(_resolved_first_day_datetimes(first_day_datetimes))
+    return _as_glorys(glorys_references._glorys_reanalysis_dataset_1_12(template))
+
+
+def glo12_analysis(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    template = _twelfth_degree_template(_resolved_first_day_datetimes(first_day_datetimes))
+    return with_challenger_own_reference(
+        with_challenger_kind(
+            glo12_references._glo12_analysis_dataset_1_12(template), "reference", _GLO12_ANALYSIS_DESCRIPTION
+        ),
+        "glo12_analysis",
+    )
 
 
 def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> str:
