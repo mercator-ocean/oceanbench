@@ -33,6 +33,23 @@ COLUMN_VARIABLES = (
 DEFAULT_LATITUDE_TILE_SIZE = 64
 DEFAULT_LONGITUDE_TILE_SIZE = 64
 
+# The column store is on the one-degree grid for every challenger (``_on_one_degree_grid``), so the store of a
+# native challenger whose ``<slug>_1_degree`` product is ``interpolate_1_degree`` of it is, byte for byte, the
+# store of that product. Such a challenger names its twin's store instead of writing a copy; the viewer reads an
+# explicit ``columns`` entry of ``datasets.json``. GLORYS (1/4°) is not one: its one-degree product is another file.
+# GLORYS (1/12°) reads the store of that one-degree product, which held the same chunks as its own store in the
+# 0.7.0 viewer build.
+INTERPOLATED_ONE_DEGREE_COLUMN_TWINS = {
+    slug: f"{slug}_1_degree"
+    for slug in ("climatology", "glo12", "glo12_persistence", "glonet", "hclimrep", "langya", "wenhai", "xihe")
+}
+ONE_DEGREE_COLUMN_TWINS = INTERPOLATED_ONE_DEGREE_COLUMN_TWINS | {"glorys_twelfth_degree": "glorys_1_degree"}
+
+
+def column_store_slug(dataset_slug: str) -> str:
+    """The slug whose ``<slug>.columns.zarr`` holds the water column of ``dataset_slug``."""
+    return ONE_DEGREE_COLUMN_TWINS.get(dataset_slug, dataset_slug)
+
 
 @dataclass(frozen=True)
 class ColumnStoreResult:

@@ -4,17 +4,24 @@
 
 """Column-store writer: quantization round-trip, chunk shape, click cost, readability."""
 
+import inspect
+from pathlib import Path
+
 import numcodecs
 import numpy
+import pytest
 import xarray
 import zarr
 
-from oceanbench.core.interpolate import apply_one_degree_interpolation, one_degree_target_grid
+from oceanbench.core import challenger_datasets
+from oceanbench.core.interpolate import apply_one_degree_interpolation, interpolate_1_degree, one_degree_target_grid
 from oceanbench.publish.column_store import (
     COLUMN_STORE_SUFFIX,
     DEFAULT_LATITUDE_TILE_SIZE,
     DEFAULT_LONGITUDE_TILE_SIZE,
+    INTERPOLATED_ONE_DEGREE_COLUMN_TWINS,
     build_column_store,
+    column_store_slug,
     object_count,
 )
 from oceanbench.pyramids.builder import deflate_compressor
@@ -265,3 +272,40 @@ def test_column_units_are_spelled_like_the_viewer_manifest(tmp_path):
     group = zarr.open_group(result.zarr_path, mode="r")
     assert group[_TEMPERATURE].attrs["units"] == "°C"
     assert group[_SALINITY].attrs["units"] == "PSU"
+
+
+def _chunk_bytes(store_path) -> dict:
+    return {
+        str(path.relative_to(store_path)): path.read_bytes()
+        for path in sorted(store_path.rglob("*"))
+        if path.is_file() and not path.name.startswith(".")
+    }
+
+
+def test_native_challenger_and_its_one_degree_interpolation_write_the_same_column_store(tmp_path):
+    dataset = _synthetic_challenger(starts=2, leads=3, depths=6)
+    native = build_column_store(dataset, output_path=str(tmp_path / f"native{COLUMN_STORE_SUFFIX}"))
+    one_degree = build_column_store(
+        interpolate_1_degree(dataset), output_path=str(tmp_path / f"native_1_degree{COLUMN_STORE_SUFFIX}")
+    )
+
+    native_chunks = _chunk_bytes(Path(native.zarr_path))
+    assert len(native_chunks) > 2 * 6
+    assert native_chunks == _chunk_bytes(Path(one_degree.zarr_path))
+
+
+@pytest.mark.parametrize("native_slug", sorted(INTERPOLATED_ONE_DEGREE_COLUMN_TWINS))
+def test_every_interpolated_column_twin_is_the_one_degree_interpolation_of_the_native_challenger(native_slug):
+    twin_slug = column_store_slug(native_slug)
+    assert twin_slug == f"{native_slug}_1_degree"
+    assert f"interpolate_1_degree({native_slug}(" in inspect.getsource(getattr(challenger_datasets, twin_slug))
+
+
+def test_glorys_and_one_degree_challengers_keep_their_own_column_store():
+    assert "interpolate_1_degree" not in inspect.getsource(challenger_datasets.glorys_1_degree)
+    for slug in ("glorys", "glorys_1_degree", "glo12_1_degree", "glo12_analysis", "your_model"):
+        assert column_store_slug(slug) == slug
+
+
+def test_twelfth_degree_glorys_reads_the_column_store_of_the_one_degree_glorys():
+    assert column_store_slug("glorys_twelfth_degree") == "glorys_1_degree"

@@ -183,6 +183,27 @@ def test_global_viewer_data_holds_the_maps_the_insights_and_the_indexes(tmp_path
     assert len(ssh["rmsd"][0]) == len(ssh["bias"][0]) == len(ssh["n"][0]) == 2
 
 
+def test_a_native_challenger_reads_the_column_store_of_its_one_degree_twin(tmp_path, monkeypatch) -> None:
+    for metric_function_name in viewer_data.GRIDDED_METRIC_FUNCTION_NAMES:
+        monkeypatch.setattr(oceanbench.metrics, metric_function_name, _gridded_metric)
+    start_dates = ["2024-01-03", "2024-01-10"]
+    dataset = _sea_surface_height_dataset(tuple(start_dates))
+    profile = xarray.DataArray([1.0, 0.9, 0.5], coords={"depth": [0.5, 10.0, 50.0]})
+    surface = xarray.ones_like(dataset["sea_surface_height_above_geoid"])
+    dataset["sea_water_potential_temperature"] = 15.0 * surface * profile
+    dataset["sea_water_salinity"] = 35.0 * surface * profile
+    matchups = _frame([("sea_surface_height_above_geoid", "surface")], start_dates, [0, 1], 20)
+    document_rows = score_rows("rmsd_of_variables_compared_to_glorys_reanalysis", _gridded_metric(dataset, GLOBAL))
+
+    viewer_data.build_viewer_data(str(tmp_path), "glo12", dataset, GLOBAL, matchups, document_rows)
+
+    assert not (tmp_path / "glo12.columns.zarr").exists()
+    assert (tmp_path / "glo12.zarr").is_dir()
+    (entry,) = json.loads((tmp_path / "datasets.json").read_text())["datasets"]
+    assert entry["columns"] == "./data/glo12_1_degree.columns.zarr"
+    assert json.loads((tmp_path / "glo12.viewer-manifest.json").read_text())["has_columns"] is True
+
+
 def _summary_row(challenger: str, region: str) -> dict:
     return {
         "challenger": challenger,

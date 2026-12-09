@@ -33,7 +33,7 @@ from oceanbench.core.dataset_utils import DEPTH_BIN_DISPLAY_ORDER, Dimension, Va
 from oceanbench.core.regions import GLOBAL_REGION_NAME, RegionSpec, padded_region, subset_dataset_to_region
 from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.version import __version__
-from oceanbench.publish.column_store import COLUMN_STORE_SUFFIX, build_column_store
+from oceanbench.publish.column_store import COLUMN_STORE_SUFFIX, build_column_store, column_store_slug
 from oceanbench.pyramids import build_pyramid, viewer_layers
 
 MATCHUP_PARQUET_FILENAME = "class4-matchups.parquet"
@@ -847,7 +847,8 @@ def write_viewer_artifacts(
     Write the viewer files of one challenger and region under ``directory``.
 
     The maps (pyramid and water-column store) are written for the global region only, as
-    ``<slug>.zarr``, ``<slug>.viewer-manifest.json`` and ``<slug>.columns.zarr``. The insights are
+    ``<slug>.zarr``, ``<slug>.viewer-manifest.json`` and ``<slug>.columns.zarr``; a challenger with a one-degree
+    twin (``column_store.ONE_DEGREE_COLUMN_TWINS``) writes no column store and reads its twin's. The insights are
     written under ``insights/<slug>/<region>/``; the year files need a super-observation grid, so
     they are written for the official regions only.
     """
@@ -888,12 +889,13 @@ def write_viewer_artifacts(
     has_maps = region.id == GLOBAL_REGION_NAME
     if has_maps:
         year = pandas.Timestamp(challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values[0]).year
-        build_column_store(
-            challenger_dataset,
-            output_path=str(directory / f"{dataset_slug}{COLUMN_STORE_SUFFIX}"),
-            dataset_slug=dataset_slug,
-            year=year,
-        )
+        if column_store_slug(dataset_slug) == dataset_slug:
+            build_column_store(
+                challenger_dataset,
+                output_path=str(directory / f"{dataset_slug}{COLUMN_STORE_SUFFIX}"),
+                dataset_slug=dataset_slug,
+                year=year,
+            )
         layers, specs = viewer_layers(challenger_dataset)
         build_pyramid(
             layers,
