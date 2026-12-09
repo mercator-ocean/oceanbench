@@ -43,6 +43,8 @@ from edito_client import (
 from planning import (
     BUCKET,
     DEFAULT_JOB_HOURS,
+    YEAR_CHECK_PREFIX_ROOT,
+    year_check_run,
 )
 
 
@@ -88,17 +90,34 @@ def _board_key(base: str) -> str:
     return f"{WAITING_BOARD_PREFIX}/{base.replace('/', '_')}.json"
 
 
-# The other runs that wrote on the waiting board in the last ``WAITING_BOARD_FRESH_MINUTES``.
-def other_waiting_runs(client, base: str) -> int:
+def _is_year_check_key(key: str) -> bool:
+    return key.startswith(_board_key(f"{YEAR_CHECK_PREFIX_ROOT}/").removesuffix(".json"))
+
+
+# The board keys of the other runs that wrote on the waiting board in the last ``WAITING_BOARD_FRESH_MINUTES``; none
+# when the board cannot be read, so that this run takes the whole quota as its share.
+def _other_fresh_runs(client, base: str) -> list[str]:
     try:
         board = list_keys(client, WAITING_BOARD_PREFIX)
-    except STORE_ERRORS as error:  # unread: this run takes the whole quota as its share
+    except STORE_ERRORS as error:
         print(f"waiting board not read: {type(error).__name__}")
-        return 0
+        return []
     now = time.time()
-    return sum(
-        1 for key, when in board.items() if key != _board_key(base) and now - when < 60 * WAITING_BOARD_FRESH_MINUTES
-    )
+    return [
+        key for key, when in board.items() if key != _board_key(base) and now - when < 60 * WAITING_BOARD_FRESH_MINUTES
+    ]
+
+
+# The other runs waiting for room that share the quota with this one. A button run does not count the year checks:
+# they yield to it (``button_runs_waiting``) and never shrink its share.
+def other_waiting_runs(client, base: str) -> int:
+    others = _other_fresh_runs(client, base)
+    return len(others if year_check_run(base) else [key for key in others if not _is_year_check_key(key)])
+
+
+# The runs other than the year checks that wait for room: a year check launches nothing while one does.
+def button_runs_waiting(client, base: str) -> int:
+    return sum(1 for key in _other_fresh_runs(client, base) if not _is_year_check_key(key))
 
 
 # Write how many jobs of the run wait for room on the board, or take the run off it when none does.

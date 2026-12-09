@@ -1,0 +1,140 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+# glo12 over the 52 start dates of the year on EDITO, launched and watched by the "Evaluate on EDITO" workflow under
+# dev/benchmark/ci/<pr-number or branch>/<run>, never published, its scores compared with
+# assets/glo12_year.global.scores.json. It catches a metric that crashes, runs out of memory or changes the full-year
+# scores. Button runs always go first: a pull request waits up to 24 h for room on EDITO, the daily run and a dispatch
+# up to 19 h so that they end before the next daily run (edito/process/year_check.py). A run whose jobs did not run for
+# a reason outside the code (no room within the waiting cap, a launch refused by EDITO, attempts that all died before
+# computing) is not tested, never failed: its last job is named "NOT TESTED: the jobs did not run on EDITO". Until the
+# verdict the run shows in progress; the watch runs in as many parts as cover the deadline.
+name: Evaluate year on EDITO
+on:
+  workflow_dispatch:
+  schedule:
+    # Nightly at 02:00 UTC
+    - cron: '0 2 * * *'
+  # Pull requests from forks get no secrets, so the check fails for external
+  # contributors. That is accepted for now, as for the samples.
+  pull_request:
+    branches: [main]
+    paths-ignore:
+      - 'docs/**'
+      - 'website/**'
+      - 'CHANGELOG.md'
+# A new push cancels the run in progress of its pull request; the cleanup-on-cancel job of "Evaluate on EDITO" then
+# deletes the EDITO services of the cancelled run. A daily run is never cancelled: one that ends late keeps the next
+# one pending until it ends.
+concurrency:
+  group: evaluate-year-${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
+permissions:
+  actions: read
+  contents: read
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      output_prefix: ${{ steps.plan.outputs.output_prefix }}
+      deadline_hours: ${{ steps.plan.outputs.deadline_hours }}
+      watch_parts: ${{ steps.plan.outputs.watch_parts }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Install boto3
+        run: |
+          python3 helper_scripts/lock_constraints.py poetry.lock > constraints.txt
+          python3 -m pip install --quiet --constraint constraints.txt boto3
+      - name: Output prefix, deadline and watch parts
+        id: plan
+        env:
+          EVENT: ${{ github.event_name }}
+          PULL_REQUEST: ${{ github.event.pull_request.number }}
+          REF: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          plan=$(python3 edito/process/year_check.py plan --event "$EVENT" --pull-request "$PULL_REQUEST" --ref "$REF" \
+            --run-id "$RUN_NUMBER-$RUN_ATTEMPT")
+          echo "$plan" | tee -a "$GITHUB_OUTPUT"
+  evaluate:
+    needs: plan
+    uses: ./.github/workflows/evaluate-on-edito.yml
+    with:
+      challenger: glo12
+      scope: full year
+      action: launch
+      # Service names apart from those of the button runs of the same run number.
+      job_prefix: ob-ci-
+      output_prefix: ${{ needs.plan.outputs.output_prefix }}
+      deadline_hours: ${{ needs.plan.outputs.deadline_hours }}
+      watch_parts: ${{ needs.plan.outputs.watch_parts }}
+      # The jobs clone the head of the pull request, not the merge commit.
+      branch: ${{ github.head_ref || github.ref_name }}
+      commit: ${{ github.event.pull_request.head.sha || github.sha }}
+      judged_by_caller: true
+    secrets: inherit
+  verdict:
+    needs: [plan, evaluate]
+    if: ${{ !cancelled() && needs.plan.result == 'success' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      result: ${{ steps.verdict.outputs.result }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Install boto3
+        run: |
+          python3 helper_scripts/lock_constraints.py poetry.lock > constraints.txt
+          python3 -m pip install --quiet --constraint constraints.txt boto3
+      # The services left at the deadline (a job still computing, a failed one) count on the quota of the colleagues:
+      # every service of the run is deleted, the logs stay in the diagnostics/ folders of the bucket.
+      - name: Delete the services of the run
+        continue-on-error: true
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          OUTPUT_PREFIX: ${{ needs.plan.outputs.output_prefix }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: >-
+          python3 edito/process/launch.py cleanup --cancelled --output-prefix "$OUTPUT_PREFIX" --run-id "$RUN_NUMBER-$RUN_ATTEMPT"
+      - name: Compare with the reference scores
+        id: verdict
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          OUTPUT_PREFIX: ${{ needs.plan.outputs.output_prefix }}
+          EVENT: ${{ github.event_name }}
+        run: >-
+          python3 edito/process/year_check.py verdict --output-prefix "$OUTPUT_PREFIX" --event "$EVENT"
+  result:
+    name: "${{ needs.verdict.outputs.result == 'passed' && 'year check passed' || needs.verdict.outputs.result == 'not tested' && 'NOT TESTED: the jobs did not run on EDITO' || 'year check FAILED' }}"
+    needs: verdict
+    if: ${{ !cancelled() && needs.verdict.result != 'skipped' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Result
+        env:
+          RESULT: ${{ needs.verdict.outputs.result }}
+        run: |
+          case "$RESULT" in
+            passed)
+              echo "PASSED: the full-year glo12 scores equal the reference." | tee -a "$GITHUB_STEP_SUMMARY" ;;
+            "not tested")
+              echo "::warning title=Year check::NOT TESTED: the jobs did not run on EDITO"
+              echo "NOT TESTED: the jobs did not run on EDITO. The verdict job lists the jobs and why." >> "$GITHUB_STEP_SUMMARY" ;;
+            *)
+              echo "FAILED: see the summary of the verdict job." | tee -a "$GITHUB_STEP_SUMMARY"
+              exit 1 ;;
+          esac

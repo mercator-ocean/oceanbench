@@ -53,6 +53,58 @@ on:
         required: false
         default: ob-
         type: string
+  # The "Evaluate year on EDITO" check calls this workflow with its own output prefix, deadline, branch and commit, and
+  # judges the run itself from the bucket: the watch does not fail its job there.
+  workflow_call:
+    inputs:
+      challenger:
+        required: true
+        type: string
+      scope:
+        required: false
+        default: full year
+        type: string
+      region:
+        required: false
+        default: global
+        type: string
+      action:
+        required: false
+        default: launch
+        type: string
+      main_scores:
+        required: false
+        default: false
+        type: boolean
+      job_prefix:
+        required: false
+        default: ob-
+        type: string
+      output_prefix:
+        required: false
+        default: ''
+        type: string
+      deadline_hours:
+        required: false
+        default: ''
+        type: string
+      # The parts of the watch as a JSON list, [1, 2, 3] when empty.
+      watch_parts:
+        required: false
+        default: ''
+        type: string
+      branch:
+        required: false
+        default: ''
+        type: string
+      commit:
+        required: false
+        default: ''
+        type: string
+      judged_by_caller:
+        required: false
+        default: false
+        type: boolean
 permissions:
   actions: read
   contents: read
@@ -82,14 +134,15 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
           ACTION: ${{ inputs.action }}
           RUN: ${{ inputs.run }}
-          BRANCH: ${{ github.ref_name }}
+          BRANCH: ${{ inputs.branch || github.ref_name }}
           RUN_NUMBER: ${{ github.run_number }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
-        # A launch writes under dev/benchmark/edito-button/<branch>/<run number>-<attempt>; the other actions find
-        # the run of the form there.
+          GIVEN_PREFIX: ${{ inputs.output_prefix }}
+        # A launch writes under dev/benchmark/edito-button/<branch>/<run number>-<attempt>, unless the calling workflow
+        # gives its prefix; the other actions find the run of the form there.
         run: |
-          prefix=$(python3 edito/process/launch.py output-prefix --action "$ACTION" --branch "$BRANCH" \
-            --run-id "$RUN_NUMBER-$RUN_ATTEMPT" --run "$RUN")
+          prefix=${GIVEN_PREFIX:-$(python3 edito/process/launch.py output-prefix --action "$ACTION" --branch "$BRANCH" \
+            --run-id "$RUN_NUMBER-$RUN_ATTEMPT" --run "$RUN")}
           echo "Output prefix: $prefix"
           echo "output_prefix=$prefix" >> "$GITHUB_OUTPUT"
       - name: Run
@@ -113,8 +166,8 @@ jobs:
           OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
           MAX_RUNTIME_HOURS: ''
           MLD_STORE: s3://oceanbench-bucket/public/benchmark/mld-store
-          BRANCH: ${{ github.ref_name }}
-          COMMIT: ${{ github.sha }}
+          BRANCH: ${{ inputs.branch || github.ref_name }}
+          COMMIT: ${{ inputs.commit || github.sha }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
           RUN_NUMBER: ${{ github.run_number }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
@@ -148,11 +201,11 @@ jobs:
     # job is given up as never started. A timed-out shard is reported
     # (rerun with more shards), never relaunched, and a setup failure stops at once when its message repeats. Each failed shard or merge is shown in the summary with its
     # step and log tail, secrets hidden, and each pass saves the events of each job to its diagnostics/ folder. A GitHub job
-    # stops at 6 h, so the watch runs in 3 parts of 320 min (about 16 h); a part that finds the run ended stops at
-    # once, and action watch on the same run goes on after the third part, until the deadline. It
-    # also runs after a launch that failed once the launch claimed a prefix (some jobs may have started), never on a
-    # prefix that the launch refused, and after a resume that took the lease (one refused because another watch holds
-    # the prefix fails and starts no watch). A lease object in the prefix keeps a second watcher from acting there.
+    # stops at 6 h, so the watch runs in parts of 320 min, 3 (about 16 h) unless the caller gives watch_parts; a part
+    # that finds the run ended stops at once, and action watch on the same run goes on after the last part, until the
+    # deadline. It also runs after a launch that failed once the launch claimed a prefix (some jobs may have started),
+    # never on a prefix that the launch refused, and after a resume that took the lease (one refused because another
+    # watch holds the prefix fails and starts no watch). A lease object in the prefix keeps a second watcher from acting there.
     # Only a run where every challenger merged ends green.
     needs: evaluate-on-edito
     if: ${{ !cancelled() && needs.evaluate-on-edito.outputs.output_prefix != '' && (inputs.action == 'watch' || (inputs.action == 'resume' && needs.evaluate-on-edito.result == 'success') || (inputs.action == 'launch' && needs.evaluate-on-edito.outputs.claimed == 'true')) }}
@@ -162,7 +215,7 @@ jobs:
       fail-fast: false
       max-parallel: 1
       matrix:
-        part: [1, 2, 3]
+        part: ${{ fromJSON(inputs.watch_parts || '[1, 2, 3]') }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -171,6 +224,7 @@ jobs:
           python3 helper_scripts/lock_constraints.py poetry.lock > constraints.txt
           python3 -m pip install --quiet --constraint constraints.txt boto3
       - name: Watch
+        continue-on-error: ${{ inputs.judged_by_caller == true }}
         env:
           EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
           AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
@@ -180,12 +234,13 @@ jobs:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
           OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix }}
-          # Empty: 48 h after the first launch.
-          DEADLINE_HOURS: ''
+          # Empty for a dispatch: 48 h after the first launch.
+          DEADLINE_HOURS: ${{ inputs.deadline_hours }}
           PART: ${{ matrix.part }}
+          PARTS: ${{ strategy.job-total }}
         # 320 min of passes, each ending before then, plus setup, within the 355 min timeout.
         run: >-
-          python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part "$PART" --parts 3 --deadline-hours "$DEADLINE_HOURS"
+          python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part "$PART" --parts "$PARTS" --deadline-hours "$DEADLINE_HOURS"
   cleanup-on-cancel:
     # A cancelled launch leaves its jobs running or dead on EDITO, counting on the project quota: delete them all,
     # only those of this run (another run may use the same output prefix), on the prefix the launch job used.
@@ -208,7 +263,7 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
           AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
           AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
-          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || inputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
           RUN_NUMBER: ${{ github.run_number }}
           RUN_ATTEMPT: ${{ github.run_attempt }}
         run: >-

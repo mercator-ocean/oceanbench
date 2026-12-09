@@ -242,7 +242,7 @@ def test_after_a_resume_the_summary_tells_the_files_published_earlier_from_the_n
 
 def test_a_failed_site_update_says_how_to_update_it_by_hand():
     result = {"branch": "b", "prefix": "dev/benchmark/b/evaluation-reports", "published": ["k"], "unmerged": []}
-    result["quick"] = ""
+    result.update(quick="", year_check=False)
     lines = "\n".join(publish._publish_lines(result, (False, "Unhealthy")))
     assert "**The dev website was not updated** (Unhealthy)" in lines
     assert "reportsPrefix `dev/benchmark/b/evaluation-reports`" in lines

@@ -75,7 +75,7 @@ def test_the_cleanup_on_cancel_uses_the_prefix_of_the_launch_and_its_run_id():
     workflow = yaml.safe_load((Path(__file__).parents[1] / ".github/workflows/evaluate-on-edito.yml").read_text())
     step = workflow["jobs"]["cleanup-on-cancel"]["steps"][-1]
     assert step["env"]["OUTPUT_PREFIX"] == (
-        "${{ needs.evaluate-on-edito.outputs.output_prefix || format('"
+        "${{ needs.evaluate-on-edito.outputs.output_prefix || inputs.output_prefix || format('"
         + planning.LAUNCH_PREFIX_ROOT
         + "/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}"
     )
@@ -295,10 +295,13 @@ def test_only_an_earlier_attempt_or_pod_of_the_same_shard_has_its_heartbeat_igno
         assert s3.objects[key] == body and len(s3.objects) == 2
 
 
+# A dispatch has no deadline_hours input: the watch gets an empty deadline, its default. A calling workflow sets one.
 def test_the_workflow_leaves_both_time_limits_empty():
     workflow = (Path(__file__).parents[1] / ".github/workflows/evaluate-on-edito.yml").read_text()
+    triggers = yaml.safe_load(workflow)[True]
     assert "MAX_RUNTIME_HOURS: ''\n" in workflow
-    assert "DEADLINE_HOURS: ''\n" in workflow
+    assert "DEADLINE_HOURS: ${{ inputs.deadline_hours }}\n" in workflow
+    assert "deadline_hours" not in triggers["workflow_dispatch"]["inputs"]
     assert "--max-runtime-hours" not in workflow.split("launch.py watch", 1)[1].split("\n", 1)[0]
     assert '--deadline-hours "$DEADLINE_HOURS"' in workflow
 

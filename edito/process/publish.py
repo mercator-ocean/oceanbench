@@ -16,7 +16,7 @@ from pathlib import Path
 import botocore.exceptions
 
 from edito_client import without_secrets
-from planning import BUCKET, REPOSITORY_DIRECTORY
+from planning import BUCKET, REPOSITORY_DIRECTORY, year_check_run
 from run_state import TRANSIENT_ERRORS, list_keys, merged_key, read_manifests
 
 SCORES_SUFFIX = ".scores.json"
@@ -28,7 +28,7 @@ SITE_DOMAIN = "lab.dive.edito.eu"
 MAIN_BRANCH = "main"
 # Folders of dev/benchmark/ used for other things than the scores of a branch: a branch that maps to one of them is
 # not published.
-RESERVED_FOLDERS = ("ai-199", "ai-200", "edito-button", "edito-logprobe", "edito-waiting", "rebuild-preview")
+RESERVED_FOLDERS = ("ai-199", "ai-200", "ci", "edito-button", "edito-logprobe", "edito-waiting", "rebuild-preview")
 VERSION_PATTERN = re.compile(r"^[0-9][0-9A-Za-z.+-]*$")
 # Rebuilding the index again after writing it catches the scores that another run of the branch wrote meanwhile.
 INDEX_ATTEMPTS = 3
@@ -250,8 +250,9 @@ def _read_marker(client, base: str, listing, name: str = PUBLISHED_MARKER) -> di
 
 # Copy the merged scores file of each challenger of the run not published yet to ``<reports prefix>/<version>/``,
 # overwriting the scores of the same challenger, region and version, then rebuild the index. The other challengers of
-# the branch stay. A quick test publishes nothing: its scores would replace full-year ones. Returns the branch, its
-# reports prefix, every file published (``new``: by this call, by merged file) and the challengers not merged.
+# the branch stay. A quick test publishes nothing: its scores would replace full-year ones; nor does a year check.
+# Returns the branch, its reports prefix, every file published (``new``: by this call, by merged file) and the
+# challengers not merged.
 def _publish_scores(client, base: str) -> dict:
     listing = list_keys(client, base)
     branches, unmerged, merged_keys, quick, main_scores = set(), [], [], "", False
@@ -265,8 +266,10 @@ def _publish_scores(client, base: str) -> dict:
         else:
             unmerged.append(key.rsplit("/", 1)[0].removeprefix(f"{base}/"))
     branch = branches.pop() if len(branches) == 1 else ""
-    prefix = reports_prefix(branch) if branch and not quick else ""
+    year_check = year_check_run(base)
+    prefix = reports_prefix(branch) if branch and not quick and not year_check else ""
     result = {"branch": branch, "prefix": prefix, "quick": quick, "unmerged": unmerged, "merged": merged_keys}
+    result["year_check"] = year_check
     result["main_scores"] = main_scores
     earlier = _read_marker(client, base, listing) if prefix and merged_keys else {}
     result.update(published=earlier.get("published", []), new={}, done=earlier.get("merged", []))
@@ -345,6 +348,8 @@ def _publish_lines(result: dict, site: tuple[bool, str] | None) -> list[str]:
     header = ["", "### Scores", ""]
     if not branch:
         return [*header, "Not published: the run holds jobs of several branches."]
+    if result["year_check"]:
+        return [*header, "Not published: the year check compares its scores with the reference, never publishes them."]
     if result["quick"]:
         merged = [f"- `s3://{BUCKET}/{key}`" for key in result["merged"]] or ["- none: no challenger merged"]
         return [

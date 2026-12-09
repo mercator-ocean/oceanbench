@@ -23,6 +23,7 @@ from planning import (
     launch_body,
     job_label,
     next_retry_name,
+    year_check_run,
 )
 from run_state import (
     STORE_ERRORS,
@@ -30,6 +31,7 @@ from run_state import (
     NOT_PUT,
     QUOTA_REFUSED,
     UNKNOWN,
+    button_runs_waiting,
     other_waiting_runs,
 )
 
@@ -43,8 +45,8 @@ def jobs_to_launch(capacity: int, free: int, waiting: int, own_live: int, other_
     return max(0, min(free, waiting, allowed))
 
 
-# How many of ``wanted`` launches fit now (``jobs_to_launch``); 0 when the quota cannot be read. The quota line is said
-# again only when it changes, not on every pass of a watch.
+# How many of ``wanted`` launches fit now (``jobs_to_launch``); 0 when the quota cannot be read, and for a year check
+# while a button run waits for room. The quota line is said again only when it changes, not on every pass of a watch.
 def room_now(edito, client, base: str, wanted: int, own_live: int) -> int:
     try:
         capacity, free, limit = edito.room()
@@ -52,11 +54,13 @@ def room_now(edito, client, base: str, wanted: int, own_live: int) -> int:
         warn(f"{error}: nothing launched in this pass")
         return 0
     others = other_waiting_runs(client, base)
-    count = jobs_to_launch(capacity, free, wanted, own_live, others)
+    yielding = year_check_run(base) and button_runs_waiting(client, base) > 0
+    count = 0 if yielding else jobs_to_launch(capacity, free, wanted, own_live, others)
     held = f" ({limit})" if limit else ""
+    yielded = ", this year check yields to the button runs" if yielding else ""
     line = (
         f"project quota: room for {free} of {capacity} jobs{held}, {own_live} of this run live, {others} other"
-        f" run(s) waiting: launching {count} of {wanted}"
+        f" run(s) waiting{yielded}: launching {count} of {wanted}"
     )
     say_once(base, "room", line, print)
     return count

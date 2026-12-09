@@ -136,6 +136,9 @@ DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
 DEFAULT_MLD_STORE = "s3://oceanbench-bucket/public/benchmark/mld-store"
 # A launch writes under <root>/<branch>/<run number>-<run attempt>; the other actions find a run there.
 LAUNCH_PREFIX_ROOT = "dev/benchmark/edito-button"
+# The full-year check of the "Evaluate year on EDITO" workflow writes under <root>/<pull request or branch>/<run>: it
+# never publishes, and yields the quota to the button runs.
+YEAR_CHECK_PREFIX_ROOT = "dev/benchmark/ci"
 
 
 # The service name prefix: lowercase letters, digits and dashes, starting with a letter, at most 12 characters.
@@ -213,6 +216,10 @@ def dev_prefix(text: str) -> str:
     if not base.startswith("dev/") or ".." in base.split("/"):
         sys.exit(f"The output prefix must be under dev/, not {base!r}")
     return base
+
+
+def year_check_run(base: str) -> bool:
+    return base.strip("/").startswith(f"{YEAR_CHECK_PREFIX_ROOT}/")
 
 
 # The output prefix of a launch: ``<LAUNCH_PREFIX_ROOT>/<branch>/<run number>-<run attempt>``.
