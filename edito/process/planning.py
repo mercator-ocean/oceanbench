@@ -60,6 +60,9 @@ MINUTES_PER_START = {
     "climatology_1_degree": 6.5,
     "glorys": 14.5,
     "glorys_1_degree": 6.5,
+    # Not measured on EDITO, and read from Copernicus Marine rather than the bucket: the GLO12 persistence value.
+    "glorys_twelfth_degree": 14.5,
+    "glo12_analysis": 14.5,
 }
 DEFAULT_MINUTES_PER_START = 15.0
 _SHARD_OVERHEAD_HOURS = 0.5
