@@ -26,6 +26,10 @@ from oceanbench.core.interpolate import interpolate_1_degree
 _CLOUDFERRO_ML_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs"
 _CLOUDFERRO_BASELINE_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/baseline-forecasts"
 _GLO12_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/additionnal-data/GLO12"
+# Temporary location of the GLONET 3 forecasts, to replace with their public folder before the merge.
+_GLONET3_FORECASTS_URL = (
+    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/ml-forecast-outputs/glowcascade_v5_ring_d10"
+)
 _GLO12_FORECAST_VARIABLE_NAMES = ["so", "thetao", "uo", "vo", "zos"]
 _GLO36V1_LEAD_DAYS_COUNT = 7
 _LANGYA_LEAD_DAYS_COUNT = 7
@@ -208,6 +212,21 @@ def hclimrep_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarr
 def _hclimrep_dataset_path(start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/hclimrep/v2/{start_datetime_string}.zarr"
+
+
+def glonet3(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    return _open_multizarr_forecasts_as_challenger_dataset(
+        _glonet3_dataset_path, first_day_datetimes=first_day_datetimes
+    ).rename({"lat": "latitude", "lon": "longitude"})
+
+
+def glonet3_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    return interpolate_1_degree(glonet3(first_day_datetimes))
+
+
+def _glonet3_dataset_path(start_datetime: datetime) -> str:
+    start_datetime_string = start_datetime.strftime("%Y%m%d")
+    return f"{_GLONET3_FORECASTS_URL}/{start_datetime_string}.zarr"
 
 
 def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> str:

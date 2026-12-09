@@ -33,6 +33,14 @@ and the affected reports are re-published (never silently overwritten).
 - A chunk from these stores that arrives damaged (`error during blosc decompression`) is read again up to two times; a chunk still damaged raises the same error as before.
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`.
 
+### Added
+
+- `glonet3` challenger function, with a 1 degree version `glonet3_1_degree`.
+
+### Challengers
+
+- 2026-12-09: GLONET 3 added: a machine-learning model from Mercator Ocean producing 10-day global ocean forecasts at 1/4 degree, initialized from GLO12 nowcasts and IFS atmospheric forecasts.
+
 ## 0.7.0 - 2026-11-18
 
 **Scores:** unchanged vs 0.6.2. Incompatible change: the evaluation output changes from a report notebook to a scores file.

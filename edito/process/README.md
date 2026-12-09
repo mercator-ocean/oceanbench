@@ -202,7 +202,7 @@ GLONET (1/4 degree), two starts, 7.2 CPUs and 28 GB: 8 minutes in all (environme
 A full year (52 starts) in one job takes about 5 hours for glo12 with the mixed layer depth store, 13 hours without it, and about 14 hours for langya, wenhai or xihe (values below).
 
 `shards=auto` cuts a challenger into shards of about one hour of evaluation, a whole number of start date pairs each, from the minutes per start date of `MINUTES_PER_START` in `planning.py`.
-These are the largest values measured on finished shards since commit b7b9468 (one shared field chunking), plus about 10%, global region, read from S3 without staging, 7.2 CPUs. glo12 assumes the mixed layer depth store hits (about 15.5 minutes per start when it misses). Not measured: wenhai, xihe and langya at more than 2 starts per shard or with store hits, every challenger but glo12 with store hits, and every IBI challenger but glonet. IBI takes the global values, an upper bound for its smaller region. A challenger missing from `MINUTES_PER_START` is planned at 15 minutes per start date (13 shards of 4 start dates, about an hour each for a 1/4 degree model), and the run summary warns about it. Nodes differ by up to 1.5 times in speed, so a shard planned at one hour can take about 85 minutes on a slow pod.
+These are the largest values measured on finished shards since commit b7b9468 (one shared field chunking), plus about 10%, global region, read from S3 without staging, 7.2 CPUs. glo12 assumes the mixed layer depth store hits (about 15.5 minutes per start when it misses). Not measured: wenhai, xihe and langya at more than 2 starts per shard or with store hits, every challenger but glo12 with store hits, glonet3_1_degree (set to the glonet3 value, measured on one shard of 52 starts), and every IBI challenger but glonet. IBI takes the global values, an upper bound for its smaller region. A challenger missing from `MINUTES_PER_START` is planned at 15 minutes per start date (13 shards of 4 start dates, about an hour each for a 1/4 degree model), and the run summary warns about it. Nodes differ by up to 1.5 times in speed, so a shard planned at one hour can take about 85 minutes on a slow pod.
 The fixed setup of a job (pod start, clone and install) is 1.5 to 3 minutes.
 
 | Challenger | min per start | Shards for 52 starts | Start dates per shard | Evaluation per shard |
@@ -217,6 +217,7 @@ The fixed setup of a job (pod start, clone and install) is 1.5 to 3 minutes.
 | wenhai_1_degree | 10 | 9 | 6 (last 4) | about 60 min |
 | xihe_1_degree, langya_1_degree | 8.5, 7.5 | 7 | 8 (last two 6) | about 60 to 68 min |
 | glonet_1_degree, hclimrep_1_degree | 2.5, 2 | 3, 2 | 18, 18, 16; 26 | about 45 to 52 min |
+| glonet3, glonet3_1_degree | 1.5 | 2 | 26 | about 39 min |
 
 A quick test (4 starts) is one job for every challenger.
 An explicit number of shards still works with `launch.py --shards`; it refuses one whose largest shard would pass `--max-runtime-hours` (12 hours when empty).
