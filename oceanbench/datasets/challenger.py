@@ -739,3 +739,15 @@ def glonet3_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarra
     """
 
     return challenger_datasets.glonet3_1_degree(first_day_datetimes)
+
+
+def glonet3_21m(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """Test only: open the GLONET 3 21M forecasts (9 lead days)."""
+
+    return challenger_datasets.glonet3_21m(first_day_datetimes)
+
+
+def glonet3_117m(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """Test only: open the GLONET 3 117M forecasts (9 lead days)."""
+
+    return challenger_datasets.glonet3_117m(first_day_datetimes)
