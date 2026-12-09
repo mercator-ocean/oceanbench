@@ -55,6 +55,11 @@ MINUTES_PER_START = {
     "glonet_1_degree": 2.5,
     "hclimrep_1_degree": 2.0,
     "njord_1_degree": 2.7,
+    # Not measured on EDITO: the GLO12 persistence values, which read stores of the same size.
+    "climatology": 14.5,
+    "climatology_1_degree": 6.5,
+    "glorys": 14.5,
+    "glorys_1_degree": 6.5,
 }
 DEFAULT_MINUTES_PER_START = 15.0
 _SHARD_OVERHEAD_HOURS = 0.5

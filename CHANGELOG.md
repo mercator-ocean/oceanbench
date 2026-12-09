@@ -26,6 +26,14 @@ and the affected reports are re-published (never silently overwritten).
 
 - 2026-12-22: Njord added, a machine-learning model of the University of Helsinki and Linköping University. The scores are those of the mean of its 20 members, at 1/4 degree and 6 depths down to 541 m, started from GLO12 nowcasts and forced by the mean of the IFS ensemble forecasts. They are published with the 0.6.0 scores of the other challengers. The `njord` and `njord_1_degree` functions open the forecasts ([#409](https://github.com/mercator-ocean/oceanbench/pull/409)).
 
+### Added
+
+- `climatology` and `glorys` challenger functions, each with a 1 degree version, and their `challenger_datasets/` files. The climatology is a baseline (GLORYS 1993-2019 day-of-year mean) and GLORYS a reference (a reanalysis that assimilates observations), not forecasts. The viewer manifest and `datasets.json` give each challenger an optional `kind`: `model`, `baseline` or `reference`. Class IV SLA of the GLORYS and climatology challengers uses a GLORYS datum shift (-0.0646 m, the -0.1148 m GLO12 shift plus the 0.0502 m 2024 global-mean SSH difference GLORYS minus GLO12); every other challenger keeps -0.1148 m. `year-rmsd-by-start.json` adds `rmsd_centred`, the RMSD with the per-start, per-lead bias removed.
+- `oceanbench evaluate --viewer-artifacts-dir <directory>` also writes the viewer data of each challenger: maps, water column, Class IV match-ups, eddies and score summaries ([viewer data documentation](https://oceanbench.edito.eu/documentation/viewer-data/)). It needs the new optional `viewer` extra (`pip install oceanbench[viewer]`, which adds `pyarrow`; the eddies also need py-eddy-tracker, installed by hand as the documentation explains); a plain install and a plain `oceanbench evaluate` are unchanged.
+- [Viewer](https://oceanbench.edito.eu/viewer.html) page on the website to explore forecast maps, water columns, Class IV match-ups and eddies, linked from the score tables.
+- The eddy census of the viewer data runs in parallel processes: `OCEANBENCH_EDDY_CENSUS_MAX_WORKERS`, by default 8 or the number of available CPUs if smaller.
+- The eddy census leaves out eddies centred less than 5 degrees from the equator, where geostrophy and the speed radius are undefined (`minimum_absolute_centre_latitude_degrees` in the census metadata).
+
 ### Changed
 
 - The 1/12 degree datasets are read one horizontal field at a time, which makes evaluations faster. The values are unchanged, only the dask chunks of the GLO12, LangYa, WenHai, XiHe and GLO12 persistence challenger datasets differ ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
