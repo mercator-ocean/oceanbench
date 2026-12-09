@@ -28,7 +28,7 @@ _CLOUDFERRO_BASELINE_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbenc
 _GLO12_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/additionnal-data/GLO12"
 # Temporary location of the GLONET 3 forecasts, to replace with their public folder before the merge.
 _GLONET3_FORECASTS_URL = (
-    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/ml-forecast-outputs/glowcascade_v5_ring_d10"
+    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/ml-forecast-outputs/glowcascade_v5_ring_d10_persist"
 )
 _GLO12_FORECAST_VARIABLE_NAMES = ["so", "thetao", "uo", "vo", "zos"]
 _GLO36V1_LEAD_DAYS_COUNT = 7
