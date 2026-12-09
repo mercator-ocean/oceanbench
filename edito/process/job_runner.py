@@ -12,6 +12,7 @@ import datetime
 import os
 import shutil
 import signal
+import socket
 import subprocess
 import sys
 import threading
@@ -35,6 +36,12 @@ MODES = ("evaluate", "shard", "merge")
 # Exit status of a job whose failure is recorded on S3 (its failed marker, or its done marker before a failed merge):
 # run-evaluation.sh turns it into 0, so that Kubernetes does not run the job again (the chart's Job has a backoffLimit).
 RECORDED_FAILURE_STATUS = 3
+# Pods of one Job that may start computing. Kubernetes starts a new pod for a pod that failed with nothing recorded up
+# to ``JOB_BACKOFF_LIMIT`` times (planning.py), a limit set high so that a Job outlives the first minutes of a new node,
+# when the clone fails. A pod that died while computing with nothing recorded (out of memory, evicted, node lost)
+# would run again as often: once this many pods of the Job computed, the next one records the failure and stops, as
+# when the limit was 3.
+MAX_COMPUTING_PODS = 4
 CHILD_UNSET_VARIABLES = ("OCEANBENCH_OUTPUT_BUCKET", "OCEANBENCH_OUTPUT_PREFIX")
 STAGE_NAMES = {
     "evaluate": "oceanbench evaluate",
@@ -56,6 +63,11 @@ class MergeFailed(RuntimeError):
 # started again for the same Job once it took this one for failed, or a relaunch by the watch. This pod stops without
 # writing more there, no failed marker included.
 class Superseded(RuntimeError):
+    pass
+
+
+# ``MAX_COMPUTING_PODS`` earlier pods of this Job started computing and died with nothing recorded.
+class EarlierPodsDied(RuntimeError):
     pass
 
 
@@ -612,9 +624,28 @@ def _earlier_pod_of_this_job(settings: JobSettings) -> bool:
     return edito_job.same_job(writer, settings.job_name)
 
 
+# Raise ``EarlierPodsDied`` when ``MAX_COMPUTING_PODS`` earlier pods of this Job started computing: the failure is
+# then recorded, so that Kubernetes does not run the Job again.
+def _check_earlier_pods(settings: JobSettings) -> None:
+    folder = _heartbeat_folder(settings)
+    if not folder or not settings.job_name:
+        return
+    client = edito_job.s3_client()
+    pods = edito_job.computing_pods(client, settings.output_bucket, folder, settings.job_name)
+    earlier = [pod for pod in pods if pod != socket.gethostname()]
+    if len(earlier) >= MAX_COMPUTING_PODS:
+        raise EarlierPodsDied(
+            f"{len(earlier)} earlier pods of {settings.job_name} died while computing with nothing recorded (out of"
+            f" memory, evicted or node lost; their diagnostics are in s3://{settings.output_bucket}/{folder}/"
+            f"{edito_job.DIAGNOSTICS_FOLDER}/): not computing again"
+        )
+
+
 def _run_job(settings: JobSettings, paths: JobPaths, clock: StageClock, environment: dict) -> None:
     takeover = False
     if settings.output_bucket:
+        with clock.stage("check earlier pods of this job"):
+            _check_earlier_pods(settings)
         with clock.stage("check S3 destination"):
             takeover = _earlier_pod_of_this_job(settings)
             edito_job.check_destination(settings.output_bucket, settings.output_prefix, settings.overwrite or takeover)

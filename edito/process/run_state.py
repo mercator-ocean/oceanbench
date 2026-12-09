@@ -70,7 +70,7 @@ MAX_RELAUNCHES = 4
 # Free relaunches of one job in a row after attempts that died before computing: past them the job never starts
 # (a node that cannot run it, a broken image or mount, a clone that always fails), and the watch gives it up instead
 # of relaunching it every few minutes until the run deadline. Kept low because each attempt is a Job that already
-# gets up to 4 pods (1 + ``JOB_BACKOFF_LIMIT`` in ``planning.py``): 2 means at most 3 Jobs and 12 pods. An attempt
+# gets up to 21 pods (1 + ``JOB_BACKOFF_LIMIT`` in ``planning.py``): 2 means at most 3 Jobs and 63 pods. An attempt
 # that counts resets it.
 MAX_START_DEATHS = 2
 # A shard service this long after its launch with no pod listed, no fresh heartbeat and no quota or start event is a Job

@@ -645,6 +645,52 @@ def test_a_new_pod_of_the_same_job_takes_its_shard_over(monkeypatch, tmp_path):
     assert f"{OWNED_PREFIX}/{edito_job.DONE_MARKER}" in s3.objects
 
 
+def _computing_pods(s3, job, count):
+    for index in range(count):
+        key = f"{OWNED_PREFIX}/diagnostics/{job}/{job}-pod{index}/heartbeat.txt"
+        s3.objects[key], s3.times[key] = b"beat\n", 100.0 + index
+
+
+# A Job whose pods keep dying while computing with nothing recorded (out of memory, eviction, node loss) stops at
+# ``MAX_COMPUTING_PODS``, although its backoffLimit allows more pods: the next pod computes nothing and writes the
+# failed marker, so Kubernetes starts no other pod and the watch reports a failure in the evaluation.
+def test_a_pod_after_the_last_computing_pod_records_the_failure_and_computes_nothing(monkeypatch, tmp_path):
+    s3, settings = _shard_left_by(monkeypatch, tmp_path, f"{JOB} {EARLIER_POD}")
+    _computing_pods(s3, JOB, job_runner.MAX_COMPUTING_PODS - 1)
+    computed = []
+    monkeypatch.setattr(job_runner, "_compute_and_upload", lambda *_: computed.append(True))
+    clock = _StubClock()
+    with pytest.raises(
+        job_runner.EarlierPodsDied, match=f"^{job_runner.MAX_COMPUTING_PODS} earlier pods of {JOB} died"
+    ):
+        job_runner._run_job(settings, PATHS, clock, {})
+    clock.computing, clock.shard_done = False, False
+    assert job_runner._mark_failed_shard(settings, clock.current, job_runner.EarlierPodsDied(), clock)
+    assert computed == []
+    marker = json.loads(s3.objects[f"{OWNED_PREFIX}/{edito_job.FAILED_MARKER}"])
+    assert marker["message"] == "failed in stage check earlier pods of this job: EarlierPodsDied"
+    assert edito_job.heartbeat_writer(s3, "b", OWNED_PREFIX) == f"{JOB} {EARLIER_POD}"
+
+
+# Below ``MAX_COMPUTING_PODS``, the pod takes the shard over and computes. It does not count itself (its own heartbeat
+# from before a restart in place), nor the pods of another job such as a relaunch (``-r1``) of this shard.
+def test_a_pod_below_the_last_computing_pod_takes_the_shard_over(monkeypatch, tmp_path):
+    s3, settings = _shard_left_by(monkeypatch, tmp_path, f"{JOB} {EARLIER_POD}")
+    _computing_pods(s3, JOB, job_runner.MAX_COMPUTING_PODS - 2)
+    _computing_pods(s3, f"{JOB}-r1", job_runner.MAX_COMPUTING_PODS)
+    s3.objects[f"{OWNED_PREFIX}/diagnostics/{JOB}/{POD}/heartbeat.txt"] = b"beat\n"
+    computed = []
+    monkeypatch.setattr(job_runner, "_heartbeat", lambda *_: contextlib.nullcontext())
+    monkeypatch.setattr(job_runner, "_compute_and_upload", lambda *_: computed.append(True))
+    job_runner._run_job(settings, PATHS, _StubClock(), {})
+    assert computed == [True]
+    assert edito_job.computing_pods(s3, "b", OWNED_PREFIX, JOB) == [
+        EARLIER_POD,
+        POD,
+        *(f"{JOB}-pod{index}" for index in range(job_runner.MAX_COMPUTING_PODS - 2)),
+    ]
+
+
 # A pod of another job (another run, or a later relaunch of this shard) that beat a few minutes ago may still be alive:
 # the shard is refused, with or without OVERWRITE, and nothing is deleted.
 @pytest.mark.parametrize("writer", ["ob-glonet-2-s1 ob-glonet-2-s1-aaaaa", f"{JOB}-r1 {JOB}-r1-aaaaa"])

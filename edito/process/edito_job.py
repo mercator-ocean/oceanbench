@@ -275,6 +275,13 @@ def heartbeat_histories(client, bucket: str, folder: str) -> list[str]:
     return [entry["Key"] for entry in sorted(entries, key=lambda entry: entry["LastModified"])]
 
 
+# The pods of the job ``job_name`` that started computing under the heartbeat ``folder`` (each wrote its
+# ``diagnostics/<job name>/<pod name>/heartbeat.txt``), oldest first.
+def computing_pods(client, bucket: str, folder: str, job_name: str) -> list[str]:
+    histories = heartbeat_histories(client, bucket, f"{_normalized_prefix(folder)}/{DIAGNOSTICS_FOLDER}/{job_name}/")
+    return [key.split("/")[-2] for key in histories]
+
+
 def read_lines(client, bucket: str, key: str) -> list[str]:
     return client.get_object(Bucket=bucket, Key=key)["Body"].read().decode(errors="replace").splitlines()
 
