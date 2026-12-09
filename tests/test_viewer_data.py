@@ -262,6 +262,28 @@ def test_indexes_merge_the_challenger_and_region_with_what_the_directory_holds(t
     ]
 
 
+def _menu_after_building(directory, slugs: list[str]) -> list[str]:
+    for slug in slugs:
+        viewer_data.update_viewer_indexes(directory, slug, GLOBAL, ViewerArtifacts({}, True), [])
+    return [entry["slug"] for entry in json.loads((directory / "datasets.json").read_text())["datasets"]]
+
+
+@pytest.mark.parametrize(
+    "slugs",
+    [["glo12_1_degree", "glo12", "climatology_1_degree"], ["climatology_1_degree", "glo12", "glo12_1_degree"]],
+)
+def test_the_menu_leaves_out_a_one_degree_entry_whose_native_entry_is_built(tmp_path, slugs) -> None:
+    assert _menu_after_building(tmp_path, slugs) == ["climatology_1_degree", "glo12"]
+    (entry,) = [
+        entry for entry in json.loads((tmp_path / "datasets.json").read_text())["datasets"] if entry["slug"] == "glo12"
+    ]
+    assert entry["columns"] == "./data/glo12_1_degree.columns.zarr"
+
+
+def test_the_menu_lists_a_one_degree_entry_without_a_native_entry(tmp_path) -> None:
+    assert _menu_after_building(tmp_path, ["xihe_1_degree", "glo12"]) == ["glo12", "xihe_1_degree"]
+
+
 @pytest.mark.parametrize(
     "slug, cell_sizes, label",
     [

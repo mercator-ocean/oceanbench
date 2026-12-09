@@ -30,7 +30,7 @@ from oceanbench.core.dataset_source import DEFAULT_CHALLENGER_KIND, get_challeng
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.regions import RegionSpec, region_to_dict
 from oceanbench.core.scores import CLASS4_METRIC_FUNCTION_NAME, GRIDDED_METRIC_FUNCTION_NAMES, score_rows
-from oceanbench.publish.column_store import COLUMN_STORE_SUFFIX, column_store_slug
+from oceanbench.publish.column_store import COLUMN_STORE_SUFFIX, ONE_DEGREE_SUFFIX, column_store_slug
 from oceanbench.publish.viewer_artifacts import (
     BOOTSTRAP_SEED,
     PYRAMID_MANIFEST_SUFFIX,
@@ -340,6 +340,11 @@ def default_dataset_label(directory: Path, dataset_slug: str) -> str:
     return f"{name} (1°)" if dataset_slug.endswith("_1_degree") else name
 
 
+def _is_listed_in_menu(dataset_slug: str, dataset_slugs) -> bool:
+    native_slug = dataset_slug.removesuffix(ONE_DEGREE_SUFFIX)
+    return native_slug == dataset_slug or native_slug not in dataset_slugs
+
+
 def update_viewer_indexes(
     directory: Path,
     dataset_slug: str,
@@ -348,7 +353,11 @@ def update_viewer_indexes(
     summary_rows: list[dict],
     kind: str = DEFAULT_CHALLENGER_KIND,
 ) -> None:
-    """Merge the entries of one challenger and region into the index files, replacing its previous entries."""
+    """Merge the entries of one challenger and region into the index files, replacing its previous entries.
+
+    The viewer menu lists native resolutions only: a ``*_1_degree`` entry whose native entry is in the same
+    ``datasets.json`` is left out, its stores staying readable as the column twin of the native entry.
+    """
     # Several challengers can be evaluated in parallel processes into the same directory.
     directory_descriptor = os.open(directory, os.O_RDONLY)
     try:
@@ -365,7 +374,8 @@ def update_viewer_indexes(
                 "manifest": f"./data/{dataset_slug}{PYRAMID_MANIFEST_SUFFIX}",
                 "columns": f"./data/{column_store_slug(dataset_slug)}{COLUMN_STORE_SUFFIX}",
             }
-            _write_index({"datasets": [entries[slug] for slug in sorted(entries)]}, datasets_path)
+            menu = [entries[slug] for slug in sorted(entries) if _is_listed_in_menu(slug, entries)]
+            _write_index({"datasets": menu}, datasets_path)
 
         insights_path = directory / INSIGHTS_FILENAME
         insights = _read_json(insights_path, {"datasets": {}, "regions": {}})

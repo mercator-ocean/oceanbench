@@ -39,8 +39,9 @@ DEFAULT_LONGITUDE_TILE_SIZE = 64
 # explicit ``columns`` entry of ``datasets.json``. GLORYS (1/4°) is not one: its one-degree product is another file.
 # GLORYS (1/12°) reads the store of that one-degree product, which held the same chunks as its own store in the
 # 0.7.0 viewer build.
+ONE_DEGREE_SUFFIX = "_1_degree"
 INTERPOLATED_ONE_DEGREE_COLUMN_TWINS = {
-    slug: f"{slug}_1_degree"
+    slug: f"{slug}{ONE_DEGREE_SUFFIX}"
     for slug in ("climatology", "glo12", "glo12_persistence", "glonet", "hclimrep", "langya", "wenhai", "xihe")
 }
 ONE_DEGREE_COLUMN_TWINS = INTERPOLATED_ONE_DEGREE_COLUMN_TWINS | {"glorys_twelfth_degree": "glorys_1_degree"}
