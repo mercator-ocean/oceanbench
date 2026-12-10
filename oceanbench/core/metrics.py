@@ -227,7 +227,8 @@ def _class4_compared_to_swot_observations(
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
     if score_table.empty:
         logging.getLogger(__name__).warning(
-            "SWOT sea level anomaly score table is empty for this challenger: no SWOT observation matched its forecasts."
+            "SWOT sea level anomaly score table is empty for this challenger: "
+            "no SWOT observation matched its forecasts."
         )
     return score_table.rename(index=_swot_score_label), sums
 

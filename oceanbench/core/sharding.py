@@ -39,8 +39,7 @@ from oceanbench.core import evaluate, lagrangian_trajectory, rmsd
 from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
-from oceanbench.core.lagrangian_support import LAGRANGIAN_ROW_LABEL, mean_weekly_lagrangian_deviations
-from oceanbench.core.lead_day_utils import lead_day_labels
+from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
 from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums, _swot_score_label
 from oceanbench.core.regions import RegionDoesNotOverlapError, RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
