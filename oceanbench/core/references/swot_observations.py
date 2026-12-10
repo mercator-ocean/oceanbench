@@ -244,6 +244,7 @@ def swot_observations(challenger_dataset: xarray.Dataset) -> xarray.Dataset:
         ),
     )
 
+
 def swot_observations_by_start(challenger_dataset: xarray.Dataset) -> Iterator[xarray.Dataset]:
     """
     The SWOT observations of each start date of ``challenger_dataset``, in increasing start date order, opened
@@ -262,7 +263,9 @@ def swot_observations_by_start(challenger_dataset: xarray.Dataset) -> Iterator[x
     for start_index in range(len(first_day_datetimes)):
         start_datetime = first_day_datetimes[[start_index]]
         start_day = pandas.Timestamp(start_datetime[0]).strftime("%Y-%m-%d")
-        last_day = (pandas.Timestamp(start_datetime[0]) + pandas.Timedelta(days=lead_days_count - 1)).strftime("%Y-%m-%d")
+        last_day = (pandas.Timestamp(start_datetime[0]) + pandas.Timedelta(days=lead_days_count - 1)).strftime(
+            "%Y-%m-%d"
+        )
         observation_days = numpy.array(generate_dates(start_day, last_day, 1), dtype="datetime64[D]")
         yield _selected_swot_observations_dataset(
             observation_days=observation_days,
