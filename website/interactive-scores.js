@@ -315,7 +315,7 @@ function standardNameHtml(standardName) {
 }
 
 function formatVariableHeader(variable, unit, standardName, metricKey, sensor) {
-  const displayName = `${titleCase(variable)}${sensorIconHtml(sensor)}`;
+  const displayName = `${titleCase(variable).replace("High Resolution", "High Resolution<br>")}${sensorIconHtml(sensor)}`;
   const metricLabel = metricKey.startsWith("rmsd") ? `RMSD (${unit})` : `(${unit})`;
   let header = `${displayName}<br><span class="metric-label">${metricLabel}</span>`;
   if (standardName && standardName !== "unknown") {
