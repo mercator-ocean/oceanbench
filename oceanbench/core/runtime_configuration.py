@@ -62,7 +62,7 @@ def _parse_boolean(name: str, text: str | None, default: bool) -> bool:
     raise ValueError(f"{name} must be one of {sorted(_TRUE_TEXTS | _FALSE_TEXTS)}, not {text!r}.")
 
 
-def _parse_integer(name: str, text: str | None, default: int | None, minimum: int | None = None) -> int | None:
+def parse_integer(name: str, text: str | None, default: int | None, minimum: int | None = None) -> int | None:
     if text is None or not text.strip():
         return default
     try:
@@ -81,7 +81,7 @@ def _environment_boolean(environment_variable: OceanbenchEnvironmentVariable, de
 def _environment_integer(
     environment_variable: OceanbenchEnvironmentVariable, default: int | None, minimum: int | None = None
 ) -> int | None:
-    return _parse_integer(environment_variable.value, os.environ.get(environment_variable.value), default, minimum)
+    return parse_integer(environment_variable.value, os.environ.get(environment_variable.value), default, minimum)
 
 
 def mixed_layer_depth_reuse_enabled() -> bool:

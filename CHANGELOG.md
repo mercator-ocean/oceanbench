@@ -31,6 +31,11 @@ and the affected reports are re-published (never silently overwritten).
 - A chunk from these stores that arrives damaged (`error during blosc decompression`) is read again up to two times. A chunk still damaged raises the same error as before.
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`.
 
+### Added
+
+- `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates when they are set. The scores file then lists the evaluated start dates in `selected_start_dates`. Unset, every start date is evaluated, as before.
+- The EDITO evaluation can split an evaluation into shards of start dates and merge them into the scores file one evaluation writes. The code, in `oceanbench.core.sharding`, is internal and used by the EDITO evaluation. It adds no public command or export.
+
 ## 0.7.0 - 2026-11-18
 
 **Scores:** unchanged vs 0.6.2. Incompatible change: the evaluation output changes from a report notebook to a scores file.
