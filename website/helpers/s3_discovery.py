@@ -9,9 +9,11 @@ import requests
 
 from helpers.published_regions import published_region_ids
 
-S3_BASE_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket"
-REPORTS_ROOT_PREFIX = "public/evaluation-reports"
-EVALUATION_INDEX_URL = f"{S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/index.json"
+# A branch deployment can read its scores from another prefix (or another server, for a local build) without
+# changing main, which keeps the production defaults below.
+_S3_BASE_URL = os.environ.get("OCEANBENCH_REPORTS_BASE_URL", "https://s3.waw3-1.cloudferro.com/oceanbench-bucket")
+REPORTS_ROOT_PREFIX = os.environ.get("OCEANBENCH_REPORTS_PREFIX", "public/evaluation-reports").strip("/")
+EVALUATION_INDEX_URL = f"{_S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/index.json"
 SCORES_FILE_SUFFIX = ".scores.json"
 DOWNLOADED_SCORES_DIRECTORY = "downloaded-scores"
 
@@ -62,8 +64,14 @@ def challengers_for_version(version: str) -> list[str]:
     return _evaluation_index().get("versions", {}).get(version, {}).get("challengers", [])
 
 
+# On a branch site that shows main's scores next to its own, where the scores of each challenger come from ("this
+# branch" or "from main"). Empty otherwise.
+def challenger_sources(version: str) -> dict[str, str]:
+    return _evaluation_index().get("versions", {}).get(version, {}).get("sources", {})
+
+
 def published_file_url(version: str, file_name: str) -> str:
-    return f"{S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/{version}/{file_name}"
+    return f"{_S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/{version}/{file_name}"
 
 
 def _published_file_exists(version: str, file_name: str) -> bool:

@@ -4,7 +4,6 @@
 
 import argparse
 import json
-import logging
 import sys
 import traceback
 from concurrent.futures import ProcessPoolExecutor, as_completed
@@ -12,6 +11,7 @@ from dataclasses import dataclass
 from urllib.request import Request, urlopen
 
 from oceanbench.core.local_stage import cleanup_local_stage_directory
+from oceanbench.core.mixed_layer_depth_progress import print_mixed_layer_depth_progress
 from oceanbench.core.regions import RegionLike, get_pre_defined_region_names, load_region_file
 from oceanbench.core.runtime_configuration import (
     STAGE_ALL_KEY,
@@ -79,16 +79,6 @@ def _evaluate_one(
     except Exception as exception:
         traceback.print_exc()
         return EvaluationResult(challenger=challenger, error=f"{type(exception).__name__}: {exception}")
-
-
-def _print_mixed_layer_depth_progress() -> None:
-    named_logger = logging.getLogger("oceanbench.core.mixed_layer_depth_cache")
-    if not named_logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("[%(asctime)s] %(name)s: %(message)s", "%H:%M:%S"))
-        named_logger.addHandler(handler)
-        named_logger.setLevel(logging.INFO)
-        named_logger.propagate = False
 
 
 def _resolve_challengers(args: argparse.Namespace) -> list[str]:
@@ -324,7 +314,7 @@ def main():
         sys.exit(1)
 
     if args.command == "evaluate":
-        _print_mixed_layer_depth_progress()
+        print_mixed_layer_depth_progress()
         if args.all_challengers and args.challengers:
             evaluate_parser.error("--all-challengers cannot be used with positional challenger arguments")
         sys.exit(_run_evaluate(args))

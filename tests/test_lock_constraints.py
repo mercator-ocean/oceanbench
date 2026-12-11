@@ -25,3 +25,11 @@ def test_every_locked_package_is_pinned_to_its_locked_version_with_its_markers()
     assert {f"{package['name']}=={package['version']}" for package in packages} == pins
     assert "xarray==2025.1.2" in pins and "zarr==2.18.4" in pins
     assert any(line.startswith("colorama==") and " ; " in line for line in lines)
+
+
+def test_the_edito_job_and_the_ci_samples_use_the_same_python():
+    def python_pin(path: Path) -> str:
+        return next(line.strip() for line in path.read_text().splitlines() if line.strip().startswith("- python"))
+
+    assert python_pin(ROOT / "edito/process/environment.yaml") == "- python==3.13.2"
+    assert python_pin(ROOT / "conda_environment_test.yaml") == "- python==3.13.2"
