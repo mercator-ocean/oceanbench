@@ -65,7 +65,7 @@ They can be exported as CSV, Parquet or Zarr with the Export buttons, opened in 
 
 - [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) (2024)
 - [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024) (2024)
-- Argo profiles and surface drifters ([in situ](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and along-track altimetry ([satellite](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062))
+- Argo profiles and surface drifters ([temperature and salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_TSASSIM_DISCRETE_NRT_013_047), [currents](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UVASSIM_DISCRETE_NRT_013_054)) and along-track altimetry ([satellite](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062))
 
 ### 11. Which metrics are computed?
 

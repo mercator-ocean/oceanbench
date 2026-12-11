@@ -96,8 +96,38 @@ def test_observations_stage_path_uses_overlap_safe_version() -> None:
         observations._observations_stage_path(
             pandas.to_datetime(["2024-12-25", "2024-01-03"]), "2024-01-03", "2025-01-03", 10
         ).name
-        == "observations-v5-20240103-20250103-10d-2starts-4fb144071950.zarr"
+        == "observations-v6-20240103-20250103-10d-2starts-4fb144071950.zarr"
     )
+
+
+def test_observations_stage_of_an_earlier_version_is_not_reused(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(
+        runtime_configuration,
+        "_runtime_configuration",
+        runtime_configuration.RuntimeConfiguration(stage_directory=str(tmp_path / "stage")),
+    )
+    challenger_dataset = xarray.Dataset(
+        coords={
+            Dimension.FIRST_DAY_DATETIME.key(): numpy.array(["2024-01-03"], dtype="datetime64[ns]"),
+            Dimension.LEAD_DAY_INDEX.key(): numpy.arange(10),
+        }
+    )
+    temperature_key = Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()
+    earlier_source = _observation_source()
+    earlier_source[temperature_key] = earlier_source[temperature_key] + 100.0
+    with monkeypatch.context() as earlier_version:
+        earlier_version.setattr(observations, "OBSERVATIONS_STAGE_VERSION", "v5")
+        earlier_version.setattr(observations, "open_remote_multizarr", lambda *_args, **_kwargs: earlier_source)
+        observations.observations(challenger_dataset)
+    monkeypatch.setattr(observations, "open_remote_multizarr", lambda *_args, **_kwargs: _observation_source())
+
+    selected = observations.observations(challenger_dataset)
+
+    assert selected[temperature_key].values.tolist() == [1.0, 2.0, 3.0]
+    assert sorted(path.name.split("-")[1] for path in (tmp_path / "stage").glob("observations-*.zarr")) == [
+        "v5",
+        "v6",
+    ]
 
 
 def test_staged_observations_match_the_start_dates_of_each_challenger(tmp_path, monkeypatch) -> None:
