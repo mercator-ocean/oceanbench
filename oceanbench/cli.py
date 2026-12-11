@@ -81,14 +81,16 @@ def _evaluate_one(
         return EvaluationResult(challenger=challenger, error=f"{type(exception).__name__}: {exception}")
 
 
-def _print_mixed_layer_depth_progress() -> None:
-    named_logger = logging.getLogger("oceanbench.core.mixed_layer_depth_cache")
-    if not named_logger.handlers:
-        handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("[%(asctime)s] %(name)s: %(message)s", "%H:%M:%S"))
-        named_logger.addHandler(handler)
-        named_logger.setLevel(logging.INFO)
-        named_logger.propagate = False
+def print_mixed_layer_depth_progress() -> None:
+    """Show the progress of the mixed layer depth store and cache on the console. Internal, used by edito/process."""
+    for name in ("oceanbench.core.mixed_layer_depth_store", "oceanbench.core.mixed_layer_depth_cache"):
+        named_logger = logging.getLogger(name)
+        if not named_logger.handlers:
+            handler = logging.StreamHandler()
+            handler.setFormatter(logging.Formatter("[%(asctime)s] %(name)s: %(message)s", "%H:%M:%S"))
+            named_logger.addHandler(handler)
+            named_logger.setLevel(logging.INFO)
+            named_logger.propagate = False
 
 
 def _resolve_challengers(args: argparse.Namespace) -> list[str]:
@@ -324,7 +326,7 @@ def main():
         sys.exit(1)
 
     if args.command == "evaluate":
-        _print_mixed_layer_depth_progress()
+        print_mixed_layer_depth_progress()
         if args.all_challengers and args.challengers:
             evaluate_parser.error("--all-challengers cannot be used with positional challenger arguments")
         sys.exit(_run_evaluate(args))

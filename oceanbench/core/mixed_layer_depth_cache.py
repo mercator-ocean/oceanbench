@@ -30,12 +30,17 @@ import dask.array
 import numpy
 import xarray
 
-from oceanbench.core import runtime_configuration
+from oceanbench.core import mixed_layer_depth_store, runtime_configuration
 from oceanbench.core.dataset_utils import Dimension, Variable
 
 MEMORY_FILE_SYSTEMS = {"tmpfs", "ramfs", "shm"}
 
 logger = logging.getLogger(__name__)
+
+
+def _log_store_use(hits: int, misses: int, why: str = "") -> None:
+    level = logging.WARNING if why else logging.INFO
+    logger.log(level, "MLD STORE: %d hits, %d misses%s", hits, misses, f" ({why})" if why else "")
 
 
 def _reuse_enabled() -> bool:
@@ -110,17 +115,35 @@ def _valid_date_indices(mld_variable: xarray.DataArray) -> tuple[list[tuple[int,
     return first_fields, date_numbers
 
 
+def _valid_date_names(mld_variable: xarray.DataArray, first_fields: list[tuple[int, int]]) -> list[str]:
+    first_days = mld_variable[Dimension.FIRST_DAY_DATETIME.key()].values.astype("datetime64[D]")
+    return [str(first_days[start_index] + numpy.timedelta64(lead_day, "D")) for start_index, lead_day in first_fields]
+
+
+def _field_template(
+    mld_variable: xarray.DataArray, other_dimensions: list[str], start_dimension: str, lead_dimension: str
+) -> xarray.DataArray:
+    field = mld_variable.isel({start_dimension: 0, lead_dimension: 0}).transpose(*other_dimensions)
+    return xarray.DataArray(
+        dask.array.zeros(field.shape, dtype=field.dtype, chunks=-1),
+        dims=other_dimensions,
+        coords={dimension: field[dimension].values for dimension in other_dimensions if dimension in field.coords},
+    )
+
+
 class MixedLayerDepthCache:
     """
     The mixed layer depths of one evaluation, keyed by (kind, region, reference) and stored in a spill directory
     created on first use. Only lazy arrays read from that directory are kept, never the input datasets.
     """
 
-    def __init__(self):
+    def __init__(self, store_write: bool = False):
         self._directory: str | None = None
         self._directory_resolved = False
         self._entries: dict[tuple, xarray.Dataset] = {}
         self._counter = 0
+        self._store_write = store_write
+        self._store_disabled = False
 
     def spill_directory(self) -> str | None:
         """The spill directory, created on first call, or None on a memory file system."""
@@ -146,9 +169,17 @@ class MixedLayerDepthCache:
         self._directory = None
         self._directory_resolved = False
 
+    def has(self, kind: str, key: tuple) -> bool:
+        return (kind,) + key in self._entries
+
     def _new_store_path(self, name: str) -> str:
         self._counter += 1
         return os.path.join(self.spill_directory(), f"{self._counter:03d}-{name}.zarr")
+
+    def store_directory(self, prefix: str) -> str:
+        directory = os.path.join(self.spill_directory(), "store", prefix)
+        os.makedirs(directory, exist_ok=True)
+        return directory
 
     def _spillable(self, mld_dataset: xarray.Dataset) -> bool:
         if not isinstance(mld_dataset, xarray.Dataset):
@@ -174,12 +205,68 @@ class MixedLayerDepthCache:
         logger.info("challenger mixed layer depth computed and written in %.1f s", perf_counter() - start)
         return stored
 
+    def _read_from_store(
+        self,
+        reference_name: str,
+        reference_dataset: xarray.Dataset,
+        template: xarray.DataArray,
+        dates: list[str],
+        computed_by_date: list[dask.array.Array],
+    ) -> tuple[str, numpy.ndarray | None, dict[str, str], dict[str, dask.array.Array]]:
+        start = perf_counter()
+        computed_of = dict(zip(dates, computed_by_date))
+        try:
+            depth_levels = mixed_layer_depth_store.levels(reference_dataset)
+            prefix = mixed_layer_depth_store.entry_prefix(reference_name, template, depth_levels)
+            store_entries = {date: mixed_layer_depth_store.entry_key(prefix, date) for date in dates}
+        except Exception as error:  # the store only saves time: any failure computes every date
+            logger.warning("store unusable (%s: %s), computing all %d dates", type(error).__name__, error, len(dates))
+            _log_store_use(0, len(dates), "store unusable")
+            return "", None, {}, {}
+        logger.info("store %s/%s", mixed_layer_depth_store.store_url(), prefix)
+        try:
+            local_paths = mixed_layer_depth_store.fetch(store_entries, self.store_directory(prefix), template)
+            from_store = {
+                date: _read_back(local_path, computed_of[date], component=mixed_layer_depth_store.VARIABLE)
+                for date, local_path in local_paths.items()
+            }
+        except Exception as error:  # the store only saves time: any failure computes every date
+            logger.warning("store unreadable (%s: %s), computing all %d dates", type(error).__name__, error, len(dates))
+            _log_store_use(0, len(dates), "store unreadable")
+            return prefix, depth_levels, store_entries, {}
+        for date in list(from_store)[: mixed_layer_depth_store.verify_count()]:
+            stored_values, computed_values = dask.compute(from_store[date], computed_of[date])
+            if not numpy.array_equal(stored_values, computed_values, equal_nan=True):
+                logger.warning(
+                    "STORE MISMATCH: stored mixed layer depth of %s differs from the recomputed one; the store is"
+                    " turned off for this job and all %d dates are computed",
+                    date,
+                    len(dates),
+                )
+                self._store_disabled = True
+                _log_store_use(0, len(dates), "store mismatch")
+                return prefix, depth_levels, store_entries, {}
+            logger.info("recompute check %s: identical", date)
+        logger.info("%d of %d dates from the store in %.1f s", len(from_store), len(dates), perf_counter() - start)
+        _log_store_use(len(from_store), len(dates) - len(from_store))
+        return prefix, depth_levels, store_entries, from_store
+
+    def _upload(self, prefix: str, fields: dict, depth_levels: numpy.ndarray) -> None:
+        start = perf_counter()
+        try:
+            mixed_layer_depth_store.upload(fields, depth_levels, self.store_directory(prefix))
+        except Exception as error:  # the store only saves time: the scores do not depend on the upload
+            logger.warning("store upload failed (%s: %s), scores unchanged", type(error).__name__, error)
+            return
+        logger.info("wrote %d dates in %.1f s", len(fields), perf_counter() - start)
+
     def reference_mixed_layer_depth(
         self, key: tuple, reference_dataset: xarray.Dataset, compute: Callable[[xarray.Dataset], xarray.Dataset]
     ) -> xarray.Dataset:
         """
         The reference mixed layer depth, with each valid date computed and written once (a valid date shared by two
-        start dates is computed for the first one), then read back with the chunks of the computed fields.
+        start dates is computed for the first one), then read back with the chunks of the computed fields. Dates
+        found in the reference store are read from their verified local copy.
         """
         entry = self._entries.get(("reference",) + key)
         if entry is not None:
@@ -188,12 +275,12 @@ class MixedLayerDepthCache:
         mld_dataset = compute(reference_dataset)
         if not self._spillable(mld_dataset):
             reason = _why_not_spillable(mld_dataset)
-            logger.info("reference mixed layer depth not spillable (%s): reuse off", reason)
+            logger.info("reference mixed layer depth not spillable (%s): store and reuse off", reason)
             return mld_dataset
         variable = _mld_variable(mld_dataset)
         start_dimension, lead_dimension = Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()
         if start_dimension not in variable.dims or lead_dimension not in variable.dims:
-            logger.info("reference mixed layer depth has dimensions %s: reuse off", variable.dims)
+            logger.info("reference mixed layer depth has dimensions %s: store and reuse off", variable.dims)
             return mld_dataset
         other_dimensions = [
             dimension for dimension in variable.dims if dimension not in (start_dimension, lead_dimension)
@@ -207,8 +294,29 @@ class MixedLayerDepthCache:
         first_fields, date_numbers = _valid_date_indices(variable)
         start = perf_counter()
         computed_by_date = [ordered[start_index, lead_day] for start_index, lead_day in first_fields]
-        written = _write_and_read_back(dask.array.stack(computed_by_date), self._new_store_path("reference-by-date"))
-        stored_by_date = [written[index] for index in range(len(computed_by_date))]
+        dates = _valid_date_names(variable, first_fields)
+        template = _field_template(variable, other_dimensions, start_dimension, lead_dimension)
+        prefix, depth_levels, store_entries, from_store = (
+            self._read_from_store(str(key[-1]), reference_dataset, template, dates, computed_by_date)
+            if mixed_layer_depth_store.store_url() and not self._store_disabled
+            else ("", None, {}, {})
+        )
+        computed_dates = [date for date in dates if date not in from_store]
+        by_date = dict(from_store)
+        if computed_dates:
+            computed_of = dict(zip(dates, computed_by_date))
+            written = _write_and_read_back(
+                dask.array.stack([computed_of[date] for date in computed_dates]),
+                self._new_store_path("reference-by-date"),
+            )
+            by_date.update({date: written[index] for index, date in enumerate(computed_dates)})
+        if store_entries and self._store_write and not self._store_disabled and computed_dates:
+            self._upload(
+                prefix,
+                {date: (store_entries[date], template.copy(data=by_date[date])) for date in computed_dates},
+                depth_levels,
+            )
+        stored_by_date = [by_date[date] for date in dates]
         fields = dask.array.stack(
             [
                 dask.array.stack(
@@ -229,9 +337,10 @@ class MixedLayerDepthCache:
         stored = _with_mld_data(mld_dataset, data)
         self._entries[("reference",) + key] = stored
         logger.info(
-            "reference mixed layer depth: %d valid dates for %d fields, done in %.1f s",
+            "reference mixed layer depth: %d valid dates for %d fields, %d from the store, done in %.1f s",
             len(first_fields),
             date_numbers.size,
+            len(from_store),
             perf_counter() - start,
         )
         return stored
@@ -241,12 +350,12 @@ _active_cache: ContextVar[MixedLayerDepthCache | None] = ContextVar("mixed_layer
 
 
 @contextmanager
-def evaluation_cache() -> Iterator[MixedLayerDepthCache | None]:
+def evaluation_cache(store_write: bool = False) -> Iterator[MixedLayerDepthCache | None]:
     """
     Reuse the mixed layer depths inside this block (one evaluation), and delete them when it ends. Yields None when
-    the reuse is turned off.
+    the reuse is turned off. ``store_write=True`` uploads the reference dates computed here to the store, to build it.
     """
-    cache = MixedLayerDepthCache() if _reuse_enabled() else None
+    cache = MixedLayerDepthCache(store_write) if _reuse_enabled() else None
     token = _active_cache.set(cache)
     try:
         yield cache
