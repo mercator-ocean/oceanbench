@@ -62,8 +62,49 @@ def test_reports_missing_rows_and_header_changes() -> None:
     scores = copy.deepcopy(REFERENCE_SCORES)
     removed_row = scores["rows"].pop()
     scores["lead_days_count"] = 5
+    scores["captured_drawn_start_dates"] = scores["captured_drawn_start_dates"][1:]
 
     differences = compare_scores.scores_differences(REFERENCE_SCORES, scores)
 
     assert differences[0].startswith("lead_days_count:")
-    assert differences[1] == f"missing row {tuple(removed_row[field] for field in compare_scores.ROW_KEY_FIELDS)}"
+    assert differences[1].startswith("captured_drawn_start_dates:")
+    assert differences[2] == f"missing row {tuple(removed_row[field] for field in compare_scores.ROW_KEY_FIELDS)}"
+
+
+def _captured_drawn(captured: float, count: int = 10) -> dict:
+    return {
+        "count": count,
+        "observed_variance": 0.5,
+        "bias": 0.1,
+        "captured": captured,
+        "drawn": 0.9,
+    }
+
+
+def test_tolerates_float_noise_in_the_captured_drawn_field_but_not_a_change() -> None:
+    reference = _scores_with_first_row(captured_drawn=_captured_drawn(0.8))
+    noisy = _scores_with_first_row(captured_drawn=_captured_drawn(0.8 + 1e-12))
+    changed = _scores_with_first_row(captured_drawn=_captured_drawn(0.81))
+    other_count = _scores_with_first_row(captured_drawn=_captured_drawn(0.8, count=11))
+    missing = _scores_with_first_row()
+
+    assert compare_scores.scores_differences(reference, noisy) == []
+    assert compare_scores.scores_differences(reference, changed) != []
+    assert compare_scores.scores_differences(reference, other_count) != []
+    assert compare_scores.scores_differences(reference, missing) != []
+
+
+def test_tolerates_a_change_in_the_last_kept_digit_of_the_per_start_sums_only() -> None:
+    def with_per_start(error_square_sum: float) -> dict:
+        return _scores_with_first_row(
+            captured_drawn=_captured_drawn(0.8) | {"per_start": {"count": [10], "error_square_sum": [error_square_sum]}}
+        )
+
+    reference = with_per_start(123456.0)
+
+    assert compare_scores.scores_differences(reference, with_per_start(123457.0)) == []
+    assert compare_scores.scores_differences(reference, with_per_start(123470.0)) != []
+    assert (
+        compare_scores.scores_differences(_scores_with_first_row(value=1.0), _scores_with_first_row(value=1.00001))
+        != []
+    )

@@ -40,6 +40,10 @@ Class IV scores the same observations for every challenger, whatever its grid. A
 
 `Observations` gives the number of these observations at the first lead day, and `Missing` how many of them the challenger has no value for; those are left out of the RMSD.
 
+### Taylor diagram
+
+The RMSD alone does not tell a forecast that follows the observed anomalies from one that draws less of them. For each Class IV variable, depth bin and lead day, the forecast and observed anomalies to the monthly GLORYS climatology are centred on their overall mean. **Captured** is their covariance over the observed variance, and **drawn** the forecast variance over the observed variance, so that RMSD² = bias² + observed variance × (1 + drawn − 2 × captured). The observations are taken as they are, without removing their own error. Their correlation is captured ∕ √drawn and their standard deviation ratio √drawn. The [Taylor diagram page](../taylor-diagram/index.qmd) places the challengers by these two (Taylor, 2001), next to GLO12 persistence. They are not used to rank the challengers.
+
 ## Comparison to reanalysis {#evaluation-methods-reanalysis}
 
 ### Root Mean Square Deviation (RMSD) of variables compared to GLORYS reanalysis

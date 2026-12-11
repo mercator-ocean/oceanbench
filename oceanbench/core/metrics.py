@@ -5,10 +5,12 @@
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
+from typing import NamedTuple
 
 import pandas
 import xarray
 
+from oceanbench.core.anomaly_statistics import point_climatology_reader
 from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
 from oceanbench.core.dataset_utils import Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
@@ -20,6 +22,7 @@ from oceanbench.core.lagrangian_trajectory import (
 )
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.ocean_mask import ocean_mask
+from oceanbench.core.references.climatology import glorys_monthly_climatology_dataset
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
 from oceanbench.core.references.observations import (
@@ -87,6 +90,7 @@ class Class4StartSums:
     sums: pandas.DataFrame
     overlaps_region: bool
     region_overlap_error: str | None
+    anomaly_statistics: dict[str, pandas.DataFrame] | None = None
 
 
 class _StartObservationsInRegion:
@@ -111,34 +115,47 @@ class _StartObservationsInRegion:
             raise self.overlap_error
 
 
+class _Class4Results(NamedTuple):
+    table: pandas.DataFrame
+    start_sums: Class4StartSums | None
+    anomaly_statistics: dict[str, pandas.DataFrame] | None
+
+
 def _class4_by_start_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike,
     keep_sums: bool,
     last_start_date: date | None,
-) -> tuple[pandas.DataFrame, Class4StartSums | None]:
+    point_climatology: Callable | None,
+) -> _Class4Results:
     try:
         start_observations = _StartObservationsInRegion(
             observations_by_start(challenger_dataset, last_start_date), region
         )
     except ObservationDataUnavailableError as error:
-        return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
-    table, sums = class4_rmsd_and_sums_by_start(
+        return _Class4Results(pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None, None)
+    results = class4_rmsd_and_sums_by_start(
         challenger_dataset=challenger_dataset,
         start_reference_datasets=start_observations,
         ocean_mask=ocean_mask(),
         variables=_CLASS4_VARIABLES,
         keep_sums=keep_sums,
+        point_climatology=point_climatology,
     )
     if not keep_sums:
         start_observations.raise_if_none_overlaps()
-        return table, None
-    return table, Class4StartSums(
-        sums=sums,
-        overlaps_region=start_observations.overlaps,
-        region_overlap_error=(
-            None if start_observations.overlap_error is None else str(start_observations.overlap_error)
+        return _Class4Results(results.table, None, results.anomaly_statistics)
+    return _Class4Results(
+        results.table,
+        Class4StartSums(
+            sums=results.sums,
+            overlaps_region=start_observations.overlaps,
+            region_overlap_error=(
+                None if start_observations.overlap_error is None else str(start_observations.overlap_error)
+            ),
+            anomaly_statistics=results.anomaly_statistics,
         ),
+        results.anomaly_statistics,
     )
 
 
@@ -147,24 +164,43 @@ def _class4_compared_to_observations(
     region: RegionLike,
     keep_sums: bool,
     last_start_date: date | None = None,
-) -> tuple[pandas.DataFrame, Class4StartSums | None]:
+    point_climatology: Callable | None = None,
+) -> _Class4Results:
     regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     if has_increasing_start_dates(regional_challenger_dataset):
         return _class4_by_start_compared_to_observations(
-            regional_challenger_dataset, region, keep_sums, last_start_date
+            regional_challenger_dataset, region, keep_sums, last_start_date, point_climatology
         )
     try:
         observation_dataset = subset_dataset_to_region(observations(regional_challenger_dataset), region)
     except ObservationDataUnavailableError as error:
-        return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
-    table, sums = class4_rmsd_and_sums(
+        return _Class4Results(pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None, None)
+    results = class4_rmsd_and_sums(
         challenger_dataset=regional_challenger_dataset,
         reference_dataset=observation_dataset,
         ocean_mask=ocean_mask(),
         variables=_CLASS4_VARIABLES,
         keep_sums=keep_sums,
+        point_climatology=point_climatology,
     )
-    return table, (Class4StartSums(sums=sums, overlaps_region=True, region_overlap_error=None) if keep_sums else None)
+    return _Class4Results(
+        results.table,
+        (
+            Class4StartSums(
+                sums=results.sums,
+                overlaps_region=True,
+                region_overlap_error=None,
+                anomaly_statistics=results.anomaly_statistics,
+            )
+            if keep_sums
+            else None
+        ),
+        results.anomaly_statistics,
+    )
+
+
+def _point_climatology() -> Callable:
+    return point_climatology_reader(glorys_monthly_climatology_dataset())
 
 
 def class4_rmsd_and_sums_compared_to_observations(
@@ -174,14 +210,31 @@ def class4_rmsd_and_sums_compared_to_observations(
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
     # When the challenger holds a part of the start dates, last_start_date is the last start date of the whole
     # evaluation, so each start date keeps the observations it has in the whole evaluation.
-    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
+    results = _class4_compared_to_observations(
+        challenger_dataset,
+        region,
+        keep_sums=True,
+        last_start_date=last_start_date,
+        point_climatology=_point_climatology(),
+    )
+    return results.table, results.start_sums
+
+
+def class4_rmsd_and_anomaly_statistics_compared_to_observations(
+    challenger_dataset: xarray.Dataset,
+    region: RegionLike = GLOBAL_REGION_NAME,
+) -> tuple[pandas.DataFrame, dict[str, pandas.DataFrame] | None]:
+    results = _class4_compared_to_observations(
+        challenger_dataset, region, keep_sums=False, point_climatology=_point_climatology()
+    )
+    return results.table, results.anomaly_statistics
 
 
 def rmsd_of_variables_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0]
+    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=False).table
 
 
 def rmsd_of_variables_compared_to_glorys_reanalysis(

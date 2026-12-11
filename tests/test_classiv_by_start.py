@@ -11,10 +11,9 @@ from tests import synthetic_class4
 
 
 def _rmsd_by_start(challenger, start_reference_datasets, ocean_mask, variables):
-    table, _ = class4_rmsd_and_sums_by_start(
+    return class4_rmsd_and_sums_by_start(
         challenger, start_reference_datasets, ocean_mask, variables, keep_sums=False
-    )
-    return table
+    ).table
 
 
 def _observations_by_start(observations):
@@ -32,7 +31,7 @@ def test_class4_rmsd_by_start_is_the_class4_rmsd_of_all_starts() -> None:
     by_start = _observations_by_start(observations)
     every_start = xarray_concat(by_start)
 
-    expected, _ = class4_rmsd_and_sums(challenger, every_start, mask, synthetic_class4.VARIABLES, keep_sums=False)
+    expected = class4_rmsd_and_sums(challenger, every_start, mask, synthetic_class4.VARIABLES, keep_sums=False).table
     actual = _rmsd_by_start(challenger, iter(by_start), mask, synthetic_class4.VARIABLES)
 
     # Summed by start date: the same up to the rounding of the sums.

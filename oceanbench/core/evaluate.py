@@ -202,6 +202,7 @@ class MetricResults:
     gridded_start_scores: dict
     class4_sums: core_metrics.Class4StartSums | None
     lagrangian_start_deviations: dict
+    class4_anomaly_statistics: dict[str, pandas.DataFrame] | None = None
 
 
 def _metric_result(
@@ -217,6 +218,8 @@ def _metric_result(
         return core_metrics.class4_rmsd_and_sums_compared_to_observations(
             challenger_dataset, region, last_start_date=class4_last_start_date
         )
+    if metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
+        return core_metrics.class4_rmsd_and_anomaly_statistics_compared_to_observations(challenger_dataset, region)
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
         return core_metrics.gridded_metric_with_start_scores(metric_function_name, challenger_dataset, region)
     if keep_lagrangian_start_deviations and metric_function_name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
@@ -280,6 +283,8 @@ def evaluate_metrics(
             lagrangian_seeding_mask,
             class4_last_start_date,
         )
+    class4_kept = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1]
+    class4_sums = class4_kept if keep_start_scores else None
     return MetricResults(
         tables={name: table for name, (table, _) in results.items()},
         gridded_start_scores={
@@ -287,12 +292,15 @@ def evaluate_metrics(
             for name, (_, kept) in results.items()
             if name in GRIDDED_METRIC_FUNCTION_NAMES and kept is not None
         },
-        class4_sums=results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1],
+        class4_sums=class4_sums,
         lagrangian_start_deviations={
             name: kept
             for name, (_, kept) in results.items()
             if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
         },
+        class4_anomaly_statistics=(
+            (None if class4_sums is None else class4_sums.anomaly_statistics) if keep_start_scores else class4_kept
+        ),
     )
 
 
@@ -341,7 +349,14 @@ def _evaluate_challenger(
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
     output_file_name = scores_file_name(challenger_name, region)
     document = scores_document(
-        challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings, selection
+        challenger_name,
+        challenger_python_code,
+        challenger_dataset,
+        region,
+        results.tables,
+        timings,
+        results.class4_anomaly_statistics,
+        selection=selection,
     )
     output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
     if output_bucket:

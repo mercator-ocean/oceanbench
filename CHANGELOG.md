@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
+**Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the scores of the sample score files are unchanged.
 
 ### Changed
 
@@ -38,6 +38,8 @@ and the affected reports are re-published (never silently overwritten).
 - The EDITO evaluation can split an evaluation into shards of start dates and merge them into the scores file one evaluation writes. The code, in `oceanbench.core.sharding`, is internal and used by the EDITO evaluation. It adds no public command or export.
 - `OCEANBENCH_MIXED_LAYER_DEPTH_STORE` (`s3://bucket/prefix`) reads the reference mixed layer depth fields from a store built ahead of time instead of computing them. A field stored with another `gsw` version or mixed layer depth code is computed as before. `OCEANBENCH_MIXED_LAYER_DEPTH_STORE_VERIFY=N` recomputes the first N fields read and turns the store off for the run if one differs.
 - The Evaluate on EDITO workflow (`evaluate-on-edito.yml`, run by hand from the Actions tab) evaluates the challengers of a branch on EDITO in shards of start dates and publishes their scores on a website of that branch (`https://oceanbench-<branch>.lab.dive.edito.eu`). Its inputs are `challenger` (a file name of `challenger_datasets/`, several separated by commas, or `all`), `scope` (full year or quick test), `region`, `action` (`launch`, `watch`, `report`, `resume` or `cleanup`), `run`, `main_scores` and `job_prefix`. `edito/process/README.md` describes it.
+- Each Class IV row of the scores file has a `captured_drawn` field, computed from the Class IV match-ups and the monthly GLORYS climatology read at the observations, in the same pass as the Class IV RMSD. With the forecast and observed anomalies to that climatology, centred on their overall mean, `captured` is their covariance over the observed variance and `drawn` the forecast variance over the observed variance. The field also holds `count`, `observed_variance`, `bias`, the `error_bars` of a bootstrap over the start dates and the `per_start` sums, and the scores file lists their start dates in `captured_drawn_start_dates`. The ranking stays on the RMSD. Score files without these fields still load.
+- A "Taylor diagram" website page places the challengers by correlation and standard deviation ratio for one variable, depth and lead day, next to GLO12 persistence.
 
 ## 0.7.0 - 2026-11-18
 
