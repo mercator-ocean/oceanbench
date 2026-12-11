@@ -69,6 +69,8 @@ website:
         menu:
           - href: evaluation-methods/index.qmd
             text: Evaluation methods
+          - href: taylor-diagram/index.qmd
+            text: Taylor diagram
           - href: documentation/index.qmd
             text: Technical documentation
           - faq/index.qmd
