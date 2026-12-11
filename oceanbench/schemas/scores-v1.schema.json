@@ -100,6 +100,14 @@
       "items": {
         "$ref": "#/$defs/row"
       }
+    },
+    "captured_drawn_start_dates": {
+      "description": "The start dates, in order, of the per_start error sums of the captured_drawn fields.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      }
     }
   },
   "$defs": {
@@ -175,6 +183,163 @@
             "integer",
             "null"
           ]
+        },
+        "captured_drawn": {
+          "$ref": "#/$defs/captured_drawn"
+        }
+      }
+    },
+    "captured_drawn": {
+      "description": "Class IV rows only. Anomalies against the monthly GLORYS climatology at the observations, centred on their mean over all starts. Captured is the covariance of the forecast and observed anomalies over the observed variance, drawn the forecast variance over the observed variance, the forecast smoothed by a Gaussian of standard deviation smoothing_widths_km (0: not smoothed). count, observed_variance and bias (forecast minus observed mean) are those of the unsmoothed forecast. error_bars and per_start are those of the unsmoothed forecast, from a bootstrap over the start dates (blocks of consecutive start dates drawn with replacement, see oceanbench.core.start_date_bootstrap): map_covariance is the covariance [across-across, across-up, up-up] of the redrawn points of the Taylor diagram (captured across, square root of drawn minus captured squared up), captured, drawn and rmsd their 95 % intervals. per_start holds, for each start date of captured_drawn_start_dates, the number of observations and the sums of the observed anomaly y, of y squared, of the forecast error d (forecast minus observed anomaly) and of d squared, to six significant digits, so that two challengers can be compared on the same redrawn start dates.",
+      "type": "object",
+      "required": [
+        "count",
+        "observed_variance",
+        "bias",
+        "smoothing_widths_km",
+        "captured",
+        "drawn"
+      ],
+      "properties": {
+        "count": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "observed_variance": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "bias": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "smoothing_widths_km": {
+          "type": "array",
+          "items": {
+            "type": "number",
+            "minimum": 0
+          },
+          "minItems": 1
+        },
+        "captured": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "drawn": {
+          "type": "array",
+          "items": {
+            "type": [
+              "number",
+              "null"
+            ]
+          }
+        },
+        "error_bars": {
+          "type": "object",
+          "required": [
+            "map_covariance",
+            "captured",
+            "drawn",
+            "rmsd"
+          ],
+          "properties": {
+            "map_covariance": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "captured": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "drawn": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "minItems": 2,
+              "maxItems": 2
+            },
+            "rmsd": {
+              "type": "array",
+              "items": {
+                "type": [
+                  "number",
+                  "null"
+                ]
+              },
+              "minItems": 2,
+              "maxItems": 2
+            }
+          }
+        },
+        "per_start": {
+          "type": "object",
+          "required": [
+            "count",
+            "observed_sum",
+            "observed_square_sum",
+            "error_sum",
+            "error_square_sum"
+          ],
+          "properties": {
+            "count": {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0
+              }
+            },
+            "observed_sum": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "observed_square_sum": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "error_sum": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "error_square_sum": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          }
         }
       }
     }

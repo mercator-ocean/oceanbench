@@ -35,6 +35,7 @@ from oceanbench.core.start_date_selection import (
     start_date_selection,
 )
 from oceanbench.core.scores import (
+    CLASS4_ANOMALY_STATISTICS_STEP,
     CLASS4_METRIC_FUNCTION_NAME,
     GRIDDED_METRIC_FUNCTION_NAMES,
     LAGRANGIAN_METRIC_FUNCTION_NAMES,
@@ -212,6 +213,7 @@ class MetricResults:
     gridded_start_scores: dict
     class4_sums: core_metrics.Class4StartSums | None
     lagrangian_start_deviations: dict
+    class4_anomaly_statistics: dict[str, pandas.DataFrame] | None = None
 
 
 def _metric_result(
@@ -287,7 +289,9 @@ def evaluate_metrics(
     step. ``keep_start_scores`` keeps the gridded scores and the Class IV sums of each start date,
     ``keep_lagrangian_start_deviations`` the Lagrangian deviations of each start date, the particles seeded on
     ``lagrangian_seeding_mask`` when given; with ``keep_start_scores``, the Class IV observations stop after the
-    forecast of ``class4_last_start_date`` when given (the last start date of the whole evaluation).
+    forecast of ``class4_last_start_date`` when given (the last start date of the whole evaluation). The per start
+    sums of the Class IV anomalies, from which the captured and drawn shares are computed, follow the metrics as one
+    more step when the Class IV scores could be computed.
     """
     with mixed_layer_depth_cache.evaluation_cache():
         results = _metric_results(
@@ -299,6 +303,18 @@ def evaluate_metrics(
             lagrangian_seeding_mask,
             class4_last_start_date,
         )
+    class4_table = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[0]
+    anomaly_statistics = (
+        timed_step(
+            timings,
+            CLASS4_ANOMALY_STATISTICS_STEP,
+            lambda: core_metrics.class4_anomaly_statistics_compared_to_observations(
+                challenger_dataset, region, last_start_date=class4_last_start_date
+            ),
+        )
+        if class4_table is not None and core_metrics.MESSAGE_COLUMN not in class4_table.columns
+        else None
+    )
     return MetricResults(
         tables={name: table for name, (table, _) in results.items()},
         gridded_start_scores={
@@ -312,6 +328,7 @@ def evaluate_metrics(
             for name, (_, kept) in results.items()
             if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
         },
+        class4_anomaly_statistics=anomaly_statistics,
     )
 
 
@@ -359,7 +376,13 @@ def _evaluate_challenger(
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
     output_file_name = scores_file_name(challenger_name, region)
     document = scores_document(
-        challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings
+        challenger_name,
+        challenger_python_code,
+        challenger_dataset,
+        region,
+        results.tables,
+        timings,
+        results.class4_anomaly_statistics,
     )
     output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
     if output_bucket:

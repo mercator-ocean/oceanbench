@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
+**Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the scores of the sample score files are unchanged.
 
 ### Changed
 
@@ -35,6 +35,11 @@ and the affected reports are re-published (never silently overwritten).
 - The http(s) stores that OceanBench opens retry transient errors (disconnects, timeouts, 429 and 5xx) with backoff.
 - A chunk from these stores that arrives damaged (`error during blosc decompression`) is read again up to two times. A chunk still damaged raises the same error as before.
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`.
+
+### Added
+
+- Each Class IV row of the scores file has a `captured_drawn` field. With the forecast and observed anomalies to the monthly GLORYS climatology, centred on their overall mean, captured is their covariance over the observed variance and drawn the forecast variance over the observed variance, for the forecast as is and smoothed by Gaussians of standard deviation 15, 30, 45, 60 and 90 km. The ranking stays on the RMSD. Score files without this field still load.
+- A "Taylor diagram" website page places the challengers by correlation and standard deviation ratio for one variable, depth and lead day, next to the blur curve of GLO12 persistence.
 
 ## 0.7.0 - 2026-11-18
 

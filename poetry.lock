@@ -2931,4 +2931,4 @@ jupyter = ["ipytree (>=0.2.2)", "ipywidgets (>=8.0.0)", "notebook"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12.9"
-content-hash = "5c9f19123514db38d502f24dadc84e6ccc2c030eb8f91a4a91a745e501345bec"
+content-hash = "9fc4327aa413a75a32b491a6bfdaa66cf7a4045f9e7214e3a4c01cc526615bb6"

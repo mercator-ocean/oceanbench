@@ -9,7 +9,9 @@ from datetime import date
 import pandas
 import xarray
 
+from oceanbench.core.anomaly_statistics import class4_anomaly_statistics, grid_extent, region_with_smoothing_margin
 from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
+from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
 from oceanbench.core.lagrangian_trajectory import (
@@ -20,6 +22,7 @@ from oceanbench.core.lagrangian_trajectory import (
 )
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.ocean_mask import ocean_mask
+from oceanbench.core.references.climatology import glorys_monthly_climatology_dataset
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
 from oceanbench.core.references.observations import (
@@ -191,6 +194,43 @@ def rmsd_of_variables_compared_to_observations(
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
     return _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0]
+
+
+def class4_anomaly_statistics_compared_to_observations(
+    challenger_dataset: xarray.Dataset,
+    region: RegionLike = GLOBAL_REGION_NAME,
+    last_start_date: date | None = None,
+    climatology_dataset: xarray.Dataset | None = None,
+) -> dict[str, pandas.DataFrame] | None:
+    """
+    Per start sums of the forecast and observed anomalies of each Class IV variable (see class4_anomaly_statistics),
+    on the observations of the Class IV RMSD. None when the observations are unavailable.
+    """
+    regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
+    try:
+        if has_increasing_start_dates(regional_challenger_dataset):
+            observation_dataset = _StartObservationsInRegion(
+                observations_by_start(regional_challenger_dataset, last_start_date), region
+            )
+        else:
+            observation_dataset = subset_dataset_to_region(observations(regional_challenger_dataset), region)
+    except ObservationDataUnavailableError:
+        return None
+    # The forecast is smoothed with a margin around the region; point values stay those of the region cut.
+    smoothing_challenger_dataset = subset_dataset_to_region(challenger_dataset, region_with_smoothing_margin(region))
+    is_cut = dict(smoothing_challenger_dataset.sizes) != dict(regional_challenger_dataset.sizes)
+    return class4_anomaly_statistics(
+        challenger_dataset=smoothing_challenger_dataset,
+        reference_dataset=observation_dataset,
+        ocean_mask=ocean_mask(),
+        variables=CLASS4_VARIABLES,
+        climatology_dataset=(
+            climatology_dataset if climatology_dataset is not None else glorys_monthly_climatology_dataset()
+        ),
+        point_value_extent=(
+            grid_extent(rename_dataset_with_standard_names(regional_challenger_dataset)) if is_cut else None
+        ),
+    )
 
 
 def rmsd_of_variables_compared_to_glorys_reanalysis(

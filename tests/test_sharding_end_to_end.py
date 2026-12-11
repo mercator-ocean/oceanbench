@@ -7,12 +7,15 @@ import sys
 from datetime import date
 
 import numpy
+import pandas
 import pytest
+import xarray
 
 import oceanbench.core.metrics as core_metrics
 from oceanbench.core import evaluate, sharding
+from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.regions import resolve_region
-from oceanbench.core.scores import score_rows
+from oceanbench.core.scores import CAPTURED_DRAWN_ROW_FIELD, rows_with_captured_drawn, score_rows
 from oceanbench.core.start_date_selection import StartDateSelection, start_date_selection
 from oceanbench.core import lagrangian_trajectory
 from tests import synthetic_class4, synthetic_sharding
@@ -31,6 +34,29 @@ challenger_dataset = synthetic_sharding.challenger_dataset()
 """
 
 
+def _synthetic_climatology() -> xarray.Dataset:
+    challenger = synthetic_sharding.challenger_dataset()
+    months = pandas.date_range("2004-01-01", periods=12, freq="MS").values
+    return xarray.Dataset(
+        {
+            variable.key(): (
+                [Dimension.TIME.key(), Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()],
+                numpy.broadcast_to(
+                    challenger[variable.key()].isel(first_day_datetime=0, lead_day_index=0).values,
+                    (len(months),) + challenger[variable.key()].shape[2:],
+                ).copy(),
+            )
+            for variable in synthetic_class4.VARIABLES
+        },
+        coords={
+            Dimension.TIME.key(): months,
+            Dimension.DEPTH.key(): synthetic_sharding.DEPTHS,
+            Dimension.LATITUDE.key(): synthetic_sharding.LATITUDES,
+            Dimension.LONGITUDE.key(): synthetic_sharding.LONGITUDES,
+        },
+    )
+
+
 @pytest.fixture
 def synthetic_references(monkeypatch, tmp_path):
     monkeypatch.setattr(sys, "path", list(sys.path))
@@ -41,6 +67,7 @@ def synthetic_references(monkeypatch, tmp_path):
     monkeypatch.setattr(core_metrics, "observations_by_start", synthetic_sharding.observations_by_start)
     monkeypatch.setattr(core_metrics, "CLASS4_VARIABLES", synthetic_class4.VARIABLES)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_sharding.ocean_mask)
+    monkeypatch.setattr(core_metrics, "glorys_monthly_climatology_dataset", _synthetic_climatology)
 
 
 def _rows_by_metric(rows: list[dict]) -> dict:
@@ -50,12 +77,7 @@ def _rows_by_metric(rows: list[dict]) -> dict:
     }
 
 
-def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references, tmp_path) -> None:
-    region = resolve_region("global")
-    challenger = evaluate.open_challenger_dataset(_CHALLENGER_CODE, start_date_selection())
-    unsplit = evaluate.evaluate_metrics(challenger, region, {})
-    unsplit_rows = [row for name, table in unsplit.tables.items() for row in score_rows(name, table)]
-
+def _two_shards(region, tmp_path) -> list:
     shard_directories = []
     for shard_dates in (["2023-01-04", "2023-01-11"], ["2023-01-18", "2023-01-25"]):
         directory = tmp_path / shard_dates[0]
@@ -69,16 +91,63 @@ def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references
             last_start_date=date(2023, 1, 25),
         )
         shard_directories.append(directory)
+    return shard_directories
+
+
+def _merged_rows(region, shard_directories, output_directory) -> list[dict]:
     merged_file = sharding.merge(
-        _CHALLENGER_CODE, "synthetic", region, shard_directories, tmp_path / "merged", start_date_selection()
+        _CHALLENGER_CODE, "synthetic", region, shard_directories, output_directory, start_date_selection()
     )
-    merged_rows = json.loads(merged_file.read_text())["rows"]
+    return json.loads(merged_file.read_text())["rows"]
+
+
+def _class4_rows(rows: list[dict]) -> list[dict]:
+    return _rows_by_metric(rows)["rmsd_of_variables_compared_to_observations"]
+
+
+def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references, tmp_path) -> None:
+    region = resolve_region("global")
+    challenger = evaluate.open_challenger_dataset(_CHALLENGER_CODE, start_date_selection())
+    unsplit = evaluate.evaluate_metrics(challenger, region, {})
+    unsplit_rows = rows_with_captured_drawn(
+        [row for name, table in unsplit.tables.items() for row in score_rows(name, table)],
+        unsplit.class4_anomaly_statistics,
+    )
+
+    merged_rows = _merged_rows(region, _two_shards(region, tmp_path), tmp_path / "merged")
 
     unsplit_by_metric = _rows_by_metric(unsplit_rows)
     merged_by_metric = _rows_by_metric(merged_rows)
     for name in _METRIC_FUNCTION_NAMES:
         assert any(isinstance(row.get("value"), float) for row in unsplit_by_metric[name]), name
         assert merged_by_metric[name] == unsplit_by_metric[name], name
+    assert any(CAPTURED_DRAWN_ROW_FIELD in row for row in _class4_rows(merged_rows))
+    assert all(
+        CAPTURED_DRAWN_ROW_FIELD not in row
+        for name, rows in merged_by_metric.items()
+        if name != "rmsd_of_variables_compared_to_observations"
+        for row in rows
+    )
+
+
+def test_shards_merge_with_or_without_captured_and_drawn(synthetic_references, tmp_path) -> None:
+    region = resolve_region("global")
+    shard_directories = _two_shards(region, tmp_path)
+    merged_rows = _merged_rows(region, shard_directories, tmp_path / "merged")
+    statistics_files = [
+        directory / sharding.MERGE_INPUTS_DIRECTORY / sharding.CLASS4_ANOMALY_STATISTICS_FILE
+        for directory in shard_directories
+    ]
+
+    statistics_files[0].unlink()
+    with pytest.raises(ValueError, match="Some shards hold no"):
+        _merged_rows(region, shard_directories, tmp_path / "one-missing")
+
+    statistics_files[1].unlink()
+    without = _merged_rows(region, shard_directories, tmp_path / "none")
+    assert without == [
+        {key: value for key, value in row.items() if key != CAPTURED_DRAWN_ROW_FIELD} for row in merged_rows
+    ]
 
 
 def test_a_shard_seeding_on_its_own_first_start_date_is_refused(synthetic_references, tmp_path) -> None:

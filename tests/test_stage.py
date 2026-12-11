@@ -9,16 +9,23 @@ import textwrap
 
 import numpy
 import pytest
+import xarray
+import zarr
 
 import oceanbench.cli as cli
 import oceanbench.core.metrics as core_metrics
+import oceanbench.core.references.climatology as climatology
 import oceanbench.core.runtime_configuration as runtime_configuration
 import oceanbench.core.stage as stage
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.resolution import get_dataset_resolution
-from oceanbench.core.runtime_configuration import STAGE_ALL_KEY, current_runtime_configuration
+from oceanbench.core.runtime_configuration import (
+    STAGE_ALL_KEY,
+    current_runtime_configuration,
+    set_runtime_configuration,
+)
 
 CHALLENGER_CODE = """
 import numpy
@@ -71,6 +78,9 @@ def _record_asset_openers(monkeypatch, module, opened_assets: set) -> None:
 
         monkeypatch.setattr(module, opener_name, record_start_references)
     monkeypatch.setattr(module, "ocean_mask", lambda: opened_assets.add(("ocean_mask",)))
+    monkeypatch.setattr(
+        module, "glorys_monthly_climatology_dataset", lambda: opened_assets.add(("glorys_monthly_climatology",))
+    )
 
 
 def _forbid(*_args, **_kwargs):
@@ -115,6 +125,7 @@ def test_stage_command_stages_every_asset_and_computes_nothing(challenger_file, 
         ("observations_by_start", *reference_key),
         ("mean_dynamic_topography", "quarter_degree"),
         ("ocean_mask",),
+        ("glorys_monthly_climatology",),
     }
     assert current_runtime_configuration().resolved_stage_directory() == stage_directory
 
@@ -133,6 +144,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     for computation in (
         "rmsd",
         "rmsd_with_start_scores",
+        "class4_anomaly_statistics",
         "deviation_of_lagrangian_trajectories",
         "deviation_of_lagrangian_trajectories_with_start_deviations",
         "compute_mixed_layer_depth",
@@ -152,7 +164,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     for metric_function in metric_functions:
         metric_function(challenger_namespace["challenger_dataset"])
 
-    assert len(metric_functions) == 18
+    assert len(metric_functions) == 19
     assert metric_assets == staged_assets
 
 
@@ -264,3 +276,32 @@ def test_evaluate_with_an_empty_stage_directory_deletes_nothing_in_the_current_d
     assert cli._run_evaluate(args) == 0
 
     assert sorted(path.name for path in working_directory.iterdir()) == ["challenger.py", "results"]
+
+
+def test_climatology_is_read_from_the_stage_when_the_references_are_staged(tmp_path, monkeypatch) -> None:
+    source = xarray.Dataset(
+        {"thetao": (("time", "latitude"), numpy.arange(6, dtype="int16").reshape(3, 2))},
+        coords={"time": numpy.arange(3), "latitude": [0.0, 1.0]},
+    )
+    source["thetao"].encoding = {"scale_factor": 0.5, "add_offset": 10.0, "dtype": "int16"}
+    source_path = tmp_path / "source.zarr"
+    source.to_zarr(source_path)
+    monkeypatch.setattr(climatology, "GLORYS_MONTHLY_CLIMATOLOGY_URL", str(source_path))
+    monkeypatch.setattr(climatology, "remote_zarr_store", lambda url: zarr.storage.DirectoryStore(url))
+    monkeypatch.setattr(climatology, "copernicusmarine", None)
+    monkeypatch.setattr(climatology, "_GLORYS_MONTHLY_CLIMATOLOGY_DATASET_CACHE", {})
+    previous_configuration = current_runtime_configuration()
+    set_runtime_configuration(
+        runtime_configuration.RuntimeConfiguration(
+            staged_components=("references",), stage_directory=str(tmp_path / "stage")
+        )
+    )
+    try:
+        staged = climatology.glorys_monthly_climatology_dataset()
+        assert climatology.glorys_monthly_climatology_dataset() is staged
+    finally:
+        set_runtime_configuration(previous_configuration)
+
+    assert (tmp_path / "stage" / climatology.GLORYS_MONTHLY_CLIMATOLOGY_STAGE_NAME).exists()
+    assert staged["thetao"].encoding["dtype"] == numpy.dtype("int16")
+    xarray.testing.assert_identical(staged.load(), xarray.open_dataset(source_path, engine="zarr").load())
