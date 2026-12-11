@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import logging
 import os
 import sys
 from datetime import date
@@ -185,9 +186,16 @@ def evaluate_challenger(
     )
 
 
+STEP_LOGGER = logging.getLogger("oceanbench.steps")
+
+
 def timed_step(timings: dict[str, float], step: str, function: Callable):
+    STEP_LOGGER.info("begin %s", step, extra={"step": step, "event": "begin"})
     step_start = perf_counter()
-    result = function()
+    try:
+        result = function()
+    finally:
+        STEP_LOGGER.info("end %s", step, extra={"step": step, "event": "end"})
     timings[step] = perf_counter() - step_start
     return result
 
