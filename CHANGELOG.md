@@ -18,6 +18,19 @@ A challenger added or a challenger's forecasts refreshed does not bump the versi
 recorded as a dated bullet under a **Challengers** heading in the current version's section,
 and the affected reports are re-published (never silently overwritten).
 
+## Unreleased
+
+**Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
+
+### Changed
+
+- **Incompatible:** the GLO12 forecast, the LangYa, WenHai, XiHe and GLO12 persistence challengers and the 1/12 degree GLORYS and GLO12 references in `oceanbench.datasets` return datasets with one dask chunk per horizontal field (one day, one depth) instead of their stored tiles. The values are unchanged. Code that relied on the previous chunks may rechunk.
+- With several increasing start dates, the Class IV scores are computed start by start and summed, instead of from one table of all the match-ups, so memory no longer grows with the number of starts.
+- During `oceanbench evaluate`, each mixed layer depth field is computed once and kept on disk until the evaluation ends. `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off.
+- The http(s) stores that OceanBench opens retry transient errors (disconnects, timeouts, 429 and 5xx) with backoff.
+- A chunk from these stores that arrives damaged (`error during blosc decompression`) is read again up to two times. A chunk still damaged raises the same error as before.
+- Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`.
+
 ## 0.7.0 - 2026-11-18
 
 **Scores:** unchanged vs 0.6.2. Incompatible change: the evaluation output changes from a report notebook to a scores file.

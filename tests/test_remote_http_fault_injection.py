@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import asyncio
+import logging
 import pickle
 import threading
 from collections import Counter
@@ -20,7 +21,7 @@ from aiohttp import web
 
 import oceanbench.core.runtime_configuration as runtime_configuration
 from oceanbench.core.challenger_datasets import _open_multizarr_forecasts_as_challenger_dataset
-from oceanbench.core.remote_http import RetryingHTTPFileSystem, remote_zarr_store
+from oceanbench.core.remote_http import _DAMAGED_CHUNK_READS_COUNT, RetryingHTTPFileSystem, remote_zarr_store
 from oceanbench.core.runtime_configuration import RuntimeConfiguration
 
 ATTEMPTS_COUNT = 3
@@ -28,6 +29,8 @@ DISCONNECTED_CHUNK_KEY = "zos/1.0"
 UNAVAILABLE_CHUNK_KEY = "zos/3.0"
 TRUNCATED_CHUNK_KEY = "zos/5.0"
 ABSENT_CHUNK_KEY = "zos/7.0"
+DAMAGED_CHUNK_KEY = "zos/9.0"
+BLOSC_HEADER_BYTES_COUNT = 16
 ABSENT_CHUNK_INDEX = 7
 INJECTED_FAULTS = {
     ".zmetadata": "disconnect",
@@ -78,6 +81,9 @@ class _FaultyZarrServer:
             return web.Response(status=HTTPStatus.NOT_FOUND)
         if fault == "truncate":
             return await self._serve_truncated(request, path.read_bytes())
+        if fault == "damage":
+            body = path.read_bytes()
+            return web.Response(body=body[:BLOSC_HEADER_BYTES_COUNT] + bytes(len(body) - BLOSC_HEADER_BYTES_COUNT))
         return web.Response(body=path.read_bytes())
 
     async def _start(self) -> None:
@@ -168,6 +174,41 @@ def test_stage_build_with_faults_mid_write_matches_the_source_and_leaves_no_temp
     assert faulty_server.request_counts[TRUNCATED_CHUNK_KEY] == 2
     stage_week_directory = stage_directory / "challenger-forecast-10d"
     assert sorted(path.name for path in stage_week_directory.iterdir()) == ["20240103.zarr"]
+
+
+def _rereads_said(records: list[logging.LogRecord]) -> list[tuple[int, str]]:
+    return [(record.levelno, record.getMessage()) for record in records if "did not decode" in record.getMessage()]
+
+
+def _reread_line(server: _FaultyZarrServer, read: int) -> tuple[int, str]:
+    return (
+        logging.WARNING,
+        f"Chunk {DAMAGED_CHUNK_KEY} of {server.url} did not decode (read {read}/{_DAMAGED_CHUNK_READS_COUNT}). "
+        "Reading it again.",
+    )
+
+
+def test_a_chunk_damaged_once_is_read_again_and_values_match_the_source(faulty_server, caplog) -> None:
+    faulty_server.faults[DAMAGED_CHUNK_KEY] = ["damage"]
+
+    values = xarray.open_zarr(remote_zarr_store(faulty_server.url), chunks={}).zos.values
+
+    numpy.testing.assert_array_equal(values, _expected_values())
+    assert faulty_server.request_counts[DAMAGED_CHUNK_KEY] == 2
+    assert faulty_server.request_counts[ABSENT_CHUNK_KEY] == 1
+    assert _rereads_said(caplog.records) == [_reread_line(faulty_server, 1)]
+
+
+def test_a_chunk_always_damaged_raises_the_decode_error_after_a_bounded_number_of_reads(faulty_server, caplog) -> None:
+    faulty_server.faults[DAMAGED_CHUNK_KEY] = ["damage"] * (_DAMAGED_CHUNK_READS_COUNT + 1)
+
+    with pytest.raises(RuntimeError, match="error during blosc decompression"):
+        xarray.open_zarr(remote_zarr_store(faulty_server.url), chunks={}).zos.values
+
+    assert faulty_server.request_counts[DAMAGED_CHUNK_KEY] == _DAMAGED_CHUNK_READS_COUNT
+    assert _rereads_said(caplog.records) == [
+        _reread_line(faulty_server, read) for read in range(1, _DAMAGED_CHUNK_READS_COUNT)
+    ]
 
 
 def _read_chunk_in_worker(pickled_store: bytes) -> list[float]:
