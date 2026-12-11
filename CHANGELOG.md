@@ -22,6 +22,10 @@ and the affected reports are re-published (never silently overwritten).
 
 **Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
 
+### Challengers
+
+- 2026-12-09: GLONET 3 added: a machine-learning model from Mercator Ocean producing 10-day global ocean forecasts at 1/4 degree, initialized from GLO12 nowcasts and IFS atmospheric forecasts ([#403](https://github.com/mercator-ocean/oceanbench/pull/403)).
+
 ### Changed
 
 - **Incompatible:** the GLO12 forecast, the LangYa, WenHai, XiHe and GLO12 persistence challengers and the 1/12 degree GLORYS and GLO12 references in `oceanbench.datasets` return datasets with one dask chunk per horizontal field (one day, one depth) instead of their stored tiles. The values are unchanged. Code that relied on the previous chunks may rechunk.
@@ -38,6 +42,7 @@ and the affected reports are re-published (never silently overwritten).
 - The EDITO evaluation can split an evaluation into shards of start dates and merge them into the scores file one evaluation writes. The code, in `oceanbench.core.sharding`, is internal and used by the EDITO evaluation. It adds no public command or export.
 - `OCEANBENCH_MIXED_LAYER_DEPTH_STORE` (`s3://bucket/prefix`) reads the reference mixed layer depth fields from a store built ahead of time instead of computing them. A field stored with another `gsw` version or mixed layer depth code is computed as before. `OCEANBENCH_MIXED_LAYER_DEPTH_STORE_VERIFY=N` recomputes the first N fields read and turns the store off for the run if one differs.
 - The Evaluate on EDITO workflow (`evaluate-on-edito.yml`, run by hand from the Actions tab) evaluates the challengers of a branch on EDITO in shards of start dates and publishes their scores on a website of that branch (`https://oceanbench-<branch>.lab.dive.edito.eu`). Its inputs are `challenger` (a file name of `challenger_datasets/`, several separated by commas, or `all`), `scope` (full year or quick test), `region`, `action` (`launch`, `watch`, `report`, `resume` or `cleanup`), `run`, `main_scores` and `job_prefix`. `edito/process/README.md` describes it.
+- `glonet3` challenger function, with a 1 degree version `glonet3_1_degree` ([#403](https://github.com/mercator-ocean/oceanbench/pull/403)).
 
 ## 0.7.0 - 2026-11-18
 
