@@ -44,6 +44,11 @@ reuse-annotate:
 	reuse annotate --year 2025 --copyright "Mercator Ocean International <https://www.mercator-ocean.eu/>" --license EUPL-1.2 --recursive . --skip-unrecognised
 	reuse download --all
 
+install-package: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
+install-package:
+	${ACTIVATE_ENVIRONMENT}
+	poetry install
+
 SAMPLE_FILES := $(wildcard assets/*_sample.py)
 IBI_SAMPLE_FILE := assets/glonet_sample.py
 IBI_SCORES := glonet_sample.ibi.scores.json
@@ -51,7 +56,7 @@ IBI_SCORES := glonet_sample.ibi.scores.json
 evaluate-challenger: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
 evaluate-challenger:
 	${ACTIVATE_ENVIRONMENT}
-	pip install --editable .
+	$(MAKE) install-package
 	oceanbench evaluate $(CHALLENGER_PYTHON_FILE_PATH)
 
 evaluate-sample: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
@@ -83,7 +88,7 @@ doctest:
 run-tests: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
 run-tests:
 	${ACTIVATE_ENVIRONMENT}
-	pip install --editable .
+	$(MAKE) install-package
 	for sample in $(SAMPLE_FILES); do
 		$(MAKE) evaluate-sample SAMPLE=$$sample
 		$(MAKE) compare-sample SAMPLE=$$sample

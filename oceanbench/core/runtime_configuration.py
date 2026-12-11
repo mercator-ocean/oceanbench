@@ -12,8 +12,6 @@ from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 STAGE_ALL_KEY = "all"
 DEFAULT_STAGE_MAX_WORKERS = min(4, os.cpu_count() or 1)
 DEFAULT_REMOTE_HTTP_RETRIES = 5
-FALSE_ENVIRONMENT_VALUE = "0"
-TRUE_ENVIRONMENT_VALUE = "1"
 
 
 @dataclass(frozen=True)
@@ -49,13 +47,45 @@ class RuntimeConfiguration:
         return Path(tempfile.gettempdir()) / "oceanbench-stage"
 
 
-def _parse_zero_one_environment_variable(environment_variable: OceanbenchEnvironmentVariable) -> bool:
-    raw_value = os.environ.get(environment_variable.value, FALSE_ENVIRONMENT_VALUE)
-    if raw_value == TRUE_ENVIRONMENT_VALUE:
+_TRUE_TEXTS = frozenset({"1", "true", "yes", "on"})
+_FALSE_TEXTS = frozenset({"0", "false", "no", "off"})
+
+
+def _parse_boolean(name: str, text: str | None, default: bool) -> bool:
+    if text is None or not text.strip():
+        return default
+    normalized = text.strip().lower()
+    if normalized in _TRUE_TEXTS:
         return True
-    if raw_value == FALSE_ENVIRONMENT_VALUE:
+    if normalized in _FALSE_TEXTS:
         return False
-    raise ValueError(f"{environment_variable.value} must be {FALSE_ENVIRONMENT_VALUE!r} or {TRUE_ENVIRONMENT_VALUE!r}.")
+    raise ValueError(f"{name} must be one of {sorted(_TRUE_TEXTS | _FALSE_TEXTS)}, not {text!r}.")
+
+
+def _parse_integer(name: str, text: str | None, default: int | None, minimum: int | None = None) -> int | None:
+    if text is None or not text.strip():
+        return default
+    try:
+        value = int(text.strip())
+    except ValueError:
+        raise ValueError(f"{name} must be an integer, not {text!r}.") from None
+    if minimum is not None and value < minimum:
+        raise ValueError(f"{name} must be at least {minimum}, not {value}.")
+    return value
+
+
+def _environment_boolean(environment_variable: OceanbenchEnvironmentVariable, default: bool) -> bool:
+    return _parse_boolean(environment_variable.value, os.environ.get(environment_variable.value), default)
+
+
+def _environment_integer(
+    environment_variable: OceanbenchEnvironmentVariable, default: int | None, minimum: int | None = None
+) -> int | None:
+    return _parse_integer(environment_variable.value, os.environ.get(environment_variable.value), default, minimum)
+
+
+def mixed_layer_depth_reuse_enabled() -> bool:
+    return _environment_boolean(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_REUSE, True)
 
 
 def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
@@ -65,25 +95,19 @@ def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
         if component.strip()
     )
     stage_directory = os.environ.get(OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_DIR.value)
-    stage_max_workers = int(
-        os.environ.get(
-            OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MAX_WORKERS.value,
-            DEFAULT_STAGE_MAX_WORKERS,
-        )
+    stage_max_workers = _environment_integer(
+        OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MAX_WORKERS, DEFAULT_STAGE_MAX_WORKERS
     )
-    remote_retries = int(
-        os.environ.get(
-            OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES.value,
-            DEFAULT_REMOTE_HTTP_RETRIES,
-        )
+    remote_retries = _environment_integer(
+        OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES, DEFAULT_REMOTE_HTTP_RETRIES
     )
     return RuntimeConfiguration(
         staged_components=staged_components,
         stage_directory=stage_directory,
         stage_max_workers=stage_max_workers,
         remote_retries=remote_retries,
-        class4_fast_interpolation=_parse_zero_one_environment_variable(
-            OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION
+        class4_fast_interpolation=_environment_boolean(
+            OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION, False
         ),
     )
 

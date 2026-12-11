@@ -11,6 +11,8 @@ jobs:
   tests:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    env:
+      TEST_ENVIRONMENT_NAME: oceanbench_test_${{ github.ref_name }}_${{ github.sha }}
     steps:
       - name: Check out code
         uses: actions/checkout@v4
@@ -24,7 +26,7 @@ jobs:
           cache-environment: true
           post-cleanup: 'all'
       - name: Install package
-        run: pip install --editable .
+        run: make install-package
         shell: micromamba-shell {0}
       - name: Run unit tests
         run: poetry run pytest tests -n 8
@@ -47,7 +49,7 @@ jobs:
           cache-environment: true
           post-cleanup: 'all'
       - name: Install package
-        run: pip install --editable .
+        run: make install-package
         shell: micromamba-shell {0}
       - name: Check the outputs of the example notebook
         run: make check-example-notebook
