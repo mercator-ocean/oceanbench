@@ -14,6 +14,8 @@ import xarray
 import zarr
 from fsspec.implementations.http import HTTPFileSystem
 
+from oceanbench.core.cloudferro import zarr_storage_options
+
 from oceanbench.core.runtime_configuration import current_runtime_configuration
 
 FIRST_RETRY_BACKOFF_SECONDS = 4
@@ -69,6 +71,9 @@ class RetryingHTTPFileSystem(HTTPFileSystem):
     async def _cat_file(self, url, start=None, end=None, **kwargs):
         return await _request_with_retries(url, partial(super()._cat_file, url, start=start, end=end, **kwargs))
 
+    async def _info(self, url, **kwargs):
+        return await _request_with_retries(url, partial(super()._info, url, **kwargs))
+
 
 def require_remote_dataset_dimensions(
     dataset: DATASET,
@@ -94,6 +99,8 @@ def remote_zarr_store(
     url: str,
     storage_options: dict[str, Any] | None = None,
 ) -> zarr.storage.FSStore:
+    if storage_options is None:
+        storage_options = zarr_storage_options(url)
     return zarr.storage.FSStore(
         url,
         mode="r",

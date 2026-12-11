@@ -10,12 +10,17 @@ from helpers.published_regions import (
 )
 from helpers.s3_discovery import (
     DOWNLOADED_SCORES_DIRECTORY,
-    available_versions,
-    default_version,
+    challenger_sources,
     discover_downloaded_scores_files,
     downloaded_scores_file_path,
 )
 from helpers.scores_file_reader import get_all_model_scores_from_scores_file
+from helpers.published_versions import (
+    COMBINED_VERSION,
+    COMBINED_VERSION_LABEL,
+    DISPLAYED_YEAR_VERSIONS,
+)
+from helpers.score_aggregation import averaged_version_bundle
 
 
 def _load_scores(version: str, challenger_name: str, region_id: str, strict: bool) -> dict | None:
@@ -73,6 +78,11 @@ def _version_bundle(version: str, strict: bool) -> dict:
         "challenger_notes": {
             challenger_name: note for challenger_name in challenger_names if (note := challenger_note(challenger_name))
         },
+        "challenger_sources": {
+            challenger_name: source
+            for challenger_name, source in challenger_sources(version).items()
+            if challenger_name in challenger_names
+        },
         "challenger_categories": {
             challenger_name: challenger_category(challenger_name) for challenger_name in challenger_names
         },
@@ -80,14 +90,18 @@ def _version_bundle(version: str, strict: bool) -> dict:
 
 
 def version_bundles() -> tuple[dict[str, dict], str]:
-    """The scores of every published version that has some, and the version shown by default."""
-    declared_default_version = default_version()
-    bundles = {
-        version: bundle
-        for version in available_versions()
-        if (bundle := _version_bundle(version, strict=version == declared_default_version))["region_order"]
-    }
-    resolved_default_version = (
-        declared_default_version if declared_default_version in bundles else next(iter(bundles), "")
+    """The displayed year scores and their combined default view."""
+    year_bundles = {version: _version_bundle(version, strict=True) for version in DISPLAYED_YEAR_VERSIONS}
+    year_bundles = {version: bundle for version, bundle in year_bundles.items() if bundle["region_order"]}
+
+    combined_bundle = averaged_version_bundle(
+        year_bundles,
+        DISPLAYED_YEAR_VERSIONS,
+        COMBINED_VERSION_LABEL,
     )
-    return bundles, resolved_default_version
+    bundles = {
+        COMBINED_VERSION: combined_bundle,
+        **year_bundles,
+    }
+    bundles = {version: bundle for version, bundle in bundles.items() if bundle is not None}
+    return bundles, COMBINED_VERSION if COMBINED_VERSION in bundles else next(iter(bundles), "")

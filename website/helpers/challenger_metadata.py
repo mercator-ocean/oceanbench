@@ -46,8 +46,8 @@ _XIHE = {
     "resolution": "1/12°",
 }
 
-_LANGYA = {
-    "label": "LangYa",
+_LANGYAV2 = {
+    "label": "LangYa V2",
     "url": "https://arxiv.org/abs/2412.18097",
     "organisation": "IOCAS",
     "organisation_url": "http://english.qdio.cas.cn/",
@@ -89,8 +89,8 @@ CHALLENGERS = {
     "wenhai_1_degree": {**_WENHAI, "resolution": "1°"},
     "xihe": _XIHE,
     "xihe_1_degree": {**_XIHE, "resolution": "1°"},
-    "langya": _LANGYA,
-    "langya_1_degree": {**_LANGYA, "resolution": "1°"},
+    "langyaV2": _LANGYAV2,
+    "langyaV2_1_degree": {**_LANGYAV2, "resolution": "1°"},
     "glo12_persistence": _GLO12_PERSISTENCE,
     "glo12_persistence_1_degree": {**_GLO12_PERSISTENCE, "resolution": "1°"},
     "hclimrep": _HCLIMREP,

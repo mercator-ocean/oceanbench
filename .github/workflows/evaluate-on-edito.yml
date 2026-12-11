@@ -1,0 +1,224 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+name: Evaluate on EDITO
+on:
+  workflow_dispatch:
+    inputs:
+      challenger:
+        description: 'Challenger to evaluate: the name of its file in challenger_datasets/ on this branch (glonet, wenhai_1_degree...), several separated by commas, or all.'
+        required: true
+        default: glonet
+        type: string
+      scope:
+        description: 'Full year (52 start dates) or quick test (the first 4, never published to the website).'
+        required: true
+        default: full year
+        type: choice
+        options:
+          - full year
+          - quick test
+      evaluation_year:
+        description: "Evaluation year used for challenger, references and observations."
+        required: true
+        default: "2025"
+        type: choice
+        options:
+          - "2024"
+          - "2025"
+      region:
+        description: 'Region the challengers are scored on.'
+        required: false
+        default: global
+        type: choice
+        options:
+          - global
+          - ibi
+      action:
+        description: 'launch evaluates and publishes the scores on the website of the branch. The others act on an earlier launch: watch takes over its watch, report lists its scores and dead jobs, resume relaunches its dead jobs and watches it, cleanup deletes its finished services.'
+        required: false
+        default: launch
+        type: choice
+        options:
+          - launch
+          - watch
+          - report
+          - resume
+          - cleanup
+      run:
+        description: 'For watch, report, resume and cleanup: empty for the latest launch of this branch, or the run number of a launch (47) or its URL.'
+        required: false
+        default: ''
+        type: string
+      main_scores:
+        description: "Also show main's scores for the other models: tick it when the branch only adds or changes a model, leave it off when it changes how scores are computed. Left off on a rerun, it removes main's scores from the branch site."
+        required: false
+        default: false
+        type: boolean
+      job_prefix:
+        description: 'Leave ob- (tests only): prefix of the EDITO service names.'
+        required: false
+        default: ob-
+        type: string
+permissions:
+  actions: read
+  contents: read
+jobs:
+  evaluate-on-edito:
+    runs-on: ubuntu-latest
+    # The launch starts only the jobs that fit in the free project quota (17 at most) and returns; the watch launches
+    # the others and relaunches the dead ones.
+    timeout-minutes: 120
+    outputs:
+      output_prefix: ${{ steps.prefix.outputs.output_prefix }}
+      claimed: ${{ steps.run.outputs.claimed }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Install boto3
+        run: |
+          python3 helper_scripts/lock_constraints.py poetry.lock > constraints.txt
+          python3 -m pip install --quiet --constraint constraints.txt boto3
+      - name: Output prefix
+        id: prefix
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+          RUN: ${{ inputs.run }}
+          BRANCH: ${{ github.ref_name }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        # A launch writes under dev/benchmark/edito-button/<branch>/<run number>-<attempt>; the other actions find
+        # the run of the form there.
+        run: |
+          prefix=$(python3 edito/process/launch.py output-prefix --action "$ACTION" --branch "$BRANCH" \
+            --run-id "$RUN_NUMBER-$RUN_ATTEMPT" --run "$RUN")
+          echo "Output prefix: $prefix"
+          echo "output_prefix=$prefix" >> "$GITHUB_OUTPUT"
+      - name: Run
+        id: run
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+          ACTION: ${{ inputs.action }}
+          CHALLENGER: ${{ inputs.challenger }}
+          SCOPE: ${{ inputs.scope }}
+          REGION: ${{ inputs.region }}
+          EVALUATION_YEAR: ${{ inputs.evaluation_year }}
+          MAIN_SCORES: ${{ inputs.main_scores }}
+          # Defaults kept off the form: shards of about 1 h, a 12 h job limit, the stored mixed layer depths.
+          SHARDS: auto
+          JOB_PREFIX: ${{ inputs.job_prefix }}
+          OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
+          MAX_RUNTIME_HOURS: ''
+          MLD_STORE: s3://oceanbench-bucket/public/benchmark/mld-store
+          BRANCH: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: |
+          case "$ACTION" in
+            cleanup)
+              python3 edito/process/launch.py cleanup --output-prefix "$OUTPUT_PREFIX" ;;
+            report)
+              python3 edito/process/launch.py report --output-prefix "$OUTPUT_PREFIX" ;;
+            resume)
+              python3 edito/process/launch.py resume --output-prefix "$OUTPUT_PREFIX" ;;
+            watch)
+              echo "The watch job watches $OUTPUT_PREFIX" ;;
+            *)
+              if [ "$SCOPE" = "quick test" ]; then launch_scope=quick; else launch_scope=year; fi
+              python3 edito/process/launch.py --job-prefix "$JOB_PREFIX" launch \
+                --challengers "$CHALLENGER" --shards "$SHARDS" --scope "$launch_scope" \
+                --evaluation-year "$EVALUATION_YEAR" \
+                --evaluation-region "${REGION:-global}" \
+                --output-prefix "$OUTPUT_PREFIX" \
+                --run-id "$RUN_NUMBER-$RUN_ATTEMPT" \
+                --max-runtime-hours "$MAX_RUNTIME_HOURS" --mld-store "$MLD_STORE" \
+                --repository "$REPOSITORY" --branch "$BRANCH" --commit "$COMMIT" \
+                --main-scores "${MAIN_SCORES:-false}" ;;
+          esac
+  watch:
+    # A resume pass every 10 min launches the jobs waiting for room as the project quota frees (a fair share when other
+    # runs wait too) and relaunches the jobs that died (at start or later) until every challenger has merged or the run
+    # is past its deadline (DEADLINE_HOURS, 48 by default, plus 1 h). A job is relaunched 4 times at most after an
+    # attempt that started computing or wrote a failed marker; an attempt that died before starting (a failed clone)
+    # is relaunched about 3 min later without using that budget, 6 times in a row at most. A timed-out shard is reported
+    # (rerun with more shards), never relaunched, and a setup failure stops at once when its message repeats. Each failed shard or merge is shown in the summary with its
+    # step and log tail, secrets hidden, and each pass saves the events of each job to its diagnostics/ folder. A GitHub job
+    # stops at 6 h, so the watch runs in 3 parts of 320 min (about 16 h); a part that finds the run ended stops at
+    # once, and action watch on the same run goes on after the third part, until the deadline. It
+    # also runs after a launch that failed once the launch claimed a prefix (some jobs may have started), never on a
+    # prefix that the launch refused, and after a resume that took the lease (one refused because another watch holds
+    # the prefix fails and starts no watch). A lease object in the prefix keeps a second watcher from acting there.
+    # Only a run where every challenger merged ends green.
+    needs: evaluate-on-edito
+    if: ${{ !cancelled() && needs.evaluate-on-edito.outputs.output_prefix != '' && (inputs.action == 'watch' || (inputs.action == 'resume' && needs.evaluate-on-edito.result == 'success') || (inputs.action == 'launch' && needs.evaluate-on-edito.outputs.claimed == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Install boto3
+        run: |
+          python3 helper_scripts/lock_constraints.py poetry.lock > constraints.txt
+          python3 -m pip install --quiet --constraint constraints.txt boto3
+      - name: Watch
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix }}
+          # Empty: 48 h after the first launch.
+          DEADLINE_HOURS: ''
+          PART: ${{ matrix.part }}
+        # 320 min of passes, each ending before then, plus setup, within the 355 min timeout.
+        run: >-
+          python3 edito/process/launch.py watch --output-prefix "$OUTPUT_PREFIX" --for-minutes 320 --part "$PART" --parts 3 --deadline-hours "$DEADLINE_HOURS"
+  cleanup-on-cancel:
+    # A cancelled launch leaves its jobs running or dead on EDITO, counting on the project quota: delete them all,
+    # only those of this run (another run may use the same output prefix), on the prefix the launch job used.
+    needs: [evaluate-on-edito, watch]
+    # It does not rely on the claimed output, which a cancelled job may not set: it reads the manifests of the prefix.
+    if: ${{ cancelled() && inputs.action == 'launch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Install boto3
+        run: |
+          python3 helper_scripts/lock_constraints.py poetry.lock > constraints.txt
+          python3 -m pip install --quiet --constraint constraints.txt boto3
+      - name: Delete the services of the run
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
+          RUN_NUMBER: ${{ github.run_number }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
+        run: >-
+          python3 edito/process/launch.py cleanup --cancelled --output-prefix "$OUTPUT_PREFIX" --run-id "$RUN_NUMBER-$RUN_ATTEMPT"

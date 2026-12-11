@@ -131,7 +131,7 @@ CATALOG_ENTRIES = (
     _challenger("glonet", "GLONET forecasts", "public/ml-forecast-outputs/glonet/{first_day}.zarr"),
     _challenger("xihe", "XiHe forecasts", "public/ml-forecast-outputs/xihe/{first_day}.zarr"),
     _challenger("wenhai", "WenHai forecasts", "public/ml-forecast-outputs/wenhai/v2/{first_day}.zarr"),
-    _challenger("langya", "LangYa forecasts", "public/ml-forecast-outputs/langya/v2/{first_day}.zarr"),
+    _challenger("langyaV2", "LangYa V2 forecasts", "public/ml-forecast-outputs/langya/v2/{first_day}.zarr"),
     _challenger("hclimrep", "HClimRep forecasts", "public/ml-forecast-outputs/hclimrep/v2/{first_day}.zarr"),
     _challenger(
         "glo12_persistence",
