@@ -27,6 +27,7 @@ and the affected reports are re-published (never silently overwritten).
 - **Incompatible:** the GLO12 forecast, the LangYa, WenHai, XiHe and GLO12 persistence challengers and the 1/12 degree GLORYS and GLO12 references in `oceanbench.datasets` return datasets with one dask chunk per horizontal field (one day, one depth) instead of their stored tiles. The values are unchanged. Code that relied on the previous chunks may rechunk.
 - With several increasing start dates, the Class IV scores are computed start by start and summed, instead of from one table of all the match-ups, so memory no longer grows with the number of starts.
 - During `oceanbench evaluate`, each mixed layer depth field is computed once and kept on disk until the evaluation ends. `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off.
+- The website reads its scores from `OCEANBENCH_REPORTS_BASE_URL` (the CloudFerro `oceanbench-bucket` by default) under `OCEANBENCH_REPORTS_PREFIX` (`public/evaluation-reports` by default). The Update website workflow takes a `reportsPrefix` input that sets this prefix for a branch website, and refuses it on main.
 - The http(s) stores that OceanBench opens retry transient errors (disconnects, timeouts, 429 and 5xx) with backoff.
 - A chunk from these stores that arrives damaged (`error during blosc decompression`) is read again up to two times. A chunk still damaged raises the same error as before.
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`.
@@ -35,6 +36,8 @@ and the affected reports are re-published (never silently overwritten).
 
 - `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates when they are set. The scores file then lists the evaluated start dates in `selected_start_dates`. Unset, every start date is evaluated, as before.
 - The EDITO evaluation can split an evaluation into shards of start dates and merge them into the scores file one evaluation writes. The code, in `oceanbench.core.sharding`, is internal and used by the EDITO evaluation. It adds no public command or export.
+- `OCEANBENCH_MIXED_LAYER_DEPTH_STORE` (`s3://bucket/prefix`) reads the reference mixed layer depth fields from a store built ahead of time instead of computing them. A field stored with another `gsw` version or mixed layer depth code is computed as before. `OCEANBENCH_MIXED_LAYER_DEPTH_STORE_VERIFY=N` recomputes the first N fields read and turns the store off for the run if one differs.
+- The Evaluate on EDITO workflow (`evaluate-on-edito.yml`, run by hand from the Actions tab) evaluates the challengers of a branch on EDITO in shards of start dates and publishes their scores on a website of that branch (`https://oceanbench-<branch>.lab.dive.edito.eu`). Its inputs are `challenger` (a file name of `challenger_datasets/`, several separated by commas, or `all`), `scope` (full year or quick test), `region`, `action` (`launch`, `watch`, `report`, `resume` or `cleanup`), `run`, `main_scores` and `job_prefix`. `edito/process/README.md` describes it.
 
 ## 0.7.0 - 2026-11-18
 

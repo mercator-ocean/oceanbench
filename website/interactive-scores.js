@@ -61,6 +61,7 @@ let showPercentDiff = false;
 let parsedData = null;
 let challengerLabels = {};
 let challengerNotes = {};
+let challengerSources = {};
 let challengerCategories = {};
 let regionLabels = {};
 let regionMetadata = {};
@@ -229,11 +230,16 @@ function noteMarkerHtml(name, note) {
     : `<span class="challenger-note-marker" title="${escapeAttribute(note)}">*</span>`;
 }
 
+function sourceTagHtml(name) {
+  const source = challengerSources[name];
+  return source ? ` <span class="challenger-source-tag">${escapeAttribute(source)}</span>` : "";
+}
+
 function displayNameHtml(name) {
   const note = challengerNote(name);
-  if (!note) return displayName(name);
+  if (!note) return displayName(name) + sourceTagHtml(name);
   return (
-    `${displayName(name)}` + noteMarkerHtml(name, note)
+    `${displayName(name)}` + noteMarkerHtml(name, note) + sourceTagHtml(name)
   );
 }
 
@@ -1874,6 +1880,7 @@ function applyActiveVersion() {
   if (!versionData) return;
   challengerLabels = versionData.challenger_labels || {};
   challengerNotes = versionData.challenger_notes || {};
+  challengerSources = versionData.challenger_sources || {};
   challengerCategories = versionData.challenger_categories || {};
   regionLabels = versionData.region_labels || {};
   regionMetadata = versionData.region_metadata || {};

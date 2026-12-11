@@ -51,7 +51,7 @@ _TRUE_TEXTS = frozenset({"1", "true", "yes", "on"})
 _FALSE_TEXTS = frozenset({"0", "false", "no", "off"})
 
 
-def _parse_boolean(name: str, text: str | None, default: bool) -> bool:
+def parse_boolean(name: str, text: str | None, default: bool) -> bool:
     if text is None or not text.strip():
         return default
     normalized = text.strip().lower()
@@ -75,7 +75,7 @@ def parse_integer(name: str, text: str | None, default: int | None, minimum: int
 
 
 def _environment_boolean(environment_variable: OceanbenchEnvironmentVariable, default: bool) -> bool:
-    return _parse_boolean(environment_variable.value, os.environ.get(environment_variable.value), default)
+    return parse_boolean(environment_variable.value, os.environ.get(environment_variable.value), default)
 
 
 def _environment_integer(
@@ -84,8 +84,20 @@ def _environment_integer(
     return parse_integer(environment_variable.value, os.environ.get(environment_variable.value), default, minimum)
 
 
+def _environment_text(environment_variable: OceanbenchEnvironmentVariable) -> str:
+    return os.environ.get(environment_variable.value, "").strip()
+
+
 def mixed_layer_depth_reuse_enabled() -> bool:
     return _environment_boolean(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_REUSE, True)
+
+
+def mixed_layer_depth_store_url() -> str:
+    return _environment_text(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_STORE).rstrip("/")
+
+
+def mixed_layer_depth_store_verify_count() -> int:
+    return _environment_integer(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_STORE_VERIFY, 0, minimum=0)
 
 
 def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
