@@ -1,0 +1,73 @@
+---
+title: "Taylor diagram"
+pagetitle: "Taylor diagram"
+format:
+  html:
+    echo: false
+---
+
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+{{< include _taylor-diagram-data.html >}}
+
+```{=html}
+<div class="taylor-page">
+  <p class="taylor-lede">
+    Each model sits on the spoke of its correlation with the observations and on the arc of how much it varies
+    compared with them. Version <span id="taylor-version"></span>, global region, scored against observations.
+  </p>
+
+  <div id="taylor-diagram-map">
+    <div class="taylor-filters">
+      <select id="taylor-layer" aria-label="Variable and depth"></select>
+      <div class="taylor-lead" id="taylor-lead-days"></div>
+    </div>
+    <div id="taylor-legend" role="group" aria-label="Models"></div>
+
+    <section class="taylor-section">
+      <div class="taylor-chart">
+        <svg
+          id="taylor-map"
+          viewBox="0 0 720 680"
+          role="img"
+          aria-label="Taylor diagram of the models: correlation on the spokes, standard deviation ratio on the arcs"
+        ></svg>
+        <div id="taylor-tip" class="taylor-tip" hidden></div>
+      </div>
+      <p class="taylor-hint">
+        Ellipses and card ranges: 95 % uncertainty over the 2024 start dates. Click a dot or a name to select it.
+      </p>
+    </section>
+  </div>
+
+  <details class="taylor-details">
+    <summary>The maths</summary>
+    <p class="taylor-equation">Centred RMSD² ∕ var(o) = 1 + ratio² − 2 × ratio × correlation</p>
+    <ul>
+      <li><i>f</i> and <i>o</i> are the forecast and the observation at the same place and time, as anomalies to the monthly GLORYS climatology (itself at the bottom-left corner), overall mean removed. Spokes give the correlation, arcs the standard deviation ratio <span class="taylor-formula">std(f) ∕ std(o)</span>, 1 on the full arc. Rings around the observations (+) give the centred RMSD, the RMSD with the mean offset removed, as a multiple of std(o): on the ring marked 0.5 × obs std, <span class="taylor-formula">centred RMSD = 0.5 × std(o)</span>. As in Taylor (2001).</li>
+      <li>Outside the full arc, a forecast varies more than observed. Inside it, it varies less.</li>
+      <li>Multiplying a forecast's variations by <i>a</i> moves it along its spoke. Its centred RMSD is lowest at <span class="taylor-formula">a = correlation ∕ ratio</span> (Murphy, 1988).</li>
+    </ul>
+  </details>
+
+  <details class="taylor-details">
+    <summary>Limits</summary>
+    <ul>
+      <li>A low ratio can come from lost small scales or from weaker variations at all scales. The diagram does not tell which.</li>
+      <li>Scaling a forecast's variations cannot raise its correlation.</li>
+      <li>The observations contain measurement noise, so even a perfect forecast would sit a little inside the full arc, as can GLO12 and GLO12 persistence.</li>
+      <li>GLO12 persistence is the GLO12 nowcast of the day before the first forecast day, held unchanged. GLO12's forecast comes from a bulletin released one day after the one persistence uses.</li>
+      <li>Each challenger is scored only where its own grid has values, so the observation sets can differ slightly.</li>
+      <li>Ellipses and ranges: the 2024 start dates are redrawn in blocks of 8 consecutive weeks, with the same draws for a model and GLO12 persistence. They cover only which start dates were scored, not other years or the noise in the observations. The correlation has no range, as it needs both numbers of each draw, which are not stored.</li>
+      <li>The page shows the centred RMSD, with the mean offset removed. The board ranks on the full RMSD, which also counts the mean offset, so the two can differ.</li>
+      <li>Observations where the monthly GLORYS climatology has no value are left out of the page, not of the board.</li>
+    </ul>
+  </details>
+</div>
+```
+
+<script src="taylor-diagram.js"></script>

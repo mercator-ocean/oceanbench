@@ -294,6 +294,22 @@ def _selected_observations_dataset(
     )
 
 
+def observations_of_day(day: numpy.datetime64) -> Dataset:
+    """The observations of one day, read from its file and the next one, which also holds observations of the day."""
+    first_day = pandas.Timestamp(day).normalize()
+    return _selected_observations_dataset(
+        observation_days=numpy.array(
+            [
+                (first_day + pandas.Timedelta(days=offset)).to_datetime64()
+                for offset in range(_OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY + 1)
+            ]
+        ),
+        first_day_timestamps=pandas.DatetimeIndex([first_day]),
+        first_day_datetimes=numpy.array([first_day.to_datetime64()]),
+        lead_days_count=1,
+    )
+
+
 def _require_available_observations(first_day_datetimes: numpy.ndarray) -> None:
     first_challenger_day = first_day_datetimes.astype("datetime64[D]").min()
     if first_challenger_day < OBSERVATIONS_FIRST_AVAILABLE_DATE:

@@ -2191,7 +2191,50 @@
       "lead_day": 1,
       "value": 0.775933,
       "observations": 3003,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3003,
+        "observed_variance": 0.917931,
+        "bias": -0.082684,
+        "captured": 0.672716,
+        "drawn": 0.993884,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.1098905932636796e-31
+          ],
+          "captured": [
+            0.6727155625257313,
+            0.6727155625257313
+          ],
+          "drawn": [
+            0.993883920523322,
+            0.993883920523322
+          ],
+          "rmsd": [
+            0.7759327621935596,
+            0.7759327621935596
+          ]
+        },
+        "per_start": {
+          "count": [
+            3003
+          ],
+          "observed_sum": [
+            1809.07
+          ],
+          "observed_square_sum": [
+            3846.37
+          ],
+          "error_sum": [
+            -248.3
+          ],
+          "error_square_sum": [
+            1808.02
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2203,7 +2246,50 @@
       "lead_day": 2,
       "value": 0.887889,
       "observations": 3003,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 2887,
+        "observed_variance": 1.081816,
+        "bias": -0.119484,
+        "captured": 0.557901,
+        "drawn": 0.831331,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            -2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.5579007963806493,
+            0.5579007963806493
+          ],
+          "drawn": [
+            0.8313311089555165,
+            0.8313311089555165
+          ],
+          "rmsd": [
+            0.8878894493926153,
+            0.8878894493926153
+          ]
+        },
+        "per_start": {
+          "count": [
+            2887
+          ],
+          "observed_sum": [
+            1702.25
+          ],
+          "observed_square_sum": [
+            4126.89
+          ],
+          "error_sum": [
+            -344.952
+          ],
+          "error_square_sum": [
+            2275.96
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2215,7 +2301,50 @@
       "lead_day": 3,
       "value": 0.837108,
       "observations": 3003,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 2919,
+        "observed_variance": 1.100109,
+        "bias": -0.050571,
+        "captured": 0.561771,
+        "drawn": 0.758199,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.5617713478308122,
+            0.5617713478308122
+          ],
+          "drawn": [
+            0.7581994317648932,
+            0.7581994317648932
+          ],
+          "rmsd": [
+            0.8371077139422042,
+            0.8371077139422042
+          ]
+        },
+        "per_start": {
+          "count": [
+            2919
+          ],
+          "observed_sum": [
+            1740.36
+          ],
+          "observed_square_sum": [
+            4248.86
+          ],
+          "error_sum": [
+            -147.617
+          ],
+          "error_square_sum": [
+            2045.49
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2227,7 +2356,50 @@
       "lead_day": 4,
       "value": 0.845435,
       "observations": 3003,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 2965,
+        "observed_variance": 1.209097,
+        "bias": -0.012022,
+        "captured": 0.568696,
+        "drawn": 0.728424,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.5686955373305914,
+            0.5686955373305914
+          ],
+          "drawn": [
+            0.728424218987944,
+            0.728424218987944
+          ],
+          "rmsd": [
+            0.8454353560817548,
+            0.8454353560817548
+          ]
+        },
+        "per_start": {
+          "count": [
+            2965
+          ],
+          "observed_sum": [
+            1706.87
+          ],
+          "observed_square_sum": [
+            4567.58
+          ],
+          "error_sum": [
+            -35.644
+          ],
+          "error_square_sum": [
+            2119.27
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2239,7 +2411,50 @@
       "lead_day": 5,
       "value": 0.769181,
       "observations": 3003,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 2939,
+        "observed_variance": 1.107141,
+        "bias": -0.013677,
+        "captured": 0.599693,
+        "drawn": 0.733601,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.5996928973031609,
+            0.5996928973031609
+          ],
+          "drawn": [
+            0.7336010684470672,
+            0.7336010684470672
+          ],
+          "rmsd": [
+            0.7691805806213395,
+            0.7691805806213395
+          ]
+        },
+        "per_start": {
+          "count": [
+            2939
+          ],
+          "observed_sum": [
+            1728.72
+          ],
+          "observed_square_sum": [
+            4270.72
+          ],
+          "error_sum": [
+            -40.1957
+          ],
+          "error_square_sum": [
+            1738.83
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2251,7 +2466,50 @@
       "lead_day": 6,
       "value": 0.809735,
       "observations": 3003,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 2941,
+        "observed_variance": 1.031667,
+        "bias": -0.020492,
+        "captured": 0.571443,
+        "drawn": 0.778023,
+        "error_bars": {
+          "map_covariance": [
+            1.1098905932636796e-31,
+            7.399270621757864e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.5714428392534159,
+            0.5714428392534159
+          ],
+          "drawn": [
+            0.7780234933963195,
+            0.7780234933963195
+          ],
+          "rmsd": [
+            0.809735085238931,
+            0.809735085238931
+          ]
+        },
+        "per_start": {
+          "count": [
+            2941
+          ],
+          "observed_sum": [
+            1750.4
+          ],
+          "observed_square_sum": [
+            4075.92
+          ],
+          "error_sum": [
+            -60.2673
+          ],
+          "error_square_sum": [
+            1928.33
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2263,7 +2521,50 @@
       "lead_day": 7,
       "value": 0.863426,
       "observations": 3003,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 2974,
+        "observed_variance": 1.080368,
+        "bias": -0.122265,
+        "captured": 0.579,
+        "drawn": 0.83421,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            3.699635310878932e-32,
+            1.1098905932636796e-31
+          ],
+          "captured": [
+            0.5790002021781842,
+            0.5790002021781842
+          ],
+          "drawn": [
+            0.834209790417976,
+            0.834209790417976
+          ],
+          "rmsd": [
+            0.8634255452314439,
+            0.8634255452314439
+          ]
+        },
+        "per_start": {
+          "count": [
+            2974
+          ],
+          "observed_sum": [
+            1654.03
+          ],
+          "observed_square_sum": [
+            4132.92
+          ],
+          "error_sum": [
+            -363.617
+          ],
+          "error_square_sum": [
+            2217.13
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2275,7 +2576,50 @@
       "lead_day": 1,
       "value": 0.577018,
       "observations": 3784,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3784,
+        "observed_variance": 0.85816,
+        "bias": -0.102635,
+        "captured": 0.695243,
+        "drawn": 0.766192,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.6952433114377419,
+            0.6952433114377419
+          ],
+          "drawn": [
+            0.76619240572503,
+            0.76619240572503
+          ],
+          "rmsd": [
+            0.5770178199667494,
+            0.5770178199667494
+          ]
+        },
+        "per_start": {
+          "count": [
+            3784
+          ],
+          "observed_sum": [
+            2453.06
+          ],
+          "observed_square_sum": [
+            4837.53
+          ],
+          "error_sum": [
+            -388.37
+          ],
+          "error_square_sum": [
+            1259.88
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2287,7 +2631,50 @@
       "lead_day": 2,
       "value": 0.557702,
       "observations": 3784,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3456,
+        "observed_variance": 0.93822,
+        "bias": -0.171518,
+        "captured": 0.699497,
+        "drawn": 0.69915,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            3.083029425732443e-33
+          ],
+          "captured": [
+            0.6994968080224442,
+            0.6994968080224442
+          ],
+          "drawn": [
+            0.6991503088551461,
+            0.6991503088551461
+          ],
+          "rmsd": [
+            0.5577017654527456,
+            0.5577017654527456
+          ]
+        },
+        "per_start": {
+          "count": [
+            3456
+          ],
+          "observed_sum": [
+            2469.33
+          ],
+          "observed_square_sum": [
+            5006.83
+          ],
+          "error_sum": [
+            -592.765
+          ],
+          "error_square_sum": [
+            1074.92
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2299,7 +2686,50 @@
       "lead_day": 3,
       "value": 0.45757,
       "observations": 3784,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3370,
+        "observed_variance": 0.959415,
+        "bias": -0.070293,
+        "captured": 0.888824,
+        "drawn": 0.990726,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.888824451759697,
+            0.888824451759697
+          ],
+          "drawn": [
+            0.9907259577416916,
+            0.9907259577416916
+          ],
+          "rmsd": [
+            0.4575700306698907,
+            0.4575700306698907
+          ]
+        },
+        "per_start": {
+          "count": [
+            3370
+          ],
+          "observed_sum": [
+            2360.19
+          ],
+          "observed_square_sum": [
+            4886.19
+          ],
+          "error_sum": [
+            -236.886
+          ],
+          "error_square_sum": [
+            705.578
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2311,7 +2741,50 @@
       "lead_day": 4,
       "value": 0.571471,
       "observations": 3784,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 4083,
+        "observed_variance": 1.039119,
+        "bias": -0.027448,
+        "captured": 0.762749,
+        "drawn": 0.839058,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.7627491063268229,
+            0.7627491063268229
+          ],
+          "drawn": [
+            0.8390576307072777,
+            0.8390576307072777
+          ],
+          "rmsd": [
+            0.571470999445176,
+            0.571470999445176
+          ]
+        },
+        "per_start": {
+          "count": [
+            4083
+          ],
+          "observed_sum": [
+            2343.1
+          ],
+          "observed_square_sum": [
+            5587.35
+          ],
+          "error_sum": [
+            -112.071
+          ],
+          "error_square_sum": [
+            1333.42
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2323,7 +2796,50 @@
       "lead_day": 5,
       "value": 0.582035,
       "observations": 3784,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3906,
+        "observed_variance": 1.025314,
+        "bias": -0.039189,
+        "captured": 0.745146,
+        "drawn": 0.819194,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.745145514538891,
+            0.745145514538891
+          ],
+          "drawn": [
+            0.8191943404343596,
+            0.8191943404343596
+          ],
+          "rmsd": [
+            0.5820351360501558,
+            0.5820351360501558
+          ]
+        },
+        "per_start": {
+          "count": [
+            3906
+          ],
+          "observed_sum": [
+            2429.56
+          ],
+          "observed_square_sum": [
+            5516.09
+          ],
+          "error_sum": [
+            -153.071
+          ],
+          "error_square_sum": [
+            1323.22
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2335,7 +2851,50 @@
       "lead_day": 6,
       "value": 0.574177,
       "observations": 3784,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3519,
+        "observed_variance": 0.803371,
+        "bias": -0.012828,
+        "captured": 0.720908,
+        "drawn": 0.851981,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7209080112283061,
+            0.7209080112283061
+          ],
+          "drawn": [
+            0.8519811749186456,
+            0.8519811749186456
+          ],
+          "rmsd": [
+            0.5741772810057295,
+            0.5741772810057295
+          ]
+        },
+        "per_start": {
+          "count": [
+            3519
+          ],
+          "observed_sum": [
+            2419.52
+          ],
+          "observed_square_sum": [
+            4490.63
+          ],
+          "error_sum": [
+            -45.1417
+          ],
+          "error_square_sum": [
+            1160.14
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2347,7 +2906,50 @@
       "lead_day": 7,
       "value": 0.738489,
       "observations": 3784,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3851,
+        "observed_variance": 1.16164,
+        "bias": -0.19037,
+        "captured": 0.653771,
+        "drawn": 0.745824,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.6537708320284599,
+            0.6537708320284599
+          ],
+          "drawn": [
+            0.745823636187721,
+            0.745823636187721
+          ],
+          "rmsd": [
+            0.7384893815338407,
+            0.7384893815338407
+          ]
+        },
+        "per_start": {
+          "count": [
+            3851
+          ],
+          "observed_sum": [
+            2206.51
+          ],
+          "observed_square_sum": [
+            5737.74
+          ],
+          "error_sum": [
+            -733.114
+          ],
+          "error_square_sum": [
+            2100.21
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2359,7 +2961,50 @@
       "lead_day": 1,
       "value": 0.850264,
       "observations": 55628,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 55628,
+        "observed_variance": 1.795933,
+        "bias": -0.063939,
+        "captured": 0.629164,
+        "drawn": 0.658599,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.62916405572989,
+            0.62916405572989
+          ],
+          "drawn": [
+            0.6585993083240352,
+            0.6585993083240352
+          ],
+          "rmsd": [
+            0.850263666865452,
+            0.850263666865452
+          ]
+        },
+        "per_start": {
+          "count": [
+            55628
+          ],
+          "observed_sum": [
+            24844.1
+          ],
+          "observed_square_sum": [
+            111000.0
+          ],
+          "error_sum": [
+            -3556.78
+          ],
+          "error_square_sum": [
+            40216.2
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2371,7 +3016,50 @@
       "lead_day": 2,
       "value": 0.932238,
       "observations": 55628,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 51587,
+        "observed_variance": 1.747415,
+        "bias": -0.059741,
+        "captured": 0.624662,
+        "drawn": 0.744625,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.6246615618112806,
+            0.6246615618112806
+          ],
+          "drawn": [
+            0.7446252704541761,
+            0.7446252704541761
+          ],
+          "rmsd": [
+            0.9322378945087911,
+            0.9322378945087911
+          ]
+        },
+        "per_start": {
+          "count": [
+            51587
+          ],
+          "observed_sum": [
+            25346.7
+          ],
+          "observed_square_sum": [
+            102598.0
+          ],
+          "error_sum": [
+            -3081.88
+          ],
+          "error_square_sum": [
+            44832.6
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2383,7 +3071,50 @@
       "lead_day": 3,
       "value": 0.689193,
       "observations": 55628,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 48500,
+        "observed_variance": 1.182286,
+        "bias": 0.009069,
+        "captured": 0.763762,
+        "drawn": 0.929208,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7637624743069423,
+            0.7637624743069423
+          ],
+          "drawn": [
+            0.9292080331619731,
+            0.9292080331619731
+          ],
+          "rmsd": [
+            0.6891925511538508,
+            0.6891925511538508
+          ]
+        },
+        "per_start": {
+          "count": [
+            48500
+          ],
+          "observed_sum": [
+            23425.2
+          ],
+          "observed_square_sum": [
+            68655.1
+          ],
+          "error_sum": [
+            439.837
+          ],
+          "error_square_sum": [
+            23036.8
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2395,7 +3126,50 @@
       "lead_day": 4,
       "value": 0.880115,
       "observations": 55628,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 58419,
+        "observed_variance": 1.745581,
+        "bias": 0.042869,
+        "captured": 0.73492,
+        "drawn": 0.912538,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7349202465867883,
+            0.7349202465867883
+          ],
+          "drawn": [
+            0.9125379613790543,
+            0.9125379613790543
+          ],
+          "rmsd": [
+            0.8801149216059166,
+            0.8801149216059166
+          ]
+        },
+        "per_start": {
+          "count": [
+            58419
+          ],
+          "observed_sum": [
+            23064.8
+          ],
+          "observed_square_sum": [
+            111081.0
+          ],
+          "error_sum": [
+            2504.38
+          ],
+          "error_square_sum": [
+            45251.5
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2407,7 +3181,50 @@
       "lead_day": 5,
       "value": 0.951065,
       "observations": 55628,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 60660,
+        "observed_variance": 1.571838,
+        "bias": 0.002348,
+        "captured": 0.587584,
+        "drawn": 0.75062,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.5875836835346059,
+            0.5875836835346059
+          ],
+          "drawn": [
+            0.7506201937878912,
+            0.7506201937878912
+          ],
+          "rmsd": [
+            0.951064837848472,
+            0.951064837848472
+          ]
+        },
+        "per_start": {
+          "count": [
+            60660
+          ],
+          "observed_sum": [
+            23475.7
+          ],
+          "observed_square_sum": [
+            104433.0
+          ],
+          "error_sum": [
+            142.414
+          ],
+          "error_square_sum": [
+            54868.4
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2419,7 +3236,50 @@
       "lead_day": 6,
       "value": 0.854113,
       "observations": 55628,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 55300,
+        "observed_variance": 1.500893,
+        "bias": -0.011456,
+        "captured": 0.661986,
+        "drawn": 0.809935,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.6619863158164959,
+            0.6619863158164959
+          ],
+          "drawn": [
+            0.8099348333786991,
+            0.8099348333786991
+          ],
+          "rmsd": [
+            0.8541125754168565,
+            0.8541125754168565
+          ]
+        },
+        "per_start": {
+          "count": [
+            55300
+          ],
+          "observed_sum": [
+            23029.5
+          ],
+          "observed_square_sum": [
+            92589.9
+          ],
+          "error_sum": [
+            -633.514
+          ],
+          "error_square_sum": [
+            40341.8
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2431,7 +3291,50 @@
       "lead_day": 7,
       "value": 0.919741,
       "observations": 55628,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 51717,
+        "observed_variance": 1.360489,
+        "bias": -0.089962,
+        "captured": 0.656955,
+        "drawn": 0.92974,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.6569548033841767,
+            0.6569548033841767
+          ],
+          "drawn": [
+            0.929739990004986,
+            0.929739990004986
+          ],
+          "rmsd": [
+            0.9197410113696869,
+            0.9197410113696869
+          ]
+        },
+        "per_start": {
+          "count": [
+            51717
+          ],
+          "observed_sum": [
+            17877.8
+          ],
+          "observed_square_sum": [
+            76540.5
+          ],
+          "error_sum": [
+            -4652.57
+          ],
+          "error_square_sum": [
+            43748.6
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2443,7 +3346,50 @@
       "lead_day": 1,
       "value": 0.710442,
       "observations": 49367,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 49367,
+        "observed_variance": 1.427796,
+        "bias": -0.002495,
+        "captured": 0.727786,
+        "drawn": 0.809069,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7277858307679612,
+            0.7277858307679612
+          ],
+          "drawn": [
+            0.8090692273734508,
+            0.8090692273734508
+          ],
+          "rmsd": [
+            0.7104424797196708,
+            0.7104424797196708
+          ]
+        },
+        "per_start": {
+          "count": [
+            49367
+          ],
+          "observed_sum": [
+            2599.59
+          ],
+          "observed_square_sum": [
+            70622.9
+          ],
+          "error_sum": [
+            -123.167
+          ],
+          "error_square_sum": [
+            24916.9
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2455,7 +3401,50 @@
       "lead_day": 2,
       "value": 0.95208,
       "observations": 49367,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 53362,
+        "observed_variance": 1.280398,
+        "bias": -0.048365,
+        "captured": 0.64485,
+        "drawn": 0.995821,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.6448499712731562,
+            0.6448499712731562
+          ],
+          "drawn": [
+            0.9958212683409604,
+            0.9958212683409604
+          ],
+          "rmsd": [
+            0.9520796965540258,
+            0.9520796965540258
+          ]
+        },
+        "per_start": {
+          "count": [
+            53362
+          ],
+          "observed_sum": [
+            3396.07
+          ],
+          "observed_square_sum": [
+            68540.8
+          ],
+          "error_sum": [
+            -2580.84
+          ],
+          "error_square_sum": [
+            48370.3
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2467,7 +3456,50 @@
       "lead_day": 3,
       "value": 0.687463,
       "observations": 49367,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 49067,
+        "observed_variance": 1.247726,
+        "bias": 0.038269,
+        "captured": 0.746045,
+        "drawn": 0.86969,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7460454435643977,
+            0.7460454435643977
+          ],
+          "drawn": [
+            0.8696904951586037,
+            0.8696904951586037
+          ],
+          "rmsd": [
+            0.6874628647470852,
+            0.6874628647470852
+          ]
+        },
+        "per_start": {
+          "count": [
+            49067
+          ],
+          "observed_sum": [
+            4986.13
+          ],
+          "observed_square_sum": [
+            61728.8
+          ],
+          "error_sum": [
+            1877.74
+          ],
+          "error_square_sum": [
+            23189.3
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2479,7 +3511,50 @@
       "lead_day": 4,
       "value": 0.882671,
       "observations": 49367,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 53058,
+        "observed_variance": 1.920714,
+        "bias": 0.057408,
+        "captured": 0.807076,
+        "drawn": 1.018071,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            -2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.8070761981549126,
+            0.8070761981549126
+          ],
+          "drawn": [
+            1.018070800824354,
+            1.018070800824354
+          ],
+          "rmsd": [
+            0.8826705688370553,
+            0.8826705688370553
+          ]
+        },
+        "per_start": {
+          "count": [
+            53058
+          ],
+          "observed_sum": [
+            -3840.34
+          ],
+          "observed_square_sum": [
+            102187.0
+          ],
+          "error_sum": [
+            3045.93
+          ],
+          "error_square_sum": [
+            41337.9
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2491,7 +3566,50 @@
       "lead_day": 5,
       "value": 0.756086,
       "observations": 49367,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 55159,
+        "observed_variance": 1.681065,
+        "bias": 0.054125,
+        "captured": 0.783401,
+        "drawn": 0.905121,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.7834008373482312,
+            0.7834008373482312
+          ],
+          "drawn": [
+            0.9051205945082975,
+            0.9051205945082975
+          ],
+          "rmsd": [
+            0.7560858321433499,
+            0.7560858321433499
+          ]
+        },
+        "per_start": {
+          "count": [
+            55159
+          ],
+          "observed_sum": [
+            -2185.4
+          ],
+          "observed_square_sum": [
+            92812.5
+          ],
+          "error_sum": [
+            2985.48
+          ],
+          "error_square_sum": [
+            31532.5
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2503,7 +3621,50 @@
       "lead_day": 6,
       "value": 0.743096,
       "observations": 49367,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 51403,
+        "observed_variance": 1.674946,
+        "bias": 0.007597,
+        "captured": 0.717122,
+        "drawn": 0.763888,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            1.849817655439466e-32,
+            2.774726483159199e-32
+          ],
+          "captured": [
+            0.7171224385513189,
+            0.7171224385513189
+          ],
+          "drawn": [
+            0.7638880987200569,
+            0.7638880987200569
+          ],
+          "rmsd": [
+            0.743096375281949,
+            0.743096375281949
+          ]
+        },
+        "per_start": {
+          "count": [
+            51403
+          ],
+          "observed_sum": [
+            3070.4
+          ],
+          "observed_square_sum": [
+            86280.6
+          ],
+          "error_sum": [
+            390.523
+          ],
+          "error_square_sum": [
+            28384.3
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2515,7 +3676,50 @@
       "lead_day": 7,
       "value": 0.830089,
       "observations": 49367,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 51098,
+        "observed_variance": 1.539499,
+        "bias": 0.070618,
+        "captured": 0.653523,
+        "drawn": 0.751386,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.6535226850404243,
+            0.6535226850404243
+          ],
+          "drawn": [
+            0.7513858085090881,
+            0.7513858085090881
+          ],
+          "rmsd": [
+            0.8300894661165258,
+            0.8300894661165258
+          ]
+        },
+        "per_start": {
+          "count": [
+            51098
+          ],
+          "observed_sum": [
+            -7579.1
+          ],
+          "observed_square_sum": [
+            79789.5
+          ],
+          "error_sum": [
+            3608.42
+          ],
+          "error_square_sum": [
+            35209.0
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2527,7 +3731,50 @@
       "lead_day": 1,
       "value": 0.533155,
       "observations": 48406,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 48406,
+        "observed_variance": 0.670544,
+        "bias": -0.014947,
+        "captured": 0.87267,
+        "drawn": 1.168922,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.8726700051636948,
+            0.8726700051636948
+          ],
+          "drawn": [
+            1.168922441547705,
+            1.168922441547705
+          ],
+          "rmsd": [
+            0.533155033016122,
+            0.533155033016122
+          ]
+        },
+        "per_start": {
+          "count": [
+            48406
+          ],
+          "observed_sum": [
+            4742.27
+          ],
+          "observed_square_sum": [
+            32923.0
+          ],
+          "error_sum": [
+            -723.539
+          ],
+          "error_square_sum": [
+            13759.6
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2539,7 +3786,50 @@
       "lead_day": 2,
       "value": 0.588148,
       "observations": 48406,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 54169,
+        "observed_variance": 0.360349,
+        "bias": -0.004835,
+        "captured": 0.650825,
+        "drawn": 1.261539,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.6508253511835602,
+            0.6508253511835602
+          ],
+          "drawn": [
+            1.2615386891125329,
+            1.2615386891125329
+          ],
+          "rmsd": [
+            0.5881482530403552,
+            0.5881482530403552
+          ]
+        },
+        "per_start": {
+          "count": [
+            54169
+          ],
+          "observed_sum": [
+            6553.82
+          ],
+          "observed_square_sum": [
+            20312.7
+          ],
+          "error_sum": [
+            -261.894
+          ],
+          "error_square_sum": [
+            18738.1
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2551,7 +3841,50 @@
       "lead_day": 3,
       "value": 0.509002,
       "observations": 48406,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 49674,
+        "observed_variance": 0.382167,
+        "bias": -0.033036,
+        "captured": 0.716343,
+        "drawn": 1.107762,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7163433178110883,
+            0.7163433178110883
+          ],
+          "drawn": [
+            1.1077624175410556,
+            1.1077624175410556
+          ],
+          "rmsd": [
+            0.5090020136856213,
+            0.5090020136856213
+          ]
+        },
+        "per_start": {
+          "count": [
+            49674
+          ],
+          "observed_sum": [
+            7414.07
+          ],
+          "observed_square_sum": [
+            20090.3
+          ],
+          "error_sum": [
+            -1641.01
+          ],
+          "error_square_sum": [
+            12869.7
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2563,7 +3896,50 @@
       "lead_day": 4,
       "value": 0.638406,
       "observations": 48406,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 54408,
+        "observed_variance": 0.770381,
+        "bias": -0.044912,
+        "captured": 0.876991,
+        "drawn": 1.280402,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.8769907476210771,
+            0.8769907476210771
+          ],
+          "drawn": [
+            1.280402452529425,
+            1.280402452529425
+          ],
+          "rmsd": [
+            0.6384057335394786,
+            0.6384057335394786
+          ]
+        },
+        "per_start": {
+          "count": [
+            54408
+          ],
+          "observed_sum": [
+            7740.16
+          ],
+          "observed_square_sum": [
+            43016.0
+          ],
+          "error_sum": [
+            -2443.6
+          ],
+          "error_square_sum": [
+            22174.6
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2575,7 +3951,50 @@
       "lead_day": 5,
       "value": 0.546171,
       "observations": 48406,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 52171,
+        "observed_variance": 0.613828,
+        "bias": 0.034232,
+        "captured": 0.802201,
+        "drawn": 1.088465,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.8022014299604663,
+            0.8022014299604663
+          ],
+          "drawn": [
+            1.088464709399706,
+            1.088464709399706
+          ],
+          "rmsd": [
+            0.5461706905583902,
+            0.5461706905583902
+          ]
+        },
+        "per_start": {
+          "count": [
+            52171
+          ],
+          "observed_sum": [
+            4564.58
+          ],
+          "observed_square_sum": [
+            32423.4
+          ],
+          "error_sum": [
+            1785.94
+          ],
+          "error_square_sum": [
+            15562.7
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2587,7 +4006,50 @@
       "lead_day": 6,
       "value": 0.512032,
       "observations": 48406,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 48859,
+        "observed_variance": 0.580302,
+        "bias": 0.038454,
+        "captured": 0.781691,
+        "drawn": 1.012627,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.7816913685455732,
+            0.7816913685455732
+          ],
+          "drawn": [
+            1.0126274939324393,
+            1.0126274939324393
+          ],
+          "rmsd": [
+            0.5120317093567666,
+            0.5120317093567666
+          ]
+        },
+        "per_start": {
+          "count": [
+            48859
+          ],
+          "observed_sum": [
+            6273.1
+          ],
+          "observed_square_sum": [
+            29158.4
+          ],
+          "error_sum": [
+            1878.81
+          ],
+          "error_square_sum": [
+            12809.7
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2599,7 +4061,50 @@
       "lead_day": 7,
       "value": 0.514794,
       "observations": 48406,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 49375,
+        "observed_variance": 0.404379,
+        "bias": 0.02214,
+        "captured": 0.643519,
+        "drawn": 0.941184,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.64351854880937,
+            0.64351854880937
+          ],
+          "drawn": [
+            0.9411837978256704,
+            0.9411837978256704
+          ],
+          "rmsd": [
+            0.514794422232921,
+            0.514794422232921
+          ]
+        },
+        "per_start": {
+          "count": [
+            49375
+          ],
+          "observed_sum": [
+            1203.59
+          ],
+          "observed_square_sum": [
+            19995.5
+          ],
+          "error_sum": [
+            1093.18
+          ],
+          "error_square_sum": [
+            13085.0
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2611,7 +4116,50 @@
       "lead_day": 1,
       "value": 0.17814,
       "observations": 3334,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3334,
+        "observed_variance": 0.059967,
+        "bias": -0.017371,
+        "captured": 0.775454,
+        "drawn": 1.07506,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7754540845621234,
+            0.7754540845621234
+          ],
+          "drawn": [
+            1.0750595974979738,
+            1.0750595974979738
+          ],
+          "rmsd": [
+            0.17813961488206295,
+            0.17813961488206295
+          ]
+        },
+        "per_start": {
+          "count": [
+            3334
+          ],
+          "observed_sum": [
+            218.975
+          ],
+          "observed_square_sum": [
+            214.313
+          ],
+          "error_sum": [
+            -57.9135
+          ],
+          "error_square_sum": [
+            105.8
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2623,7 +4171,50 @@
       "lead_day": 2,
       "value": 0.263644,
       "observations": 3334,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 2866,
+        "observed_variance": 0.083114,
+        "bias": -0.010032,
+        "captured": 0.744274,
+        "drawn": 1.323633,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -3.699635310878932e-32,
+            1.1098905932636796e-31
+          ],
+          "captured": [
+            0.744274329752467,
+            0.744274329752467
+          ],
+          "drawn": [
+            1.323633032979319,
+            1.323633032979319
+          ],
+          "rmsd": [
+            0.26364353865716983,
+            0.26364353865716983
+          ]
+        },
+        "per_start": {
+          "count": [
+            2866
+          ],
+          "observed_sum": [
+            128.851
+          ],
+          "observed_square_sum": [
+            243.998
+          ],
+          "error_sum": [
+            -28.7504
+          ],
+          "error_square_sum": [
+            199.21
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2635,7 +4226,50 @@
       "lead_day": 3,
       "value": 0.251487,
       "observations": 3334,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 2981,
+        "observed_variance": 0.103429,
+        "bias": -0.014783,
+        "captured": 0.857319,
+        "drawn": 1.324015,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.8573187172299267,
+            0.8573187172299267
+          ],
+          "drawn": [
+            1.3240154760059897,
+            1.3240154760059897
+          ],
+          "rmsd": [
+            0.25148684260984605,
+            0.25148684260984605
+          ]
+        },
+        "per_start": {
+          "count": [
+            2981
+          ],
+          "observed_sum": [
+            149.657
+          ],
+          "observed_square_sum": [
+            315.834
+          ],
+          "error_sum": [
+            -44.0673
+          ],
+          "error_square_sum": [
+            188.535
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2647,7 +4281,50 @@
       "lead_day": 4,
       "value": 0.373024,
       "observations": 3334,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3506,
+        "observed_variance": 0.187834,
+        "bias": 0.031277,
+        "captured": 0.433896,
+        "drawn": 0.603381,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.4338961526148591,
+            0.4338961526148591
+          ],
+          "drawn": [
+            0.6033809732721509,
+            0.6033809732721509
+          ],
+          "rmsd": [
+            0.3730240578900278,
+            0.3730240578900278
+          ]
+        },
+        "per_start": {
+          "count": [
+            3506
+          ],
+          "observed_sum": [
+            36.6379
+          ],
+          "observed_square_sum": [
+            658.93
+          ],
+          "error_sum": [
+            109.656
+          ],
+          "error_square_sum": [
+            487.849
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2659,7 +4336,50 @@
       "lead_day": 5,
       "value": 0.236164,
       "observations": 3334,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3329,
+        "observed_variance": 0.063003,
+        "bias": -0.040983,
+        "captured": 0.792291,
+        "drawn": 1.443172,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7922911245479054,
+            0.7922911245479054
+          ],
+          "drawn": [
+            1.4431722286560713,
+            1.4431722286560713
+          ],
+          "rmsd": [
+            0.23616390055755765,
+            0.23616390055755765
+          ]
+        },
+        "per_start": {
+          "count": [
+            3329
+          ],
+          "observed_sum": [
+            201.575
+          ],
+          "observed_square_sum": [
+            221.943
+          ],
+          "error_sum": [
+            -136.432
+          ],
+          "error_square_sum": [
+            185.67
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2671,7 +4391,50 @@
       "lead_day": 6,
       "value": 0.196402,
       "observations": 3334,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 2933,
+        "observed_variance": 0.074335,
+        "bias": -0.02211,
+        "captured": 0.793758,
+        "drawn": 1.099861,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            -2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7937578497818971,
+            0.7937578497818971
+          ],
+          "drawn": [
+            1.099860749969969,
+            1.099860749969969
+          ],
+          "rmsd": [
+            0.19640234846774063,
+            0.19640234846774063
+          ]
+        },
+        "per_start": {
+          "count": [
+            2933
+          ],
+          "observed_sum": [
+            138.311
+          ],
+          "observed_square_sum": [
+            224.546
+          ],
+          "error_sum": [
+            -64.8487
+          ],
+          "error_square_sum": [
+            113.137
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2683,7 +4446,50 @@
       "lead_day": 7,
       "value": 0.16874,
       "observations": 3334,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 3314,
+        "observed_variance": 0.101165,
+        "bias": -0.005538,
+        "captured": 0.68265,
+        "drawn": 0.646449,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.6826504850413585,
+            0.6826504850413585
+          ],
+          "drawn": [
+            0.6464490538070963,
+            0.6464490538070963
+          ],
+          "rmsd": [
+            0.16873951781570562,
+            0.16873951781570562
+          ]
+        },
+        "per_start": {
+          "count": [
+            3314
+          ],
+          "observed_sum": [
+            39.6643
+          ],
+          "observed_square_sum": [
+            335.736
+          ],
+          "error_sum": [
+            -18.3535
+          ],
+          "error_square_sum": [
+            94.3596
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2695,7 +4501,50 @@
       "lead_day": 1,
       "value": 0.161262,
       "observations": 44699,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 44699,
+        "observed_variance": 0.043671,
+        "bias": -0.010461,
+        "captured": 0.709127,
+        "drawn": 1.011241,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.7091266228044146,
+            0.7091266228044146
+          ],
+          "drawn": [
+            1.0112410538735412,
+            1.0112410538735412
+          ],
+          "rmsd": [
+            0.16126231230655128,
+            0.16126231230655128
+          ]
+        },
+        "per_start": {
+          "count": [
+            44699
+          ],
+          "observed_sum": [
+            2045.33
+          ],
+          "observed_square_sum": [
+            2045.62
+          ],
+          "error_sum": [
+            -467.58
+          ],
+          "error_square_sum": [
+            1162.42
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2707,7 +4556,50 @@
       "lead_day": 2,
       "value": 0.21282,
       "observations": 44699,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 38046,
+        "observed_variance": 0.075051,
+        "bias": -0.018114,
+        "captured": 0.697492,
+        "drawn": 0.994102,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.6974918695868453,
+            0.6974918695868453
+          ],
+          "drawn": [
+            0.9941018938935701,
+            0.9941018938935701
+          ],
+          "rmsd": [
+            0.21282048394432188,
+            0.21282048394432188
+          ]
+        },
+        "per_start": {
+          "count": [
+            38046
+          ],
+          "observed_sum": [
+            2603.45
+          ],
+          "observed_square_sum": [
+            3033.54
+          ],
+          "error_sum": [
+            -689.168
+          ],
+          "error_square_sum": [
+            1723.2
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2719,7 +4611,50 @@
       "lead_day": 3,
       "value": 0.193468,
       "observations": 44699,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 39252,
+        "observed_variance": 0.078958,
+        "bias": 0.014784,
+        "captured": 0.764017,
+        "drawn": 0.999318,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.7640166909761537,
+            0.7640166909761537
+          ],
+          "drawn": [
+            0.9993176483476888,
+            0.9993176483476888
+          ],
+          "rmsd": [
+            0.19346848076282666,
+            0.19346848076282666
+          ]
+        },
+        "per_start": {
+          "count": [
+            39252
+          ],
+          "observed_sum": [
+            1849.42
+          ],
+          "observed_square_sum": [
+            3186.38
+          ],
+          "error_sum": [
+            580.311
+          ],
+          "error_square_sum": [
+            1469.2
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2731,7 +4666,50 @@
       "lead_day": 4,
       "value": 0.227691,
       "observations": 44699,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 46215,
+        "observed_variance": 0.082675,
+        "bias": 0.002121,
+        "captured": 0.625925,
+        "drawn": 0.878865,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.6259246340741377,
+            0.6259246340741377
+          ],
+          "drawn": [
+            0.8788653621594845,
+            0.8788653621594845
+          ],
+          "rmsd": [
+            0.22769124643960778,
+            0.22769124643960778
+          ]
+        },
+        "per_start": {
+          "count": [
+            46215
+          ],
+          "observed_sum": [
+            2278.25
+          ],
+          "observed_square_sum": [
+            3933.15
+          ],
+          "error_sum": [
+            98.0008
+          ],
+          "error_square_sum": [
+            2395.94
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2743,7 +4721,50 @@
       "lead_day": 5,
       "value": 0.223931,
       "observations": 44699,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 47355,
+        "observed_variance": 0.064222,
+        "bias": -0.021337,
+        "captured": 0.540379,
+        "drawn": 0.854478,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.5403792526538986,
+            0.5403792526538986
+          ],
+          "drawn": [
+            0.8544782414006313,
+            0.8544782414006313
+          ],
+          "rmsd": [
+            0.22393124254402086,
+            0.22393124254402086
+          ]
+        },
+        "per_start": {
+          "count": [
+            47355
+          ],
+          "observed_sum": [
+            2657.81
+          ],
+          "observed_square_sum": [
+            3190.41
+          ],
+          "error_sum": [
+            -1010.4
+          ],
+          "error_square_sum": [
+            2374.63
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2755,7 +4776,50 @@
       "lead_day": 6,
       "value": 0.184982,
       "observations": 44699,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 41254,
+        "observed_variance": 0.062798,
+        "bias": 0.010766,
+        "captured": 0.70902,
+        "drawn": 0.961094,
+        "error_bars": {
+          "map_covariance": [
+            1.1098905932636796e-31,
+            -7.399270621757864e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.7090197068591553,
+            0.7090197068591553
+          ],
+          "drawn": [
+            0.9610939926001765,
+            0.9610939926001765
+          ],
+          "rmsd": [
+            0.18498215662639086,
+            0.18498215662639086
+          ]
+        },
+        "per_start": {
+          "count": [
+            41254
+          ],
+          "observed_sum": [
+            916.173
+          ],
+          "observed_square_sum": [
+            2611.0
+          ],
+          "error_sum": [
+            444.145
+          ],
+          "error_square_sum": [
+            1411.65
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2767,7 +4831,50 @@
       "lead_day": 7,
       "value": 0.22192,
       "observations": 44699,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 39231,
+        "observed_variance": 0.088538,
+        "bias": -0.026512,
+        "captured": 0.579691,
+        "drawn": 0.707684,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            2.4664235405859545e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.5796909559323047,
+            0.5796909559323047
+          ],
+          "drawn": [
+            0.7076835763089561,
+            0.7076835763089561
+          ],
+          "rmsd": [
+            0.22192007581067452,
+            0.22192007581067452
+          ]
+        },
+        "per_start": {
+          "count": [
+            39231
+          ],
+          "observed_sum": [
+            1503.62
+          ],
+          "observed_square_sum": [
+            3531.07
+          ],
+          "error_sum": [
+            -1040.09
+          ],
+          "error_square_sum": [
+            1932.07
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2779,7 +4886,50 @@
       "lead_day": 1,
       "value": 0.13397,
       "observations": 40755,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 40755,
+        "observed_variance": 0.02416,
+        "bias": -0.004099,
+        "captured": 0.543973,
+        "drawn": 0.83014,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            4.932847081171909e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.543972947319602,
+            0.543972947319602
+          ],
+          "drawn": [
+            0.8301401042763459,
+            0.8301401042763459
+          ],
+          "rmsd": [
+            0.13397035912931374,
+            0.13397035912931374
+          ]
+        },
+        "per_start": {
+          "count": [
+            40755
+          ],
+          "observed_sum": [
+            256.757
+          ],
+          "observed_square_sum": [
+            986.25
+          ],
+          "error_sum": [
+            -167.064
+          ],
+          "error_square_sum": [
+            731.473
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2791,7 +4941,50 @@
       "lead_day": 2,
       "value": 0.156165,
       "observations": 40755,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 40480,
+        "observed_variance": 0.030045,
+        "bias": -0.018689,
+        "captured": 0.624205,
+        "drawn": 1.048495,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.6242049852873687,
+            0.6242049852873687
+          ],
+          "drawn": [
+            1.048495096339061,
+            1.048495096339061
+          ],
+          "rmsd": [
+            0.15616492039981994,
+            0.15616492039981994
+          ]
+        },
+        "per_start": {
+          "count": [
+            40480
+          ],
+          "observed_sum": [
+            821.953
+          ],
+          "observed_square_sum": [
+            1232.89
+          ],
+          "error_sum": [
+            -756.513
+          ],
+          "error_square_sum": [
+            987.205
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2803,7 +4996,50 @@
       "lead_day": 3,
       "value": 0.111647,
       "observations": 40755,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 41385,
+        "observed_variance": 0.017844,
+        "bias": -0.003156,
+        "captured": 0.676936,
+        "drawn": 1.05186,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.6769361050143037,
+            0.6769361050143037
+          ],
+          "drawn": [
+            1.0518598087462478,
+            1.0518598087462478
+          ],
+          "rmsd": [
+            0.11164739458827412,
+            0.11164739458827412
+          ]
+        },
+        "per_start": {
+          "count": [
+            41385
+          ],
+          "observed_sum": [
+            1132.33
+          ],
+          "observed_square_sum": [
+            769.473
+          ],
+          "error_sum": [
+            -130.6
+          ],
+          "error_square_sum": [
+            515.87
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2815,7 +5051,50 @@
       "lead_day": 4,
       "value": 0.146252,
       "observations": 40755,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 42625,
+        "observed_variance": 0.046782,
+        "bias": -0.009974,
+        "captured": 0.760836,
+        "drawn": 0.976767,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.7608361154191067,
+            0.7608361154191067
+          ],
+          "drawn": [
+            0.9767670293503632,
+            0.9767670293503632
+          ],
+          "rmsd": [
+            0.14625206981165237,
+            0.14625206981165237
+          ]
+        },
+        "per_start": {
+          "count": [
+            42625
+          ],
+          "observed_sum": [
+            526.781
+          ],
+          "observed_square_sum": [
+            2000.59
+          ],
+          "error_sum": [
+            -425.13
+          ],
+          "error_square_sum": [
+            911.735
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2827,7 +5106,50 @@
       "lead_day": 5,
       "value": 0.118301,
       "observations": 40755,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 40940,
+        "observed_variance": 0.038917,
+        "bias": -0.009157,
+        "captured": 0.733644,
+        "drawn": 0.824743,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.733643753079802,
+            0.733643753079802
+          ],
+          "drawn": [
+            0.8247427937074632,
+            0.8247427937074632
+          ],
+          "rmsd": [
+            0.11830086645516837,
+            0.11830086645516837
+          ]
+        },
+        "per_start": {
+          "count": [
+            40940
+          ],
+          "observed_sum": [
+            897.264
+          ],
+          "observed_square_sum": [
+            1612.94
+          ],
+          "error_sum": [
+            -374.897
+          ],
+          "error_square_sum": [
+            572.959
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2839,7 +5161,50 @@
       "lead_day": 6,
       "value": 0.119751,
       "observations": 40755,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 39135,
+        "observed_variance": 0.027704,
+        "bias": -0.006931,
+        "captured": 0.654577,
+        "drawn": 0.82505,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.6545771052434473,
+            0.6545771052434473
+          ],
+          "drawn": [
+            0.8250495336111479,
+            0.8250495336111479
+          ],
+          "rmsd": [
+            0.1197513342129026,
+            0.1197513342129026
+          ]
+        },
+        "per_start": {
+          "count": [
+            39135
+          ],
+          "observed_sum": [
+            203.04
+          ],
+          "observed_square_sum": [
+            1085.25
+          ],
+          "error_sum": [
+            -271.23
+          ],
+          "error_square_sum": [
+            561.211
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2851,7 +5216,50 @@
       "lead_day": 7,
       "value": 0.136065,
       "observations": 40755,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 38268,
+        "observed_variance": 0.025915,
+        "bias": -0.011094,
+        "captured": 0.597349,
+        "drawn": 0.904358,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.5973494769716018,
+            0.5973494769716018
+          ],
+          "drawn": [
+            0.9043575174669668,
+            0.9043575174669668
+          ],
+          "rmsd": [
+            0.1360654164097397,
+            0.1360654164097397
+          ]
+        },
+        "per_start": {
+          "count": [
+            38268
+          ],
+          "observed_sum": [
+            -49.5247
+          ],
+          "observed_square_sum": [
+            991.775
+          ],
+          "error_sum": [
+            -424.555
+          ],
+          "error_square_sum": [
+            708.486
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2863,7 +5271,50 @@
       "lead_day": 1,
       "value": 0.089209,
       "observations": 41131,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 41131,
+        "observed_variance": 0.012382,
+        "bias": -0.007068,
+        "captured": 0.834809,
+        "drawn": 1.308302,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.8348093859363959,
+            0.8348093859363959
+          ],
+          "drawn": [
+            1.3083015026330012,
+            1.3083015026330012
+          ],
+          "rmsd": [
+            0.08920868794268352,
+            0.08920868794268352
+          ]
+        },
+        "per_start": {
+          "count": [
+            41131
+          ],
+          "observed_sum": [
+            218.021
+          ],
+          "observed_square_sum": [
+            510.444
+          ],
+          "error_sum": [
+            -290.704
+          ],
+          "error_square_sum": [
+            327.328
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2875,7 +5326,50 @@
       "lead_day": 2,
       "value": 0.104056,
       "observations": 41131,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 44682,
+        "observed_variance": 0.008029,
+        "bias": -0.011282,
+        "captured": 0.690217,
+        "drawn": 1.713125,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.6902170811549455,
+            0.6902170811549455
+          ],
+          "drawn": [
+            1.7131246243200968,
+            1.7131246243200968
+          ],
+          "rmsd": [
+            0.10405621868365139,
+            0.10405621868365139
+          ]
+        },
+        "per_start": {
+          "count": [
+            44682
+          ],
+          "observed_sum": [
+            459.426
+          ],
+          "observed_square_sum": [
+            363.484
+          ],
+          "error_sum": [
+            -504.096
+          ],
+          "error_square_sum": [
+            483.803
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2887,7 +5381,50 @@
       "lead_day": 3,
       "value": 0.08249,
       "observations": 41131,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 42596,
+        "observed_variance": 0.007337,
+        "bias": -0.001118,
+        "captured": 0.737642,
+        "drawn": 1.40257,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            7.399270621757864e-32,
+            1.1098905932636796e-31
+          ],
+          "captured": [
+            0.7376422452027045,
+            0.7376422452027045
+          ],
+          "drawn": [
+            1.40256952090078,
+            1.40256952090078
+          ],
+          "rmsd": [
+            0.08249002648662032,
+            0.08249002648662032
+          ]
+        },
+        "per_start": {
+          "count": [
+            42596
+          ],
+          "observed_sum": [
+            419.001
+          ],
+          "observed_square_sum": [
+            316.642
+          ],
+          "error_sum": [
+            -47.6118
+          ],
+          "error_square_sum": [
+            289.849
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2899,7 +5436,50 @@
       "lead_day": 4,
       "value": 0.107635,
       "observations": 41131,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 45569,
+        "observed_variance": 0.016263,
+        "bias": -0.014054,
+        "captured": 0.897296,
+        "drawn": 1.494801,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.8972962246149905,
+            0.8972962246149905
+          ],
+          "drawn": [
+            1.494800745606988,
+            1.494800745606988
+          ],
+          "rmsd": [
+            0.10763457352659216,
+            0.10763457352659216
+          ]
+        },
+        "per_start": {
+          "count": [
+            45569
+          ],
+          "observed_sum": [
+            586.194
+          ],
+          "observed_square_sum": [
+            748.642
+          ],
+          "error_sum": [
+            -640.443
+          ],
+          "error_square_sum": [
+            527.926
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2911,7 +5491,50 @@
       "lead_day": 5,
       "value": 0.088614,
       "observations": 41131,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 42766,
+        "observed_variance": 0.012963,
+        "bias": 0.007205,
+        "captured": 0.806001,
+        "drawn": 1.213749,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.8060006970248991,
+            0.8060006970248991
+          ],
+          "drawn": [
+            1.2137492286337783,
+            1.2137492286337783
+          ],
+          "rmsd": [
+            0.08861441207636402,
+            0.08861441207636402
+          ]
+        },
+        "per_start": {
+          "count": [
+            42766
+          ],
+          "observed_sum": [
+            243.615
+          ],
+          "observed_square_sum": [
+            555.774
+          ],
+          "error_sum": [
+            308.135
+          ],
+          "error_square_sum": [
+            335.821
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2923,7 +5546,50 @@
       "lead_day": 6,
       "value": 0.083279,
       "observations": 41131,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 39213,
+        "observed_variance": 0.008871,
+        "bias": 0.003658,
+        "captured": 0.703109,
+        "drawn": 1.186483,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            7.399270621757864e-32,
+            1.1098905932636796e-31
+          ],
+          "captured": [
+            0.7031087694050796,
+            0.7031087694050796
+          ],
+          "drawn": [
+            1.1864830179254975,
+            1.1864830179254975
+          ],
+          "rmsd": [
+            0.08327872418357703,
+            0.08327872418357703
+          ]
+        },
+        "per_start": {
+          "count": [
+            39213
+          ],
+          "observed_sum": [
+            258.081
+          ],
+          "observed_square_sum": [
+            349.569
+          ],
+          "error_sum": [
+            143.427
+          ],
+          "error_square_sum": [
+            271.956
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2935,7 +5601,50 @@
       "lead_day": 7,
       "value": 0.080539,
       "observations": 41131,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 40816,
+        "observed_variance": 0.008437,
+        "bias": -0.001031,
+        "captured": 0.704408,
+        "drawn": 1.177467,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7044077406102629,
+            0.7044077406102629
+          ],
+          "drawn": [
+            1.1774669030687819,
+            1.1774669030687819
+          ],
+          "rmsd": [
+            0.08053913750669675,
+            0.08053913750669675
+          ]
+        },
+        "per_start": {
+          "count": [
+            40816
+          ],
+          "observed_sum": [
+            -250.723
+          ],
+          "observed_square_sum": [
+            345.925
+          ],
+          "error_sum": [
+            -42.0717
+          ],
+          "error_square_sum": [
+            264.755
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2947,7 +5656,50 @@
       "lead_day": 1,
       "value": 0.051741,
       "observations": 298130,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 298130,
+        "observed_variance": 0.008879,
+        "bias": 0.003043,
+        "captured": 0.804383,
+        "drawn": 0.909235,
+        "error_bars": {
+          "map_covariance": [
+            1.1098905932636796e-31,
+            -3.699635310878932e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.8043826925120773,
+            0.8043826925120773
+          ],
+          "drawn": [
+            0.9092350740774,
+            0.9092350740774
+          ],
+          "rmsd": [
+            0.05174093538553437,
+            0.05174093538553437
+          ]
+        },
+        "per_start": {
+          "count": [
+            298130
+          ],
+          "observed_sum": [
+            19219.9
+          ],
+          "observed_square_sum": [
+            3886.16
+          ],
+          "error_sum": [
+            907.121
+          ],
+          "error_square_sum": [
+            798.131
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2959,7 +5711,50 @@
       "lead_day": 2,
       "value": 0.053,
       "observations": 298130,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 301893,
+        "observed_variance": 0.009582,
+        "bias": 0.003564,
+        "captured": 0.802064,
+        "drawn": 0.89595,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.802063686300617,
+            0.802063686300617
+          ],
+          "drawn": [
+            0.8959497747736657,
+            0.8959497747736657
+          ],
+          "rmsd": [
+            0.05300035116100557,
+            0.05300035116100557
+          ]
+        },
+        "per_start": {
+          "count": [
+            301893
+          ],
+          "observed_sum": [
+            19533.7
+          ],
+          "observed_square_sum": [
+            4156.74
+          ],
+          "error_sum": [
+            1075.82
+          ],
+          "error_square_sum": [
+            848.029
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2971,7 +5766,50 @@
       "lead_day": 3,
       "value": 0.051161,
       "observations": 298130,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 299479,
+        "observed_variance": 0.008827,
+        "bias": 0.004192,
+        "captured": 0.834793,
+        "drawn": 0.964115,
+        "error_bars": {
+          "map_covariance": [
+            1.1098905932636796e-31,
+            -3.699635310878932e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.8347931073899391,
+            0.8347931073899391
+          ],
+          "drawn": [
+            0.9641151713304591,
+            0.9641151713304591
+          ],
+          "rmsd": [
+            0.051160948018320905,
+            0.051160948018320905
+          ]
+        },
+        "per_start": {
+          "count": [
+            299479
+          ],
+          "observed_sum": [
+            19090.9
+          ],
+          "observed_square_sum": [
+            3860.56
+          ],
+          "error_sum": [
+            1255.46
+          ],
+          "error_square_sum": [
+            783.869
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2983,7 +5821,50 @@
       "lead_day": 4,
       "value": 0.053851,
       "observations": 298130,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 297715,
+        "observed_variance": 0.009133,
+        "bias": 0.002889,
+        "captured": 0.795906,
+        "drawn": 0.908423,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7959058683317946,
+            0.7959058683317946
+          ],
+          "drawn": [
+            0.9084227973866472,
+            0.9084227973866472
+          ],
+          "rmsd": [
+            0.053850662589104155,
+            0.053850662589104155
+          ]
+        },
+        "per_start": {
+          "count": [
+            297715
+          ],
+          "observed_sum": [
+            19471.8
+          ],
+          "observed_square_sum": [
+            3992.51
+          ],
+          "error_sum": [
+            860.208
+          ],
+          "error_square_sum": [
+            863.342
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -2995,7 +5876,50 @@
       "lead_day": 5,
       "value": 0.054181,
       "observations": 298130,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 301071,
+        "observed_variance": 0.008805,
+        "bias": 0.004853,
+        "captured": 0.783391,
+        "drawn": 0.897503,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7833912317368378,
+            0.7833912317368378
+          ],
+          "drawn": [
+            0.8975034511460841,
+            0.8975034511460841
+          ],
+          "rmsd": [
+            0.05418075815271082,
+            0.05418075815271082
+          ]
+        },
+        "per_start": {
+          "count": [
+            301071
+          ],
+          "observed_sum": [
+            19336.6
+          ],
+          "observed_square_sum": [
+            3892.85
+          ],
+          "error_sum": [
+            1460.95
+          ],
+          "error_square_sum": [
+            883.81
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3007,7 +5931,50 @@
       "lead_day": 6,
       "value": 0.060714,
       "observations": 298130,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 299422,
+        "observed_variance": 0.008943,
+        "bias": 0.004707,
+        "captured": 0.761191,
+        "drawn": 0.932074,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.7611909173706409,
+            0.7611909173706409
+          ],
+          "drawn": [
+            0.9320741493903363,
+            0.9320741493903363
+          ],
+          "rmsd": [
+            0.06071361200525512,
+            0.06071361200525512
+          ]
+        },
+        "per_start": {
+          "count": [
+            299422
+          ],
+          "observed_sum": [
+            19070.1
+          ],
+          "observed_square_sum": [
+            3892.39
+          ],
+          "error_sum": [
+            1409.3
+          ],
+          "error_square_sum": [
+            1103.71
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3019,7 +5986,50 @@
       "lead_day": 7,
       "value": 0.062409,
       "observations": 298130,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 295072,
+        "observed_variance": 0.008696,
+        "bias": 0.002649,
+        "captured": 0.753967,
+        "drawn": 0.955007,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.7539666283805018,
+            0.7539666283805018
+          ],
+          "drawn": [
+            0.9550068107344888,
+            0.9550068107344888
+          ],
+          "rmsd": [
+            0.062409444808378574,
+            0.062409444808378574
+          ]
+        },
+        "per_start": {
+          "count": [
+            295072
+          ],
+          "observed_sum": [
+            18989.3
+          ],
+          "observed_square_sum": [
+            3788.11
+          ],
+          "error_sum": [
+            781.776
+          ],
+          "error_square_sum": [
+            1149.29
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3031,7 +6041,50 @@
       "lead_day": 1,
       "value": 0.122402,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22829,
+        "observed_variance": 0.020407,
+        "bias": 0.010264,
+        "captured": 0.536452,
+        "drawn": 0.801929,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.5364524191858259,
+            0.5364524191858259
+          ],
+          "drawn": [
+            0.801929326320627,
+            0.801929326320627
+          ],
+          "rmsd": [
+            0.12240191336427633,
+            0.12240191336427633
+          ]
+        },
+        "per_start": {
+          "count": [
+            22829
+          ],
+          "observed_sum": [
+            9.92573
+          ],
+          "observed_square_sum": [
+            465.865
+          ],
+          "error_sum": [
+            234.327
+          ],
+          "error_square_sum": [
+            342.029
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3043,7 +6096,50 @@
       "lead_day": 2,
       "value": 0.120034,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22524,
+        "observed_variance": 0.020711,
+        "bias": 0.01716,
+        "captured": 0.54612,
+        "drawn": 0.773694,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.5461198330670936,
+            0.5461198330670936
+          ],
+          "drawn": [
+            0.7736944036709189,
+            0.7736944036709189
+          ],
+          "rmsd": [
+            0.1200342738703875,
+            0.1200342738703875
+          ]
+        },
+        "per_start": {
+          "count": [
+            22524
+          ],
+          "observed_sum": [
+            -72.4741
+          ],
+          "observed_square_sum": [
+            466.733
+          ],
+          "error_sum": [
+            386.517
+          ],
+          "error_square_sum": [
+            324.531
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3055,7 +6151,50 @@
       "lead_day": 3,
       "value": 0.131665,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22541,
+        "observed_variance": 0.021244,
+        "bias": 0.012824,
+        "captured": 0.490989,
+        "drawn": 0.790278,
+        "error_bars": {
+          "map_covariance": [
+            3.083029425732443e-33,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.490988546130689,
+            0.490988546130689
+          ],
+          "drawn": [
+            0.790277669938134,
+            0.790277669938134
+          ],
+          "rmsd": [
+            0.1316647805081997,
+            0.1316647805081997
+          ]
+        },
+        "per_start": {
+          "count": [
+            22541
+          ],
+          "observed_sum": [
+            -143.146
+          ],
+          "observed_square_sum": [
+            479.759
+          ],
+          "error_sum": [
+            289.069
+          ],
+          "error_square_sum": [
+            390.762
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3067,7 +6206,50 @@
       "lead_day": 4,
       "value": 0.14085,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22499,
+        "observed_variance": 0.022458,
+        "bias": 0.007746,
+        "captured": 0.410094,
+        "drawn": 0.700868,
+        "error_bars": {
+          "map_covariance": [
+            2.774726483159199e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.4100937423422144,
+            0.4100937423422144
+          ],
+          "drawn": [
+            0.700868104281391,
+            0.700868104281391
+          ],
+          "rmsd": [
+            0.1408498648335693,
+            0.1408498648335693
+          ]
+        },
+        "per_start": {
+          "count": [
+            22499
+          ],
+          "observed_sum": [
+            -139.159
+          ],
+          "observed_square_sum": [
+            506.152
+          ],
+          "error_sum": [
+            174.275
+          ],
+          "error_square_sum": [
+            446.351
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3079,7 +6261,50 @@
       "lead_day": 5,
       "value": 0.132997,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22673,
+        "observed_variance": 0.021449,
+        "bias": 0.005997,
+        "captured": 0.448705,
+        "drawn": 0.720398,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.4487054607686955,
+            0.4487054607686955
+          ],
+          "drawn": [
+            0.7203979630996512,
+            0.7203979630996512
+          ],
+          "rmsd": [
+            0.13299682814658667,
+            0.13299682814658667
+          ]
+        },
+        "per_start": {
+          "count": [
+            22673
+          ],
+          "observed_sum": [
+            -125.464
+          ],
+          "observed_square_sum": [
+            487.006
+          ],
+          "error_sum": [
+            135.965
+          ],
+          "error_square_sum": [
+            401.044
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3091,7 +6316,50 @@
       "lead_day": 6,
       "value": 0.133284,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22476,
+        "observed_variance": 0.020362,
+        "bias": 0.008457,
+        "captured": 0.453153,
+        "drawn": 0.775231,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            -2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.4531533588320357,
+            0.4531533588320357
+          ],
+          "drawn": [
+            0.7752307337975526,
+            0.7752307337975526
+          ],
+          "rmsd": [
+            0.1332843221008595,
+            0.1332843221008595
+          ]
+        },
+        "per_start": {
+          "count": [
+            22476
+          ],
+          "observed_sum": [
+            -139.992
+          ],
+          "observed_square_sum": [
+            458.532
+          ],
+          "error_sum": [
+            190.088
+          ],
+          "error_square_sum": [
+            399.28
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3103,7 +6371,50 @@
       "lead_day": 7,
       "value": 0.135809,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22485,
+        "observed_variance": 0.020036,
+        "bias": 0.006489,
+        "captured": 0.400268,
+        "drawn": 0.718969,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.4002676885082383,
+            0.4002676885082383
+          ],
+          "drawn": [
+            0.718969418719956,
+            0.718969418719956
+          ],
+          "rmsd": [
+            0.13580943439685855,
+            0.13580943439685855
+          ]
+        },
+        "per_start": {
+          "count": [
+            22485
+          ],
+          "observed_sum": [
+            -48.8634
+          ],
+          "observed_square_sum": [
+            450.624
+          ],
+          "error_sum": [
+            145.91
+          ],
+          "error_square_sum": [
+            414.718
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3115,7 +6426,50 @@
       "lead_day": 1,
       "value": 0.123225,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22829,
+        "observed_variance": 0.01878,
+        "bias": 0.004751,
+        "captured": 0.466266,
+        "drawn": 0.739859,
+        "error_bars": {
+          "map_covariance": [
+            0.0,
+            0.0,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.4662655534031713,
+            0.4662655534031713
+          ],
+          "drawn": [
+            0.7398588370770671,
+            0.7398588370770671
+          ],
+          "rmsd": [
+            0.12322490694906471,
+            0.12322490694906471
+          ]
+        },
+        "per_start": {
+          "count": [
+            22829
+          ],
+          "observed_sum": [
+            -194.449
+          ],
+          "observed_square_sum": [
+            430.39
+          ],
+          "error_sum": [
+            108.467
+          ],
+          "error_square_sum": [
+            346.644
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3127,7 +6481,50 @@
       "lead_day": 2,
       "value": 0.123378,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22524,
+        "observed_variance": 0.017507,
+        "bias": -0.005179,
+        "captured": 0.510176,
+        "drawn": 0.888311,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.5101759340718719,
+            0.5101759340718719
+          ],
+          "drawn": [
+            0.8883112093977266,
+            0.8883112093977266
+          ],
+          "rmsd": [
+            0.1233780499850003,
+            0.1233780499850003
+          ]
+        },
+        "per_start": {
+          "count": [
+            22524
+          ],
+          "observed_sum": [
+            -108.158
+          ],
+          "observed_square_sum": [
+            394.846
+          ],
+          "error_sum": [
+            -116.654
+          ],
+          "error_square_sum": [
+            342.864
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3139,7 +6536,50 @@
       "lead_day": 3,
       "value": 0.119836,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22541,
+        "observed_variance": 0.018086,
+        "bias": -0.002637,
+        "captured": 0.559333,
+        "drawn": 0.912321,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.5593330105251552,
+            0.5593330105251552
+          ],
+          "drawn": [
+            0.912320715184083,
+            0.912320715184083
+          ],
+          "rmsd": [
+            0.11983642793754042,
+            0.11983642793754042
+          ]
+        },
+        "per_start": {
+          "count": [
+            22541
+          ],
+          "observed_sum": [
+            -89.1488
+          ],
+          "observed_square_sum": [
+            408.023
+          ],
+          "error_sum": [
+            -59.4453
+          ],
+          "error_square_sum": [
+            323.706
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3151,7 +6591,50 @@
       "lead_day": 4,
       "value": 0.127494,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22499,
+        "observed_variance": 0.019751,
+        "bias": 0.001729,
+        "captured": 0.490388,
+        "drawn": 0.80362,
+        "error_bars": {
+          "map_covariance": [
+            4.932847081171909e-32,
+            0.0,
+            0.0
+          ],
+          "captured": [
+            0.49038794481032116,
+            0.49038794481032116
+          ],
+          "drawn": [
+            0.8036201164293209,
+            0.8036201164293209
+          ],
+          "rmsd": [
+            0.12749355600076223,
+            0.12749355600076223
+          ]
+        },
+        "per_start": {
+          "count": [
+            22499
+          ],
+          "observed_sum": [
+            -170.157
+          ],
+          "observed_square_sum": [
+            445.654
+          ],
+          "error_sum": [
+            38.897
+          ],
+          "error_square_sum": [
+            365.712
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3163,7 +6646,50 @@
       "lead_day": 5,
       "value": 0.13188,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22673,
+        "observed_variance": 0.018613,
+        "bias": 0.008747,
+        "captured": 0.430895,
+        "drawn": 0.792078,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            2.4664235405859545e-32,
+            4.932847081171909e-32
+          ],
+          "captured": [
+            0.4308945003705468,
+            0.4308945003705468
+          ],
+          "drawn": [
+            0.7920778678778938,
+            0.7920778678778938
+          ],
+          "rmsd": [
+            0.13187951994294259,
+            0.13187951994294259
+          ]
+        },
+        "per_start": {
+          "count": [
+            22673
+          ],
+          "observed_sum": [
+            -252.959
+          ],
+          "observed_square_sum": [
+            424.84
+          ],
+          "error_sum": [
+            198.324
+          ],
+          "error_square_sum": [
+            394.334
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3175,7 +6701,50 @@
       "lead_day": 6,
       "value": 0.143765,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22476,
+        "observed_variance": 0.020069,
+        "bias": 0.003015,
+        "captured": 0.371827,
+        "drawn": 0.773063,
+        "error_bars": {
+          "map_covariance": [
+            1.2332117702929773e-32,
+            1.2332117702929773e-32,
+            1.2332117702929773e-32
+          ],
+          "captured": [
+            0.3718268229278536,
+            0.3718268229278536
+          ],
+          "drawn": [
+            0.7730629419524025,
+            0.7730629419524025
+          ],
+          "rmsd": [
+            0.14376459122484367,
+            0.14376459122484367
+          ]
+        },
+        "per_start": {
+          "count": [
+            22476
+          ],
+          "observed_sum": [
+            -171.253
+          ],
+          "observed_square_sum": [
+            452.375
+          ],
+          "error_sum": [
+            67.7617
+          ],
+          "error_square_sum": [
+            464.54
+          ]
+        }
+      }
     },
     {
       "metric": "rmsd_of_variables",
@@ -3187,7 +6756,50 @@
       "lead_day": 7,
       "value": 0.140068,
       "observations": 22829,
-      "missing": 0
+      "missing": 0,
+      "captured_drawn": {
+        "count": 22485,
+        "observed_variance": 0.019424,
+        "bias": -0.00123,
+        "captured": 0.464664,
+        "drawn": 0.939294,
+        "error_bars": {
+          "map_covariance": [
+            2.774726483159199e-32,
+            5.549452966318398e-32,
+            1.1098905932636796e-31
+          ],
+          "captured": [
+            0.46466382324205946,
+            0.46466382324205946
+          ],
+          "drawn": [
+            0.939293975431788,
+            0.939293975431788
+          ],
+          "rmsd": [
+            0.14006827271346586,
+            0.14006827271346586
+          ]
+        },
+        "per_start": {
+          "count": [
+            22485
+          ],
+          "observed_sum": [
+            0.28378
+          ],
+          "observed_square_sum": [
+            436.749
+          ],
+          "error_sum": [
+            -27.6664
+          ],
+          "error_square_sum": [
+            441.136
+          ]
+        }
+      }
     },
     {
       "metric": "deviation_of_lagrangian_trajectories",
@@ -5465,5 +9077,8 @@
       "lead_day": 7,
       "value": 43.513638
     }
+  ],
+  "captured_drawn_start_dates": [
+    "2024-01-03"
   ]
 }

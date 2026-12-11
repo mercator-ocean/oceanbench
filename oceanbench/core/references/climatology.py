@@ -1,0 +1,31 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+import copernicusmarine
+from xarray import Dataset
+
+from oceanbench.core.climate_forecast_standard_names import StandardVariable
+
+GLORYS_MONTHLY_CLIMATOLOGY_DATASET_IDENTIFIER = "cmems_mod_glo_phy_my_0.083deg-climatology_P1M-m"
+CLIMATOLOGY_MAXIMUM_DEPTH_METERS = 700.0
+
+
+def glorys_monthly_climatology_dataset() -> Dataset:
+    """
+    The GLORYS12 monthly climatology from Copernicus Marine, which the tables of the climatology at the
+    observations are built from.
+    """
+    return copernicusmarine.open_dataset(
+        dataset_id=GLORYS_MONTHLY_CLIMATOLOGY_DATASET_IDENTIFIER,
+        variables=[
+            StandardVariable.SEA_WATER_POTENTIAL_TEMPERATURE.value,
+            StandardVariable.SEA_WATER_SALINITY.value,
+            StandardVariable.EASTWARD_SEA_WATER_VELOCITY.value,
+            StandardVariable.NORTHWARD_SEA_WATER_VELOCITY.value,
+            StandardVariable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.value,
+        ],
+        maximum_depth=CLIMATOLOGY_MAXIMUM_DEPTH_METERS,
+        # One dask chunk per stored chunk: the default chunks span four months, so reading one month fetched four.
+        chunk_size_limit=1,
+    )
