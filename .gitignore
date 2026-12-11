@@ -189,3 +189,6 @@ docs/source/
 
 # Evaluation outputs
 /*.scores.json
+
+# pip constraints written from poetry.lock by helper_scripts/lock_constraints.py
+constraints.txt

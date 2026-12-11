@@ -68,4 +68,8 @@ The same settings can be given as environment variables, for example in a batch 
 -   `OCEANBENCH_REMOTE_RETRIES` is the same as `--remote-retries`, the number of attempts for each remote read.
 -   `OCEANBENCH_REGION` is the same as `--region`.
 
+These ones have no command line option:
+
+-   `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns off the reuse of mixed layer depths. By default, `oceanbench evaluate` computes each mixed layer depth field once, keeps it in the system temporary directory (`TMPDIR`) and deletes it when the evaluation ends.
+
 Command line options take precedence over environment variables. `--keep-stage` has no environment variable and must be passed on the command line.
