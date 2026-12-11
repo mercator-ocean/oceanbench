@@ -25,13 +25,17 @@ def compute_geostrophic_currents(dataset: xarray.Dataset) -> xarray.Dataset:
     return _compute_geostrophic_currents(_harmonise_dataset(dataset))
 
 
+# The sums over start dates follow these pairs: a shard gives the scores of one evaluation only if it starts on a pair.
+START_DATES_PER_CHUNK = 2
+
+
 def _harmonise_dataset(dataset: xarray.Dataset) -> xarray.Dataset:
     return rename_dataset_with_standard_names(dataset)
 
 
 def _compute_geostrophic_currents(dataset: xarray.Dataset) -> xarray.Dataset:
     sea_surface_height = dataset[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()].chunk(
-        {Dimension.FIRST_DAY_DATETIME.key(): 2}
+        {Dimension.FIRST_DAY_DATETIME.key(): START_DATES_PER_CHUNK}
     )
     latitude = dataset[Dimension.LATITUDE.key()].values
     longitude = dataset[Dimension.LONGITUDE.key()].values

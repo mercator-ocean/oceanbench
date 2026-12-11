@@ -82,6 +82,15 @@
       "type": "integer",
       "minimum": 1
     },
+    "selected_start_dates": {
+      "description": "The scored start dates, when OCEANBENCH_START_DATES or OCEANBENCH_START_COUNT selected them. Absent when every start date of the challenger is scored.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      },
+      "minItems": 1
+    },
     "challenger_code": {
       "type": "string"
     },

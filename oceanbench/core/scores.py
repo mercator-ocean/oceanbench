@@ -25,10 +25,12 @@ from oceanbench.core.metrics import MESSAGE_COLUMN
 from oceanbench.core.regions import RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
+from oceanbench.core.start_date_selection import StartDateSelection
 from oceanbench.core.version import __version__
 
 SCORES_SCHEMA_VERSION = 1
 CLASS4_METRIC_FUNCTION_NAME = "rmsd_of_variables_compared_to_observations"
+SELECTED_START_DATES_FIELD = "selected_start_dates"
 METRIC_FUNCTION_NAMES = [
     "rmsd_of_variables_compared_to_glorys_reanalysis",
     "rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis",
@@ -39,6 +41,13 @@ METRIC_FUNCTION_NAMES = [
     "rmsd_of_mixed_layer_depth_compared_to_glo12_analysis",
     "rmsd_of_geostrophic_currents_compared_to_glo12_analysis",
     "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis",
+]
+GRIDDED_METRIC_FUNCTION_NAMES = [
+    name for name in METRIC_FUNCTION_NAMES if name.startswith("rmsd_of_") and name != CLASS4_METRIC_FUNCTION_NAME
+]
+
+LAGRANGIAN_METRIC_FUNCTION_NAMES = [
+    name for name in METRIC_FUNCTION_NAMES if name.startswith("deviation_of_lagrangian")
 ]
 
 _LABEL_PATTERN = re.compile(r"^(.*?) \(([^)]*)\) \[([^\]]*)\]\{([^}]+)\}$")
@@ -58,10 +67,15 @@ def _json_number(value, number_type: type) -> float | int | None:
     return None if math.isnan(value) else number_type(value)
 
 
+def metric_and_reference(metric_function_name: str) -> tuple[str, str]:
+    metric, reference = metric_function_name.split("_compared_to_")
+    return metric, reference
+
+
 def score_rows(metric_function_name: str, table: pandas.DataFrame) -> list[dict]:
     if MESSAGE_COLUMN in table.columns:
         return []
-    metric, reference = metric_function_name.split("_compared_to_")
+    metric, reference = metric_and_reference(metric_function_name)
     lead_day_columns = {
         column: int(match.group(1)) for column in table.columns if (match := _LEAD_DAY_PATTERN.match(column))
     }
@@ -90,6 +104,17 @@ def score_rows(metric_function_name: str, table: pandas.DataFrame) -> list[dict]
     return rows
 
 
+def selected_start_dates_field(challenger_dataset: xarray.Dataset, selection: StartDateSelection) -> dict:
+    if selection == StartDateSelection():
+        return {}
+    return {
+        SELECTED_START_DATES_FIELD: [
+            pandas.Timestamp(value).date().isoformat()
+            for value in challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
+        ]
+    }
+
+
 def scores_document(
     challenger_name: str,
     challenger_python_code: str,
@@ -97,6 +122,7 @@ def scores_document(
     region: RegionSpec,
     tables: dict[str, pandas.DataFrame],
     timings: dict[str, float],
+    selection: StartDateSelection = StartDateSelection(),
 ) -> dict:
     document = {
         "schema_version": SCORES_SCHEMA_VERSION,
@@ -104,6 +130,7 @@ def scores_document(
         "challenger": challenger_name,
         "region": region_to_dict(region),
         "lead_days_count": challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()],
+        **selected_start_dates_field(challenger_dataset, selection),
         "challenger_code": challenger_python_code,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "timings": timings,

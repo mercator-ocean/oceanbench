@@ -19,6 +19,7 @@ from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.resolution import get_dataset_resolution
 from oceanbench.core.runtime_configuration import STAGE_ALL_KEY, current_runtime_configuration
+from oceanbench.core.scores import GRIDDED_METRIC_FUNCTION_NAMES, LAGRANGIAN_METRIC_FUNCTION_NAMES
 
 CHALLENGER_CODE = """
 import numpy
@@ -96,8 +97,8 @@ def test_stage_command_stages_every_asset_and_computes_nothing(challenger_file, 
     )
     for metric_computation in (
         "rmsd",
-        "rmsd_class4_validation",
-        "rmsd_class4_validation_by_start",
+        "class4_rmsd_and_sums",
+        "class4_rmsd_and_sums_by_start",
         "deviation_of_lagrangian_trajectories",
     ):
         monkeypatch.setattr(core_metrics, metric_computation, _forbid)
@@ -132,25 +133,41 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     _record_asset_openers(monkeypatch, core_metrics, metric_assets)
     for computation in (
         "rmsd",
+        "rmsd_with_start_scores",
         "deviation_of_lagrangian_trajectories",
+        "deviation_of_lagrangian_trajectories_with_start_deviations",
         "compute_mixed_layer_depth",
         "compute_geostrophic_currents",
         "_lagrangian_particle_count",
-        "rmsd_class4_validation",
-        "rmsd_class4_validation_by_start",
     ):
         monkeypatch.setattr(core_metrics, computation, lambda *args, **kwargs: None)
+    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: (None, None))
     challenger_namespace: dict = {}
     exec(CHALLENGER_CODE, challenger_namespace)
+    metric_functions_taking_a_name = [
+        core_metrics.gridded_metric_with_start_scores,
+        core_metrics.lagrangian_metric_with_start_deviations,
+    ]
     metric_functions = [
         function
         for name, function in inspect.getmembers(core_metrics, inspect.isfunction)
-        if function.__module__ == core_metrics.__name__ and not name.startswith("_")
+        if function.__module__ == core_metrics.__name__
+        and not name.startswith("_")
+        and function not in metric_functions_taking_a_name
     ]
     for metric_function in metric_functions:
         metric_function(challenger_namespace["challenger_dataset"])
+    for metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
+        core_metrics.gridded_metric_with_start_scores(
+            metric_function_name, challenger_namespace["challenger_dataset"], "global"
+        )
+    for metric_function_name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
+        core_metrics.lagrangian_metric_with_start_deviations(
+            metric_function_name, challenger_namespace["challenger_dataset"], "global", None
+        )
 
-    assert len(metric_functions) == 9
+    assert len(metric_functions) + len(GRIDDED_METRIC_FUNCTION_NAMES) + len(LAGRANGIAN_METRIC_FUNCTION_NAMES) == 18
     assert metric_assets == staged_assets
 
 
