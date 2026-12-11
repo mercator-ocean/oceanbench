@@ -16,7 +16,7 @@ from oceanbench.core.classIV_support import (
     class4_population_layers,
     format_class4_results,
 )
-from oceanbench.core.classIV import rmsd_class4_validation
+from oceanbench.core.classIV import class4_rmsd_and_sums
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.ocean_mask import OCEAN_MASK_DEPTHS
 
@@ -310,12 +310,13 @@ def test_challengers_with_different_vertical_axes_share_the_scored_observation_p
     observations_dataset = _salinity_observations_dataset()
 
     formatted_tables = [
-        rmsd_class4_validation(
+        class4_rmsd_and_sums(
             challenger_dataset=_salinity_dataset(challenger_depths, missing_column=missing_column),
             reference_dataset=observations_dataset,
             ocean_mask=_ocean_mask(),
             variables=[Variable.SEA_WATER_SALINITY],
-        )
+            keep_sums=False,
+        )[0]
         for challenger_depths, missing_column in [
             (numpy.array([0.5, 10.0, 50.0]), False),
             (numpy.array([0.5, 47.0]), True),

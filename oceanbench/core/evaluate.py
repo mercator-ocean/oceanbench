@@ -4,6 +4,8 @@
 
 import os
 import sys
+from datetime import date
+from dataclasses import dataclass
 from os import environ
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -11,9 +13,11 @@ from time import perf_counter
 from typing import Callable
 from urllib.request import urlopen
 
+import pandas
 import xarray
 
 from oceanbench import metrics
+from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.s3_client import s3_client
@@ -23,7 +27,16 @@ from oceanbench.core.runtime_configuration import (
     runtime_configuration_from_environment,
     set_runtime_configuration,
 )
+from oceanbench.core.start_date_selection import (
+    StartDateSelection,
+    select_start_dates,
+    selecting_start_dates,
+    start_date_selection,
+)
 from oceanbench.core.scores import (
+    CLASS4_METRIC_FUNCTION_NAME,
+    GRIDDED_METRIC_FUNCTION_NAMES,
+    LAGRANGIAN_METRIC_FUNCTION_NAMES,
     METRIC_FUNCTION_NAMES,
     scores_document,
     scores_file_name,
@@ -96,11 +109,28 @@ def _add_current_directory_to_python_path() -> None:
     sys.path.insert(index, "")
 
 
-def open_challenger_dataset(challenger_python_code: str) -> xarray.Dataset:
+def start_date_selection_from_environment() -> StartDateSelection:
+    return start_date_selection(
+        environ.get(OceanbenchEnvironmentVariable.OCEANBENCH_START_DATES.value, ""),
+        environ.get(OceanbenchEnvironmentVariable.OCEANBENCH_START_COUNT.value, ""),
+    )
+
+
+def open_challenger_dataset(
+    challenger_python_code: str,
+    selection: StartDateSelection | None = None,
+) -> xarray.Dataset:
+    """
+    The ``challenger_dataset`` of the challenger code, on the selected start dates (by default the ones of
+    ``OCEANBENCH_START_DATES`` or ``OCEANBENCH_START_COUNT``, all when neither is set). The challengers of the library
+    open only the selected start dates.
+    """
+    selection = start_date_selection_from_environment() if selection is None else selection
     _add_current_directory_to_python_path()
     challenger_namespace: dict = {"__name__": "__main__"}
-    exec(challenger_python_code, challenger_namespace)
-    return challenger_namespace["challenger_dataset"]
+    with selecting_start_dates(selection):
+        exec(challenger_python_code, challenger_namespace)
+    return select_start_dates(challenger_namespace["challenger_dataset"], selection)
 
 
 def evaluate_challenger(
@@ -155,11 +185,124 @@ def evaluate_challenger(
     )
 
 
-def _timed_step(timings: dict[str, float], step: str, function: Callable):
+def timed_step(timings: dict[str, float], step: str, function: Callable):
     step_start = perf_counter()
     result = function()
     timings[step] = perf_counter() - step_start
     return result
+
+
+@dataclass(frozen=True)
+class MetricResults:
+    """
+    The score table of each metric function, and what a merge of evaluations on some of the start dates
+    needs: the gridded scores of each start date, the Class IV sums of each start date and the Lagrangian
+    deviations of each start date, each only when asked for.
+    """
+
+    tables: dict[str, pandas.DataFrame]
+    gridded_start_scores: dict
+    class4_sums: core_metrics.Class4StartSums | None
+    lagrangian_start_deviations: dict
+
+
+def _metric_result(
+    metric_function_name: str,
+    challenger_dataset: xarray.Dataset,
+    region: RegionSpec,
+    keep_start_scores: bool,
+    keep_lagrangian_start_deviations: bool,
+    lagrangian_seeding_mask: xarray.DataArray | None,
+    class4_last_start_date: date | None,
+):
+    if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
+        return core_metrics.class4_rmsd_and_sums_compared_to_observations(
+            challenger_dataset, region, last_start_date=class4_last_start_date
+        )
+    if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
+        return core_metrics.gridded_metric_with_start_scores(metric_function_name, challenger_dataset, region)
+    if keep_lagrangian_start_deviations and metric_function_name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
+        return core_metrics.lagrangian_metric_with_start_deviations(
+            metric_function_name, challenger_dataset, region, lagrangian_seeding_mask
+        )
+    return getattr(metrics, metric_function_name)(challenger_dataset, region=region), None
+
+
+def _printed(metric_function_name: str, result: tuple) -> tuple:
+    print(f"\n{metric_function_name}\n{result[0].to_string()}")
+    return result
+
+
+def _metric_results(
+    challenger_dataset: xarray.Dataset,
+    region: RegionSpec,
+    timings: dict[str, float],
+    keep_start_scores: bool,
+    keep_lagrangian_start_deviations: bool,
+    lagrangian_seeding_mask: xarray.DataArray | None,
+    class4_last_start_date: date | None,
+) -> dict:
+    return {
+        metric_function_name: _printed(
+            metric_function_name,
+            timed_step(
+                timings,
+                metric_function_name,
+                lambda: _metric_result(
+                    metric_function_name,
+                    challenger_dataset,
+                    region,
+                    keep_start_scores,
+                    keep_lagrangian_start_deviations,
+                    lagrangian_seeding_mask,
+                    class4_last_start_date,
+                ),
+            ),
+        )
+        for metric_function_name in METRIC_FUNCTION_NAMES
+    }
+
+
+def evaluate_metrics(
+    challenger_dataset: xarray.Dataset,
+    region: RegionSpec,
+    timings: dict[str, float],
+    keep_start_scores: bool = False,
+    keep_lagrangian_start_deviations: bool = False,
+    lagrangian_seeding_mask: xarray.DataArray | None = None,
+    class4_last_start_date: date | None = None,
+) -> MetricResults:
+    """
+    Every metric function of ``METRIC_FUNCTION_NAMES`` on the challenger, each timed in ``timings`` and logged as a
+    step. ``keep_start_scores`` keeps the gridded scores and the Class IV sums of each start date,
+    ``keep_lagrangian_start_deviations`` the Lagrangian deviations of each start date, the particles seeded on
+    ``lagrangian_seeding_mask`` when given; with ``keep_start_scores``, the Class IV observations stop after the
+    forecast of ``class4_last_start_date`` when given (the last start date of the whole evaluation).
+    """
+    with mixed_layer_depth_cache.evaluation_cache():
+        results = _metric_results(
+            challenger_dataset,
+            region,
+            timings,
+            keep_start_scores,
+            keep_lagrangian_start_deviations,
+            lagrangian_seeding_mask,
+            class4_last_start_date,
+        )
+    return MetricResults(
+        tables={name: table for name, (table, _) in results.items()},
+        gridded_start_scores={
+            name: kept
+            for name, (_, kept) in results.items()
+            if name in GRIDDED_METRIC_FUNCTION_NAMES and kept is not None
+        },
+        class4_sums=results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1],
+        lagrangian_start_deviations={
+            name: kept
+            for name, (_, kept) in results.items()
+            if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
+        },
+    )
 
 
 def format_evaluation_timings(timings: dict[str, float], scores_name: str) -> str:
@@ -195,25 +338,20 @@ def _evaluate_challenger(
     evaluation_start = perf_counter()
     timings: dict[str, float] = {}
     challenger_python_code = read_challenger_python_code(challenger_python_code_uri_or_local_path)
-    challenger_dataset = _timed_step(
+    selection = start_date_selection_from_environment()
+    challenger_dataset = timed_step(
         timings,
         "open_challenger_dataset",
-        lambda: open_challenger_dataset(challenger_python_code),
+        lambda: open_challenger_dataset(challenger_python_code, selection),
     )
-    tables = {}
-    with mixed_layer_depth_cache.evaluation_cache():
-        for metric_function_name in METRIC_FUNCTION_NAMES:
-            tables[metric_function_name] = _timed_step(
-                timings,
-                metric_function_name,
-                lambda: getattr(metrics, metric_function_name)(challenger_dataset, region=region),
-            )
-            print(f"\n{metric_function_name}\n{tables[metric_function_name].to_string()}")
+    results = evaluate_metrics(challenger_dataset, region, timings)
     timings["total"] = perf_counter() - evaluation_start
 
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
     output_file_name = scores_file_name(challenger_name, region)
-    document = scores_document(challenger_name, challenger_python_code, challenger_dataset, region, tables, timings)
+    document = scores_document(
+        challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings, selection
+    )
     output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
     if output_bucket:
         _upload_scores_document(document, output_file_name, output_bucket, output_name)
