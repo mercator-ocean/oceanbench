@@ -96,8 +96,8 @@ def test_stage_command_stages_every_asset_and_computes_nothing(challenger_file, 
     )
     for metric_computation in (
         "rmsd",
-        "rmsd_class4_validation",
-        "rmsd_class4_validation_by_start",
+        "class4_rmsd_and_sums",
+        "class4_rmsd_and_sums_by_start",
         "deviation_of_lagrangian_trajectories",
     ):
         monkeypatch.setattr(core_metrics, metric_computation, _forbid)
@@ -132,14 +132,16 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     _record_asset_openers(monkeypatch, core_metrics, metric_assets)
     for computation in (
         "rmsd",
+        "rmsd_with_start_scores",
         "deviation_of_lagrangian_trajectories",
+        "deviation_of_lagrangian_trajectories_with_start_deviations",
         "compute_mixed_layer_depth",
         "compute_geostrophic_currents",
         "_lagrangian_particle_count",
-        "rmsd_class4_validation",
-        "rmsd_class4_validation_by_start",
     ):
         monkeypatch.setattr(core_metrics, computation, lambda *args, **kwargs: None)
+    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: (None, None))
     challenger_namespace: dict = {}
     exec(CHALLENGER_CODE, challenger_namespace)
     metric_functions = [
@@ -150,7 +152,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     for metric_function in metric_functions:
         metric_function(challenger_namespace["challenger_dataset"])
 
-    assert len(metric_functions) == 9
+    assert len(metric_functions) == 18
     assert metric_assets == staged_assets
 
 

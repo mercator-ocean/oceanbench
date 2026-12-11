@@ -27,6 +27,8 @@ and the affected reports are re-published (never silently overwritten).
 - **Incompatible:** the GLO12 forecast, the LangYa, WenHai, XiHe and GLO12 persistence challengers and the 1/12 degree GLORYS and GLO12 references in `oceanbench.datasets` return datasets with one dask chunk per horizontal field (one day, one depth) instead of their stored tiles. The values are unchanged. Code that relied on the previous chunks may rechunk.
 - With several increasing start dates, the Class IV scores are computed start by start and summed, instead of from one table of all the match-ups, so memory no longer grows with the number of starts.
 - During `oceanbench evaluate`, each mixed layer depth field is computed once and kept on disk until the evaluation ends. `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off.
+- `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates when they are set. Unset, every start date is evaluated, as before.
+- The EDITO evaluation can split an evaluation into shards of start dates and merge them into the scores file one evaluation writes. The code, in `oceanbench.core.sharding`, is internal and used by the EDITO evaluation. It adds no public command or export.
 - The http(s) stores that OceanBench opens retry transient errors (disconnects, timeouts, 429 and 5xx) with backoff.
 - A chunk from these stores that arrives damaged (`error during blosc decompression`) is read again up to two times. A chunk still damaged raises the same error as before.
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26`.

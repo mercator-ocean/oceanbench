@@ -3,11 +3,13 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import numpy
+import pandas
 import pytest
 import xarray
 
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.ocean_mask import OCEAN_MASK_DEPTHS, OCEAN_MASK_STANDARD_DEPTHS
+from oceanbench.core import rmsd as rmsd_module
 from oceanbench.core.rmsd import (
     MISSING_FRACTION_COLUMN,
     DEPTH_LABELS,
@@ -367,6 +369,28 @@ def test_rmsd_scores_only_the_mask_wet_cells_and_reports_the_missing_ones() -> N
     assert table.loc[FIFTY_METERS_TEMPERATURE_LABEL, MISSING_FRACTION_COLUMN] == 0.0
 
 
+def test_rmsd_keeps_the_table_of_each_start_date_from_the_same_computation() -> None:
+    first_start = _temperature_dataset(surface_values=[numpy.nan, 4.0, 100.0], deep_value=1.0)
+    second_start = _temperature_dataset(surface_values=[2.0, 6.0, 100.0], deep_value=3.0).assign_coords(
+        {Dimension.FIRST_DAY_DATETIME.key(): numpy.array(["2024-01-10"], dtype="datetime64[ns]")}
+    )
+    challenger_dataset = xarray.concat([first_start, second_start], dim=Dimension.FIRST_DAY_DATETIME.key())
+    arguments = {
+        "reference_dataset": xarray.zeros_like(challenger_dataset),
+        "variables": [Variable.SEA_WATER_POTENTIAL_TEMPERATURE],
+        "ocean_mask": _surface_mask(dry_latitudes=[60.0]),
+    }
+
+    table, start_scores = rmsd_module.rmsd_with_start_scores(challenger_dataset=challenger_dataset, **arguments)
+
+    pandas.testing.assert_frame_equal(table, rmsd(challenger_dataset=challenger_dataset, **arguments))
+    for start_table, start_dataset in zip(start_scores.tables, [first_start, second_start], strict=True):
+        single_start_arguments = arguments | {"reference_dataset": xarray.zeros_like(start_dataset)}
+        pandas.testing.assert_series_equal(
+            start_table["Lead day 1"], rmsd(challenger_dataset=start_dataset, **single_start_arguments)["Lead day 1"]
+        )
+
+
 def test_rmsd_excludes_a_mask_dry_cell_even_when_both_sides_are_finite() -> None:
     challenger_dataset = _temperature_dataset(surface_values=[4.0, 4.0, 100.0], deep_value=1.0)
     reference_dataset = xarray.zeros_like(challenger_dataset)
@@ -517,3 +541,27 @@ def test_rmsd_reports_as_missing_only_the_ocean_cells_where_the_reference_has_a_
         table.loc[MIXED_LAYER_DEPTH_LABEL, MISSING_FRACTION_COLUMN],
         numpy.cos(numpy.deg2rad(30.0)) / (numpy.cos(numpy.deg2rad(30.0)) + numpy.cos(numpy.deg2rad(60.0))),
     )
+
+
+def test_each_metric_has_one_return_type_and_a_variant_that_keeps_the_start_scores():
+    import inspect
+
+    from oceanbench.core import lagrangian_trajectory, metrics
+    from oceanbench.core.scores import GRIDDED_METRIC_FUNCTION_NAMES, LAGRANGIAN_METRIC_FUNCTION_NAMES
+
+    def return_annotation(function):
+        return inspect.signature(function).return_annotation
+
+    for name in GRIDDED_METRIC_FUNCTION_NAMES:
+        assert return_annotation(getattr(metrics, name)) == return_annotation(rmsd_module.rmsd), name
+        assert return_annotation(getattr(metrics, f"{name}_with_start_scores")) == return_annotation(
+            rmsd_module.rmsd_with_start_scores
+        ), name
+    for name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
+        assert return_annotation(getattr(metrics, name)) == return_annotation(
+            lagrangian_trajectory.deviation_of_lagrangian_trajectories
+        ), name
+        assert return_annotation(getattr(metrics, f"{name}_with_start_deviations")) == return_annotation(
+            lagrangian_trajectory.deviation_of_lagrangian_trajectories_with_start_deviations
+        ), name
+    assert metrics.CLASS4_VARIABLES is metrics.SCORED_OCEAN_VARIABLES
