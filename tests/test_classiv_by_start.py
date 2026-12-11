@@ -5,13 +5,16 @@
 import numpy
 import pandas
 
-from oceanbench.core.classIV import rmsd_class4_validation, rmsd_class4_validation_by_start
+from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
 from oceanbench.core.dataset_utils import Dimension
 from tests import synthetic_class4
 
 
 def _rmsd_by_start(challenger, start_reference_datasets, ocean_mask, variables):
-    return rmsd_class4_validation_by_start(challenger, start_reference_datasets, ocean_mask, variables)
+    table, _ = class4_rmsd_and_sums_by_start(
+        challenger, start_reference_datasets, ocean_mask, variables, keep_sums=False
+    )
+    return table
 
 
 def _observations_by_start(observations):
@@ -29,7 +32,7 @@ def test_class4_rmsd_by_start_is_the_class4_rmsd_of_all_starts() -> None:
     by_start = _observations_by_start(observations)
     every_start = xarray_concat(by_start)
 
-    expected = rmsd_class4_validation(challenger, every_start, mask, synthetic_class4.VARIABLES)
+    expected, _ = class4_rmsd_and_sums(challenger, every_start, mask, synthetic_class4.VARIABLES, keep_sums=False)
     actual = _rmsd_by_start(challenger, iter(by_start), mask, synthetic_class4.VARIABLES)
 
     # Summed by start date: the same up to the rounding of the sums.
