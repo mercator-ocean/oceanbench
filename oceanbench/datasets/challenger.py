@@ -15,7 +15,9 @@ import xarray
 from oceanbench.core import challenger_datasets
 
 
-def glo12(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def glo12(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the GLO12 challenger dataset.
 
@@ -52,7 +54,9 @@ def glo12(first_day_datetimes: list[datetime] | None = None, evaluation_year: in
     return challenger_datasets.glo12(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def glo12_1_degree(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def glo12_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the GLO12 challenger dataset interpolated to the 1 degree resolution.
 
@@ -127,7 +131,9 @@ def glo36v1(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset
     return challenger_datasets.glo36v1(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def glonet(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def glonet(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the GLONET challenger dataset.
 
@@ -174,7 +180,9 @@ def glonet(first_day_datetimes: list[datetime] | None = None, evaluation_year: i
     return challenger_datasets.glonet(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def glonet_1_degree(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def glonet_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the GLONET challenger dataset interpolated to the 1 degree resolution.
 
@@ -263,7 +271,9 @@ def xihe(first_day_datetimes: list[datetime] | None = None, evaluation_year: int
     return challenger_datasets.xihe(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def xihe_1_degree(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def xihe_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the XiHe challenger dataset interpolated to the 1 degree resolution.
 
@@ -305,7 +315,9 @@ def xihe_1_degree(first_day_datetimes: list[datetime] | None = None, evaluation_
     return challenger_datasets.xihe_1_degree(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def wenhai(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def wenhai(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the WenHai challenger dataset.
 
@@ -346,7 +358,9 @@ def wenhai(first_day_datetimes: list[datetime] | None = None, evaluation_year: i
     return challenger_datasets.wenhai(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def wenhai_1_degree(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def wenhai_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the WenHai challenger dataset interpolated to the 1 degree resolution.
 
@@ -388,7 +402,9 @@ def wenhai_1_degree(first_day_datetimes: list[datetime] | None = None, evaluatio
     return challenger_datasets.wenhai_1_degree(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def langyaV2(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def langyaV2(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the LangYa challenger dataset.
 
@@ -429,7 +445,9 @@ def langyaV2(first_day_datetimes: list[datetime] | None = None, evaluation_year:
     return challenger_datasets.langyaV2(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def langyaV2V2_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def langyaV2_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the LangYa challenger dataset interpolated to the 1 degree resolution.
 
@@ -445,7 +463,7 @@ def langyaV2V2_1_degree(first_day_datetimes: list[datetime] | None = None) -> xa
 
     Examples
     --------
-    >>> langyaV2V2_1_degree() # doctest: +ELLIPSIS
+    >>> langyaV2_1_degree() # doctest: +ELLIPSIS
     <xarray.Dataset> Size: 11GB
     Dimensions:                          (first_day_datetime: 52,
                                           lead_day_index: 7, depth: 32,
@@ -468,10 +486,14 @@ def langyaV2V2_1_degree(first_day_datetimes: list[datetime] | None = None) -> xa
         forecast_reference_time:  2024-01-02
     """
 
-    return challenger_datasets.langyaV2V2_1_degree(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
+    return challenger_datasets.langyaV2_1_degree(
+        first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year
+    )
 
 
-def glo12_persistence(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def glo12_persistence(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the GLO12 persistence baseline challenger dataset.
 
@@ -521,10 +543,14 @@ def glo12_persistence(first_day_datetimes: list[datetime] | None = None, evaluat
         title:                      daily mean fields from Global Ocean Physics A...
     """
 
-    return challenger_datasets.glo12_persistence(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
+    return challenger_datasets.glo12_persistence(
+        first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year
+    )
 
 
-def glo12_persistence_1_degree(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def glo12_persistence_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the GLO12 persistence baseline challenger dataset interpolated to 1 degree.
 
@@ -574,10 +600,14 @@ def glo12_persistence_1_degree(first_day_datetimes: list[datetime] | None = None
         title:                      daily mean fields from Global Ocean Physics A...
     """
 
-    return challenger_datasets.glo12_persistence_1_degree(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
+    return challenger_datasets.glo12_persistence_1_degree(
+        first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year
+    )
 
 
-def hclimrep(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def hclimrep(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the HClimRep challenger dataset.
 
@@ -619,7 +649,9 @@ def hclimrep(first_day_datetimes: list[datetime] | None = None, evaluation_year:
     return challenger_datasets.hclimrep(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def hclimrep_1_degree(first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None) -> xarray.Dataset:
+def hclimrep_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the HClimRep challenger dataset interpolated to the 1 degree resolution.
 
@@ -659,4 +691,6 @@ def hclimrep_1_degree(first_day_datetimes: list[datetime] | None = None, evaluat
         title:                                              WeatherGenerator GLOR...
     """
 
-    return challenger_datasets.hclimrep_1_degree(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
+    return challenger_datasets.hclimrep_1_degree(
+        first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year
+    )
