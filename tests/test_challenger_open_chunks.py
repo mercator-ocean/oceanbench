@@ -17,6 +17,7 @@ from oceanbench.core.dataset_utils import FIELD_CHUNKS
         (challenger_datasets._glo12_persistence_dataset_path, FIELD_CHUNKS),
         (challenger_datasets._glonet_dataset_path, None),
         (challenger_datasets._hclimrep_dataset_path, None),
+        (challenger_datasets._glonet3_dataset_path, None),
     ],
 )
 def test_the_twelfth_degree_challengers_open_one_chunk_per_field(path, chunks):
