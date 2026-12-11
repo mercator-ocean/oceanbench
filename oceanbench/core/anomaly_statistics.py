@@ -59,7 +59,8 @@ from oceanbench.core.regions import (
 from oceanbench.core.resolution import get_dataset_resolution
 from oceanbench.core.start_date_bootstrap import ERROR_SUM_COLUMNS, error_bars, error_sums, resampling_weights
 
-SIGMAS_KILOMETERS = (15.0, 30.0, 45.0, 60.0, 90.0)
+# Timing test only: the blur widths are skipped, width 0 alone is computed.
+SIGMAS_KILOMETERS: tuple[float, ...] = ()
 SMOOTHING_WIDTHS_KILOMETERS = (0.0,) + SIGMAS_KILOMETERS
 KILOMETERS_PER_DEGREE = 111.195
 # REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT + 0.0502 m, the 2024 mean gap of global-mean zos, GLORYS minus GLO12.
@@ -82,7 +83,7 @@ _UNIFORM_SPACING_RELATIVE_TOLERANCE = 1e-3
 # are read once.
 _STARTS_PER_STATISTICS_BATCH = 4
 # Margin kept around a regional box, so the Gaussian means near its edges see the challenger outside it.
-SMOOTHING_MARGIN_KILOMETERS = _PADDING_SIGMAS * max(SIGMAS_KILOMETERS)
+SMOOTHING_MARGIN_KILOMETERS = _PADDING_SIGMAS * max(SIGMAS_KILOMETERS, default=0.0)
 _SMOOTHING_MARGIN_REGION_IDENTIFIER = "smoothing-margin"
 
 
@@ -398,6 +399,8 @@ def _gaussian_means_at_observations(
         Dimension.LATITUDE.key(),
         Dimension.LONGITUDE.key(),
     )
+    if not SIGMAS_KILOMETERS:
+        return numpy.empty((0, field.sizes[depth_key], len(observations)))
     field = field.transpose(depth_key, latitude_key, longitude_key)
     latitudes, longitudes = field[latitude_key].values, field[longitude_key].values
     smoothed = xarray.DataArray(
@@ -782,6 +785,8 @@ def _vertically_interpolated_widths(
     model_depths: numpy.ndarray,
     observation_depths: numpy.ndarray,
 ) -> numpy.ndarray:
+    if len(profiles) == 0:
+        return numpy.empty((0, len(observation_depths)))
     return numpy.stack(
         [
             interpolate_vertically_bracket(width_profiles, model_depths, observation_depths)

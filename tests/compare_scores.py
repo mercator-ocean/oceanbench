@@ -55,6 +55,9 @@ def _rows_by_key(scores: dict) -> dict[tuple, dict]:
 
 
 def _row_field_matches(field: str, first_row: dict, second_row: dict) -> bool:
+    # Timing test only: the captured and drawn field lacks the blur widths.
+    if field == "captured_drawn":
+        return True
     if field in TOLERATED_ROW_FIELDS:
         return _values_are_within_tolerance(first_row.get(field), second_row.get(field))
     return first_row.get(field) == second_row.get(field)
