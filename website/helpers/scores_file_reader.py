@@ -7,6 +7,9 @@ import json
 from helpers.metric_definitions import DEPTH_VARIABLE_METRICS, METRIC_PATTERNS
 from helpers.type import ModelScore
 
+_CAPTURED_DRAWN_ROW_FIELD = "captured_drawn"
+_CAPTURED_DRAWN_START_DATES_FIELD = "captured_drawn_start_dates"
+
 # A scores file row names its metric function by "metric" and "reference", the notebook cell by its call.
 _METRIC_KEYS = {
     pattern.removeprefix("oceanbench.metrics."): metric_key for metric_key, pattern in METRIC_PATTERNS.items()
@@ -41,3 +44,21 @@ def get_all_model_scores_from_scores_file(scores_file_path: str, challenger_name
         metric_key: ModelScore.model_validate({"name": challenger_name, "depths": depths})
         for metric_key, depths in depths_by_metric.items()
     }
+
+
+def get_captured_drawn_from_scores_file(scores_file_path: str) -> list[dict]:
+    """
+    The captured and drawn field of each Class IV row of a scores file, with its variable, depth and lead day, and
+    the start dates of its per start sums when the file has them. Empty for a scores file without these fields,
+    written before they existed or by an evaluation without a table of the climatology at the observations.
+    """
+    with open(scores_file_path, encoding="utf-8") as file:
+        scores = json.load(file)
+    start_dates = scores.get(_CAPTURED_DRAWN_START_DATES_FIELD)
+    return [
+        {"variable": row["variable"], "depth": row["depth"], "lead_day": row["lead_day"]}
+        | ({"start_dates": start_dates} if start_dates else {})
+        | row[_CAPTURED_DRAWN_ROW_FIELD]
+        for row in scores["rows"]
+        if _CAPTURED_DRAWN_ROW_FIELD in row
+    ]

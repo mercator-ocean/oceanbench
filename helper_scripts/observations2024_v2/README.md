@@ -59,3 +59,26 @@ counts before and after the policy, and the package versions used.
 
 Each day store also records `builder_script_sha256`, the hash of the script as
 it ran on the build machine.
+
+## Climatology at the observations
+
+`build_climatology_at_observations.py` writes the monthly GLORYS climatology
+at every observation of each day, one zarr per observation day, which
+`oceanbench/core/references/climatology_at_observations.py` reads instead of
+the whole climatology. It reads the day file and the next one, which also
+holds observations of the day, and needs the Copernicus Marine login. Rerun it
+whenever the observation store or the climatology changes, then upload the
+output to `s3://oceanbench-bucket/public/climatology-at-observations/observations2024-v2/`.
+Each table records the observation basis version and the climatology, and the
+reader refuses a table that does not match them. An evaluation never reads the
+whole climatology. If the table of an observation day is missing, it leaves out
+the captured and drawn shares of the Taylor diagram for the whole run, logs one
+warning naming the table, and computes the other scores as usual.
+
+```sh
+python build_climatology_at_observations.py --start 2024-01-01 --end 2025-01-03 --output-directory tables
+```
+
+A day holds 500,000 to 730,000 rows over the five variables and takes 4 to 7
+seconds and 7 to 10 MB, after a first minute spent opening the climatology.
+The 369 days take about 11 minutes in four parallel runs, 2.9 GB in all.
