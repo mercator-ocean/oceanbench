@@ -660,3 +660,21 @@ def hclimrep_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarr
     """
 
     return challenger_datasets.hclimrep_1_degree(first_day_datetimes)
+
+
+def glow_nextgen_sstl(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the S-STL next-gen dev challenger dataset (test branch only), 9 lead days per start.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing the S-STL next-gen dev forecasts.
+    """
+
+    return challenger_datasets.glow_nextgen_sstl(first_day_datetimes)

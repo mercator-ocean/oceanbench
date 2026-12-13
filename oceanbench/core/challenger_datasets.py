@@ -210,6 +210,24 @@ def _hclimrep_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/hclimrep/v2/{start_datetime_string}.zarr"
 
 
+# Test branch only: a dev challenger read from a dev prefix of the bucket, 9 lead days per start.
+_GLOW_NEXTGEN_SSTL_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/julien-sstl-ob2024"
+_GLOW_NEXTGEN_SSTL_LEAD_DAYS_COUNT = 9
+
+
+def glow_nextgen_sstl(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    return _open_multizarr_forecasts_as_challenger_dataset(
+        _glow_nextgen_sstl_dataset_path,
+        first_day_datetimes=first_day_datetimes,
+        lead_days_count=_GLOW_NEXTGEN_SSTL_LEAD_DAYS_COUNT,
+    ).rename({"lat": "latitude", "lon": "longitude"})
+
+
+def _glow_nextgen_sstl_dataset_path(start_datetime: datetime) -> str:
+    start_datetime_string = start_datetime.strftime("%Y%m%d")
+    return f"{_GLOW_NEXTGEN_SSTL_URL}/{start_datetime_string}.zarr"
+
+
 def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> str:
     return forecast_zarr_path_from_start_datetime.__name__.removeprefix("_").replace("_dataset_path", "")
 

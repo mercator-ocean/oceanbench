@@ -91,6 +91,23 @@ _GLONET_3 = {
     "resolution": "1/4°",
 }
 
+_GLOW_NEXTGEN_SSTL = {
+    "label": "GLOW next-gen S-STL (dev)",
+    "url": "https://mercator-ocean.eu",
+    "organisation": "Mercator Ocean",
+    "organisation_url": "https://mercator-ocean.eu",
+    "note": (
+        "Dev challenger on a test branch. Each start uses only inputs available in real time at that start. Deviations"
+        " in 2024: the Argo grey list is the one of 2025-06-29. The ODYSSEA SST files for 2024 were re-created late in"
+        " 2024, not used as issued. HY-2B is absent from 2024-11-05. Cryosat-2 is absent before April and Jason-3"
+        " before June. The sea level offset table was fitted on 2010-2021 and extrapolated. Lead days 1 to 9 only."
+    ),
+    "method": "ML-based",
+    "forecast_type": "Deterministic",
+    "initial_conditions": "Real-time observations/IFS",
+    "resolution": "1/4°",
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -107,6 +124,7 @@ CHALLENGERS = {
     "hclimrep": _HCLIMREP,
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
     "glonet3": _GLONET_3,
+    "glow-nextgen-sstl": _GLOW_NEXTGEN_SSTL,
 }
 
 
