@@ -6,6 +6,8 @@ import json
 from pathlib import Path
 import sys
 
+import pytest
+
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[1]
 WEBSITE_DIRECTORY = REPOSITORY_DIRECTORY / "website"
 sys.path.insert(0, str(WEBSITE_DIRECTORY))
@@ -96,3 +98,16 @@ def test_the_page_keeps_the_point_of_every_challenger():
 
     point = {"captured": 0.8, "drawn": 0.9, "error_bars": None, "compared_with_reference": None}
     assert cells == {"glo12": [location | point], "glonet": [location | point]}
+
+
+@pytest.mark.parametrize(
+    "widths, point",
+    [([0.0, 30.0], {"captured": 0.8, "drawn": 0.9}), ([15.0, 30.0], {"captured": None, "drawn": None})],
+)
+def test_the_page_takes_the_unsmoothed_point_of_a_scores_file_with_one_value_per_smoothing_width(widths, point):
+    cell = _page_cell(smoothing_widths_km=widths, captured=[0.8, 0.7], drawn=[0.9, 0.6])
+
+    (page_cell,) = page_cells({"glonet": [cell]})["glonet"]
+
+    assert {key: page_cell[key] for key in point} == point
+    assert "smoothing_widths_km" not in page_cell

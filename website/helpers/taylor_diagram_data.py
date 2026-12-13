@@ -24,6 +24,7 @@ _CELL_KEYS = ("variable", "depth", "lead_day")
 _POINT_KEYS = ("captured", "drawn")
 _ERROR_BAR_KEYS = ("map_covariance", "captured", "drawn")
 _PAGE_DIGITS = 4
+_UNSMOOTHED_WIDTH_KM = 0.0
 # The website build does not install oceanbench: the bootstrap module, which needs numpy only, is loaded from its file.
 _START_DATE_BOOTSTRAP_PATH = Path(__file__).resolve().parents[2] / "oceanbench" / "core" / "start_date_bootstrap.py"
 
@@ -80,11 +81,23 @@ def _compared_with_reference(cell: dict, reference_cell: dict | None) -> list | 
     )
 
 
+def _point_value(cell: dict, key: str) -> float | None:
+    value = cell[key]
+    if not isinstance(value, list):
+        return value
+    widths = cell.get("smoothing_widths_km", [])
+    return value[widths.index(_UNSMOOTHED_WIDTH_KM)] if _UNSMOOTHED_WIDTH_KM in widths else None
+
+
 def _page_cell(cell: dict, reference_cell: dict | None) -> dict:
-    return {key: cell[key] for key in _CELL_KEYS + _POINT_KEYS} | {
-        "error_bars": _error_bars(cell),
-        "compared_with_reference": _compared_with_reference(cell, reference_cell),
-    }
+    return (
+        {key: cell[key] for key in _CELL_KEYS}
+        | {key: _point_value(cell, key) for key in _POINT_KEYS}
+        | {
+            "error_bars": _error_bars(cell),
+            "compared_with_reference": _compared_with_reference(cell, reference_cell),
+        }
+    )
 
 
 def page_cells(cells_by_challenger: dict[str, list[dict]]) -> dict[str, list[dict]]:
