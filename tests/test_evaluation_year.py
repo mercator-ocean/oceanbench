@@ -52,7 +52,7 @@ def test_ml_forecast_output_paths_use_true_evaluation_dates() -> None:
     first_day_datetimes_2025 = evaluation_year_first_day_datetimes(2025)
 
     assert _langyaV2_dataset_path(first_day_datetimes_2025[-1]) == (
-        "s3://oceanbench-bucket/public/ml-forecast-outputs/langya/v2/20251231.zarr"
+        "s3://oceanbench-bucket/public/ml-forecast-outputs/langya/20251231.zarr"
     )
 
 
