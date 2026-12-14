@@ -699,6 +699,45 @@ def glow_nextgen_sstl_floor(first_day_datetimes: list[datetime] | None = None) -
     return challenger_datasets.glow_nextgen_sstl_floor(first_day_datetimes)
 
 
+def glow_nextgen_sstl_best(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the S-STL next-gen best estimate dev challenger dataset (test branch only), 9 lead days per start.
+    Real-time inputs, sea level lag files picked by age minus the 1-day margin, no Argo grey list.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing the S-STL next-gen best estimate dev forecasts.
+    """
+
+    return challenger_datasets.glow_nextgen_sstl_best(first_day_datetimes)
+
+
+def glow_nextgen_sstl_best_g(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the S-STL next-gen best estimate dev challenger dataset with all as-issued tracks (test branch only),
+    9 lead days per start. As glow_nextgen_sstl_best plus as-issued CryoSat-2 and Jason-3 tracks from GLO12
+    production archives.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing the S-STL next-gen best estimate dev forecasts with all as-issued tracks.
+    """
+
+    return challenger_datasets.glow_nextgen_sstl_best_g(first_day_datetimes)
+
+
 def glow_nextgen_sstl_ceiling(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     """
     Open the S-STL next-gen ceiling dev challenger dataset (test branch only), 9 lead days per start.

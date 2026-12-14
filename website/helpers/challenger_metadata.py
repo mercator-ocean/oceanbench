@@ -120,6 +120,31 @@ _GLOW_NEXTGEN_SSTL_FLOOR = {
     ),
 }
 
+_GLOW_NEXTGEN_SSTL_BEST = {
+    **_GLOW_NEXTGEN_SSTL,
+    "label": "GLOW next-gen S-STL best estimate (dev)",
+    "note": (
+        "Dev challenger on a test branch. Each start uses only inputs available in real time at that start, with no"
+        " Argo grey list. Sea level lag files are picked by age minus the 1-day margin, so every file read was"
+        " produced on or before the day before the start. Remaining deviations in 2024: the ODYSSEA SST files for"
+        " 2024 were re-created late in 2024, not used as issued. HY-2B is absent from 2024-11-05. Cryosat-2 is absent"
+        " before April and Jason-3 before June. The sea level offset table was fitted on 2010-2021 and extrapolated."
+        " Lead days 1 to 9 only."
+    ),
+}
+
+_GLOW_NEXTGEN_SSTL_BEST_G = {
+    **_GLOW_NEXTGEN_SSTL,
+    "label": "GLOW next-gen S-STL best estimate, all as-issued tracks (dev)",
+    "note": (
+        "Dev challenger on a test branch. As the S-STL best estimate (dev) row, plus as-issued Cryosat-2 and Jason-3"
+        " tracks from GLO12 production archives, each produced on or before the day before the start, on the 25"
+        " starts from 2024-01-03 to 2024-06-19. Real-time inputs, no Argo grey list. Remaining deviations in 2024: the"
+        " ODYSSEA SST files for 2024 were re-created late in 2024, not used as issued. HY-2B is absent from"
+        " 2024-11-05. The sea level offset table was fitted on 2010-2021 and extrapolated. Lead days 1 to 9 only."
+    ),
+}
+
 _GLOW_NEXTGEN_SSTL_CEILING = {
     **_GLOW_NEXTGEN_SSTL,
     "label": "GLOW next-gen S-STL ceiling (dev, not real time)",
@@ -150,6 +175,8 @@ CHALLENGERS = {
     "glonet3": _GLONET_3,
     "glow-nextgen-sstl": _GLOW_NEXTGEN_SSTL,
     "glow-nextgen-sstl-floor": _GLOW_NEXTGEN_SSTL_FLOOR,
+    "glow-nextgen-sstl-best": _GLOW_NEXTGEN_SSTL_BEST,
+    "glow-nextgen-sstl-best-g": _GLOW_NEXTGEN_SSTL_BEST_G,
     "glow-nextgen-sstl-ceiling": _GLOW_NEXTGEN_SSTL_CEILING,
 }
 

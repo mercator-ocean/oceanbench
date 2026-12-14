@@ -211,12 +211,16 @@ def _hclimrep_dataset_path(start_datetime: datetime) -> str:
 
 
 # Test branch only: dev challengers read from dev prefixes of the bucket, 9 lead days per start. The same model with
-# three input sets: the Argo grey list of 2025-06-29 (glow_nextgen_sstl), no grey list, the strictly real-time floor
-# (glow_nextgen_sstl_floor), and sea level tracks read as in training, not a real-time result
+# five input sets: the Argo grey list of 2025-06-29 (glow_nextgen_sstl), no grey list, the strictly real-time floor
+# (glow_nextgen_sstl_floor), the floor with sea level lag files picked by age minus the 1-day margin
+# (glow_nextgen_sstl_best), the same plus as-issued CryoSat-2 and Jason-3 tracks from GLO12 production archives
+# (glow_nextgen_sstl_best_g), and sea level tracks read as in training, not a real-time result
 # (glow_nextgen_sstl_ceiling).
 _GLOW_NEXTGEN_SSTL_DEV_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev"
 _GLOW_NEXTGEN_SSTL_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob2024"
 _GLOW_NEXTGEN_SSTL_FLOOR_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob2024-f"
+_GLOW_NEXTGEN_SSTL_BEST_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob2024-e"
+_GLOW_NEXTGEN_SSTL_BEST_G_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob2024-g"
 _GLOW_NEXTGEN_SSTL_CEILING_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob2024-u"
 _GLOW_NEXTGEN_SSTL_LEAD_DAYS_COUNT = 9
 
@@ -248,6 +252,24 @@ def glow_nextgen_sstl_floor(first_day_datetimes: list[datetime] | None = None) -
 def _glow_nextgen_sstl_floor_dataset_path(start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
     return f"{_GLOW_NEXTGEN_SSTL_FLOOR_URL}/{start_datetime_string}.zarr"
+
+
+def glow_nextgen_sstl_best(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    return _glow_nextgen_sstl_variant(_glow_nextgen_sstl_best_dataset_path, first_day_datetimes)
+
+
+def _glow_nextgen_sstl_best_dataset_path(start_datetime: datetime) -> str:
+    start_datetime_string = start_datetime.strftime("%Y%m%d")
+    return f"{_GLOW_NEXTGEN_SSTL_BEST_URL}/{start_datetime_string}.zarr"
+
+
+def glow_nextgen_sstl_best_g(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    return _glow_nextgen_sstl_variant(_glow_nextgen_sstl_best_g_dataset_path, first_day_datetimes)
+
+
+def _glow_nextgen_sstl_best_g_dataset_path(start_datetime: datetime) -> str:
+    start_datetime_string = start_datetime.strftime("%Y%m%d")
+    return f"{_GLOW_NEXTGEN_SSTL_BEST_G_URL}/{start_datetime_string}.zarr"
 
 
 def glow_nextgen_sstl_ceiling(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
