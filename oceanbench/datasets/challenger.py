@@ -678,3 +678,41 @@ def glow_nextgen_sstl(first_day_datetimes: list[datetime] | None = None) -> xarr
     """
 
     return challenger_datasets.glow_nextgen_sstl(first_day_datetimes)
+
+
+def glow_nextgen_sstl_floor(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the S-STL next-gen floor dev challenger dataset (test branch only), 9 lead days per start.
+    Strictly real-time inputs, no Argo grey list.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing the S-STL next-gen floor dev forecasts.
+    """
+
+    return challenger_datasets.glow_nextgen_sstl_floor(first_day_datetimes)
+
+
+def glow_nextgen_sstl_ceiling(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the S-STL next-gen ceiling dev challenger dataset (test branch only), 9 lead days per start.
+    Not a real-time result: sea level tracks are read as in training.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing the S-STL next-gen ceiling dev forecasts.
+    """
+
+    return challenger_datasets.glow_nextgen_sstl_ceiling(first_day_datetimes)

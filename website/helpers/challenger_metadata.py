@@ -97,15 +97,39 @@ _GLOW_NEXTGEN_SSTL = {
     "organisation": "Mercator Ocean",
     "organisation_url": "https://mercator-ocean.eu",
     "note": (
-        "Dev challenger on a test branch. Each start uses only inputs available in real time at that start. Deviations"
-        " in 2024: the Argo grey list is the one of 2025-06-29. The ODYSSEA SST files for 2024 were re-created late in"
-        " 2024, not used as issued. HY-2B is absent from 2024-11-05. Cryosat-2 is absent before April and Jason-3"
-        " before June. The sea level offset table was fitted on 2010-2021 and extrapolated. Lead days 1 to 9 only."
+        "Dev challenger on a test branch. Each start uses the inputs available in real time at that start, except"
+        " the Argo grey list, which is the one of 2025-06-29, a hindsight (the floor row uses none). Other deviations"
+        " in 2024: the ODYSSEA SST files for 2024 were re-created late in 2024, not used as issued. HY-2B is absent"
+        " from 2024-11-05. Cryosat-2 is absent before April and Jason-3 before June. The sea level offset table was"
+        " fitted on 2010-2021 and extrapolated. Lead days 1 to 9 only."
     ),
     "method": "ML-based",
     "forecast_type": "Deterministic",
     "initial_conditions": "Real-time observations/IFS",
     "resolution": "1/4°",
+}
+
+_GLOW_NEXTGEN_SSTL_FLOOR = {
+    **_GLOW_NEXTGEN_SSTL,
+    "label": "GLOW next-gen S-STL floor (dev)",
+    "note": (
+        "Dev challenger on a test branch. Each start uses only inputs available in real time at that start, with no"
+        " Argo grey list. Remaining deviations in 2024: the ODYSSEA SST files for 2024 were re-created late in 2024,"
+        " not used as issued. HY-2B is absent from 2024-11-05. Cryosat-2 is absent before April and Jason-3 before"
+        " June. The sea level offset table was fitted on 2010-2021 and extrapolated. Lead days 1 to 9 only."
+    ),
+}
+
+_GLOW_NEXTGEN_SSTL_CEILING = {
+    **_GLOW_NEXTGEN_SSTL,
+    "label": "GLOW next-gen S-STL ceiling (dev, not real time)",
+    "note": (
+        "NOT a real-time result. Sea level tracks are read from final files with a 24 h drop, as in training, not by"
+        " production date, which gives 1.4 to 2.1 times more sea level points. Internal reference only, on a test"
+        " branch: it measures what real-time conditions cost. Other inputs as in the S-STL floor (dev) row, plus the"
+        " Argo grey list of 2025-06-29, a hindsight. Lead days 1 to 9 only."
+    ),
+    "initial_conditions": "Observations, not real time/IFS",
 }
 
 CHALLENGERS = {
@@ -125,6 +149,8 @@ CHALLENGERS = {
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
     "glonet3": _GLONET_3,
     "glow-nextgen-sstl": _GLOW_NEXTGEN_SSTL,
+    "glow-nextgen-sstl-floor": _GLOW_NEXTGEN_SSTL_FLOOR,
+    "glow-nextgen-sstl-ceiling": _GLOW_NEXTGEN_SSTL_CEILING,
 }
 
 
