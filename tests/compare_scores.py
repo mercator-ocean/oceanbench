@@ -10,16 +10,44 @@ SCORES_RELATIVE_TOLERANCE = 1e-6
 # decimal is 1e-6 whatever the magnitude.
 SCORES_ABSOLUTE_TOLERANCE = 1e-6
 
-COMPARED_HEADER_FIELDS = ["challenger", "region", "lead_days_count"]
+COMPARED_HEADER_FIELDS = ["challenger", "region", "lead_days_count", "captured_drawn_start_dates"]
 ROW_KEY_FIELDS = ["metric", "reference", "variable", "depth", "lead_day"]
-TOLERATED_ROW_FIELDS = {"value", "missing_fraction"}
+# The captured and drawn field holds numbers and lists of numbers, compared one by one.
+TOLERATED_ROW_FIELDS = {"value", "missing_fraction", "captured_drawn"}
+# Its per start sums keep 6 significant digits, so float noise may change the last one.
+PER_START_FIELD = "per_start"
+PER_START_RELATIVE_TOLERANCE = 1e-5
 
 
-def _numbers_are_within_tolerance(first_number: float | None, second_number: float | None) -> bool:
+def _numbers_are_within_tolerance(
+    first_number: float | None, second_number: float | None, relative_tolerance: float
+) -> bool:
     if first_number is None or second_number is None:
         return first_number is second_number
-    tolerance = SCORES_ABSOLUTE_TOLERANCE + SCORES_RELATIVE_TOLERANCE * max(abs(first_number), abs(second_number))
+    tolerance = SCORES_ABSOLUTE_TOLERANCE + relative_tolerance * max(abs(first_number), abs(second_number))
     return abs(first_number - second_number) <= tolerance
+
+
+def _values_are_within_tolerance(
+    first_value, second_value, relative_tolerance: float = SCORES_RELATIVE_TOLERANCE
+) -> bool:
+    if isinstance(first_value, dict) and isinstance(second_value, dict):
+        return first_value.keys() == second_value.keys() and all(
+            _values_are_within_tolerance(
+                first_value[key],
+                second_value[key],
+                PER_START_RELATIVE_TOLERANCE if key == PER_START_FIELD else relative_tolerance,
+            )
+            for key in first_value
+        )
+    if isinstance(first_value, list) and isinstance(second_value, list):
+        return len(first_value) == len(second_value) and all(
+            _values_are_within_tolerance(first_item, second_item, relative_tolerance)
+            for first_item, second_item in zip(first_value, second_value)
+        )
+    if all(value is None or isinstance(value, (int, float)) for value in (first_value, second_value)):
+        return _numbers_are_within_tolerance(first_value, second_value, relative_tolerance)
+    return first_value == second_value
 
 
 def _rows_by_key(scores: dict) -> dict[tuple, dict]:
@@ -28,7 +56,7 @@ def _rows_by_key(scores: dict) -> dict[tuple, dict]:
 
 def _row_field_matches(field: str, first_row: dict, second_row: dict) -> bool:
     if field in TOLERATED_ROW_FIELDS:
-        return _numbers_are_within_tolerance(first_row.get(field), second_row.get(field))
+        return _values_are_within_tolerance(first_row.get(field), second_row.get(field))
     return first_row.get(field) == second_row.get(field)
 
 

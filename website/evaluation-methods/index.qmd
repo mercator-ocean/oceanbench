@@ -40,6 +40,23 @@ Class IV scores the same observations for every challenger, whatever its grid. A
 
 `Observations` gives the number of these observations at the first lead day, and `Missing` how many of them the challenger has no value for; those are left out of the RMSD.
 
+### Taylor diagram {#taylor-diagram}
+
+The RMSD alone does not tell a forecast that follows the observed anomalies from one that draws less of them. For each Class IV variable, depth bin and lead day, the forecast and observed anomalies to the monthly GLORYS climatology are centred on their overall mean. **Captured** is their covariance over the observed variance, and **drawn** the forecast variance over the observed variance, so that RMSD² = bias² + observed variance × (1 + drawn − 2 × captured). The observations are taken as they are, without removing their own error. Their correlation is captured ∕ √drawn and their standard deviation ratio √drawn. The [Taylor diagram page](../taylor-diagram/index.qmd) places the challengers by these two (Taylor, 2001), next to GLO12 persistence. They are not used to rank the challengers.
+
+Each challenger sits on the spoke of its correlation with the observations and at the distance of its standard deviation ratio from where the spokes meet. The monthly GLORYS climatology sits at ratio 0, where the spokes meet, and the observations at correlation 1 and ratio 1, marked by a cross. The solid arc at ratio 1 holds the forecasts that vary as much as the observations. Outside it, a forecast varies more than observed. Inside it, it varies less. The thin rings around the cross give the centred RMSD, the RMSD with the mean offset removed, in units of the observed standard deviation: centred RMSD² ∕ observed variance = 1 + ratio² − 2 × ratio × correlation, so on the ring labelled RMSD 0.5, the centred RMSD is half the observed standard deviation. The dashed half circle joins the points where the ratio equals the correlation. For a given correlation, this ratio gives the lowest centred RMSD, as 1 + ratio² − 2 × ratio × correlation is smallest at ratio = correlation. Multiplying a forecast's variations by *a* moves it along its spoke, and its centred RMSD is lowest where it meets the dashed half circle, at *a* = correlation ∕ ratio (Murphy, 1988). The grey ellipses give the 95 % range of each challenger over the start dates.
+
+The page covers the global region. When reading it:
+
+-   A low ratio can come from lost small scales or from weaker variations at all scales. The diagram does not tell which.
+-   Scaling a forecast's variations cannot raise its correlation.
+-   As the observations keep their own measurement noise, even a perfect forecast would sit a little inside the full arc, as can GLO12 and GLO12 persistence.
+-   GLO12 persistence is the GLO12 nowcast of the day before the first forecast day, held unchanged. GLO12's forecast comes from a bulletin released one day after the one persistence uses.
+-   All challengers are compared on the same observations, apart from WenHai, which has no value at 0.0002 % of them.
+-   Ellipses and card ranges give a 95 % uncertainty over the 2024 start dates. The start dates are redrawn in blocks of 8 consecutive weeks, with the same draws for a challenger and GLO12 persistence. They cover only which start dates were scored, not other years or the noise in the observations. The correlation has no range, as it needs both numbers of each draw, which are not stored.
+-   The page shows the centred RMSD. The board ranks on the full RMSD, which also counts the mean offset, so the two can differ.
+-   Observations where the monthly GLORYS climatology has no value are left out of the page, not of the board.
+
 ## Comparison to reanalysis {#evaluation-methods-reanalysis}
 
 ### Root Mean Square Deviation (RMSD) of variables compared to GLORYS reanalysis

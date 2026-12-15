@@ -1,0 +1,66 @@
+---
+title: "Taylor diagram"
+pagetitle: "Taylor diagram"
+format:
+  html:
+    echo: false
+---
+
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+{{< include _taylor-diagram-data.html >}}
+
+```{=html}
+<div class="taylor-page">
+  <div id="taylor-diagram-map">
+    <div class="taylor-chart">
+      <svg
+        id="taylor-map"
+        viewBox="0 0 720 720"
+        role="img"
+        aria-label="Taylor diagram of the models: correlation on the spokes, standard deviation ratio on the arcs"
+      ></svg>
+    </div>
+    <div class="taylor-controls">
+      <div class="taylor-filters">
+        <select id="taylor-layer" aria-label="Variable and depth"></select>
+        <div class="taylor-lead" id="taylor-lead-days"></div>
+        <button type="button" id="taylor-reset" class="taylor-reset" hidden>Reset view</button>
+      </div>
+      <div id="taylor-legend" role="group" aria-label="Models"></div>
+      <ul class="taylor-key" aria-label="Key">
+        <li>
+          <svg viewBox="0 0 26 16" aria-hidden="true"><path class="taylor-key-cross" d="M6,8h14M13,1v14" /></svg>
+          Observations
+        </li>
+        <li>
+          <svg viewBox="0 0 26 16" aria-hidden="true"><path class="taylor-key-line" d="M1,8H25" /></svg>
+          same variability as observations
+        </li>
+        <li>
+          <svg viewBox="0 0 26 16" aria-hidden="true">
+            <path class="taylor-key-line taylor-key-dashed" d="M1,8H25" />
+          </svg>
+          lowest-error variability
+        </li>
+        <li>
+          <svg viewBox="0 0 26 16" aria-hidden="true"><ellipse class="taylor-key-ellipse" cx="13" cy="8" rx="11" ry="5.5" /></svg>
+          95 % range over start dates
+        </li>
+      </ul>
+    </div>
+    <div id="taylor-tip" class="taylor-tip" hidden></div>
+    <p class="taylor-hint">
+      Click a dot or a name to select it. Scroll or pinch to zoom, drag to move, double-click to see the whole diagram
+      again.
+    </p>
+    <p class="taylor-how"><a href="../evaluation-methods/#taylor-diagram">How to read this diagram</a></p>
+  </div>
+</div>
+```
+
+<script src="taylor-diagram.js"></script>

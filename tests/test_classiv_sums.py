@@ -79,7 +79,7 @@ def test_class4_scores_are_the_scores_of_main() -> None:
 
 
 def test_class4_scores_from_the_sums_are_the_scores_of_main() -> None:
-    table, _ = class4_rmsd_and_sums(*_class4_arguments(), keep_sums=True)
+    table = class4_rmsd_and_sums(*_class4_arguments(), keep_sums=True).table
 
     pandas.testing.assert_frame_equal(table, _EXPECTED_CLASS4_TABLE, check_exact=False, rtol=1e-12)
 
@@ -116,9 +116,9 @@ def test_a_bin_without_challenger_values_has_no_rmsd() -> None:
 
 def test_class4_one_start_at_a_time_gives_the_sums_of_all_starts_at_once(monkeypatch) -> None:
     arguments = _class4_arguments_sorted_by_start()
-    table_by_start, sums_by_start = class4_rmsd_and_sums(*arguments, keep_sums=True)
+    table_by_start, sums_by_start, _ = class4_rmsd_and_sums(*arguments, keep_sums=True)
     monkeypatch.setattr(classIV, "_start_observation_slices", lambda observations: None)
-    table_at_once, sums_at_once = class4_rmsd_and_sums(*arguments, keep_sums=True)
+    table_at_once, sums_at_once, _ = class4_rmsd_and_sums(*arguments, keep_sums=True)
 
     pandas.testing.assert_frame_equal(table_by_start, table_at_once, check_exact=True)
     pandas.testing.assert_frame_equal(
@@ -134,8 +134,8 @@ def test_class4_given_the_observations_one_start_at_a_time_gives_the_table_and_s
         observations.isel({observations[Dimension.TIME.key()].dims[0]: start_slice})
         for start_slice in classIV._start_observation_slices(observations)
     )
-    table, sums = class4_rmsd_and_sums(challenger, observations, mask, variables, keep_sums=True)
-    table_by_start, sums_by_start = class4_rmsd_and_sums_by_start(
+    table, sums, _ = class4_rmsd_and_sums(challenger, observations, mask, variables, keep_sums=True)
+    table_by_start, sums_by_start, _ = class4_rmsd_and_sums_by_start(
         challenger, start_observations, mask, variables, keep_sums=True
     )
 

@@ -14,6 +14,7 @@ import oceanbench.cli as cli
 import oceanbench.core.metrics as core_metrics
 import oceanbench.core.runtime_configuration as runtime_configuration
 import oceanbench.core.stage as stage
+from oceanbench.core.classIV import Class4RmsdAndSums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.regions import resolve_region
@@ -141,8 +142,12 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
         "_lagrangian_particle_count",
     ):
         monkeypatch.setattr(core_metrics, computation, lambda *args, **kwargs: None)
-    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums", lambda *args, **kwargs: (None, None))
-    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(
+        core_metrics, "class4_rmsd_and_sums", lambda *args, **kwargs: Class4RmsdAndSums(None, None, None)
+    )
+    monkeypatch.setattr(
+        core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: Class4RmsdAndSums(None, None, None)
+    )
     challenger_namespace: dict = {}
     exec(CHALLENGER_CODE, challenger_namespace)
     metric_functions_taking_a_name = [
@@ -167,7 +172,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
             metric_function_name, challenger_namespace["challenger_dataset"], "global", None
         )
 
-    assert len(metric_functions) + len(GRIDDED_METRIC_FUNCTION_NAMES) + len(LAGRANGIAN_METRIC_FUNCTION_NAMES) == 18
+    assert len(metric_functions) + len(GRIDDED_METRIC_FUNCTION_NAMES) + len(LAGRANGIAN_METRIC_FUNCTION_NAMES) == 19
     assert metric_assets == staged_assets
 
 
