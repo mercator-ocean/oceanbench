@@ -157,6 +157,19 @@ _GLOW_NEXTGEN_SSTL_CEILING = {
     "initial_conditions": "Observations, not real time/IFS",
 }
 
+_GLOW_NEXTGEN_BASE2 = {
+    **_GLOW_NEXTGEN_SSTL,
+    "label": "Base 2 (dev)",
+    "note": (
+        "Dev challenger on a test branch. A GLOW next-gen network trained twice as long, with unsmoothed satellite SST"
+        " as input. Each start uses only inputs available in real time at that start, with no Argo grey list. Sea"
+        " level lag files are picked by age minus the 1-day margin, so every file read was produced on or before the"
+        " day before the start. Remaining deviations in 2024: the ODYSSEA SST files for 2024 were re-created late in"
+        " 2024, not used as issued. HY-2B is absent from 2024-11-05. Cryosat-2 is absent before April and Jason-3"
+        " before June. The sea level offset table was fitted on 2010-2021 and extrapolated. Lead days 1 to 9 only."
+    ),
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -178,6 +191,7 @@ CHALLENGERS = {
     "glow-nextgen-sstl-best": _GLOW_NEXTGEN_SSTL_BEST,
     "glow-nextgen-sstl-best-g": _GLOW_NEXTGEN_SSTL_BEST_G,
     "glow-nextgen-sstl-ceiling": _GLOW_NEXTGEN_SSTL_CEILING,
+    "glow-nextgen-base2": _GLOW_NEXTGEN_BASE2,
 }
 
 
