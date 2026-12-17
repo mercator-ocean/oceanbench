@@ -218,11 +218,13 @@ def _read_marker(client, base: str, listing, name: str = _PUBLISHED_MARKER) -> d
 
 def _run_scores(client, base: str, listing) -> dict:
     branches, unmerged, merged_keys, quick, main_scores = set(), [], [], "", False
+    evaluation_years = {}
     for key, manifest, _launched_at in read_manifests(client, listing):
         branches.add(manifest["jobs"][0].get("branch", MAIN_BRANCH))
         main_scores = main_scores or bool(manifest.get("main_scores"))
         quick = quick or quick_test(manifest)
         merged = merged_key(key, manifest)
+        evaluation_years[merged] = str(manifest["jobs"][0].get("inputs", {}).get("OCEANBENCH_EVALUATION_YEAR", ""))
         if merged in listing:
             merged_keys.append(merged)
         else:
@@ -236,6 +238,7 @@ def _run_scores(client, base: str, listing) -> dict:
         "unmerged": unmerged,
         "merged": merged_keys,
         "main_scores": main_scores,
+        "evaluation_years": evaluation_years,
     }
 
 
@@ -262,7 +265,7 @@ def _publish_scores(client, base: str) -> dict:
         if merged in result["done"]:
             continue
         body = client.get_object(Bucket=BUCKET, Key=merged)["Body"].read()
-        version = str(json.loads(body).get("oceanbench_version", ""))
+        version = _publication_version({"jobs": [{"inputs": {"OCEANBENCH_EVALUATION_YEAR": result["evaluation_years"].get(merged, "")}}]}, body)
         if not _VERSION_PATTERN.match(version):
             result["unmerged"].append(f"{merged.removeprefix(base + '/')} (no valid oceanbench_version)")
             continue
