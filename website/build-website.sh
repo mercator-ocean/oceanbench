@@ -24,5 +24,7 @@ quarto render --to html
 mkdir -p /app/repository
 rm -rf /app/repository/reports
 cp -r _site/* /app/repository
+echo "${OCEANBENCH_REPORTS_PREFIX:-public/evaluation-reports}" > /app/repository/reports-prefix.txt
+date -u +%Y-%m-%dT%H:%M:%S.%NZ > /app/repository/built-at.txt
 
 popd > /dev/null
