@@ -1128,6 +1128,10 @@ function yearsForLibraryVersion(data, libraryVersion) {
   return Object.keys(data.library_year_bundles?.[libraryVersion] || {}).sort();
 }
 
+function evaluationYearLabel(year) {
+  return year === "2024-2025" ? "2024 + 2025" : year;
+}
+
 function bundleForLibrarySelection(data, libraryVersion, year) {
   const yearBundles = data.library_year_bundles?.[libraryVersion] || {};
   if (year && yearBundles[year]) return yearBundles[year];
@@ -1149,7 +1153,7 @@ function buildVersionSelectorInnerHtml(data) {
     markup += '<select id="evaluation-year-select" class="version-select" aria-label="Evaluation year">';
     for (const year of years) {
       const selected = year === activeEvaluationYear ? " selected" : "";
-      markup += `<option value="${year}"${selected}>${year}</option>`;
+      markup += `<option value="${year}"${selected}>${evaluationYearLabel(year)}</option>`;
     }
     markup += "</select></div>";
   }
