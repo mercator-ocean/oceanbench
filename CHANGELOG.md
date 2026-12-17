@@ -22,6 +22,10 @@ and the affected reports are re-published (never silently overwritten).
 
 **Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
 
+### Challengers
+
+- 2026-12-09: GLONET 3 added, a machine-learning model of Mercator Ocean that forecasts the global ocean 10 days ahead at 1/4 degree, started from GLO12 nowcasts and IFS atmospheric forecasts ([#403](https://github.com/mercator-ocean/oceanbench/pull/403)).
+
 ### Changed
 
 - The 1/12 degree datasets are read one horizontal field at a time, which makes evaluations faster. The values are unchanged, only the dask chunks of the GLO12, LangYa, WenHai, XiHe and GLO12 persistence challenger datasets differ ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
@@ -38,6 +42,7 @@ and the affected reports are re-published (never silently overwritten).
 - The EDITO evaluation can split an evaluation by start dates and merge the parts into the scores file of one evaluation. This adds no public command ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
 - `OCEANBENCH_MIXED_LAYER_DEPTH_STORE` reads the reference mixed layer depth fields from a store built ahead of time instead of computing them ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
 - An Evaluate on EDITO workflow, run by hand from the Actions tab, evaluates the challengers of a branch on EDITO and publishes their scores on a website of that branch. `edito/process/README.md` explains how it works ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
+- `glonet3` challenger function, with a 1 degree version `glonet3_1_degree` ([#403](https://github.com/mercator-ocean/oceanbench/pull/403)).
 
 ## 0.7.0 - 2026-11-18
 

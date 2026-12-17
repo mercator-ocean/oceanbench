@@ -5,6 +5,7 @@
 import ast
 import base64
 import sys
+from datetime import datetime
 from pathlib import Path
 
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[1]
@@ -15,6 +16,7 @@ from stac import stac_collection, stac_item  # noqa: E402
 import numpy  # noqa: E402
 import pandas  # noqa: E402
 import xarray  # noqa: E402
+from oceanbench.core import challenger_datasets  # noqa: E402
 from store_metadata import SpatialExtent, StoreMetadata, Variable, store_metadata  # noqa: E402
 
 DATASETS_DIRECTORY = REPOSITORY_DIRECTORY / "oceanbench" / "datasets"
@@ -131,6 +133,13 @@ def test_every_item_has_assets_and_a_time_range():
 def test_no_catalog_item_points_to_quarter_degree_store():
     items = tuple(stac_item(entry, None) for entry in CATALOG_ENTRIES)
     assert [item["id"] for item in items if _points_to_quarter_degree_store(item)] == []
+
+
+def test_the_glonet3_item_points_to_the_versioned_stores_the_library_reads():
+    (entry,) = [entry for entry in CATALOG_ENTRIES if entry.identifier == "challenger-glonet3"]
+    library_url = challenger_datasets._glonet3_dataset_path(datetime(2024, 1, 3))
+    assert entry.source.sample_path == "public/ml-forecast-outputs/glonet3/v1/20240103.zarr"
+    assert library_url.endswith(f"/oceanbench-bucket/{entry.source.sample_path}")
 
 
 def _assigned_names(snippet: str) -> list[str]:

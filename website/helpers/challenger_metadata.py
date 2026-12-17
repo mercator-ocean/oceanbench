@@ -80,6 +80,17 @@ _HCLIMREP = {
     "resolution": "1/4°",
 }
 
+_GLONET3 = {
+    "label": "GLONET 3",
+    "url": "https://mercator-ocean.eu",
+    "organisation": "Mercator Ocean",
+    "organisation_url": "https://mercator-ocean.eu",
+    "method": "ML-based",
+    "forecast_type": "Deterministic",
+    "initial_conditions": "GLO12/IFS",
+    "resolution": "1/4°",
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -95,6 +106,8 @@ CHALLENGERS = {
     "glo12_persistence_1_degree": {**_GLO12_PERSISTENCE, "resolution": "1°"},
     "hclimrep": _HCLIMREP,
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
+    "glonet3": _GLONET3,
+    "glonet3_1_degree": {**_GLONET3, "resolution": "1°"},
 }
 
 
