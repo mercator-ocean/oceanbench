@@ -38,17 +38,18 @@ def _compute_absolute_salinity(
     longitude: xarray.DataArray,
     latitude: xarray.DataArray,
 ) -> xarray.DataArray:
-    return gsw.SA_from_SP(salinity, depth, longitude, latitude)
+    pressure = gsw.p_from_z(-depth, latitude)
+    return gsw.SA_from_SP(salinity, pressure, longitude, latitude)
 
 
 def _compute_potential_density(
     absolute_salinity: xarray.DataArray,
     temperature: xarray.DataArray,
-    depth: xarray.DataArray,
 ) -> xarray.DataArray:
     absolute_salinity = absolute_salinity.clip(min=0)  # filter out negative salinities
 
-    return gsw.pot_rho_t_exact(absolute_salinity, temperature, depth, 0)
+    conservative_temperature = gsw.CT_from_pt(absolute_salinity, temperature)
+    return gsw.sigma0(absolute_salinity, conservative_temperature)
 
 
 def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
@@ -59,7 +60,7 @@ def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
     latitude = dataset[Dimension.LATITUDE.key()]
     longitude = dataset[Dimension.LONGITUDE.key()]
     absolute_salinity = _compute_absolute_salinity(salinity, depth, longitude, latitude)
-    potential_density = _compute_potential_density(absolute_salinity, temperature, depth)
+    potential_density = _compute_potential_density(absolute_salinity, temperature)
     surface_density = potential_density.isel({Dimension.DEPTH.key(): 0})
 
     delta_density = potential_density - surface_density
