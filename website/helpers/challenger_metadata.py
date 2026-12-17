@@ -89,6 +89,8 @@ CHALLENGERS = {
     "wenhai_1_degree": {**_WENHAI, "resolution": "1°"},
     "xihe": _XIHE,
     "xihe_1_degree": {**_XIHE, "resolution": "1°"},
+    "langya": _LANGYAV2,
+    "langya_1_degree": {**_LANGYAV2, "resolution": "1°"},
     "langyaV2": _LANGYAV2,
     "langyaV2_1_degree": {**_LANGYAV2, "resolution": "1°"},
     "glo12_persistence": _GLO12_PERSISTENCE,

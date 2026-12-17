@@ -1269,6 +1269,12 @@ body.quarto-dark {
   margin: 1.25rem 0 0.25rem;
 }
 
+.version-selector-primary {
+  display: flex;
+  align-items: flex-end;
+  gap: 0.6rem;
+}
+
 .version-selector-group {
   display: flex;
   flex-direction: column;
