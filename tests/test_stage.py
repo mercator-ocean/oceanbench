@@ -8,6 +8,7 @@ import sys
 import textwrap
 
 import numpy
+import pandas
 import pytest
 
 import oceanbench.cli as cli
@@ -23,6 +24,8 @@ from oceanbench.core.scores import GRIDDED_METRIC_FUNCTION_NAMES, LAGRANGIAN_MET
 
 CHALLENGER_CODE = """
 import numpy
+import pandas
+import pandas
 import xarray
 
 from oceanbench.core.dataset_utils import Dimension
@@ -40,7 +43,12 @@ challenger_dataset = xarray.Dataset(
 )
 """
 
-REFERENCE_OPENER_NAMES = ["glorys_reanalysis_dataset", "glo12_analysis_dataset", "observations"]
+REFERENCE_OPENER_NAMES = [
+    "glorys_reanalysis_dataset",
+    "glo12_analysis_dataset",
+    "observations",
+    "swot_observations",
+]
 START_REFERENCE_OPENER_NAMES = ["observations_by_start"]
 
 
@@ -114,6 +122,7 @@ def test_stage_command_stages_every_asset_and_computes_nothing(challenger_file, 
         ("glorys_reanalysis_dataset", *reference_key),
         ("glo12_analysis_dataset", *reference_key),
         ("observations_by_start", *reference_key),
+        ("swot_observations", *reference_key),
         ("mean_dynamic_topography", "quarter_degree"),
         ("ocean_mask",),
     }
@@ -141,8 +150,16 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
         "_lagrangian_particle_count",
     ):
         monkeypatch.setattr(core_metrics, computation, lambda *args, **kwargs: None)
-    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums", lambda *args, **kwargs: (None, None))
-    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(
+        core_metrics,
+        "class4_rmsd_and_sums",
+        lambda *args, **kwargs: (pandas.DataFrame(), None),
+    )
+    monkeypatch.setattr(
+        core_metrics,
+        "class4_rmsd_and_sums_by_start",
+        lambda *args, **kwargs: (pandas.DataFrame(), None),
+    )
     challenger_namespace: dict = {}
     exec(CHALLENGER_CODE, challenger_namespace)
     metric_functions_taking_a_name = [
@@ -205,7 +222,8 @@ def _stage_challenger_from_its_directory(challenger_file, monkeypatch) -> set:
 
 def test_stage_command_runs_the_challenger_file_as_main_like_evaluate(challenger_file, monkeypatch) -> None:
     challenger_file.write_text(
-        'if __name__ == "__main__":\n' + textwrap.indent(CHALLENGER_CODE, "    "), encoding="utf8"
+        'if __name__ == "__main__":\n' + textwrap.indent(CHALLENGER_CODE, "    "),
+        encoding="utf8",
     )
 
     assert ("ocean_mask",) in _stage_challenger_from_its_directory(challenger_file, monkeypatch)
@@ -278,4 +296,7 @@ def test_evaluate_with_an_empty_stage_directory_deletes_nothing_in_the_current_d
 
     assert cli._run_evaluate(args) == 0
 
-    assert sorted(path.name for path in working_directory.iterdir()) == ["challenger.py", "results"]
+    assert sorted(path.name for path in working_directory.iterdir()) == [
+        "challenger.py",
+        "results",
+    ]
