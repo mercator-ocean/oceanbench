@@ -1958,7 +1958,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 1,
-      "value": 30.939164,
+      "value": 31.167466,
       "missing_fraction": 0.0
     },
     {
@@ -1969,7 +1969,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 2,
-      "value": 29.708636,
+      "value": 29.882994,
       "missing_fraction": 0.0
     },
     {
@@ -1980,7 +1980,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 3,
-      "value": 27.691116,
+      "value": 27.94181,
       "missing_fraction": 0.0
     },
     {
@@ -1991,7 +1991,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 4,
-      "value": 28.790361,
+      "value": 29.014691,
       "missing_fraction": 0.0
     },
     {
@@ -2002,7 +2002,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 5,
-      "value": 29.235355,
+      "value": 29.441421,
       "missing_fraction": 0.0
     },
     {
@@ -2013,7 +2013,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 6,
-      "value": 29.405925,
+      "value": 29.600126,
       "missing_fraction": 0.0
     },
     {
@@ -2024,7 +2024,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 7,
-      "value": 32.644615,
+      "value": 32.905102,
       "missing_fraction": 0.0
     },
     {
@@ -5182,7 +5182,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 1,
-      "value": 25.616312,
+      "value": 25.666111,
       "missing_fraction": 0.0
     },
     {
@@ -5193,7 +5193,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 2,
-      "value": 25.412424,
+      "value": 25.344036,
       "missing_fraction": 0.0
     },
     {
@@ -5204,7 +5204,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 3,
-      "value": 22.867263,
+      "value": 22.895305,
       "missing_fraction": 0.0
     },
     {
@@ -5215,7 +5215,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 4,
-      "value": 25.16683,
+      "value": 25.224394,
       "missing_fraction": 0.0
     },
     {
@@ -5226,7 +5226,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 5,
-      "value": 26.025117,
+      "value": 26.099529,
       "missing_fraction": 0.0
     },
     {
@@ -5237,7 +5237,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 6,
-      "value": 27.226162,
+      "value": 27.309827,
       "missing_fraction": 0.0
     },
     {
@@ -5248,7 +5248,7 @@
       "depth": "surface",
       "unit": "m",
       "lead_day": 7,
-      "value": 30.706668,
+      "value": 30.857425,
       "missing_fraction": 0.0
     },
     {
