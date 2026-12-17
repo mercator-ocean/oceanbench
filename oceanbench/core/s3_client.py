@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+# Imports only boto3 and botocore: edito/process/edito_job.py loads this file without OceanBench installed.
 import os
 
 _S3_MAXIMUM_REQUESTS_FIRST_INCLUDED = 8
