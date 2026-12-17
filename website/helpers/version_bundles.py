@@ -128,8 +128,10 @@ def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
     library_year_bundles: dict[str, dict[str, str]] = {}
     available_year_bundles = {year: year for year in DISPLAYED_YEAR_VERSIONS if year in bundles}
 
+    # The publication index also contains evaluation-year entries. They are data
+    # selectors, not OceanBench library releases, so never expose them as versions.
     library_versions = sorted(
-        set(available_versions()).union(library_year_bundles),
+        {version for version in available_versions() if version not in DISPLAYED_YEAR_VERSIONS},
         key=version_sort_key,
         reverse=True,
     )
