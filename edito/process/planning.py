@@ -47,6 +47,7 @@ MINUTES_PER_START = {
     "langya": 16.0,
     "glonet": 2.5,
     "hclimrep": 2.0,
+    "njord": 2.7,
     "glo12_1_degree": 5.0,
     "glo12_persistence_1_degree": 6.5,
     "wenhai_1_degree": 10.0,
@@ -54,6 +55,7 @@ MINUTES_PER_START = {
     "langya_1_degree": 7.5,
     "glonet_1_degree": 2.5,
     "hclimrep_1_degree": 2.0,
+    "njord_1_degree": 2.7,
 }
 DEFAULT_MINUTES_PER_START = 15.0
 _SHARD_OVERHEAD_HOURS = 0.5
