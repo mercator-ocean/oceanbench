@@ -133,6 +133,7 @@ CATALOG_ENTRIES = (
     _challenger("wenhai", "WenHai forecasts", "public/ml-forecast-outputs/wenhai/v2/{first_day}.zarr"),
     _challenger("langya", "LangYa forecasts", "public/ml-forecast-outputs/langya/v2/{first_day}.zarr"),
     _challenger("hclimrep", "HClimRep forecasts", "public/ml-forecast-outputs/hclimrep/v2/{first_day}.zarr"),
+    _challenger("njord", "Njord forecasts", "dev/ml-forecast-outputs/njord-ifs-ens-mean/{first_day}.zarr"),
     _challenger(
         "glo12_persistence",
         "GLO12 persistence forecasts",
