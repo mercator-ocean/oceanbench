@@ -149,15 +149,29 @@ def test_the_last_index_written_keeps_the_challengers_of_a_concurrent_run(monkey
     assert json.loads(s3.objects[f"{prefix}/index.json"]) == index
 
 
-def _merged_run(s3, challenger, version, scope="year"):
+def _merged_run(s3, challenger, version, scope="year", evaluation_year=None):
     entry = plan_of(challengers=challenger, scope=scope)[0]
     for job in entry["jobs"]:
         job.update(repository="https://x/repo.git", branch="julien-test-publish")
+        if evaluation_year is not None:
+            job["inputs"]["OCEANBENCH_EVALUATION_YEAR"] = str(evaluation_year)
+        else:
+            job["inputs"].pop("OCEANBENCH_EVALUATION_YEAR", None)
     run_state.write_manifest(s3, entry)
     if version:
         key = run_state.merged_key(f"{entry['prefix']}/_services.json", entry)
         s3.objects[key] = json.dumps({"oceanbench_version": version, "run": entry["prefix"]}).encode()
     return entry
+
+
+def test_a_merged_score_is_published_under_its_evaluation_year():
+    s3 = StubS3()
+    _merged_run(s3, "glonet", "0.7.0", evaluation_year=2025)
+    result = publish.publish_scores(s3, "dev/benchmark/test")
+    destination = f"{PREFIX}/2025/glonet.global.scores.json"
+    assert result["published"] == [destination]
+    assert destination in s3.objects
+    assert f"{PREFIX}/0.7.0/glonet.global.scores.json" not in s3.objects
 
 
 def test_a_run_overwrites_its_challengers_keeps_the_others_and_names_the_unmerged(monkeypatch):
@@ -311,6 +325,7 @@ def test_a_later_branch_run_replaces_the_copy_of_main_and_never_a_branch_file_is
     entry = plan_of(challengers="xihe", evaluation_region="global")[0]
     for job in entry["jobs"]:
         job.update(repository="https://x/repo.git", branch="julien-test-publish")
+        job["inputs"].pop("OCEANBENCH_EVALUATION_YEAR", None)
     entry["main_scores"] = True
     run_state.write_manifest(s3, entry)
     key = run_state.merged_key(f"{entry['prefix']}/_services.json", entry)
@@ -392,6 +407,7 @@ def test_two_runs_of_a_branch_publishing_together_keep_main_s_copies_from_main(m
         entry = plan_of(challengers="xihe", output_prefix="dev/benchmark/other")[0]
         for job in entry["jobs"]:
             job.update(repository="https://x/repo.git", branch="julien-test-publish")
+            job["inputs"].pop("OCEANBENCH_EVALUATION_YEAR", None)
         entry["main_scores"] = True
         run_state.write_manifest(s3, entry)
         key = run_state.merged_key(f"{entry['prefix']}/_services.json", entry)

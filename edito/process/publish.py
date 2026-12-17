@@ -82,6 +82,22 @@ def _challenger_of(file_name: str) -> str:
     return file_name.rsplit(".", 3)[0]
 
 
+def _publication_version(manifest: dict, body: bytes) -> str:
+    """Use the evaluation dataset year as the website version.
+
+    The package version identifies the scoring code; the website selector identifies
+    the evaluation year. Older manifests fall back to their package version.
+    """
+    evaluation_year = str(manifest.get("jobs", [{}])[0].get("inputs", {}).get("OCEANBENCH_EVALUATION_YEAR", ""))
+    if evaluation_year in {"2024", "2025"}:
+        return evaluation_year
+
+    package_version = str(json.loads(body).get("oceanbench_version", ""))
+    if not VERSION_PATTERN.match(package_version):
+        raise ValueError("no valid oceanbench_version")
+    return package_version
+
+
 def _scores_files(prefix: str, listing) -> dict[str, list[str]]:
     """The scores file names under each version folder of a reports prefix."""
     versions: dict[str, list[str]] = {}
@@ -263,9 +279,10 @@ def publish_scores(client, base: str) -> dict:
         if merged in result["done"]:
             continue
         body = client.get_object(Bucket=BUCKET, Key=merged)["Body"].read()
-        version = str(json.loads(body).get("oceanbench_version", ""))
-        if not VERSION_PATTERN.match(version):
-            unmerged.append(f"{merged.removeprefix(base + '/')} (no valid oceanbench_version)")
+        try:
+            version = _publication_version(manifest, body)
+        except (ValueError, KeyError, IndexError, json.JSONDecodeError):
+            unmerged.append(f"{merged.removeprefix(base + '/')} (no valid evaluation year or oceanbench_version)")
             continue
         bodies[merged] = (f"{prefix}/{version}/{merged.rsplit('/', 1)[1]}", body)
     undecided = [destination for destination, _body in bodies.values() if destination not in replacing]
