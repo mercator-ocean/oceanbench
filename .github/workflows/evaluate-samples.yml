@@ -36,7 +36,7 @@ jobs:
         env:
           # glonet stays on the raw xarray open, unstaged, so the path an
           # external challenger takes keeps end to end coverage.
-          ALL_SAMPLES: '[{"sample": "glonet", "stage": ""}, {"sample": "hclimrep", "stage": ""}, {"sample": "glo36v1", "stage": "challenger"}, {"sample": "glo12", "stage": "challenger"}, {"sample": "glonet_1_degree", "stage": "challenger"}, {"sample": "langya", "stage": "challenger"}, {"sample": "wenhai", "stage": "challenger"}, {"sample": "xihe", "stage": "challenger"}]'
+          ALL_SAMPLES: '[{"sample": "glonet", "stage": ""}, {"sample": "hclimrep", "stage": ""}, {"sample": "glo36v1", "stage": "challenger"}, {"sample": "glo12", "stage": "challenger"}, {"sample": "glonet_1_degree", "stage": "challenger"}, {"sample": "langya", "stage": "challenger"}, {"sample": "wenhai", "stage": "challenger"}, {"sample": "xihe", "stage": "challenger"}, {"sample": "glonet3", "stage": "challenger"}]'
           SELECTED_SAMPLES: ${{ github.event.inputs.samples }}
         run: |
           selected=$(jq -c --arg selected "$SELECTED_SAMPLES" '
