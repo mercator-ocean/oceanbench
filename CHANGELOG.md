@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** Class IV temperature changes for every challenger, mostly in the top 5 m and at 300-600 m, and Class IV salinity changes in the top 5 m. All other scores are comparable with 0.7.0: a full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth).
+**Scores:** mixed layer depth scores change for every challenger. Class IV temperature changes for every challenger, mostly in the top 5 m and at 300-600 m, and Class IV salinity changes in the top 5 m. All other scores are comparable with 0.7.0: before these changes, a full-year global evaluation of the 14 published challengers gave the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth).
 
 ### Changed
 
@@ -43,6 +43,7 @@ and the affected reports are re-published (never silently overwritten).
 
 - Class IV now compares challengers with observed potential temperature. The observations held in situ temperature, which is warmer at depth (about 0.05 °C at 300-600 m). Class IV reads the new `observations2024-v3` store ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
 - Class IV no longer scores faulty readings that the source quality flags let through. The observation store rejects drifter temperatures far from climatology, warm drifter readings under sea ice and a short list of faulty platforms ([#405](https://github.com/mercator-ocean/oceanbench/pull/405)).
+- The mixed layer depth uses the TEOS-10 potential density anomaly σ₀ from the absolute salinity and the conservative temperature, with the pressure computed from the depth, and takes the reference profile at the challenger's depth levels ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)).
 
 ## 0.7.0 - 2026-11-18
 
