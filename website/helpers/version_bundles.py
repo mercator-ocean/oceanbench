@@ -126,10 +126,7 @@ def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
     bundles = {version: bundle for version, bundle in bundles.items() if bundle is not None}
 
     library_year_bundles: dict[str, dict[str, str]] = {}
-    for year in DISPLAYED_YEAR_VERSIONS:
-        bundle = bundles.get(year)
-        if bundle:
-            library_year_bundles.setdefault(bundle["library_version"], {})[year] = year
+    available_year_bundles = {year: year for year in DISPLAYED_YEAR_VERSIONS if year in bundles}
 
     library_versions = sorted(
         set(available_versions()).union(library_year_bundles),
@@ -139,6 +136,10 @@ def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
     selected_library_version = default_version()
     if selected_library_version not in library_versions:
         selected_library_version = library_versions[0] if library_versions else ""
+    # Evaluation years are published independently from library releases. The current site
+    # exposes all available evaluation years under the selected/latest library version.
+    if selected_library_version:
+        library_year_bundles[selected_library_version] = available_year_bundles
     selected_years = library_year_bundles.get(selected_library_version, {})
     selected_year = max(selected_years, default="")
     selected_bundle = selected_years.get(selected_year, selected_library_version)

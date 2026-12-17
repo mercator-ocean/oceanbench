@@ -1136,22 +1136,22 @@ function bundleForLibrarySelection(data, libraryVersion, year) {
 
 function buildVersionSelectorInnerHtml(data) {
   const versions = libraryVersions(data);
-  let markup = '<span class="version-selector-label">OceanBench version</span>';
+  let markup = '<div class="version-selector-group"><label class="version-selector-label" for="library-version-select">OceanBench version</label>';
   markup += '<select id="library-version-select" class="version-select" aria-label="OceanBench library version">';
   for (const version of versions) {
     const selected = version === activeLibraryVersion ? " selected" : "";
     markup += `<option value="${version}"${selected}>${version}</option>`;
   }
-  markup += "</select>";
+  markup += "</select></div>";
   const years = yearsForLibraryVersion(data, activeLibraryVersion);
   if (years.length > 1) {
-    markup += '<span class="version-selector-label">Evaluation year</span>';
+    markup += '<div class="version-selector-group"><label class="version-selector-label" for="evaluation-year-select">Evaluation year</label>';
     markup += '<select id="evaluation-year-select" class="version-select" aria-label="Evaluation year">';
     for (const year of years) {
       const selected = year === activeEvaluationYear ? " selected" : "";
       markup += `<option value="${year}"${selected}>${year}</option>`;
     }
-    markup += "</select>";
+    markup += "</select></div>";
   }
   markup += '<a class="version-changelog-link" href="https://github.com/mercator-ocean/oceanbench/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>';
   return markup;
