@@ -47,7 +47,7 @@ _XIHE = {
 }
 
 _LANGYAV2 = {
-    "label": "LangYa V2",
+    "label": "LangYa",
     "url": "https://arxiv.org/abs/2412.18097",
     "organisation": "IOCAS",
     "organisation_url": "http://english.qdio.cas.cn/",
