@@ -16,6 +16,7 @@ from helpers.s3_discovery import (
     discover_published_scores_files,
     download_scores_file,
 )
+from helpers.published_versions import DISPLAYED_YEAR_VERSIONS
 
 SCRIPT_DIRECTORY = os.path.dirname(__file__)
 SCORES_FILES_DIRECTORY = os.path.join(SCRIPT_DIRECTORY, DOWNLOADED_SCORES_DIRECTORY)
@@ -71,7 +72,8 @@ def main() -> None:
     active_version = default_version()
 
     has_scores_files = False
-    for version in available_versions():
+    versions_to_download = tuple(dict.fromkeys((*DISPLAYED_YEAR_VERSIONS, *available_versions())))
+    for version in versions_to_download:
         if version != active_version and _version_already_downloaded(version):
             print(f"[{version}] already downloaded, keeping")
             has_scores_files = True
