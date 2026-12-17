@@ -18,6 +18,19 @@ A challenger added or a challenger's forecasts refreshed does not bump the versi
 recorded as a dated bullet under a **Challengers** heading in the current version's section,
 and the affected reports are re-published (never silently overwritten).
 
+## Unreleased
+
+**Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
+
+### Changed
+
+- The 1/12 degree datasets are read one horizontal field at a time, which makes evaluations faster. The values are unchanged, only the dask chunks of the GLO12, LangYa, WenHai, XiHe and GLO12 persistence challenger datasets differ ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- Evaluations of many start dates need less memory ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- During `oceanbench evaluate`, each mixed layer depth field is computed once and kept on local disk until the evaluation ends. `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- Reading the remote data stores retries after network errors and damaged chunks ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- `OCEANBENCH_CLASS4_FAST_INTERPOLATION` accepts the usual boolean words. An empty `OCEANBENCH_CLASS4_FAST_INTERPOLATION`, `OCEANBENCH_STAGE_MAX_WORKERS` or `OCEANBENCH_REMOTE_RETRIES` means the default ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26` ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+
 ## 0.7.0 - 2026-11-18
 
 **Scores:** unchanged vs 0.6.2. Incompatible change: the evaluation output changes from a report notebook to a scores file.

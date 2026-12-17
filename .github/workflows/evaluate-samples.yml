@@ -76,7 +76,7 @@ jobs:
           cache-environment: true
           post-cleanup: 'all'
       - name: Install package
-        run: pip install --editable .
+        run: make install-package
         shell: micromamba-shell {0}
       - name: Evaluate sample
         env:
@@ -123,7 +123,7 @@ jobs:
           cache-environment: true
           post-cleanup: 'all'
       - name: Install package
-        run: pip install --editable .
+        run: make install-package
         shell: micromamba-shell {0}
       - name: Evaluate IBI region sample
         env:

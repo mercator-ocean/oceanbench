@@ -5,6 +5,7 @@
 from enum import Enum
 
 import numpy
+import xarray
 
 from oceanbench.core.climate_forecast_standard_names import (
     StandardDimension,
@@ -81,6 +82,14 @@ DEPTH_LABELS: dict[DepthLevel, str] = {
 }
 
 LEAD_DAYS_COUNT = 10
+
+FIELD_CHUNKS = {"time": 1, "depth": 1, "latitude": -1, "longitude": -1}
+
+
+def chunked_by_field(dataset: xarray.Dataset) -> xarray.Dataset:
+    chunks = {**FIELD_CHUNKS, "lat": -1, "lon": -1}
+    return dataset.chunk({name: size for name, size in chunks.items() if name in dataset.dims})
+
 
 # For class IV validation :
 
