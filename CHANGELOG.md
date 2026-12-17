@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
+**Scores:** mixed layer depth scores change for every challenger ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)). All other scores are comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth before #356), and the other values of the sample score files are unchanged.
 
 ### Changed
 
@@ -35,6 +35,10 @@ and the affected reports are re-published (never silently overwritten).
 
 - `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates. The scores file then lists them in `selected_start_dates` ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
 - The EDITO evaluation can split an evaluation by start dates and merge the parts into the scores file of one evaluation. This adds no public command ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
+
+### Fixed
+
+- The mixed layer depth uses the TEOS-10 potential density anomaly σ₀ from the absolute salinity and the conservative temperature, with the pressure computed from the depth, and takes the reference profile at the challenger's depth levels ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)).
 
 ## 0.7.0 - 2026-11-18
 
