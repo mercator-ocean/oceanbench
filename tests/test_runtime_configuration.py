@@ -42,9 +42,9 @@ def test_runtime_configuration_reads_environment(monkeypatch):
 
 def test_runtime_configuration_rejects_invalid_class4_fast_interpolation(monkeypatch):
     _clear_runtime_environment(monkeypatch)
-    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION.value, "true")
+    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION.value, "maybe")
 
-    with pytest.raises(ValueError, match="OCEANBENCH_CLASS4_FAST_INTERPOLATION must be '0' or '1'"):
+    with pytest.raises(ValueError, match="OCEANBENCH_CLASS4_FAST_INTERPOLATION must be one of"):
         runtime_configuration_from_environment()
 
 
