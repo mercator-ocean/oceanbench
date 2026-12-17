@@ -42,9 +42,11 @@ def _copy_get_started_notebook() -> None:
 
 
 def main() -> None:
-    bundles, default_version = version_bundles()
+    bundles, default_version, selector_metadata = version_bundles()
     versions_with_equal_scores = compatible_versions(CHANGELOG_FILE.read_text(encoding="utf-8"), list(bundles))
-    payload = scores_payload(bundles, default_version, METRIC_TITLES, SECTIONS, versions_with_equal_scores)
+    payload = scores_payload(
+        bundles, default_version, METRIC_TITLES, SECTIONS, versions_with_equal_scores, selector_metadata
+    )
     _write_deferred_scores(payload.deferred)
     write_scores_exports(bundles, METRIC_TITLES, SECTIONS, Path(SCORES_API_DIRECTORY))
     SCORES_DATA_FILE.write_text(

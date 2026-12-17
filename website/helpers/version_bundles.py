@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import json
+
 from helpers.challenger_metadata import challenger_category, challenger_label, challenger_note
 from helpers.published_regions import (
     published_region_ids_with_scores_files,
@@ -14,6 +16,8 @@ from helpers.s3_discovery import (
     discover_downloaded_scores_files,
     downloaded_scores_file_path,
     available_versions,
+    default_version,
+    version_sort_key,
 )
 from helpers.scores_file_reader import get_all_model_scores_from_scores_file
 from helpers.published_versions import (
@@ -68,7 +72,23 @@ def _version_bundle(version: str, strict: bool) -> dict:
     challenger_names = [
         challenger_name for region in region_bundles.values() for challenger_name in region["challenger_names"]
     ]
+    library_version = version
+    if version in DISPLAYED_YEAR_VERSIONS:
+        first_score = next(
+            (
+                downloaded_scores_file_path(DOWNLOADED_SCORES_DIRECTORY, version, challenger_name, region_id)
+                for region_id, challenger_names in published_scores_files.items()
+                for challenger_name in challenger_names
+                if downloaded_scores_file_path(DOWNLOADED_SCORES_DIRECTORY, version, challenger_name, region_id)
+            ),
+            None,
+        )
+        if first_score:
+            with open(first_score, encoding="utf-8") as file:
+                library_version = json.load(file).get("oceanbench_version", version)
+
     return {
+        "library_version": library_version,
         "regions": region_bundles,
         "region_order": region_ids,
         "region_labels": {region_id: published_region_label(region_id) for region_id in region_ids},
@@ -90,8 +110,8 @@ def _version_bundle(version: str, strict: bool) -> dict:
     }
 
 
-def version_bundles() -> tuple[dict[str, dict], str]:
-    """The evaluation-year scores, combined view, and library-version scores."""
+def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
+    """The scores and the explicit library-version/year selector metadata."""
     all_versions = tuple(dict.fromkeys((*DISPLAYED_YEAR_VERSIONS, *available_versions())))
     bundles = {version: _version_bundle(version, strict=True) for version in all_versions}
     bundles = {version: bundle for version, bundle in bundles.items() if bundle["region_order"]}
@@ -104,4 +124,31 @@ def version_bundles() -> tuple[dict[str, dict], str]:
     )
     bundles = {COMBINED_VERSION: combined_bundle, **bundles}
     bundles = {version: bundle for version, bundle in bundles.items() if bundle is not None}
-    return bundles, COMBINED_VERSION if COMBINED_VERSION in bundles else next(iter(bundles), "")
+
+    library_year_bundles: dict[str, dict[str, str]] = {}
+    for year in DISPLAYED_YEAR_VERSIONS:
+        bundle = bundles.get(year)
+        if bundle:
+            library_year_bundles.setdefault(bundle["library_version"], {})[year] = year
+
+    library_versions = sorted(
+        set(available_versions()).union(library_year_bundles),
+        key=version_sort_key,
+        reverse=True,
+    )
+    selected_library_version = default_version()
+    if selected_library_version not in library_versions:
+        selected_library_version = library_versions[0] if library_versions else ""
+    selected_years = library_year_bundles.get(selected_library_version, {})
+    selected_year = max(selected_years, default="")
+    selected_bundle = selected_years.get(selected_year, selected_library_version)
+    metadata = {
+        "library_version_order": library_versions,
+        "default_library_version": selected_library_version,
+        "library_year_bundles": library_year_bundles,
+        "library_default_bundles": {
+            version: max(years.values(), default=version) for version, years in library_year_bundles.items()
+        },
+    }
+    default_bundle = selected_bundle if selected_bundle in bundles else next(iter(bundles), "")
+    return bundles, default_bundle, metadata
