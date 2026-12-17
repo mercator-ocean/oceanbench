@@ -81,3 +81,17 @@ def test_published_json_has_no_insignificant_whitespace():
 
     assert payload.embedded == _compact(payload.embedded)
     assert payload.deferred["0.5.0"] == _compact(payload.deferred["0.5.0"])
+
+
+def test_a_version_bundle_carries_the_source_of_each_challenger_from_the_index(monkeypatch):
+    from helpers import s3_discovery, version_bundles
+
+    sources = {"glonet": "this branch", "glo12": "from main", "absent": "this branch"}
+    index = {"default": "0.7.0", "versions": {"0.7.0": {"challengers": ["glo12", "glonet"], "sources": sources}}}
+    monkeypatch.setattr(s3_discovery, "_evaluation_index_cache", index)
+    monkeypatch.setattr(version_bundles, "discover_downloaded_scores_files", lambda *_: {"global": ["glo12", "glonet"]})
+    monkeypatch.setattr(version_bundles, "_load_scores", lambda *_: {"metric": {}})
+    bundle = version_bundles._version_bundle("0.7.0", strict=True)
+    assert bundle["challenger_sources"] == {"glonet": "this branch", "glo12": "from main"}
+    del index["versions"]["0.7.0"]["sources"]
+    assert version_bundles._version_bundle("0.7.0", strict=True)["challenger_sources"] == {}

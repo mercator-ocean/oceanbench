@@ -151,3 +151,44 @@ update-edito-catalog: SELECTED_ENVIRONMENT_NAME = ${ENVIRONMENT_NAME}
 update-edito-catalog:
 	${ACTIVATE_ENVIRONMENT}
 	python edito/catalog/update_catalog.py $(if ${CATALOG_OUTPUT_DIRECTORY},--output-directory ${CATALOG_OUTPUT_DIRECTORY},)
+
+EDITO_LAUNCH = python edito/process/launch.py
+
+edito-output-prefix: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
+edito-output-prefix:
+	${ACTIVATE_ENVIRONMENT}
+	prefix=$$(${EDITO_LAUNCH} output-prefix --action "$$ACTION" --branch "$$BRANCH" --run-id "$$RUN_ID" --run "$$RUN")
+	echo "Output prefix: $$prefix"
+	echo "output_prefix=$$prefix" >> "$${GITHUB_OUTPUT:-/dev/null}"
+
+evaluate-on-edito: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
+evaluate-on-edito:
+	${ACTIVATE_ENVIRONMENT}
+	case "$$ACTION" in
+		cleanup | report | resume)
+			${EDITO_LAUNCH} "$$ACTION" --output-prefix "$$OUTPUT_PREFIX" ;;
+		watch)
+			echo "The watch job watches $$OUTPUT_PREFIX" ;;
+		*)
+			if [ "$$SCOPE" = "quick test" ]; then launch_scope=quick; else launch_scope=year; fi
+			${EDITO_LAUNCH} --job-prefix "$${JOB_PREFIX-ob-}" launch \
+				--challengers "$$CHALLENGER" --shards "$${SHARDS:-auto}" --scope "$$launch_scope" \
+				--evaluation-region "$${REGION:-global}" \
+				--output-prefix "$$OUTPUT_PREFIX" \
+				--run-id "$$RUN_ID" \
+				--max-runtime-hours "$$MAX_RUNTIME_HOURS" \
+				--mixed-layer-depth-store "$${MIXED_LAYER_DEPTH_STORE-s3://oceanbench-bucket/public/benchmark/mld-store}" \
+				--repository "$$REPOSITORY" --branch "$$BRANCH" --commit "$$COMMIT" \
+				--main-scores "$${MAIN_SCORES:-false}" ;;
+	esac
+
+watch-edito-evaluation: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
+watch-edito-evaluation:
+	${ACTIVATE_ENVIRONMENT}
+	${EDITO_LAUNCH} watch --output-prefix "$$OUTPUT_PREFIX" --for-minutes 320 --part "$${PART:-1}" --parts 3 \
+		--deadline-hours "$$DEADLINE_HOURS"
+
+delete-cancelled-edito-evaluation: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
+delete-cancelled-edito-evaluation:
+	${ACTIVATE_ENVIRONMENT}
+	${EDITO_LAUNCH} cleanup --cancelled --output-prefix "$$OUTPUT_PREFIX" --run-id "$$RUN_ID"
