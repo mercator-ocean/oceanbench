@@ -16,6 +16,8 @@ from oceanbench.core.dataset_utils import (
 )
 
 MAXIMUM_MIXED_LAYER_DEPTH = 600.0
+# Increment when the mixed layer depth values change, so that the stored reference fields are recomputed.
+ALGORITHM_VERSION = 1
 
 
 def compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:

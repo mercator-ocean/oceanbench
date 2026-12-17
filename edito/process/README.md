@@ -1,0 +1,92 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+# OceanBench evaluation as an EDITO process
+
+## Overview
+
+The "Evaluate on EDITO" workflow scores the challengers of a branch on EDITO and publishes them on a website of that branch.
+
+1. Launch: `make evaluate-on-edito` (`launch.py button`) cuts each challenger into shards of start dates (`planning.py`). It starts the jobs that fit in the project quota (`job_launch.py`, `edito_client.py`).
+2. Shards: each job runs `run-evaluation.sh`. It installs the launched commit with poetry and hands over to `job_runner.py`. The job scores its start dates and uploads its partial sums.
+3. Watch: the `watch` job of the same workflow run (`watch.py`, `run_state.py`) checks the run every 10 minutes. It launches the jobs waiting for quota, relaunches dead ones and reports failures.
+4. Merge: the last shard of a challenger to finish merges the shards into one scores file (`oceanbench.core.sharding`).
+5. Publish: once a challenger is merged, the watch copies its scores to the reports of the branch and deploys the website of the branch (`publish.py`, `edito/deploy-website.sh`).
+
+Each step is a `Makefile` target (`evaluate-on-edito`, `watch-edito-evaluation` and others). It can be run by hand in the test environment, with the inputs of the workflow as environment variables (`ACTION`, `CHALLENGER`, `OUTPUT_PREFIX`...) and its EDITO and S3 credentials.
+
+## Evaluate on EDITO button
+
+Add the challenger file to `challenger_datasets/` on a branch. In the Actions tab, choose "Evaluate on EDITO", then "Run workflow" on that branch. Type the file name without `.py`, for example `glonet`, and press "Run workflow".
+The workflow runs from the branch it is pressed on, so a branch gets the current button code only once it is rebased on `main`.
+
+| Field | Meaning |
+|---|---|
+| `challenger` | A file name of `challenger_datasets/` without `.py`, several separated by commas, or `all` |
+| `scope` | `full year` (52 start dates), or `quick test` for the first 4, never published |
+| `region` | `global` or `ibi` |
+| `action` | What to do, see below |
+| `run` | For the actions other than `launch`: empty for the latest launch of the branch, or a run number (`47`, `47-2` for an attempt) or run URL |
+| `main_scores` | Also show the scores of `main` for the models the branch did not score. Tick it when the branch only adds or changes a model |
+| `job_prefix` | Leave `ob-` |
+
+Actions:
+
+- `launch` starts the jobs of a new run. The `watch` job of the same workflow run then follows it to the end.
+- `watch` follows an earlier run again, for example after the watch of its workflow run stopped.
+- `report` lists the merged scores, the failures and the dead jobs of a run. It changes nothing.
+- `resume` launches again every job of a run that did not succeed and is not running, then watches the run.
+- `cleanup` deletes the EDITO services of the jobs of a run that succeeded and keeps the failed ones.
+
+A full year takes a few hours. The scores then appear on the website of the branch, whose link ends the run summary. The run summary also gives the output prefix of the run in the development area of the bucket, with one `<challenger>/merged/<challenger>.<region>.scores.json` per challenger.
+
+## Run one job by hand
+
+In the EDITO datalab, launch the "Generic process" service (catalog "Processes") with these values.
+
+| Field | Value |
+|---|---|
+| Source | My code is based on a Python or Shell script |
+| Git repository | `https://github.com/mercator-ocean/oceanbench.git` |
+| Git branch | the branch to evaluate |
+| Entrypoint path | `edito/process/run-evaluation.sh` |
+| Environment path | `edito/process/environment.yaml` |
+| Target | My process should execute on EDITO Cloud, no GPU |
+| CPU request / limit | `7200m` / `7200m` |
+| Memory request / limit | `28Gi` / `28Gi` |
+| S3 | enabled |
+| Copernicus Marine | enabled |
+
+Then set the process inputs. Each one is an environment variable of the job. Only `CHALLENGER` is required.
+
+| Name | Example | Meaning |
+|---|---|---|
+| `CHALLENGER` | `glonet` | A file name of `challenger_datasets` without `.py`, a path in the repository (`assets/glonet_sample.py`) or an `https` URL of a challenger file |
+| `START_DATES` | `2024-01-03,2024-01-10` | Evaluate only these start dates |
+| `START_COUNT` | `4` | Evaluate only the first N start dates |
+| `REGION` | `ibi` | `global` by default |
+| `OUTPUT_BUCKET` | `my-bucket` | Bucket to upload to. The job writes with the `AWS_*` variables that EDITO injects |
+| `OUTPUT_PREFIX` | `dev/my-test` | Prefix to upload under, required with `OUTPUT_BUCKET` |
+| `OVERWRITE` | `true` | Write into a prefix that already holds objects |
+
+A full year in one job takes up to 14 hours for a 1/12 degree challenger. The button splits it into shards.
+The other `OCEANBENCH_*` variables of OceanBench can be given as inputs too.
+
+Without `OUTPUT_BUCKET`, the job prints the scores file in its log, gzipped and base64-encoded. To get it back from a saved log:
+
+```bash
+sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64 -d | gunzip > scores.json
+```
+
+## When something fails
+
+Look first at the summary of the GitHub run, or run action `report`. It reads the state of each job from the bucket. The EDITO interface can show "Failed" or "Container starting" for a job that is fine.
+A failure report gives the challenger, the shard, the failing step and the end of its log. The traces of each job are under `diagnostics/<job name>/` in its output prefix: the Kubernetes events in `events.txt`, and `log-tail.txt`, `memory.csv` and `step_markers.txt` in one folder per pod.
+
+- A Python error while computing is reported and not relaunched. Fix the challenger or the code on the branch, then launch again.
+- "timeout: rerun with more shards": a shard ran past its time limit. Run `make evaluate-on-edito` by hand with a larger `SHARDS`, or a larger `MAX_RUNTIME_HOURS` for a quick test.
+- "the job never started" or a setup failure (clone, install, wrong commit): check the events of the job. When EDITO was the cause, run action `resume`. When the branch was, fix it and launch again, since `resume` reruns the launched commit.
+- The watch stopped before the run ended (it follows a run for about 16 hours, in three GitHub jobs): run action `watch` on the same run. Action `cleanup` deletes the services left once the run is over.
