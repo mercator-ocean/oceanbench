@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import datetime
 import hashlib
 from collections.abc import Iterator
 from pathlib import Path
@@ -310,11 +311,18 @@ def has_increasing_start_dates(challenger_dataset: Dataset) -> bool:
     return first_day_datetimes.ndim == 1 and bool((first_day_datetimes[1:] > first_day_datetimes[:-1]).all())
 
 
-def observations_by_start(challenger_dataset: Dataset) -> Iterator[Dataset]:
+def observations_by_start(
+    challenger_dataset: Dataset, last_start_date: datetime.date | None = None
+) -> Iterator[Dataset]:
     first_day_datetimes = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()]
     _require_available_observations(first_day_datetimes.values)
     lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
     last_observation_day = _last_forecast_day(first_day_datetimes.values.max(), lead_days_count)
+    if last_start_date is not None:
+        whole_last_observation_day = _last_forecast_day(numpy.datetime64(last_start_date), lead_days_count)
+        if whole_last_observation_day.normalize() < last_observation_day.normalize():
+            raise ValueError(f"The last start date {last_start_date} is before start dates of the challenger")
+        last_observation_day = whole_last_observation_day
     return (
         _observations(
             first_day_datetimes.values[[start_index]],
