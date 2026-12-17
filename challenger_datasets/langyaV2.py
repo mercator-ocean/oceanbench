@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# Open LangYa 1 degree interpolated challenger forecasts with xarray
+# Open LangYa V2 forecasts with xarray
 import xarray
 import oceanbench
 
-challenger_dataset: xarray.Dataset = oceanbench.datasets.challenger.langya_1_degree()
+challenger_dataset: xarray.Dataset = oceanbench.datasets.challenger.langyaV2()
 
 challenger_dataset

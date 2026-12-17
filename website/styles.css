@@ -217,6 +217,21 @@ body.quarto-dark .challengers-table-wrap {
  * to render as a horizontal smudge that reads as a dash. Keep it on the
  * body font stack at a size that still resolves the glyph's arms.
  */
+/* On a branch site that also shows main's scores: where the scores of each row come from. */
+.challenger-source-tag {
+  display: inline-block;
+  margin-left: 0.3em;
+  padding: 0 0.35em;
+  border: 1px solid var(--ob-muted);
+  border-radius: 0.6em;
+  font-size: 0.7em;
+  font-weight: 400;
+  line-height: 1.4;
+  vertical-align: middle;
+  white-space: nowrap;
+  color: var(--ob-muted);
+}
+
 .challenger-note-marker {
   display: inline-block;
   margin-left: 0.15em;

@@ -51,7 +51,8 @@ IBI_SCORES := glonet_sample.ibi.scores.json
 evaluate-challenger: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
 evaluate-challenger:
 	${ACTIVATE_ENVIRONMENT}
-	pip install --editable .
+	python helper_scripts/lock_constraints.py poetry.lock > constraints.txt
+	pip install --constraint constraints.txt --editable .
 	oceanbench evaluate $(CHALLENGER_PYTHON_FILE_PATH)
 
 evaluate-sample: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
@@ -83,7 +84,8 @@ doctest:
 run-tests: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
 run-tests:
 	${ACTIVATE_ENVIRONMENT}
-	pip install --editable .
+	python helper_scripts/lock_constraints.py poetry.lock > constraints.txt
+	pip install --constraint constraints.txt --editable .
 	for sample in $(SAMPLE_FILES); do
 		$(MAKE) evaluate-sample SAMPLE=$$sample
 		$(MAKE) compare-sample SAMPLE=$$sample

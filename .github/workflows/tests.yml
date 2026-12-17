@@ -24,7 +24,9 @@ jobs:
           cache-environment: true
           post-cleanup: 'all'
       - name: Install package
-        run: pip install --editable .
+        run: |
+          python helper_scripts/lock_constraints.py poetry.lock > constraints.txt
+          pip install --constraint constraints.txt --editable .
         shell: micromamba-shell {0}
       - name: Run unit tests
         run: poetry run pytest tests -n 8
@@ -47,7 +49,9 @@ jobs:
           cache-environment: true
           post-cleanup: 'all'
       - name: Install package
-        run: pip install --editable .
+        run: |
+          python helper_scripts/lock_constraints.py poetry.lock > constraints.txt
+          pip install --constraint constraints.txt --editable .
         shell: micromamba-shell {0}
       - name: Check the outputs of the example notebook
         run: make check-example-notebook
