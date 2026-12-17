@@ -69,6 +69,8 @@ let activeTrack = "high_resolution";
 let activeSection = "observations";
 let activeRegion = null;
 let activeVersion = null;
+let activeLibraryVersion = null;
+let activeEvaluationYear = null;
 let isScrollRefreshScheduled = false;
 
 let selectedBaseline = null;
@@ -1118,31 +1120,56 @@ function getVersionTracks(versionData) {
   return getAvailableTracks(challengerNames);
 }
 
-function buildVersionSelectorInnerHtml(versions) {
-  let markup = '<span class="version-selector-label">Evaluation version</span>';
-  markup += '<select id="version-select" class="version-select" aria-label="Evaluation report version">';
+function libraryVersions(data) {
+  return data.library_version_order || getVersions(data);
+}
+
+function yearsForLibraryVersion(data, libraryVersion) {
+  return Object.keys(data.library_year_bundles?.[libraryVersion] || {}).sort();
+}
+
+function bundleForLibrarySelection(data, libraryVersion, year) {
+  const yearBundles = data.library_year_bundles?.[libraryVersion] || {};
+  if (year && yearBundles[year]) return yearBundles[year];
+  return data.library_default_bundles?.[libraryVersion] || libraryVersion;
+}
+
+function buildVersionSelectorInnerHtml(data) {
+  const versions = libraryVersions(data);
+  let markup = '<span class="version-selector-label">OceanBench version</span>';
+  markup += '<select id="library-version-select" class="version-select" aria-label="OceanBench library version">';
   for (const version of versions) {
-    const selected = version === activeVersion ? " selected" : "";
+    const selected = version === activeLibraryVersion ? " selected" : "";
     markup += `<option value="${version}"${selected}>${version}</option>`;
   }
   markup += "</select>";
+  const years = yearsForLibraryVersion(data, activeLibraryVersion);
+  if (years.length > 1) {
+    markup += '<span class="version-selector-label">Evaluation year</span>';
+    markup += '<select id="evaluation-year-select" class="version-select" aria-label="Evaluation year">';
+    for (const year of years) {
+      const selected = year === activeEvaluationYear ? " selected" : "";
+      markup += `<option value="${year}"${selected}>${year}</option>`;
+    }
+    markup += "</select>";
+  }
   markup += '<a class="version-changelog-link" href="https://github.com/mercator-ocean/oceanbench/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Changelog</a>';
   return markup;
 }
 
-function renderVersionSelector(versions) {
+function renderVersionSelector(data) {
   const wrapper = document.getElementById("all-scores");
   const existing = document.getElementById("version-selector");
-  if (!wrapper || !versions || versions.length <= 1) {
+  const versions = libraryVersions(data);
+  const hasYearChoices = versions.some((version) => yearsForLibraryVersion(data, version).length > 1);
+  if (!wrapper || !data || (versions.length <= 1 && !hasYearChoices)) {
     if (existing) existing.remove();
     return;
   }
-
   const versionSelector = existing || document.createElement("div");
   versionSelector.id = "version-selector";
   versionSelector.className = "version-selector";
-  versionSelector.innerHTML = buildVersionSelectorInnerHtml(versions);
-
+  versionSelector.innerHTML = buildVersionSelectorInnerHtml(data);
   if (!existing) {
     const anchor = document.getElementById("region-selector") || wrapper;
     anchor.parentNode.insertBefore(versionSelector, anchor);
@@ -1697,24 +1724,27 @@ function attachSelectorListeners() {
 }
 
 function attachControlListeners() {
-  const versionSelect = document.getElementById("version-select");
-  if (versionSelect) {
-    versionSelect.addEventListener("change", () => {
-      const selectedVersion = versionSelect.value;
-      if (!selectedVersion || selectedVersion === activeVersion) return;
-      const previousVersion = activeVersion;
-      activeVersion = selectedVersion;
-      ensureActiveVersionLoaded()
-        .catch((error) => {
-          console.error(error);
-          activeVersion = previousVersion;
-        })
-        .then(() => {
-          applyActiveVersion();
-          renderAllTables();
-        });
-    });
-  }
+  const libraryVersionSelect = document.getElementById("library-version-select");
+  const evaluationYearSelect = document.getElementById("evaluation-year-select");
+  const changeVersionSelection = () => {
+    const data = ensureParsedData();
+    const previousVersion = activeVersion;
+    if (libraryVersionSelect) activeLibraryVersion = libraryVersionSelect.value;
+    const years = yearsForLibraryVersion(data, activeLibraryVersion);
+    activeEvaluationYear = evaluationYearSelect?.value || years[years.length - 1] || null;
+    activeVersion = bundleForLibrarySelection(data, activeLibraryVersion, activeEvaluationYear);
+    ensureActiveVersionLoaded()
+      .catch((error) => {
+        console.error(error);
+        activeVersion = previousVersion;
+      })
+      .then(() => {
+        applyActiveVersion();
+        renderAllTables();
+      });
+  };
+  if (libraryVersionSelect) libraryVersionSelect.addEventListener("change", changeVersionSelection);
+  if (evaluationYearSelect) evaluationYearSelect.addEventListener("change", changeVersionSelection);
 
   const baselineSelect = document.getElementById("baseline-select");
   if (baselineSelect) {
@@ -1836,8 +1866,16 @@ function ensureParsedData() {
     if (!dataElement) return null;
     parsedData = JSON.parse(dataElement.textContent);
     const versions = getVersions(parsedData);
+    const libraries = libraryVersions(parsedData);
+    if (!activeLibraryVersion || !libraries.includes(activeLibraryVersion)) {
+      activeLibraryVersion = parsedData.default_library_version || libraries[0] || null;
+    }
+    const years = yearsForLibraryVersion(parsedData, activeLibraryVersion);
+    if (!activeEvaluationYear || !years.includes(activeEvaluationYear)) {
+      activeEvaluationYear = years[years.length - 1] || null;
+    }
     if (!activeVersion || !versions.includes(activeVersion)) {
-      activeVersion = resolveDefaultVersion(parsedData);
+      activeVersion = bundleForLibrarySelection(parsedData, activeLibraryVersion, activeEvaluationYear);
     }
     applyActiveVersion();
   }
@@ -2022,7 +2060,7 @@ function renderAllTables() {
   const controlsElement = ensureHeaderElement();
   controlsElement.innerHTML = buildControlsInnerHtml(trackChallengerNames, baseline, availableDepths);
   renderRegionSelector(regionIds, versionTracks, availableTracks);
-  renderVersionSelector(getVersions(data));
+  renderVersionSelector(data);
 
   const tabNavigation = document.getElementById("score-tabs");
   if (tabNavigation) {
@@ -2055,6 +2093,10 @@ function applyUrlStateFromLocation() {
 
   const versionParameter = parameters.get("version");
   if (versionParameter) activeVersion = versionParameter;
+  const libraryVersionParameter = parameters.get("library_version");
+  if (libraryVersionParameter) activeLibraryVersion = libraryVersionParameter;
+  const evaluationYearParameter = parameters.get("evaluation_year");
+  if (evaluationYearParameter) activeEvaluationYear = evaluationYearParameter;
 
   const regionParameter = parameters.get("region");
   if (regionParameter) activeRegion = regionParameter;
@@ -2095,8 +2137,12 @@ function writeUrlState() {
   if (!parsedData) return;
   const parameters = new URLSearchParams();
 
-  if (activeVersion && activeVersion !== defaultVersionValue) {
-    parameters.set("version", activeVersion);
+  if (activeLibraryVersion && activeLibraryVersion !== parsedData.default_library_version) {
+    parameters.set("library_version", activeLibraryVersion);
+  }
+  const defaultYears = yearsForLibraryVersion(parsedData, activeLibraryVersion);
+  if (activeEvaluationYear && defaultYears.length > 1) {
+    parameters.set("evaluation_year", activeEvaluationYear);
   }
   if (activeRegion && activeRegion !== defaultRegionValue) {
     parameters.set("region", activeRegion);
