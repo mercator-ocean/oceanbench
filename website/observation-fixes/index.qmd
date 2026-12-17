@@ -1,0 +1,94 @@
+<!--
+SPDX-FileCopyrightText: 2025 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+---
+title: "Two fixes to the OceanBench observations"
+pagetitle: "OceanBench observation fixes"
+resources:
+  - figA_two_temperatures.png
+  - figB_glo12_bias.png
+  - figC_error_share.png
+  - figD_three_drifters.png
+  - figE_rejected_map.png
+---
+
+```{=html}
+<style>
+.observation-fixes-question {
+  background: rgba(31, 111, 214, 0.1);
+  border-left: 4px solid #1f6fd6;
+  padding: 12px 16px;
+  margin: 16px 0;
+  max-width: 68ch;
+}
+.observation-fixes-figure {
+  margin: 20px 0;
+  overflow-x: auto;
+}
+.observation-fixes-figure img {
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+  display: block;
+}
+</style>
+```
+
+Both change the scores of every model against observations. Scores against GLORYS and GLO12 do not change.
+
+## 1. Compare the same kind of temperature ([#400](https://github.com/mercator-ocean/oceanbench/pull/400))
+
+Instruments record in situ temperature. The models give potential temperature. OceanBench compared them directly. We now convert the observations with TEOS-10 before scoring.
+
+::: {.observation-fixes-question}
+**Question:** is this the right conversion?
+:::
+
+<figure class="observation-fixes-figure"><img src="figA_two_temperatures.png" alt="Difference between in situ and potential temperature: 0.018 degrees at 110 m, 0.039 at 310 m, 0.057 at 590 m, with one worked example"></figure>
+
+**Independent check:** the Met Office EN4 dataset publishes the same profiles already converted. For February 2024, 95 % of our values are within 0.0004 °C of theirs. The largest gap is 0.027 °C.
+
+### What it does to the scores
+
+The comparison becomes correct, but the error does not shrink everywhere. Part of the GLO12 warm bias was hidden before.
+
+<figure class="observation-fixes-figure"><img src="figB_glo12_bias.png" alt="GLO12 temperature bias by depth before and after the conversion"></figure>
+
+## 2. Remove the measurements of faulty instruments ([#405](https://github.com/mercator-ocean/oceanbench/pull/405))
+
+These measurements are in the Copernicus files, and most are flagged as good there. We remove 3,701 measurements from 2024: 3,575 drifter temperatures (0.33 % of them) and 126 salinities.
+
+- **Far from normal:** a drifter temperature more than 10 °C from the GLORYS monthly climatology (291 measurements).
+- **Warm under ice:** a drifter temperature above 2 °C where sea ice covers at least 80 % (1,063 measurements).
+- **Reject list:** seven platforms checked one by one, with dates and a reason (2,347 measurements).
+
+::: {.observation-fixes-question}
+**Question:** do you agree with the two thresholds and with this list?
+:::
+
+<figure class="observation-fixes-figure"><img src="figC_error_share.png" alt="0.31 percent of drifter comparisons carry 42 percent of GLO12 and 46 percent of GLONET 3 squared error"></figure>
+
+One measurement can be compared with several forecasts, and some with none. This is why the share is 0.31 % of the comparisons here, and 0.33 % of the measurements above.
+
+**Independent check:** we compared the rejected drifter temperatures with the ESA CCI satellite temperature of the same day. All 198 open-water measurements rejected by the 10 °C rule are more than 6 °C away from the satellite. The usual gap for a kept drifter is below 1 °C.
+
+### Three of the seven platforms
+
+<figure class="observation-fixes-figure"><img src="figD_three_drifters.png" alt="Three faulty drifters compared with GLO12, climatology and neighbouring platforms"></figure>
+
+### Where they are
+
+<figure class="observation-fixes-figure"><img src="figE_rejected_map.png" alt="Map of rejected measurements, world and north polar view"></figure>
+
+### Known limits
+
+- Removing measurements far from the climatology lowers model errors by construction. The lower error is not the proof. The proof is in the platforms themselves: stuck values, or a gap with their neighbours.
+- The 10 °C limit is a choice. It is wide on purpose, because the climatology comes from GLORYS, a model, and because real extremes exist. At the kept drifters of 2024, the satellite was never more than 9.7 °C from the climatology, and only 0.15 % of the time more than 5 °C.
+- Drifter 6202637 (1,087 measurements, Norwegian and Barents seas) is about 4 °C colder than the satellite in every month. The gap with the climatology is too small for the 10 °C rule, so it is in the list.
+- About 35 measurements near polar coasts have no sea ice data, so the ice rule cannot check them. They are kept.
+- Satellites cannot check the measurements under sea ice. There the argument is physical: water under dense ice stays near its freezing point.
+- Some large errors remain: 2,058 kept comparisons are more than 5 °C away from GLO12.
+- Some faulty drifters remain, for example a few that are probably washed ashore. About 0.15 % of the kept open-water measurements are more than 5 °C away from the satellite.
