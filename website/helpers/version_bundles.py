@@ -13,6 +13,7 @@ from helpers.s3_discovery import (
     challenger_sources,
     discover_downloaded_scores_files,
     downloaded_scores_file_path,
+    available_versions,
 )
 from helpers.scores_file_reader import get_all_model_scores_from_scores_file
 from helpers.published_versions import (
@@ -90,18 +91,17 @@ def _version_bundle(version: str, strict: bool) -> dict:
 
 
 def version_bundles() -> tuple[dict[str, dict], str]:
-    """The displayed year scores and their combined default view."""
-    year_bundles = {version: _version_bundle(version, strict=True) for version in DISPLAYED_YEAR_VERSIONS}
-    year_bundles = {version: bundle for version, bundle in year_bundles.items() if bundle["region_order"]}
+    """The evaluation-year scores, combined view, and library-version scores."""
+    all_versions = tuple(dict.fromkeys((*DISPLAYED_YEAR_VERSIONS, *available_versions())))
+    bundles = {version: _version_bundle(version, strict=True) for version in all_versions}
+    bundles = {version: bundle for version, bundle in bundles.items() if bundle["region_order"]}
 
+    year_bundles = {version: bundles[version] for version in DISPLAYED_YEAR_VERSIONS if version in bundles}
     combined_bundle = averaged_version_bundle(
         year_bundles,
         DISPLAYED_YEAR_VERSIONS,
         COMBINED_VERSION_LABEL,
     )
-    bundles = {
-        COMBINED_VERSION: combined_bundle,
-        **year_bundles,
-    }
+    bundles = {COMBINED_VERSION: combined_bundle, **bundles}
     bundles = {version: bundle for version, bundle in bundles.items() if bundle is not None}
     return bundles, COMBINED_VERSION if COMBINED_VERSION in bundles else next(iter(bundles), "")
