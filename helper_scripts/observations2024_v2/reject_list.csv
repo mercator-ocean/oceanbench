@@ -1,0 +1,8 @@
+platform_code,obs_type,variable,first_day,last_day,reason
+6202639,2,sea_water_potential_temperature,2024-01-01,2024-04-30,"Stuck at 15.52 degC, 6 degC below its neighbours"
+6202637,2,sea_water_potential_temperature,2024-01-01,2024-12-31,"About 4 degC too cold all year, against satellite and neighbours"
+4402618,2,sea_water_potential_temperature,2024-08-01,2024-11-11,"8 to 18 degC below its neighbours, good before and after"
+6202621,2,sea_water_potential_temperature,2024-01-01,2024-12-31,"Erratic, jumps of up to 30 degC from one day to the next"
+4602625,2,sea_water_potential_temperature,2024-01-16,2024-09-13,"Sensor failed on 2024-01-16, mostly near 0 degC in the tropics"
+4701548,2,sea_water_potential_temperature,2024-12-06,2025-01-03,"Reads 4 to 13 degC under sea ice near the North Pole"
+6902866,1,sea_water_salinity,2024-02-01,2024-02-09,"Salinity stuck at 25.000 at every depth, neighbours read about 35"

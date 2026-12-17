@@ -37,6 +37,14 @@ The `POLICY` dictionary at the top of the script holds the choices:
 The nine scored variable names and dtypes are those read by
 `oceanbench/core/references/observations.py`.
 
+## Quality checks
+
+After deduplication, `apply_quality_checks` blanks the readings of broken
+sensors that the source flags let through, as described on the Evaluation
+methods page linked above. Its thresholds are in `POLICY`, and
+`reject_list.csv` lists the faulty platforms, each with its variable, period
+and reason.
+
 ## Basis version
 
 Each day store carries the basis version in the root attribute
@@ -57,7 +65,9 @@ python build_observations.py --start 2024-01-01 --end 2025-01-04 --workers 8
 
 Each day writes to a temporary prefix and is renamed on success, alongside a
 `<YYYYMMDD>.manifest.json` recording the policy, the source files, the row
-counts before and after the policy, and the package versions used.
+counts before and after the policy, the quality check counts, and the package
+versions used. The quality checks read the climatology and the sea ice through
+the Copernicus Marine login.
 
 Each day store also records `builder_script_sha256`, the hash of the script as
 it ran on the build machine.

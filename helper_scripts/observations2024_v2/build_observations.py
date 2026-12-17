@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import datetime as dt
+import functools
 import gc
 import hashlib
 import json
@@ -47,7 +48,7 @@ logger = logging.getLogger("build_observations")
 # ============================================================
 
 POLICY: dict[str, Any] = {
-    "policy_version": "v2.1.0",
+    "policy_version": "v3.0.0",
     # QC flags accepted for a measurement to reach the scored columns.
     # OceanSITES reference table 2: 1 = good_data, 2 = probably_good_data.
     # Every row keeps its raw flag.
@@ -82,6 +83,15 @@ POLICY: dict[str, Any] = {
     # Duplicate obs_id within a day: keep the first row that passes policy,
     # else the first row seen.
     "dedup_strategy": "first_kept",
+    "climatology_dataset": "cmems_mod_glo_phy_my_0.083deg-climatology_P1M-m",
+    "drifter_temperature_climatology_anomaly_max_degc": 10.0,
+    "drifter_temperature_under_sea_ice_max_degc": 2.0,
+    "sea_ice_concentration_min_percent": 80.0,
+    "sea_ice_datasets": [
+        "osisaf_obs-si_glo_phy_sic-north_my_amsr_icdr_P1D-m",
+        "osisaf_obs-si_glo_phy_sic-south_my_amsr_icdr_P1D-m",
+    ],
+    "reject_list": "reject_list.csv",
 }
 
 # ============================================================
@@ -898,6 +908,221 @@ def dedup(frame: pd.DataFrame, strategy: str) -> tuple[pd.DataFrame, int]:
 
 
 # ============================================================
+# QUALITY CHECKS AFTER DEDUP
+# ============================================================
+
+QUALITY_CHECK_REASONS = ["reject_list", "climatology_anomaly", "warm_under_sea_ice"]
+
+
+def _checked_rows(frame: pd.DataFrame, obs_type: int, variable: str) -> np.ndarray:
+    return (
+        (frame["obs_type"].to_numpy() == obs_type)
+        & (frame["qc_keep"].to_numpy() == 1)
+        & np.isfinite(frame[variable].to_numpy(dtype=np.float64))
+    )
+
+
+@functools.lru_cache(maxsize=3)
+def _surface_temperature_climatology(month: int) -> xr.DataArray:
+    import copernicusmarine
+
+    with copernicusmarine.open_dataset(
+        dataset_id=POLICY["climatology_dataset"], variables=["thetao"], maximum_depth=1.0
+    ) as dataset:
+        return dataset["thetao"].isel(time=month - 1, depth=0).load()
+
+
+def _climatology_months(time_ns: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    times = pd.DatetimeIndex(time_ns.astype("datetime64[ns]"))
+    month_starts = pd.date_range(f"{times.year.min() - 1}-12-01", f"{times.year.max() + 1}-02-01", freq="MS")
+    month_middles = month_starts[:-1] + (month_starts[1:] - month_starts[:-1]) / 2
+    middle_ns = month_middles.asi8
+    upper = np.searchsorted(middle_ns, times.asi8, side="right")
+    lower = upper - 1
+    upper_weight = (times.asi8 - middle_ns[lower]) / (middle_ns[upper] - middle_ns[lower])
+    return month_middles.month.to_numpy()[lower], month_middles.month.to_numpy()[upper], upper_weight
+
+
+def _surface_temperature_climatology_at(time_ns: np.ndarray, latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
+    lower_months, upper_months, upper_weight = _climatology_months(time_ns)
+    months = np.unique(np.concatenate([lower_months, upper_months]))
+    month_values = np.stack(
+        [_nearest_cell_values(_surface_temperature_climatology(int(month)), latitude, longitude) for month in months]
+    )
+    positions = np.arange(len(time_ns))
+    lower_values = month_values[np.searchsorted(months, lower_months), positions]
+    upper_values = month_values[np.searchsorted(months, upper_months), positions]
+    return lower_values + upper_weight * (upper_values - lower_values)
+
+
+def _climatology_at_rows(frame: pd.DataFrame, rows: np.ndarray, temperature_climatology: Any) -> np.ndarray:
+    climatology = np.full(len(frame), np.nan)
+    if rows.any():
+        climatology[rows] = temperature_climatology(
+            frame["time_ns"].to_numpy()[rows],
+            frame[VAR_LAT].to_numpy(dtype=np.float64)[rows],
+            frame[VAR_LON].to_numpy(dtype=np.float64)[rows],
+        )
+    return climatology
+
+
+def _nearest_cell_values(field: xr.DataArray, latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
+    grid_latitude = field["latitude"].to_numpy()
+    grid_longitude = field["longitude"].to_numpy()
+    latitude_step = float(grid_latitude[1] - grid_latitude[0])
+    longitude_step = float(grid_longitude[1] - grid_longitude[0])
+    inside = (latitude >= grid_latitude.min() - abs(latitude_step) / 2) & (
+        latitude <= grid_latitude.max() + abs(latitude_step) / 2
+    )
+    rows = np.clip(np.round((latitude - grid_latitude[0]) / latitude_step), 0, len(grid_latitude) - 1)
+    columns = np.round((longitude - grid_longitude[0]) / longitude_step) % len(grid_longitude)
+    values = field.isel(
+        latitude=xr.DataArray(np.nan_to_num(rows).astype(int)),
+        longitude=xr.DataArray(np.nan_to_num(columns).astype(int)),
+    ).to_numpy()
+    return np.where(inside, values, np.nan)
+
+
+def _dataset_sea_ice_concentration(
+    dataset_id: str, date: dt.date, latitude: np.ndarray, longitude: np.ndarray
+) -> np.ndarray | None:
+    import copernicusmarine
+
+    try:
+        dataset = copernicusmarine.open_dataset(
+            dataset_id=dataset_id,
+            variables=["ice_conc"],
+            start_datetime=f"{date:%Y-%m-%d}T00:00:00",
+            end_datetime=f"{date:%Y-%m-%d}T23:59:59",
+        )
+    except copernicusmarine.CoordinatesOutOfDatasetBounds:
+        return None
+    with dataset:
+        same_day = pd.DatetimeIndex(dataset["time"].values).normalize() == pd.Timestamp(date)
+        if not same_day.any():
+            return None
+        return _nearest_cell_values(dataset["ice_conc"].isel(time=int(np.argmax(same_day))), latitude, longitude)
+
+
+def _sea_ice_concentration(
+    date: dt.date, latitude: np.ndarray, longitude: np.ndarray, dataset_ids: tuple[str, ...] | None = None
+) -> np.ndarray | None:
+    selected_dataset_ids = dataset_ids or tuple(POLICY["sea_ice_datasets"])
+    concentrations = [
+        _dataset_sea_ice_concentration(dataset_id, date, latitude, longitude) for dataset_id in selected_dataset_ids
+    ]
+    missing_dataset_ids = [
+        dataset_id for dataset_id, values in zip(selected_dataset_ids, concentrations) if values is None
+    ]
+    if missing_dataset_ids:
+        logger.warning("%s: no %s field, sea ice check skipped", date, " or ".join(missing_dataset_ids))
+        return None
+    return np.fmax.reduce(np.stack(concentrations))
+
+
+def _sea_ice_at_rows(frame: pd.DataFrame, rows: np.ndarray, date: dt.date, sea_ice: Any) -> np.ndarray | None:
+    concentration = np.full(len(frame), np.nan)
+    if not rows.any():
+        return concentration
+    values = sea_ice(
+        date,
+        frame[VAR_LAT].to_numpy(dtype=np.float64)[rows],
+        frame[VAR_LON].to_numpy(dtype=np.float64)[rows],
+    )
+    if values is None:
+        return None
+    concentration[rows] = values
+    return concentration
+
+
+def _read_reject_list(path: Path | None = None) -> pd.DataFrame:
+    reject_list = pd.read_csv(
+        path or Path(__file__).with_name(POLICY["reject_list"]), dtype={"platform_code": str, "variable": str}
+    )
+    return reject_list.assign(
+        platform_code=reject_list["platform_code"].str.strip(),
+        first_day=pd.to_datetime(reject_list["first_day"]).dt.date,
+        last_day=pd.to_datetime(reject_list["last_day"]).dt.date,
+    )
+
+
+def _listed_rows(frame: pd.DataFrame, date: dt.date, reject_list: pd.DataFrame, variable: str) -> np.ndarray:
+    platforms = frame["platform_code"].astype(str).str.strip().to_numpy()
+    entries = reject_list[
+        (reject_list["variable"] == variable) & (reject_list["first_day"] <= date) & (reject_list["last_day"] >= date)
+    ]
+    return np.any(
+        [np.zeros(len(frame), dtype=bool)]
+        + [
+            _checked_rows(frame, int(entry.obs_type), variable) & (platforms == entry.platform_code)
+            for entry in entries.itertuples(index=False)
+        ],
+        axis=0,
+    )
+
+
+def apply_quality_checks(
+    frame: pd.DataFrame,
+    date: dt.date,
+    policy: dict[str, Any],
+    surface_temperature_climatology: Any,
+    sea_ice: Any,
+    reject_list: pd.DataFrame,
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Blank the drifter temperatures and listed values that the source flags let through.
+
+    Only the caught variable is blanked: a row keeps qc_keep=1 while another
+    scored variable remains. A row without a qc_reason gets the first reason of
+    QUALITY_CHECK_REASONS that caught it.
+    """
+    temperature = frame[VAR_TEMP].to_numpy(dtype=np.float64)
+    drifters = _checked_rows(frame, OBS_TYPE_DRIFTER_SST, VAR_TEMP)
+    temperature_climatology = _climatology_at_rows(frame, drifters, surface_temperature_climatology)
+    with_climatology = drifters & np.isfinite(temperature_climatology)
+    warm = drifters & (temperature > float(policy["drifter_temperature_under_sea_ice_max_degc"]))
+    concentration = _sea_ice_at_rows(frame, warm, date, sea_ice)
+    known_concentration = np.full(len(frame), np.nan) if concentration is None else concentration
+
+    listed_temperature = _listed_rows(frame, date, reject_list, VAR_TEMP)
+    listed_salinity = _listed_rows(frame, date, reject_list, VAR_SAL)
+    anomalous = with_climatology & (
+        np.abs(temperature - temperature_climatology)
+        > float(policy["drifter_temperature_climatology_anomaly_max_degc"])
+    )
+    under_sea_ice = warm & (known_concentration >= float(policy["sea_ice_concentration_min_percent"]))
+
+    listed = listed_temperature | listed_salinity
+    blank_temperature = listed_temperature | anomalous | under_sea_ice
+    caught = listed | blank_temperature
+    first_reason = np.select([listed, anomalous, under_sea_ice], QUALITY_CHECK_REASONS, default="")
+    previous_reason = frame["qc_reason"].to_numpy(dtype=object)
+    checked = frame.assign(
+        **{
+            VAR_TEMP: frame[VAR_TEMP].mask(blank_temperature),
+            VAR_SAL: frame[VAR_SAL].mask(listed_salinity),
+            "qc_reason": np.where(caught & (previous_reason == ""), first_reason, previous_reason),
+        }
+    )
+    no_scored_value = ~np.isfinite(checked[SCORED_MEASUREMENTS].to_numpy(dtype=np.float64)).any(axis=1)
+    counts = {
+        "drifter_temperatures_checked": int(drifters.sum()),
+        "drifter_temperatures_without_climatology": int((drifters & ~with_climatology).sum()),
+        "drifter_temperatures_above_sea_ice_limit": int(warm.sum()),
+        "drifter_temperatures_above_sea_ice_limit_on_sea_ice_grid": int(
+            (warm & np.isfinite(known_concentration)).sum()
+        ),
+        "sea_ice_unavailable": int(concentration is None),
+        "reject_list": int(listed_temperature.sum() + listed_salinity.sum()),
+        "climatology_anomaly": int((anomalous & ~listed_temperature).sum()),
+        "warm_under_sea_ice": int((under_sea_ice & ~listed_temperature & ~anomalous).sum()),
+    }
+    return (
+        checked.assign(qc_keep=np.where(caught & no_scored_value, 0, frame["qc_keep"].to_numpy()).astype(np.int8)),
+        counts,
+    )
+
+
+# ============================================================
 # DATASET ASSEMBLY AND WRITE
 # ============================================================
 
@@ -1120,6 +1345,10 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
         combined = _convert_to_potential_temperature(combined)
         combined["obs_id"] = build_obs_ids(combined)
         combined, n_duplicates = dedup(combined, POLICY["dedup_strategy"])
+        reject_list = _read_reject_list()
+        combined, quality_check_counts = apply_quality_checks(
+            combined, date, POLICY, _surface_temperature_climatology_at, _sea_ice_concentration, reject_list
+        )
 
         counts_after = {
             name: int(((combined["obs_type"] == code) & (combined["qc_keep"] == 1)).sum())
@@ -1152,6 +1381,8 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
             "row_counts_before_policy": json.dumps(counts_before),
             "row_counts_after_policy": json.dumps(counts_after),
             "n_duplicates_removed": int(n_duplicates),
+            "quality_check_counts": json.dumps(quality_check_counts),
+            "reject_list": json.dumps(reject_list.astype(str).to_dict(orient="records")),
             "obs_type_enum": json.dumps({"argo_profile": 1, "drifter_sst": 2, "drifter_current": 3, "sla": 4}),
         }
 
@@ -1177,6 +1408,8 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
             "row_counts_before_policy": counts_before,
             "row_counts_after_policy": counts_after,
             "n_duplicates_removed": int(n_duplicates),
+            "quality_check_counts": quality_check_counts,
+            "reject_list": reject_list.astype(str).to_dict(orient="records"),
             "n_obs_total": n_obs,
             "n_obs_kept": int((combined["qc_keep"] == 1).sum()),
             "package_versions": package_versions(),
