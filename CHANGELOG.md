@@ -38,6 +38,7 @@ and the affected reports are re-published (never silently overwritten).
 - The EDITO evaluation can split an evaluation by start dates and merge the parts into the scores file of one evaluation. This adds no public command ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
 - `OCEANBENCH_MIXED_LAYER_DEPTH_STORE` reads the reference mixed layer depth fields from a store built ahead of time instead of computing them ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
 - An Evaluate on EDITO workflow, run by hand from the Actions tab, evaluates the challengers of a branch on EDITO and publishes their scores on a website of that branch. `edito/process/README.md` explains how it works ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
+- A Taylor diagram website page compares the challengers with GLO12 persistence for each Class IV variable, depth and lead day. Its scores are in the scores file: a `captured_drawn` field in each Class IV row and the list `captured_drawn_start_dates` of the start dates behind their error bars. Score files without them still load ([#401](https://github.com/mercator-ocean/oceanbench/pull/401)).
 
 ## 0.7.0 - 2026-11-18
 

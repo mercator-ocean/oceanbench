@@ -11,7 +11,7 @@ import oceanbench.core.classIV_support as classIV_support
 from oceanbench.core.classIV_support import (
     _compute_rmsd_table,
     _convert_forecast_ssh_to_sla,
-    _interpolate_vertically_bracket,
+    interpolate_vertically_bracket,
     class4_observations_in_shared_population,
     class4_population_layers,
     format_class4_results,
@@ -28,7 +28,7 @@ def _profiles(*columns: list[float]) -> numpy.ndarray:
 
 
 def test_bracket_interpolation_clamps_observations_outside_the_model_column_to_the_end_levels() -> None:
-    interpolated = _interpolate_vertically_bracket(
+    interpolated = interpolate_vertically_bracket(
         _profiles([1.0, 2.0, 3.0], [1.0, 2.0, 3.0]),
         MODEL_DEPTHS,
         numpy.array([5.0, 35.0]),
@@ -38,7 +38,7 @@ def test_bracket_interpolation_clamps_observations_outside_the_model_column_to_t
 
 
 def test_bracket_interpolation_propagates_nan_from_the_shallower_bracketing_level() -> None:
-    interpolated = _interpolate_vertically_bracket(
+    interpolated = interpolate_vertically_bracket(
         _profiles([numpy.nan, 2.0, 3.0], [1.0, 2.0, 3.0]),
         MODEL_DEPTHS,
         numpy.array([15.0, 25.0]),
@@ -49,7 +49,7 @@ def test_bracket_interpolation_propagates_nan_from_the_shallower_bracketing_leve
 
 
 def test_bracket_interpolation_propagates_nan_from_the_deeper_bracketing_level() -> None:
-    interpolated = _interpolate_vertically_bracket(
+    interpolated = interpolate_vertically_bracket(
         _profiles([1.0, 2.0, numpy.nan], [1.0, 2.0, 3.0]),
         MODEL_DEPTHS,
         numpy.array([25.0, 25.0]),
@@ -60,7 +60,7 @@ def test_bracket_interpolation_propagates_nan_from_the_deeper_bracketing_level()
 
 
 def test_bracket_interpolation_returns_nan_when_the_whole_column_is_missing() -> None:
-    interpolated = _interpolate_vertically_bracket(
+    interpolated = interpolate_vertically_bracket(
         _profiles([numpy.nan, numpy.nan, numpy.nan]),
         MODEL_DEPTHS,
         numpy.array([25.0]),
@@ -70,7 +70,7 @@ def test_bracket_interpolation_returns_nan_when_the_whole_column_is_missing() ->
 
 
 def test_bracket_interpolation_clamped_to_a_missing_deepest_level_returns_nan() -> None:
-    interpolated = _interpolate_vertically_bracket(
+    interpolated = interpolate_vertically_bracket(
         _profiles([1.0, 2.0, numpy.nan], [1.0, 2.0, 3.0]),
         MODEL_DEPTHS,
         numpy.array([35.0, 5.0]),
@@ -83,8 +83,8 @@ def test_bracket_interpolation_clamped_to_a_missing_deepest_level_returns_nan() 
 def test_bracket_interpolation_is_invariant_under_model_level_order() -> None:
     # Values that are not linear in depth, so a wrong pair of bracketing levels changes the result.
     target_depths = numpy.array([5.0, 15.0, 25.0, 35.0])
-    sorted_result = _interpolate_vertically_bracket(_profiles(*[[1.0, 4.0, 2.0]] * 4), MODEL_DEPTHS, target_depths)
-    permuted_result = _interpolate_vertically_bracket(
+    sorted_result = interpolate_vertically_bracket(_profiles(*[[1.0, 4.0, 2.0]] * 4), MODEL_DEPTHS, target_depths)
+    permuted_result = interpolate_vertically_bracket(
         _profiles(*[[2.0, 1.0, 4.0]] * 4),
         numpy.array([30.0, 10.0, 20.0]),
         target_depths,

@@ -277,14 +277,14 @@ def _convert_forecast_ssh_to_sla(
     model_dataset = rename_dataset_with_standard_names(model_variable.to_dataset(name=variable_key))
     model_variable = model_dataset[variable_key]
     resolution = get_dataset_resolution(model_variable.to_dataset(name="__resolution__"))
-    mean_dynamic_topography = _mean_dynamic_topography_on_challenger_grid(
+    mean_dynamic_topography = mean_dynamic_topography_on_challenger_grid(
         load_mean_dynamic_topography(resolution),
         model_variable,
     )
     return model_variable - mean_dynamic_topography - REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT
 
 
-def _mean_dynamic_topography_on_challenger_grid(
+def mean_dynamic_topography_on_challenger_grid(
     mean_dynamic_topography: xarray.DataArray,
     model_variable: xarray.DataArray,
 ) -> xarray.DataArray:
@@ -316,7 +316,7 @@ def prepare_class4_model_variable(
     return _convert_forecast_ssh_to_sla(model_variable, variable_key)
 
 
-def _bracketing_level_indices(
+def bracketing_level_indices(
     sorted_depths: numpy.ndarray,
     target_depths: numpy.ndarray,
 ) -> tuple[numpy.ndarray, numpy.ndarray]:
@@ -328,7 +328,7 @@ def _bracketing_level_indices(
     return numpy.where(exact_mask, upper_indices, lower_indices), upper_indices
 
 
-def _interpolate_vertically_bracket(
+def interpolate_vertically_bracket(
     profiles: numpy.ndarray,
     model_depths: numpy.ndarray,
     target_depths: numpy.ndarray,
@@ -341,7 +341,7 @@ def _interpolate_vertically_bracket(
     sorted_depths = model_depths[sort_order]
     sorted_profiles = profiles[sort_order, :]
 
-    lower_indices, upper_indices = _bracketing_level_indices(sorted_depths, target_depths)
+    lower_indices, upper_indices = bracketing_level_indices(sorted_depths, target_depths)
 
     observation_indices = numpy.arange(observation_count)
     lower_values = sorted_profiles[lower_indices, observation_indices]
@@ -366,7 +366,7 @@ def _interpolate_vertically_bracket(
     return result
 
 
-def _model_data_with_depth_dimension(model_data: xarray.DataArray) -> xarray.DataArray:
+def model_data_with_depth_dimension(model_data: xarray.DataArray) -> xarray.DataArray:
     depth_key = Dimension.DEPTH.key()
     if depth_key in model_data.dims:
         return model_data
@@ -437,7 +437,7 @@ def _interpolated_model_values_for_observation_group(
 ) -> numpy.ndarray:
     observation_depths = observation_group[Dimension.DEPTH.key()].values
     horizontally_interpolated = _horizontally_interpolated_profiles(time_slice, observation_group)
-    return _interpolate_vertically_bracket(
+    return interpolate_vertically_bracket(
         horizontally_interpolated,
         model_depths,
         observation_depths,
@@ -510,7 +510,7 @@ def _interpolate_model_to_observations(
 ) -> numpy.ndarray:
     observations_dataframe = observations_dataframe.reset_index(drop=True)
     model_data = _model_data_down_to_observed_depths(
-        _model_data_with_depth_dimension(model_data), observations_dataframe[Dimension.DEPTH.key()].values
+        model_data_with_depth_dimension(model_data), observations_dataframe[Dimension.DEPTH.key()].values
     )
     model_depths = model_data[Dimension.DEPTH.key()].values
     first_days = model_data[Dimension.FIRST_DAY_DATETIME.key()].values
@@ -597,7 +597,7 @@ def class4_observations_in_shared_population(
         coarse_row_count,
         coarse_column_count,
     )
-    _, deeper_level = _bracketing_level_indices(
+    _, deeper_level = bracketing_level_indices(
         layers.depths,
         indexed_observations[Dimension.DEPTH.key()].values,
     )

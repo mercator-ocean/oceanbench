@@ -11,7 +11,7 @@ from os import environ
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
 from time import perf_counter
-from typing import Callable
+from typing import Callable, NamedTuple
 from urllib.request import urlopen
 
 import pandas
@@ -202,6 +202,29 @@ class MetricResults:
     gridded_start_scores: dict
     class4_sums: core_metrics.Class4StartSums | None
     lagrangian_start_deviations: dict
+    class4_anomaly_statistics: dict[str, pandas.DataFrame] | None = None
+
+
+class _Class4Kept(NamedTuple):
+    sums: core_metrics.Class4StartSums | None
+    anomaly_statistics: dict[str, pandas.DataFrame] | None
+
+
+def _class4_result(
+    challenger_dataset: xarray.Dataset,
+    region: RegionSpec,
+    keep_start_scores: bool,
+    class4_last_start_date: date | None,
+) -> tuple[pandas.DataFrame, _Class4Kept]:
+    if not keep_start_scores:
+        table, anomaly_statistics = core_metrics.class4_rmsd_and_anomaly_statistics_compared_to_observations(
+            challenger_dataset, region
+        )
+        return table, _Class4Kept(None, anomaly_statistics)
+    table, sums = core_metrics.class4_rmsd_and_sums_compared_to_observations(
+        challenger_dataset, region, last_start_date=class4_last_start_date
+    )
+    return table, _Class4Kept(sums, None if sums is None else sums.anomaly_statistics)
 
 
 def _metric_result(
@@ -213,10 +236,8 @@ def _metric_result(
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
 ):
-    if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
-        return core_metrics.class4_rmsd_and_sums_compared_to_observations(
-            challenger_dataset, region, last_start_date=class4_last_start_date
-        )
+    if metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
+        return _class4_result(challenger_dataset, region, keep_start_scores, class4_last_start_date)
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
         return core_metrics.gridded_metric_with_start_scores(metric_function_name, challenger_dataset, region)
     if keep_lagrangian_start_deviations and metric_function_name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
@@ -280,6 +301,7 @@ def evaluate_metrics(
             lagrangian_seeding_mask,
             class4_last_start_date,
         )
+    class4_kept = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, _Class4Kept(None, None)))[1]
     return MetricResults(
         tables={name: table for name, (table, _) in results.items()},
         gridded_start_scores={
@@ -287,12 +309,13 @@ def evaluate_metrics(
             for name, (_, kept) in results.items()
             if name in GRIDDED_METRIC_FUNCTION_NAMES and kept is not None
         },
-        class4_sums=results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1],
+        class4_sums=class4_kept.sums,
         lagrangian_start_deviations={
             name: kept
             for name, (_, kept) in results.items()
             if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
         },
+        class4_anomaly_statistics=class4_kept.anomaly_statistics,
     )
 
 
@@ -341,7 +364,14 @@ def _evaluate_challenger(
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
     output_file_name = scores_file_name(challenger_name, region)
     document = scores_document(
-        challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings, selection
+        challenger_name,
+        challenger_python_code,
+        challenger_dataset,
+        region,
+        results.tables,
+        timings,
+        results.class4_anomaly_statistics,
+        selection=selection,
     )
     output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
     if output_bucket:

@@ -4,12 +4,19 @@
 
 import contextlib
 import itertools
+import logging
 from collections.abc import Callable, Iterable, Iterator
+from typing import NamedTuple
 
 import numpy
 import pandas
 import xarray
 
+from oceanbench.core.anomaly_statistics import (
+    PointClimatologyUnavailableError,
+    class4_anomaly_sums,
+    merged_sufficient_statistics,
+)
 from oceanbench.core.classIV_support import (
     Class4PopulationLayers,
     class4_observations_in_shared_population,
@@ -27,8 +34,16 @@ from oceanbench.core.dataset_utils import Dimension, Variable
 
 CLASS4_SUM_COLUMNS = ["variable", "first_day", "depth_bin", "lead_day", "sum_of_squares", "scored", "count", "missing"]
 _CLASS4_OBSERVATION_TABLES_PREPARED_AHEAD = 1
+_LOGGER = logging.getLogger(__name__)
 
 ModelVariable = Callable[[], xarray.DataArray]
+PointClimatology = Callable[[str, pandas.DataFrame], numpy.ndarray]
+
+
+class Class4RmsdAndSums(NamedTuple):
+    table: pandas.DataFrame
+    sums: pandas.DataFrame | None
+    anomaly_statistics: dict[str, pandas.DataFrame] | None
 
 
 def _create_observations_dataframe(
@@ -198,14 +213,57 @@ def class4_table_from_sums(sums: pandas.DataFrame, lead_days_count: int) -> pand
     )
 
 
+class _Class4Sums(NamedTuple):
+    sums: pandas.DataFrame
+    anomaly_statistics: dict[str, pandas.DataFrame] | None
+
+
+class _Class4Tables(NamedTuple):
+    tables: list[pandas.DataFrame]
+    anomaly_statistics: dict[str, pandas.DataFrame] | None
+
+
+def _variable_anomaly_sums(
+    observations_dataframe: pandas.DataFrame,
+    variable_key: str,
+    point_climatology: PointClimatology,
+) -> dict[str, pandas.DataFrame] | None:
+    try:
+        climatology = point_climatology(variable_key, observations_dataframe)
+    except PointClimatologyUnavailableError as error:
+        _LOGGER.warning(
+            "%s The captured and drawn shares of the Taylor diagram are left out of this evaluation, "
+            "the other scores are computed as usual.",
+            error,
+        )
+        return None
+    return {variable_key: class4_anomaly_sums(observations_dataframe, climatology)}
+
+
+def _needs_anomaly_sums(
+    anomaly_sums: list[dict[str, pandas.DataFrame] | None],
+    point_climatology: PointClimatology | None,
+) -> bool:
+    return point_climatology is not None and None not in anomaly_sums
+
+
+def _merged_anomaly_sums(
+    anomaly_sums: list[dict[str, pandas.DataFrame] | None],
+    point_climatology: PointClimatology | None,
+) -> dict[str, pandas.DataFrame] | None:
+    return merged_sufficient_statistics(anomaly_sums) if _needs_anomaly_sums(anomaly_sums, point_climatology) else None
+
+
 def _class4_sums_by_start(
     start_observations_datasets: Iterable[xarray.Dataset],
     variable_keys: list[str],
     lead_days_count: int,
     population_layers: Class4PopulationLayers,
     model_variables: dict[str, ModelVariable],
-) -> pandas.DataFrame:
+    point_climatology: PointClimatology | None,
+) -> _Class4Sums:
     sums = []
+    anomaly_sums = []
     prepared_observations = _observations_by_start_and_variable(
         start_observations_datasets, variable_keys, lead_days_count, population_layers
     )
@@ -213,9 +271,14 @@ def _class4_sums_by_start(
         observations_dataframe = _with_model_values(observations_dataframe, model_variables[variable_key])
         if observations_dataframe is not None:
             sums.append(_class4_start_sums(observations_dataframe, variable_key))
+            if _needs_anomaly_sums(anomaly_sums, point_climatology):
+                anomaly_sums.append(_variable_anomaly_sums(observations_dataframe, variable_key, point_climatology))
         del observations_dataframe
     reset_class4_observations_cache()
-    return pandas.concat(sums, ignore_index=True) if sums else pandas.DataFrame(columns=CLASS4_SUM_COLUMNS)
+    return _Class4Sums(
+        sums=pandas.concat(sums, ignore_index=True) if sums else pandas.DataFrame(columns=CLASS4_SUM_COLUMNS),
+        anomaly_statistics=_merged_anomaly_sums(anomaly_sums, point_climatology),
+    )
 
 
 def _start_slices_observations(observations: xarray.Dataset, start_slices: list[slice]) -> Iterator[xarray.Dataset]:
@@ -229,8 +292,10 @@ def _class4_by_variable(
     lead_days_count: int,
     population_layers: Class4PopulationLayers,
     model_variables: dict[str, ModelVariable],
-) -> list[pandas.DataFrame]:
+    point_climatology: PointClimatology | None,
+) -> _Class4Tables:
     tables = []
+    anomaly_sums = []
     for variable_key in variable_keys:
         observations_dataframe = _matched_observations(
             observations, variable_key, lead_days_count, population_layers, model_variables[variable_key]
@@ -240,7 +305,9 @@ def _class4_by_variable(
         variable_results = _compute_rmsd_table(observations_dataframe, variable_key)
         if not variable_results.empty:
             tables.append(variable_results)
-    return tables
+        if _needs_anomaly_sums(anomaly_sums, point_climatology):
+            anomaly_sums.append(_variable_anomaly_sums(observations_dataframe, variable_key, point_climatology))
+    return _Class4Tables(tables=tables, anomaly_statistics=_merged_anomaly_sums(anomaly_sums, point_climatology))
 
 
 def class4_rmsd_and_sums(
@@ -249,7 +316,8 @@ def class4_rmsd_and_sums(
     ocean_mask: xarray.DataArray,
     variables: list[Variable],
     keep_sums: bool,
-) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
+    point_climatology: PointClimatology | None = None,
+) -> Class4RmsdAndSums:
     reset_class4_observations_cache()
     lead_days_count = rename_dataset_with_standard_names(challenger_dataset).sizes[Dimension.LEAD_DAY_INDEX.key()]
     population_layers = class4_population_layers(ocean_mask)
@@ -257,20 +325,31 @@ def class4_rmsd_and_sums(
     model_variables = _model_variables(challenger_dataset, variable_keys)
     if keep_sums:
         start_slices = _start_observation_slices(reference_dataset)
-        sums = _class4_sums_by_start(
+        class4_sums = _class4_sums_by_start(
             _start_slices_observations(reference_dataset, start_slices) if start_slices else [reference_dataset],
             variable_keys,
             lead_days_count,
             population_layers,
             model_variables,
+            point_climatology,
         )
-        return class4_table_from_sums(sums, lead_days_count), sums
-    all_results = _class4_by_variable(
-        reference_dataset, variable_keys, lead_days_count, population_layers, model_variables
+        return Class4RmsdAndSums(
+            class4_table_from_sums(class4_sums.sums, lead_days_count),
+            class4_sums.sums,
+            class4_sums.anomaly_statistics,
+        )
+    class4_tables = _class4_by_variable(
+        reference_dataset, variable_keys, lead_days_count, population_layers, model_variables, point_climatology
     )
-    if not all_results:
-        return pandas.DataFrame(), None
-    return format_class4_results(pandas.concat(all_results, ignore_index=True), lead_days_count), None
+    return Class4RmsdAndSums(
+        (
+            format_class4_results(pandas.concat(class4_tables.tables, ignore_index=True), lead_days_count)
+            if class4_tables.tables
+            else pandas.DataFrame()
+        ),
+        None,
+        class4_tables.anomaly_statistics,
+    )
 
 
 def class4_rmsd_and_sums_by_start(
@@ -279,15 +358,21 @@ def class4_rmsd_and_sums_by_start(
     ocean_mask: xarray.DataArray,
     variables: list[Variable],
     keep_sums: bool,
-) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
+    point_climatology: PointClimatology | None = None,
+) -> Class4RmsdAndSums:
     reset_class4_observations_cache()
     lead_days_count = rename_dataset_with_standard_names(challenger_dataset).sizes[Dimension.LEAD_DAY_INDEX.key()]
     variable_keys = [variable.key() for variable in variables]
-    sums = _class4_sums_by_start(
+    class4_sums = _class4_sums_by_start(
         start_reference_datasets,
         variable_keys,
         lead_days_count,
         class4_population_layers(ocean_mask),
         _model_variables(challenger_dataset, variable_keys),
+        point_climatology,
     )
-    return class4_table_from_sums(sums, lead_days_count), (sums if keep_sums else None)
+    return Class4RmsdAndSums(
+        class4_table_from_sums(class4_sums.sums, lead_days_count),
+        class4_sums.sums if keep_sums else None,
+        class4_sums.anomaly_statistics,
+    )
