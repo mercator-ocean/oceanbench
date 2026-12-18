@@ -666,8 +666,8 @@ def test_watch_survives_errors_and_ends_green_once_every_challenger_has_merged(m
     assert error is None and "Every challenger has merged" in summary
     assert f"s3://{planning.BUCKET}/{entry['prefix']}/merged/" in summary and "| merged |" in summary
     reports = "dev/benchmark/feature/evaluation-reports"
-    assert sites == [("feature", reports)] and f"{reports}/0.7.0/glo12.global.scores.json" in s3.objects
-    assert json.loads(s3.objects[f"{reports}/index.json"])["versions"] == {"0.7.0": {"challengers": ["glo12"]}}
+    assert sites == [("feature", reports)] and f"{reports}/2024/glo12.global.scores.json" in s3.objects
+    assert json.loads(s3.objects[f"{reports}/index.json"])["versions"] == {"2024": {"challengers": ["glo12"]}}
     assert "no `cleanup` is needed" in summary
     assert summary.rstrip().endswith("https://oceanbench-feature.lab.dive.edito.eu")
     assert "dev/benchmark/test/_WATCH_LEASE" not in s3.objects

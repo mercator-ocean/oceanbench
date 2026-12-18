@@ -167,7 +167,8 @@ def service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) -> 
 
 
 def minutes_per_start(challenger: str) -> float:
-    return MINUTES_PER_START.get(challenger, DEFAULT_MINUTES_PER_START)
+    aliases = {"langya": "langyaV2", "langya_1_degree": "langyaV2_1_degree"}
+    return MINUTES_PER_START.get(aliases.get(challenger, challenger), DEFAULT_MINUTES_PER_START)
 
 
 def unmeasured_challengers(challengers: list[str]) -> list[str]:
@@ -192,6 +193,8 @@ def _challengers(text: str) -> list[str]:
     if text.strip() == "all":
         return available
     names = [name.strip().removesuffix(".py") for name in text.split(",") if name.strip()]
+    aliases = {"langya": "langyaV2", "langya_1_degree": "langyaV2_1_degree"}
+    names = [aliases.get(name, name) for name in names]
     unknown = [name for name in names if name not in available]
     if unknown or not names:
         sys.exit(

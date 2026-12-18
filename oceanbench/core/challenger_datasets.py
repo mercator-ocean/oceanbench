@@ -200,6 +200,9 @@ def _langyaV2_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/langya/{start_datetime_string}.zarr"
 
 
+_langya_dataset_path = _langyaV2_dataset_path
+
+
 def glo12_persistence(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
@@ -267,7 +270,7 @@ def _prepared_challenger_week_dataset(
 
 # The 1/12 degree challengers stored in small tiles (256 x 512 for LangYa, WenHai and XiHe) are opened like the GLO12
 # forecasts and the references, one dask chunk per horizontal field, so their chunks align with the references.
-_FIELD_CHUNKED_CHALLENGERS = frozenset({"langyaV2", "wenhai", "xihe", "glo12_persistence"})
+_FIELD_CHUNKED_CHALLENGERS = frozenset({"langya", "langyaV2", "wenhai", "xihe", "glo12_persistence"})
 
 
 def _field_chunks(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> dict | None:

@@ -37,10 +37,19 @@ def test_start_dates_are_those_of_the_challengers():
     ]
 
 
-def test_the_form_has_seven_fields_and_takes_any_challenger_file_of_the_branch():
+def test_the_form_has_eight_fields_and_takes_any_challenger_file_of_the_branch():
     workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text())
     inputs = workflow[True]["workflow_dispatch"]["inputs"]
-    assert list(inputs) == ["challenger", "scope", "region", "action", "run", "main_scores", "job_prefix"]
+    assert list(inputs) == [
+        "challenger",
+        "scope",
+        "evaluation_year",
+        "region",
+        "action",
+        "run",
+        "main_scores",
+        "job_prefix",
+    ]
     assert inputs["challenger"]["type"] == "string" and inputs["challenger"]["default"] == "glonet"
     assert inputs["run"]["default"] == "" and inputs["job_prefix"]["default"] == "ob-"
     assert inputs["main_scores"]["type"] == "boolean" and inputs["main_scores"]["default"] is False

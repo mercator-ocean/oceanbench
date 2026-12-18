@@ -143,6 +143,25 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
     )
 
 
+def _run_stage(args: argparse.Namespace) -> int:
+    from oceanbench.core.stage import stage_challenger_assets
+
+    try:
+        defaults = RuntimeConfiguration()
+        runtime_configuration = RuntimeConfiguration(
+            staged_components=("all",),
+            stage_directory=args.stage_dir,
+            stage_max_workers=args.stage_max_workers or defaults.stage_max_workers,
+            remote_retries=args.remote_retries or defaults.remote_retries,
+            evaluation_year=args.evaluation_year or defaults.evaluation_year,
+        )
+        stage_challenger_assets(args.challenger, runtime_configuration, region=_resolve_region_argument(args))
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+    return 0
+
+
 def _run_evaluate(args: argparse.Namespace) -> int:
     challengers = _resolve_challengers(args)
 
@@ -172,7 +191,12 @@ def _run_evaluate(args: argparse.Namespace) -> int:
         runtime_configuration,
         region,
     )
-    if runtime_configuration.has_local_stage() and not args.keep_stage and all(result.success for result in results):
+    if (
+        runtime_configuration.has_local_stage()
+        and runtime_configuration.stage_directory is None
+        and not args.keep_stage
+        and all(result.success for result in results)
+    ):
         cleanup_local_stage_directory(runtime_configuration.resolved_stage_directory())
     _print_results(results)
     return 0 if all(result.success for result in results) else 1
@@ -264,6 +288,15 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         default=None,
         help="Path to a JSON file describing a custom evaluation region",
     )
+    stage_parser = subparsers.add_parser("stage", help="Stage all datasets needed by a challenger")
+    stage_parser.add_argument("challenger", help="Challenger file path or URL")
+    stage_parser.add_argument("--stage-dir", default=None)
+    stage_parser.add_argument("--stage-max-workers", type=int, default=None)
+    stage_parser.add_argument("--remote-retries", type=int, default=None)
+    stage_parser.add_argument("--evaluation-year", type=int, choices=SUPPORTED_EVALUATION_YEARS, default=None)
+    stage_region_group = stage_parser.add_mutually_exclusive_group()
+    stage_region_group.add_argument("--region", choices=get_pre_defined_region_names(), default=None)
+    stage_region_group.add_argument("--region-file", default=None)
     return parser, evaluate_parser
 
 
@@ -282,6 +315,8 @@ def main():
         if args.all_challengers and args.challengers:
             evaluate_parser.error("--all-challengers cannot be used with positional challenger arguments")
         sys.exit(_run_evaluate(args))
+    if args.command == "stage":
+        sys.exit(_run_stage(args))
 
 
 if __name__ == "__main__":

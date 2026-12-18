@@ -2,7 +2,6 @@
 from datetime import datetime
 import xarray
 import oceanbench
-import oceanbench
 
 challenger_dataset: xarray.Dataset = xarray.open_mfdataset(
     [

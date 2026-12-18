@@ -7,7 +7,7 @@ import numpy
 import pandas
 from xarray import Dataset, merge, concat
 import logging
-from oceanbench.core.cloudferro import cloudferro_public_url, zarr_open_kwargs
+from oceanbench.core.cloudferro import cloudferro_public_url
 from oceanbench.core.dataset_utils import Dimension, chunked_by_field
 from oceanbench.core.resolution import get_dataset_resolution
 import copernicusmarine
@@ -32,7 +32,9 @@ def _use_cloudferro_reference(first_day_datetime: numpy.datetime64) -> bool:
 
 def _cloudferro_reference_path(reference_name: str, first_day_datetime: numpy.datetime64) -> str:
     first_day = pandas.Timestamp(first_day_datetime)
-    return cloudferro_public_url("references", f"{reference_name}_{first_day.year}", f"{first_day.strftime('%Y%m%d')}.zarr")
+    return cloudferro_public_url(
+        "references", f"{reference_name}_{first_day.year}", f"{first_day.strftime('%Y%m%d')}.zarr"
+    )
 
 
 def _glo12_1_4_path(first_day_datetime: numpy.datetime64) -> str:

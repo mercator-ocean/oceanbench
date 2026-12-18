@@ -203,7 +203,6 @@ def _open_weekly_reference_dataset(
 ) -> Dataset:
     return open_remote_multizarr(
         dataset_paths,
-        engine="zarr",
         preprocess=lambda dataset: prepare_reference_week_dataset(
             dataset,
             lead_days_count=lead_days_count,
