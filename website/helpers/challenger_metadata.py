@@ -91,6 +91,28 @@ _GLONET_3 = {
     "resolution": "1/4°",
 }
 
+_GLORYS12_REANALYSIS = {
+    "label": "GLORYS12 reanalysis",
+    "url": "https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030",
+    "organisation": "Mercator Ocean",
+    "organisation_url": "https://mercator-ocean.eu",
+    "method": "Physics-based with data assimilation",
+    "forecast_type": "Reanalysis",
+    "initial_conditions": "Not applicable",
+    "resolution": "1/12°",
+}
+
+_GLO12_ANALYSIS = {
+    "label": "GLO12 analysis",
+    "url": "https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024",
+    "organisation": "Mercator Ocean",
+    "organisation_url": "https://mercator-ocean.eu",
+    "method": "Physics-based with data assimilation",
+    "forecast_type": "Analysis",
+    "initial_conditions": "Not applicable",
+    "resolution": "1/12°",
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -107,6 +129,8 @@ CHALLENGERS = {
     "hclimrep": _HCLIMREP,
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
     "glonet3": _GLONET_3,
+    "glorys12_reanalysis": _GLORYS12_REANALYSIS,
+    "glo12_analysis": _GLO12_ANALYSIS,
 }
 
 

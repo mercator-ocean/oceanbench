@@ -40,6 +40,8 @@ START_DATES = tuple(
 _QUICK_TEST_START_COUNT = 4
 MINUTES_PER_START = {
     "glo12": 7.0,
+    "glorys12_reanalysis": 7.0,
+    "glo12_analysis": 7.0,
     "glo12_persistence": 14.5,
     "wenhai": 17.0,
     "xihe": 18.0,
