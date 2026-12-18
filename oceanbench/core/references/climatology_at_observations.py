@@ -33,7 +33,8 @@ from oceanbench.core.references.observations import (
 from oceanbench.core.remote_http import open_remote_zarr
 
 CLIMATOLOGY_AT_OBSERVATIONS_URL = (
-    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/climatology-at-observations/observations2024-v2"
+    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/"
+    "dev/ai-200-captured-drawn-map/climatology-at-observations/observations2024-v2"
 )
 _OBSERVATIONS_SET_NAME = "observations2024-v2"
 CLIMATOLOGY_DATASET_ATTRIBUTE = "climatology_dataset"
