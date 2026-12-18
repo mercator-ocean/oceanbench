@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
+**Scores:** Class IV temperature changes for every challenger, mostly at 300-600 m. All other scores are comparable with 0.7.0: a full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth).
 
 ### Changed
 
@@ -35,6 +35,10 @@ and the affected reports are re-published (never silently overwritten).
 
 - `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates. The scores file then lists them in `selected_start_dates` ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
 - The EDITO evaluation can split an evaluation by start dates and merge the parts into the scores file of one evaluation. This adds no public command ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
+
+### Fixed
+
+- Class IV now compares challengers with observed potential temperature. The observations held in situ temperature, which is warmer at depth (about 0.05 °C at 300-600 m). Class IV reads the new `observations2024-v3` store, where only the temperature column changes ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
 
 ## 0.7.0 - 2026-11-18
 
