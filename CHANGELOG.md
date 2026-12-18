@@ -40,6 +40,10 @@ and the affected reports are re-published (never silently overwritten).
 
 **Scores:** unchanged vs 0.6.2. Incompatible change: the evaluation output changes from a report notebook to a scores file.
 
+### Challengers
+
+- 2026-12-18: HClimRep IBI scores added, at the model's native 1/4 degree, in `public/evaluation-reports/0.6.0/`. They come from a 0.7.0 evaluation, whose scores are unchanged vs 0.6.0. A 0.7.0 evaluation of GLONET on IBI gives its published 0.6.0 scores to 6 decimals.
+
 ### Changed
 
 - **Incompatible:** `oceanbench evaluate` and `oceanbench.evaluate_challenger` no longer generate and execute a notebook. They run the challenger file in process, print each score table and step timing, and write `{challenger}.{region}.scores.json`, one row per score. `--output-bucket` uploads that file, not a notebook. The Python and command line signatures are unchanged.
