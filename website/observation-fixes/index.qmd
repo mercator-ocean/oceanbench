@@ -22,7 +22,6 @@ resources:
 }
 .observation-fixes-figure img {
   width: 100%;
-  min-width: 620px;
   height: auto;
   display: block;
 }
