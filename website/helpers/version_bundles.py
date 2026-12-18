@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import json
+from copy import deepcopy
 
 from helpers.challenger_metadata import challenger_category, challenger_label, challenger_note
 from helpers.published_regions import (
@@ -26,6 +27,27 @@ from helpers.published_versions import (
     DISPLAYED_YEAR_VERSIONS,
 )
 from helpers.score_aggregation import averaged_version_bundle
+
+
+COMBINED_CHALLENGER_ALIASES = {
+    "langyaV2": "langya",
+    "langyaV2_1_degree": "langya_1_degree",
+}
+
+
+def _canonicalize_combined_bundle(bundle: dict) -> dict:
+    """Use stable challenger keys when averaging reports produced in different years."""
+    result = deepcopy(bundle)
+    for region in result["regions"].values():
+        challengers = {}
+        for challenger_name, scores in region["challengers"].items():
+            canonical_name = COMBINED_CHALLENGER_ALIASES.get(challenger_name, challenger_name)
+            if canonical_name in challengers:
+                raise RuntimeError(f"Duplicate challenger after aliasing: {canonical_name}")
+            challengers[canonical_name] = scores
+        region["challengers"] = challengers
+        region["challenger_names"] = list(challengers)
+    return result
 
 
 def _load_scores(version: str, challenger_name: str, region_id: str, strict: bool) -> dict | None:
@@ -117,8 +139,9 @@ def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
     bundles = {version: bundle for version, bundle in bundles.items() if bundle["region_order"]}
 
     year_bundles = {version: bundles[version] for version in DISPLAYED_YEAR_VERSIONS if version in bundles}
+    combined_sources = {version: _canonicalize_combined_bundle(bundle) for version, bundle in year_bundles.items()}
     combined_bundle = averaged_version_bundle(
-        year_bundles,
+        combined_sources,
         DISPLAYED_YEAR_VERSIONS,
         COMBINED_VERSION_LABEL,
     )
