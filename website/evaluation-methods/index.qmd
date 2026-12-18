@@ -40,6 +40,16 @@ Class IV scores the same observations for every challenger, whatever its grid. A
 
 `Observations` gives the number of these observations at the first lead day, and `Missing` how many of them the challenger has no value for; those are left out of the RMSD.
 
+### Taylor diagram {#taylor-diagram}
+
+The [Taylor diagram page](../taylor-diagram/index.qmd) (Taylor, 2001) shows how well the challengers follow the observed variations, for each Class IV variable, depth and lead day of the global region. Forecast and observed anomalies to the monthly GLORYS climatology are centred on their mean. The standard deviation ratio is the forecast standard deviation over the observed one, and the correlation is their covariance over the product of the two standard deviations.
+
+Each challenger sits on the spoke of its correlation, at the distance of its ratio from the corner. The observations are marked by a cross at correlation 1 and ratio 1. Inside the solid arc at ratio 1, a forecast varies less than the observations, outside it more. The rings around the cross give centred RMSD / σ_obs, the centred RMSD over the observed standard deviation σ_obs: (centred RMSD / σ_obs)² = 1 + ratio² − 2 × ratio × correlation. On the dashed half circle, the ratio equals the correlation, the lowest centred RMSD for that correlation (Murphy, 1988). A challenger with a ratio above 1.2 or a negative correlation is drawn at the edge of the diagram with a dashed outline, and its card gives its true values.
+
+GLO12 persistence is the GLO12 nowcast of the day before the first forecast day, held unchanged. All challengers are scored on the same observations. A challenger is left out only at the points where its forecast has no value, a tiny share of them. Observation noise keeps even a perfect forecast a little inside the arc. The grey ellipses and ranges give 95 % over the start dates of the evaluated year, resampled in blocks of 8 consecutive start dates with the same draws for GLO12 persistence. The correlation has no range. The board ranks on the full RMSD, which adds the mean offset, not on this diagram.
+
+On the page, click a dot or a name to select it and read its scores in a card. Scroll or pinch to zoom, drag to move, and double-click to see the whole diagram again.
+
 ## Comparison to reanalysis {#evaluation-methods-reanalysis}
 
 ### Root Mean Square Deviation (RMSD) of variables compared to GLORYS reanalysis

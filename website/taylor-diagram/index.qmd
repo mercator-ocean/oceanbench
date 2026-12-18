@@ -1,0 +1,42 @@
+---
+title: "Taylor diagram"
+pagetitle: "Taylor diagram"
+format:
+  html:
+    echo: false
+---
+
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+{{< include _taylor-diagram-data.html >}}
+
+```{=html}
+<div class="taylor-page">
+  <div id="taylor-diagram-map">
+    <div class="taylor-chart">
+      <svg
+        id="taylor-map"
+        viewBox="0 0 720 720"
+        role="img"
+        aria-label="Taylor diagram of the models: correlation on the spokes, standard deviation ratio on the arcs"
+      ></svg>
+    </div>
+    <div class="taylor-controls">
+      <div class="taylor-filters">
+        <select id="taylor-layer" aria-label="Variable and depth"></select>
+        <div class="taylor-lead" id="taylor-lead-days"></div>
+        <button type="button" id="taylor-reset" class="taylor-reset" hidden>Reset view</button>
+      </div>
+      <div id="taylor-legend" role="group" aria-label="Models"></div>
+    </div>
+    <div id="taylor-tip" class="taylor-tip" hidden></div>
+    <p class="taylor-how"><a href="../evaluation-methods/#taylor-diagram">How to read this diagram</a></p>
+  </div>
+</div>
+```
+
+<script src="taylor-diagram.js"></script>

@@ -12,7 +12,7 @@ import pytest
 
 from oceanbench.core.metrics import MESSAGE_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
-from oceanbench.core.scores import SCORES_SCHEMA_VERSION, score_rows, write_scores_file
+from oceanbench.core.scores import SCORES_SCHEMA_VERSION, document_with_captured_drawn, score_rows, write_scores_file
 
 from score_tables import TABLES, class4_table, gridded_table, lagrangian_table
 
@@ -49,6 +49,16 @@ def test_a_metric_that_returned_a_message_has_no_rows():
     assert score_rows("rmsd_of_variables_compared_to_observations", message_table) == []
 
 
+@pytest.mark.parametrize(
+    "statistics_by_variable",
+    [None, {}, {"sea_water_salinity": pandas.DataFrame({"first_day": pandas.to_datetime([])})}],
+)
+def test_a_run_without_class4_anomaly_sums_leaves_out_the_captured_and_drawn_fields(statistics_by_variable):
+    document = {"rows": score_rows("rmsd_of_variables_compared_to_observations", class4_table())}
+
+    assert document_with_captured_drawn(document, statistics_by_variable) == document
+
+
 def test_write_scores_file_writes_missing_values_as_null(tmp_path):
     table = lagrangian_table()
     table.iloc[0, 1] = numpy.nan
@@ -59,6 +69,23 @@ def test_write_scores_file_writes_missing_values_as_null(tmp_path):
     )
 
     assert [row["value"] for row in json.loads(path.read_text(encoding="utf-8"))["rows"]] == [11.027288, None]
+
+
+def test_write_scores_file_puts_each_array_of_numbers_on_one_line_and_leaves_strings_as_they_are(tmp_path):
+    document = {
+        "name": "x = [\n 1,\n 2\n]",
+        "names": ["a", "b"],
+        "rows": [{"values": [1, -2.5e-07, None], "nested": [[1, 2], [3]]}],
+    }
+    path = tmp_path / "challenger.global.scores.json"
+
+    write_scores_file(document, path)
+
+    text = path.read_text(encoding="utf-8")
+    assert json.loads(text) == document
+    assert '"values": [1, -2.5e-07, null]' in text
+    assert '"names": [\n' in text
+    assert '"nested": [\n' in text
 
 
 SAMPLE_SCORES_FILES = sorted(Path(__file__).parent.parent.joinpath("assets").glob("*.scores.json"))
