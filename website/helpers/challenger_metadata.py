@@ -170,6 +170,17 @@ _GLOW_NEXTGEN_BASE2 = {
     ),
 }
 
+_NEXTGEN_BASE2_NOLATE = {
+    **_GLOW_NEXTGEN_BASE2,
+    "label": "Base 2 no late floats (dev)",
+    "note": (
+        "Dev challenger on a test branch. Base 2 (dev) run again without the Argo profiles that were not yet on the"
+        " Argo data centre at the start date, by their creation date there. Some of these profiles reached forecast"
+        " centres earlier by another route, so this run removes more profiles than a real-time system would. All else"
+        " as Base 2 (dev). Lead days 1 to 9 only."
+    ),
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -192,6 +203,7 @@ CHALLENGERS = {
     "glow-nextgen-sstl-best-g": _GLOW_NEXTGEN_SSTL_BEST_G,
     "glow-nextgen-sstl-ceiling": _GLOW_NEXTGEN_SSTL_CEILING,
     "glow-nextgen-base2": _GLOW_NEXTGEN_BASE2,
+    "nextgen-base2-nolate": _NEXTGEN_BASE2_NOLATE,
 }
 
 

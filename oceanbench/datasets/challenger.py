@@ -775,3 +775,22 @@ def glow_nextgen_base2(first_day_datetimes: list[datetime] | None = None) -> xar
     """
 
     return challenger_datasets.glow_nextgen_base2(first_day_datetimes)
+
+
+def nextgen_base2_nolate(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the Base 2 no late floats next-gen dev challenger dataset (test branch only), 9 lead days per start. The
+    network and inputs of glow_nextgen_base2, less the Argo profiles not yet on the Argo data centre at the start date.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing the Base 2 no late floats next-gen dev forecasts.
+    """
+
+    return challenger_datasets.nextgen_base2_nolate(first_day_datetimes)
