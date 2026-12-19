@@ -794,3 +794,22 @@ def nextgen_base2_nolate(first_day_datetimes: list[datetime] | None = None) -> x
     """
 
     return challenger_datasets.nextgen_base2_nolate(first_day_datetimes)
+
+
+def nextgen_base2_pack52v2(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the Base 2 obs pack next-gen dev challenger dataset (test branch only), 9 lead days per start. The network of
+    glow_nextgen_base2, fed from the as-issued 2024 observation pack instead of the inputs of glow_nextgen_base2.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing the Base 2 obs pack next-gen dev forecasts.
+    """
+
+    return challenger_datasets.nextgen_base2_pack52v2(first_day_datetimes)

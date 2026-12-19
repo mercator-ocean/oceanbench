@@ -181,6 +181,15 @@ _NEXTGEN_BASE2_NOLATE = {
     ),
 }
 
+_NEXTGEN_BASE2_PACK52V2 = {
+    **_GLOW_NEXTGEN_BASE2,
+    "label": "Base 2 obs pack (dev)",
+    "note": (
+        "Dev challenger on a test branch. The Base 2 (dev) network fed from the as-issued 2024 observation pack"
+        " instead of the Base 2 (dev) inputs. Lead days 1 to 9 only."
+    ),
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -204,6 +213,7 @@ CHALLENGERS = {
     "glow-nextgen-sstl-ceiling": _GLOW_NEXTGEN_SSTL_CEILING,
     "glow-nextgen-base2": _GLOW_NEXTGEN_BASE2,
     "nextgen-base2-nolate": _NEXTGEN_BASE2_NOLATE,
+    "nextgen-base2-pack52v2": _NEXTGEN_BASE2_PACK52V2,
 }
 
 
