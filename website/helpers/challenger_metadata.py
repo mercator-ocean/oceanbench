@@ -97,6 +97,18 @@ CHALLENGERS = {
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
 }
 
+# Products of the reanalysis page, by name of their scores file.
+REANALYSES = {
+    "glorys12": {
+        "label": "GLORYS12 reanalysis",
+        "url": "https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030",
+    },
+    "glo12_analysis": {
+        "label": "GLO12 analysis",
+        "url": "https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024",
+    },
+}
+
 
 def challenger_label(challenger_name: str) -> str:
     return CHALLENGERS.get(challenger_name, {}).get("label", challenger_name)

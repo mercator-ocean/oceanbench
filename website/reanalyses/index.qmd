@@ -1,0 +1,25 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+---
+title: "Reanalyses"
+format:
+  html:
+    echo: false
+    page-layout: full
+---
+
+Root mean square difference (RMSD) between daily reanalysis or analysis fields and observations, over whole weeks of 2024. Lower is better.
+
+{{< include _reanalyses-table.md >}}
+
+A product is close to the observations it assimilated. Only the scores marked `*` are an independent check:
+
+- `*` the product did not assimilate these observations
+- `?` the product does not say if it assimilated them
+- no mark: the product assimilated them
+
+[How reanalyses are scored](/documentation/evaluate-a-reanalysis/index.qmd)

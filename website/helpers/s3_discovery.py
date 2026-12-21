@@ -13,6 +13,7 @@ _S3_BASE_URL = os.environ.get("OCEANBENCH_REPORTS_BASE_URL", "https://s3.waw3-1.
 REPORTS_ROOT_PREFIX = os.environ.get("OCEANBENCH_REPORTS_PREFIX", "public/evaluation-reports").strip("/")
 EVALUATION_INDEX_URL = f"{_S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/index.json"
 SCORES_FILE_SUFFIX = ".scores.json"
+REANALYSIS_SCORES_FILE_SUFFIX = ".global.reanalysis-scores.json"
 DOWNLOADED_SCORES_DIRECTORY = "downloaded-scores"
 
 # The scores file discovery and download steps each issue one HTTP request per challenger and region.
@@ -64,6 +65,14 @@ def challengers_for_version(version: str) -> list[str]:
 
 def challenger_sources(version: str) -> dict[str, str]:
     return _evaluation_index().get("versions", {}).get(version, {}).get("sources", {})
+
+
+def reanalyses_for_version(version: str) -> list[str]:
+    return _evaluation_index().get("versions", {}).get(version, {}).get("reanalyses", [])
+
+
+def reanalysis_scores_file_name(reanalysis_name: str) -> str:
+    return f"{reanalysis_name}{REANALYSIS_SCORES_FILE_SUFFIX}"
 
 
 def published_file_url(version: str, file_name: str) -> str:

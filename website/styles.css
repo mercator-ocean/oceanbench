@@ -201,6 +201,18 @@ body.quarto-dark .challengers-table-wrap {
   white-space: nowrap;
 }
 
+.challengers-table-wrap .reanalyses-table th,
+.challengers-table-wrap .reanalyses-table td {
+  padding: 0.5rem 0.3rem;
+  text-align: center;
+  white-space: normal;
+}
+
+.challengers-table-wrap .reanalyses-table td:first-child {
+  text-align: left;
+  white-space: nowrap;
+}
+
 .challengers-table-note {
   margin-top: 0.6rem;
   font-size: 0.9em;

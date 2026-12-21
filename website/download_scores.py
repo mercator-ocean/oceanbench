@@ -15,6 +15,8 @@ from helpers.s3_discovery import (
     discover_downloaded_scores_files,
     discover_published_scores_files,
     download_scores_file,
+    reanalyses_for_version,
+    reanalysis_scores_file_name,
 )
 
 SCRIPT_DIRECTORY = os.path.dirname(__file__)
@@ -66,6 +68,12 @@ def _download_version_scores_files(version: str) -> bool:
     return bool(pending_file_names)
 
 
+def _download_reanalysis_scores_files(version: str) -> None:
+    for file_name in map(reanalysis_scores_file_name, reanalyses_for_version(version)):
+        if not download_scores_file(version, file_name, os.path.join(SCORES_FILES_DIRECTORY, version)):
+            raise RuntimeError(f"Failed to download {version}/{file_name}.")
+
+
 def main() -> None:
     os.makedirs(SCORES_FILES_DIRECTORY, exist_ok=True)
     active_version = default_version()
@@ -83,6 +91,7 @@ def main() -> None:
 
     if not has_scores_files:
         raise RuntimeError("No scores files were discovered in the official bucket.")
+    _download_reanalysis_scores_files(active_version)
 
 
 if __name__ == "__main__":

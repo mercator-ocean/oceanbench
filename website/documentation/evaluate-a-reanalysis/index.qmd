@@ -1,0 +1,66 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+---
+title: "Evaluate a reanalysis"
+---
+
+OceanBench scores a reanalysis or an analysis against the same 2024 observations as the forecasts. The fields can be at 1/12°, 1/4° or 1° resolution.
+
+## Prepare the dataset
+
+Write a Python file that opens your fields as `challenger_dataset`. You can start from [this sample](https://github.com/mercator-ocean/oceanbench/blob/main/assets/reanalysis_sample.py).
+
+The dataset has one field per day. Its dimensions are:
+
+- `time`, one value per day, in increasing order
+- `depth`, in metres, positive downwards
+- `latitude`
+- `longitude`
+
+It has the same five variables as a [forecast dataset](/documentation/shape-of-the-challenger-dataset/index.qmd), with the same [units](/documentation/input-data-conventions/index.qmd). There is no first day and no lead day.
+
+## Declare the assimilated observations
+
+A product is close to the observations it assimilated. Say which ones in the `assimilated_observations` attribute of the dataset, with `True` or `False`:
+
+| Name | Observations | Scores |
+|------|--------------|--------|
+| `profiles` | temperature and salinity profiles | temperature and salinity from 0 to 600 m |
+| `sea_level` | satellite altimeters | sea level anomaly |
+| `drifter_temperature` | surface temperature of drifters | surface temperature |
+| `drifter_currents` | velocity of drifters | currents at 15 m |
+
+```python
+challenger_dataset = dataset.assign_attrs(
+    assimilated_observations={
+        "profiles": True,
+        "sea_level": True,
+        "drifter_currents": False,
+    }
+)
+```
+
+Leave out the observations you are not sure about. They are shown as not declared.
+
+## Run the evaluation
+
+```sh
+oceanbench evaluate my_reanalysis.py
+```
+
+This writes `my_reanalysis.global.reanalysis-scores.json`, with one score per variable and depth.
+
+## Which days are scored
+
+The scored days go from Wednesday 3 January to Tuesday 31 December 2024. Only whole weeks count, from Wednesday to Tuesday, because the scores of a product can change through its weekly assimilation cycle. Other days are ignored. The scores file gives the first day, the last day and the number of days.
+
+To compare two products, use the same days for both.
+
+## Limits
+
+- There is no score against GLORYS12 or the GLO12 analysis, so there is no score for mixed layer depth, geostrophic currents or Lagrangian drift.
+- Sea level is compared after removing the mean dynamic topography of GLO12. A product with another mean sea level gets a larger difference.

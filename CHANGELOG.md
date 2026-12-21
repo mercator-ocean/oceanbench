@@ -22,6 +22,10 @@ and the affected reports are re-published (never silently overwritten).
 
 **Scores:** comparable with 0.7.0. A full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth), and the sample score files are unchanged.
 
+### Added
+
+- `oceanbench evaluate` scores a reanalysis or an analysis, one field per day of 2024, against the same observations as the forecasts. The scores file has no lead days, and the website has a page for these scores. Forecast scores are unchanged.
+
 ### Changed
 
 - The 1/12 degree datasets are read one horizontal field at a time, which makes evaluations faster. The values are unchanged, only the dask chunks of the GLO12, LangYa, WenHai, XiHe and GLO12 persistence challenger datasets differ ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
