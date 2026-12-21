@@ -288,10 +288,17 @@ async function pressAndSettle(page, slider, key) {
 // really is warm.
 async function scrubToLeadTen(page, slider) {
   await slider.focus();
+  const waitUntilCached = (lead) =>
+    page.waitForFunction(
+      (day) => window.oceanbenchViewerQaProbe?.booted && window.oceanbenchViewerQaProbe.leadCached(day),
+      lead,
+      { timeout: 60000 },
+    );
   let value = Number(await slider.inputValue());
+  await waitUntilCached(value);
   while (value < 10) {
     value = await pressAndSettle(page, slider, "ArrowRight");
-    await page.waitForFunction((lead) => window.oceanbenchViewerQaProbe.leadCached(lead), value, { timeout: 60000 });
+    await waitUntilCached(value);
   }
 }
 
