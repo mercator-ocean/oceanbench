@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+from collections.abc import Callable
 from enum import Enum
+from functools import wraps
 
 import numpy
 import xarray
@@ -89,6 +91,23 @@ FIELD_CHUNKS = {"time": 1, "depth": 1, "latitude": -1, "longitude": -1}
 def chunked_by_field(dataset: xarray.Dataset) -> xarray.Dataset:
     chunks = {**FIELD_CHUNKS, "lat": -1, "lon": -1}
     return dataset.chunk({name: size for name, size in chunks.items() if name in dataset.dims})
+
+
+def cached_for_the_last_dataset(
+    open_reference_dataset: Callable[[xarray.Dataset], xarray.Dataset],
+) -> Callable[[xarray.Dataset], xarray.Dataset]:
+    last_dataset = None
+    last_reference_dataset = None
+
+    @wraps(open_reference_dataset)
+    def cached_reference_dataset(dataset: xarray.Dataset) -> xarray.Dataset:
+        nonlocal last_dataset, last_reference_dataset
+        if dataset is not last_dataset:
+            last_reference_dataset = open_reference_dataset(dataset)
+            last_dataset = dataset
+        return last_reference_dataset
+
+    return cached_reference_dataset
 
 
 # For class IV validation :
