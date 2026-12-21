@@ -148,7 +148,7 @@ SPDX-License-Identifier: EUPL-1.2
   }
   /* The sheet owns the bottom edge on phones, so the score note moves to the top. */
   .score-link-note {
-    top: var(--s2);
+    top: calc(var(--ob-viewer-strip-height) + var(--s2));
     bottom: auto;
     width: auto;
     max-width: calc(100% - 2 * var(--s2));
