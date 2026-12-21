@@ -58,7 +58,7 @@ MAX_RELAUNCHES = 4
 MAX_START_DEATHS = 6
 _NO_POD_DEAD_MINUTES = 45.0
 _QUOTA_EXPIRED_REASON = "gave up while waiting for the quota, never ran"
-WAITING_BOARD_PREFIX = "dev/benchmark/edito-waiting"
+WAITING_BOARD_PREFIX = "dev/benchmark/viewer-next/waiting"
 _WAITING_BOARD_FRESH_MINUTES = 45.0
 
 

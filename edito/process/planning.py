@@ -70,7 +70,7 @@ _TARGET_SHARD_MINUTES = 60.0
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
 DEFAULT_MIXED_LAYER_DEPTH_STORE = "s3://oceanbench-bucket/public/benchmark/mld-store"
-LAUNCH_PREFIX_ROOT = "dev/benchmark/edito-button"
+LAUNCH_PREFIX_ROOT = "dev/benchmark/viewer-next/button"
 
 
 def service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) -> str:
