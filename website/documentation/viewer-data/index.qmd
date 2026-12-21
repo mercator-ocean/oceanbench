@@ -37,6 +37,8 @@ oceanbench evaluate glonet.py --viewer-only --viewer-artifacts-dir viewer-data
 
 `--viewer-only` reads the score rows from the `glonet.global.scores.json` of the previous evaluation (in the current directory, in `--output-bucket`/`--output-prefix` when a bucket is given, or at `--scores-file`), checks that its challenger, region and OceanBench version match, recomputes only the Class IV match-ups and skips the other metrics. It writes no scores file.
 
+`--viewer-parts` builds only some kinds of files, among `maps`, `columns`, `eddies`, `matchups` and `scores`. The other files of the directory stay as they are. After a change of the observations, only `matchups,scores` have to be built again.
+
 ## Eddies
 
 The eddy layer is computed with [py-eddy-tracker](https://github.com/AntSimi/py-eddy-tracker), the software behind the AVISO eddy atlas, with the same method and parameters as the AVISO META3.2exp NRT atlas ([handbook](https://www.aviso.altimetry.fr/fileadmin/documents/data/tools/hdbk_eddytrajectory_META3.2exp_NRT.pdf)): sea surface height high-passed at 700 km, contours every 0.2 cm, an amplitude of at least 0.4 cm, a shape error of at most 70%, a single extremum and 5 to 1000 pixels. Eddies centred less than 5 degrees from the equator are left out, because geostrophy, and so the speed radius, is undefined there; the census records this as `minimum_absolute_centre_latitude_degrees`. The model sea surface height stands in for the absolute dynamic topography of the atlas; the high-pass removes the large-scale offset between them. Each eddy has its centre, polarity (anticyclones are sea level highs), amplitude, effective radius, speed radius and effective contour.
@@ -49,12 +51,8 @@ The census files keep the amplitude and radii of py-eddy-tracker as computed on 
 
 After a change of the census, the census of a challenger whose viewer data is already built can be rewritten alone, without the maps, water columns and match-ups:
 
-```python
-from oceanbench.core.evaluate import open_challenger_dataset, resolve_evaluation_region
-from oceanbench.publish.viewer_data import rebuild_eddy_census
-
-dataset = open_challenger_dataset(open("glonet.py").read())
-rebuild_eddy_census("viewer-data", "glonet", dataset, resolve_evaluation_region("global"))
+``` bash
+oceanbench evaluate glonet.py --viewer-only --viewer-artifacts-dir viewer-data --viewer-parts eddies
 ```
 
 py-eddy-tracker is distributed under the GPL-3.0 licence and is not installed with OceanBench, not even with the `viewer` extra. Its last release does not install alongside the OceanBench dependencies, so for now it has to be installed by hand from a version adapted to them, whose location is still to be decided:

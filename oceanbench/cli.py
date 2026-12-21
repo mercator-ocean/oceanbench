@@ -67,6 +67,7 @@ def _evaluate_one(
     viewer_artifacts_directory: str | None,
     viewer_only: bool = False,
     scores_file: str | None = None,
+    viewer_parts: str | None = None,
 ) -> EvaluationResult:
     try:
         from oceanbench.core.evaluate import evaluate_challenger
@@ -80,6 +81,7 @@ def _evaluate_one(
             viewer_artifacts_directory=viewer_artifacts_directory,
             viewer_only=viewer_only,
             scores_file=scores_file,
+            viewer_parts=viewer_parts,
         )
         return EvaluationResult(challenger=challenger)
     except Exception as exception:
@@ -103,6 +105,7 @@ def _evaluate_all(
     viewer_artifacts_directory: str | None,
     viewer_only: bool = False,
     scores_file: str | None = None,
+    viewer_parts: str | None = None,
 ) -> list[EvaluationResult]:
     # Evaluations are heavy and can leave substantial state behind in a
     # worker process. Recycle the worker after each challenger to avoid
@@ -119,6 +122,7 @@ def _evaluate_all(
                 viewer_artifacts_directory,
                 viewer_only,
                 scores_file,
+                viewer_parts,
             ): challenger
             for challenger in challengers
         }
@@ -159,6 +163,8 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
 def _viewer_only_argument_error(args: argparse.Namespace, challengers: list[str]) -> str | None:
     if args.viewer_only and not (args.viewer_artifacts_dir or environ.get("OCEANBENCH_VIEWER_ARTIFACTS_DIR")):
         return "--viewer-only needs --viewer-artifacts-dir"
+    if args.viewer_parts and not (args.viewer_artifacts_dir or environ.get("OCEANBENCH_VIEWER_ARTIFACTS_DIR")):
+        return "--viewer-parts needs --viewer-artifacts-dir"
     if args.scores_file and not args.viewer_only:
         return "--scores-file is only used with --viewer-only"
     if args.scores_file and len(challengers) != 1:
@@ -209,7 +215,9 @@ def _run_evaluate(args: argparse.Namespace) -> int:
         runtime_configuration,
         region,
         args.viewer_artifacts_dir,
-        *((args.viewer_only, args.scores_file) if args.viewer_only else ()),
+        args.viewer_only,
+        args.scores_file,
+        args.viewer_parts,
     )
     if (
         runtime_configuration.has_local_stage()
@@ -274,6 +282,14 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         "--viewer-artifacts-dir",
         default=None,
         help="Local directory to also write the viewer data of each challenger to (needs the viewer extra)",
+    )
+    evaluate_parser.add_argument(
+        "--viewer-parts",
+        default=None,
+        help=(
+            "Comma-separated kinds of viewer files to build, among maps, columns, eddies, matchups and scores"
+            " (default: all). Needs --viewer-artifacts-dir"
+        ),
     )
     evaluate_parser.add_argument(
         "--viewer-only",

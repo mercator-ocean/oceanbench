@@ -86,8 +86,12 @@ def join_stores(store_paths: Sequence[Path], output_path: Path) -> None:
     for path in sorted(first_store_path.rglob("*")):
         relative_path = path.relative_to(first_store_path)
         if path.name == _ARRAY_METADATA:
-            _join_arrays([store_path / relative_path.parent for store_path in store_paths], output_path / relative_path.parent)
-        elif _is_metadata(path) and path.name != _CONSOLIDATED_METADATA and not (path.parent / _ARRAY_METADATA).exists():
+            _join_arrays(
+                [store_path / relative_path.parent for store_path in store_paths], output_path / relative_path.parent
+            )
+        elif (
+            _is_metadata(path) and path.name != _CONSOLIDATED_METADATA and not (path.parent / _ARRAY_METADATA).exists()
+        ):
             _link_or_copy(path, output_path / relative_path)
     zarr.consolidate_metadata(str(output_path))
 

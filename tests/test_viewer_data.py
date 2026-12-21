@@ -14,9 +14,10 @@ import oceanbench
 import oceanbench.core.evaluate as evaluate
 from oceanbench.core.classIV_matchups import Class4Matchups
 from oceanbench.core.lead_day_utils import lead_day_labels
-from oceanbench.core.regions import GLOBAL, IBI
+from oceanbench.core.regions import GLOBAL, IBI, region_to_dict
 from oceanbench.core.scores import CLASS4_METRIC_FUNCTION_NAME, METRIC_FUNCTION_NAMES, score_rows
-from oceanbench.publish import viewer_data
+from oceanbench.core.viewer_parts import VIEWER_PARTS
+from oceanbench.publish import viewer_build, viewer_data
 from oceanbench.publish.viewer_artifacts import ViewerArtifacts, class4_rmsd_rows_by_start
 from tests import synthetic_class4
 from tests.test_classiv_matchups import _class4_table, _matchups
@@ -149,7 +150,7 @@ def test_global_viewer_data_holds_the_maps_the_insights_and_the_indexes(tmp_path
     matchups = _frame([("sea_surface_height_above_geoid", "surface")], start_dates, [0, 1], 20)
     document_rows = score_rows("rmsd_of_variables_compared_to_glorys_reanalysis", _gridded_metric(dataset, GLOBAL))
 
-    viewer_data.build_viewer_data(str(tmp_path), "your_model", dataset, GLOBAL, matchups, document_rows)
+    viewer_build.build_viewer_data(str(tmp_path), "your_model", dataset, GLOBAL, matchups, document_rows)
 
     assert sorted(path.name for path in tmp_path.iterdir()) == [
         "datasets.json",
@@ -195,7 +196,7 @@ def test_a_native_challenger_reads_the_column_store_of_its_one_degree_twin(tmp_p
     matchups = _frame([("sea_surface_height_above_geoid", "surface")], start_dates, [0, 1], 20)
     document_rows = score_rows("rmsd_of_variables_compared_to_glorys_reanalysis", _gridded_metric(dataset, GLOBAL))
 
-    viewer_data.build_viewer_data(str(tmp_path), "glo12", dataset, GLOBAL, matchups, document_rows)
+    viewer_build.build_viewer_data(str(tmp_path), "glo12", dataset, GLOBAL, matchups, document_rows)
 
     assert not (tmp_path / "glo12.columns.zarr").exists()
     assert (tmp_path / "glo12.zarr").is_dir()
@@ -232,8 +233,7 @@ def test_indexes_merge_the_challenger_and_region_with_what_the_directory_holds(t
         tmp_path,
         "your_model",
         GLOBAL,
-        ViewerArtifacts(insights, True),
-        [_summary_row("your_model", "global") | {"lead_day": 2}],
+        ViewerArtifacts(insights, True, [_summary_row("your_model", "global") | {"lead_day": 2}]),
     )
 
     datasets = json.loads((tmp_path / "datasets.json").read_text())["datasets"]
@@ -264,7 +264,7 @@ def test_indexes_merge_the_challenger_and_region_with_what_the_directory_holds(t
 
 def _menu_after_building(directory, slugs: list[str]) -> list[str]:
     for slug in slugs:
-        viewer_data.update_viewer_indexes(directory, slug, GLOBAL, ViewerArtifacts({}, True), [])
+        viewer_data.update_viewer_indexes(directory, slug, GLOBAL, ViewerArtifacts({}, True))
     return [entry["slug"] for entry in json.loads((directory / "datasets.json").read_text())["datasets"]]
 
 
@@ -301,7 +301,7 @@ def test_indexes_label_a_new_dataset_with_its_name_and_resolution(tmp_path, slug
         levels = [{"level": level, "cell_size_deg": size} for level, size in enumerate(cell_sizes)]
         (tmp_path / f"{slug}.viewer-manifest.json").write_text(json.dumps({"levels": levels}))
 
-    viewer_data.update_viewer_indexes(tmp_path, slug, GLOBAL, ViewerArtifacts({}, True), [])
+    viewer_data.update_viewer_indexes(tmp_path, slug, GLOBAL, ViewerArtifacts({}, True))
 
     assert json.loads((tmp_path / "datasets.json").read_text())["datasets"][0]["label"] == label
 
@@ -320,16 +320,17 @@ def test_evaluate_builds_the_viewer_data_from_the_class4_matchups_of_the_scores(
     monkeypatch.setattr(
         evaluate.core_metrics, "class4_rmsd_and_matchups_compared_to_observations", class4_rmsd_and_matchups
     )
-    monkeypatch.setattr(viewer_data, "build_viewer_data", lambda *arguments: builds.append(arguments))
+    monkeypatch.setattr(viewer_build, "build_viewer_data", lambda *arguments: builds.append(arguments))
 
     oceanbench.evaluate_challenger("challenger.py", region="ibi", viewer_artifacts_directory=str(tmp_path / "viewer"))
 
     scores = json.loads((tmp_path / "challenger.ibi.scores.json").read_text())
     assert scores["rows"] == scores_without_viewer_data["rows"]
-    ((directory, challenger_name, _, region, built_matchups, document_rows, start_tables),) = builds
+    ((directory, challenger_name, _, region, built_matchups, document_rows, start_tables, parts),) = builds
     assert (directory, challenger_name, region.id) == (str(tmp_path / "viewer"), "challenger", "ibi")
     assert built_matchups is matchups
     assert document_rows == scores["rows"]
+    assert parts == VIEWER_PARTS
     assert len(evaluated_metrics) == 2 * len(METRIC_FUNCTION_NAMES)
     assert sorted(start_tables) == sorted(viewer_data.GRIDDED_METRIC_FUNCTION_NAMES)
     numpy.testing.assert_array_equal(
@@ -353,7 +354,7 @@ def test_evaluate_reads_the_viewer_data_directory_from_the_environment(
         ),
     )
     builds = []
-    monkeypatch.setattr(viewer_data, "build_viewer_data", lambda *arguments: builds.append(arguments))
+    monkeypatch.setattr(viewer_build, "build_viewer_data", lambda *arguments: builds.append(arguments))
 
     oceanbench.evaluate_challenger("challenger.py")
 
@@ -368,7 +369,7 @@ def test_the_evaluate_command_passes_the_viewer_data_directory(monkeypatch, argu
     monkeypatch.setattr(
         cli,
         "_evaluate_all",
-        lambda challengers, *other_arguments: calls.append(other_arguments[-1])
+        lambda challengers, *other_arguments: calls.append(other_arguments[-4])
         or [cli.EvaluationResult(challenger=challenger) for challenger in challengers],
     )
     args = cli._build_parser()[0].parse_args(["evaluate", "challenger.py", *arguments])
@@ -389,7 +390,7 @@ def _stub_viewer_build(monkeypatch) -> tuple[list, list, pandas.DataFrame]:
     monkeypatch.setattr(
         evaluate.core_metrics, "class4_rmsd_and_matchups_compared_to_observations", class4_rmsd_and_matchups
     )
-    monkeypatch.setattr(viewer_data, "build_viewer_data", lambda *arguments: builds.append(arguments))
+    monkeypatch.setattr(viewer_build, "build_viewer_data", lambda *arguments: builds.append(arguments))
     return class4_calls, builds, matchups
 
 
@@ -408,8 +409,9 @@ def test_viewer_only_takes_the_rows_of_the_scores_file_and_recomputes_only_the_c
 
     assert evaluated_metrics == []
     assert class4_calls == ["ibi"]
-    ((directory, challenger_name, _, region, built_matchups, document_rows, start_tables),) = builds
+    ((directory, challenger_name, _, region, built_matchups, document_rows, start_tables, parts),) = builds
     assert start_tables is None
+    assert parts == VIEWER_PARTS
     assert (directory, challenger_name, region.id) == (str(tmp_path / "viewer"), "challenger", "ibi")
     assert built_matchups is matchups
     assert document_rows == json.loads(scores_text)["rows"]
@@ -496,6 +498,7 @@ def test_viewer_only_needs_a_scores_file_and_a_viewer_directory(
         (["--viewer-only"], "--viewer-only needs --viewer-artifacts-dir"),
         (["--scores-file", "a.json", "--viewer-artifacts-dir", "viewer"], "only used with --viewer-only"),
         (["other.py", "--viewer-only", "--viewer-artifacts-dir", "v", "--scores-file", "a.json"], "exactly one"),
+        (["--viewer-parts", "maps"], "--viewer-parts needs --viewer-artifacts-dir"),
     ],
 )
 def test_the_evaluate_command_validates_the_viewer_only_options(monkeypatch, capsys, arguments, error) -> None:
@@ -516,38 +519,33 @@ def test_the_evaluate_command_passes_the_viewer_only_options(monkeypatch) -> Non
     monkeypatch.setattr(
         cli,
         "_evaluate_all",
-        lambda challengers, *other_arguments: calls.append(other_arguments[-3:])
+        lambda challengers, *other_arguments: calls.append(other_arguments[-4:])
         or [cli.EvaluationResult(challenger=challenger) for challenger in challengers],
     )
     args = cli._build_parser()[0].parse_args(
         ["evaluate", "challenger.py", "--viewer-only", "--viewer-artifacts-dir", "v", "--scores-file", "a.json"]
+        + ["--viewer-parts", "columns"]
     )
 
     assert cli._run_evaluate(args) == 0
-    assert calls == [("v", True, "a.json")]
+    assert calls == [("v", True, "a.json", "columns")]
 
 
-def test_rebuild_eddy_census_rewrites_only_the_eddy_entry_of_an_existing_build(tmp_path, monkeypatch) -> None:
+def test_an_eddies_only_build_rewrites_only_the_eddy_entry_of_an_existing_build(tmp_path, monkeypatch) -> None:
     insights = {
         "datasets": {"your_model": {"global": {"eddies": None, "class4_matchups": "./data/insights/m.parquet"}}},
-        "regions": {"global": None},
+        "regions": {"global": region_to_dict(GLOBAL)["bounds"]},
+        "scores_summary": "./data/scores-summary.json",
     }
     (tmp_path / "insights.json").write_text(json.dumps(insights), encoding="utf-8")
-    calls = []
+    monkeypatch.setattr(viewer_build, "write_region_eddy_census", lambda *arguments: "eddies.json")
 
-    def write_census(insights_directory, slug, dataset, region):
-        calls.append((insights_directory, slug, region.id))
-        return "eddies.json"
+    dataset = _sea_surface_height_dataset()
+    viewer_build.build_viewer_data(str(tmp_path), "your_model", dataset, GLOBAL, None, [], viewer_parts=("eddies",))
 
-    monkeypatch.setattr(viewer_data, "write_region_eddy_census", write_census)
-    viewer_data.rebuild_eddy_census(str(tmp_path), "your_model", None, GLOBAL)
-
-    assert calls == [(tmp_path / "insights" / "your_model" / "global", "your_model", "global")]
-    rewritten = json.loads((tmp_path / "insights.json").read_text(encoding="utf-8"))
     insights["datasets"]["your_model"]["global"]["eddies"] = "./data/insights/your_model/global/eddies.json"
-    assert rewritten == insights
-    with pytest.raises(ValueError, match="No viewer data of other"):
-        viewer_data.rebuild_eddy_census(str(tmp_path), "other", None, GLOBAL)
+    assert json.loads((tmp_path / "insights.json").read_text(encoding="utf-8")) == insights
+    assert sorted(path.name for path in tmp_path.iterdir()) == ["insights", "insights.json"]
 
 
 def test_the_scores_of_a_bucket_are_read_with_only_the_boto3_endpoint(monkeypatch) -> None:
@@ -565,7 +563,7 @@ def test_the_scores_of_a_bucket_are_read_with_only_the_boto3_endpoint(monkeypatc
     monkeypatch.setenv("BOTO3_ENDPOINT_URL", "https://s3.example.org")
     monkeypatch.setattr(boto3, "client", _client)
     with pytest.raises(ValueError, match="No scores file"):
-        evaluate._read_scores_document("challenger", GLOBAL, "bucket", "prefix", None)
+        evaluate.read_scores_document("challenger", GLOBAL, "bucket", "prefix", None)
     assert clients == ["https://s3.example.org"]
 
 
@@ -590,7 +588,7 @@ def test_a_reference_challenger_has_no_summary_rows_against_itself(
         "rmsd_of_variables_compared_to_glorys_reanalysis", _gridded_metric(dataset, GLOBAL)
     ) + score_rows("rmsd_of_variables_compared_to_glo12_analysis", _gridded_metric(dataset, GLOBAL))
 
-    viewer_data.build_viewer_data(str(tmp_path), "a_reference", dataset, GLOBAL, None, document_rows)
+    viewer_build.build_viewer_data(str(tmp_path), "a_reference", dataset, GLOBAL, None, document_rows)
 
     summary = json.loads((tmp_path / "scores-summary.json").read_text())
     assert {row["reference"] for row in summary} == {kept}

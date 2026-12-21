@@ -145,16 +145,15 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
     monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: (None, None))
     challenger_namespace: dict = {}
     exec(CHALLENGER_CODE, challenger_namespace)
-    metric_functions_taking_a_name = [
+    other_functions = [
+        core_metrics.class4_variable_names,
         core_metrics.gridded_metric_with_start_scores,
         core_metrics.lagrangian_metric_with_start_deviations,
     ]
     metric_functions = [
         function
         for name, function in inspect.getmembers(core_metrics, inspect.isfunction)
-        if function.__module__ == core_metrics.__name__
-        and not name.startswith("_")
-        and function not in metric_functions_taking_a_name
+        if function.__module__ == core_metrics.__name__ and not name.startswith("_") and function not in other_functions
     ]
     for metric_function in metric_functions:
         metric_function(challenger_namespace["challenger_dataset"])
@@ -167,7 +166,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
             metric_function_name, challenger_namespace["challenger_dataset"], "global", None
         )
 
-    assert len(metric_functions) + len(GRIDDED_METRIC_FUNCTION_NAMES) + len(LAGRANGIAN_METRIC_FUNCTION_NAMES) == 19
+    assert len(metric_functions) + len(GRIDDED_METRIC_FUNCTION_NAMES) + len(LAGRANGIAN_METRIC_FUNCTION_NAMES) == 20
     assert metric_assets == staged_assets
 
 
