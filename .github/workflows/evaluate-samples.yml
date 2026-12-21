@@ -36,7 +36,7 @@ jobs:
         env:
           # glonet stays on the raw xarray open, unstaged, so the path an
           # external challenger takes keeps end to end coverage.
-          ALL_SAMPLES: '[{"sample": "glonet", "stage": ""}, {"sample": "hclimrep", "stage": ""}, {"sample": "glo36v1", "stage": "challenger"}, {"sample": "glo12", "stage": "challenger"}, {"sample": "glonet_1_degree", "stage": "challenger"}, {"sample": "langya", "stage": "challenger"}, {"sample": "wenhai", "stage": "challenger"}, {"sample": "xihe", "stage": "challenger"}]'
+          ALL_SAMPLES: '[{"sample": "glonet", "stage": ""}, {"sample": "hclimrep", "stage": ""}, {"sample": "glo36v1", "stage": "challenger"}, {"sample": "glo12", "stage": "challenger"}, {"sample": "glonet_1_degree", "stage": "challenger"}, {"sample": "langya", "stage": "challenger"}, {"sample": "wenhai", "stage": "challenger"}, {"sample": "xihe", "stage": "challenger"}, {"sample": "reanalysis", "stage": ""}]'
           SELECTED_SAMPLES: ${{ github.event.inputs.samples }}
         run: |
           selected=$(jq -c --arg selected "$SELECTED_SAMPLES" '
@@ -99,7 +99,7 @@ jobs:
         with:
           name: generated-scores-${{ matrix.sample }}
           path: |
-            ${{ matrix.sample }}_sample.*.scores.json
+            ${{ matrix.sample }}_sample.*scores.json
   evaluate-extras:
     name: evaluate ibi region and doctests
     # A dispatch that narrows the samples is debugging one of them, so the

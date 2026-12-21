@@ -10,7 +10,15 @@ SCORES_RELATIVE_TOLERANCE = 1e-6
 # decimal is 1e-6 whatever the magnitude.
 SCORES_ABSOLUTE_TOLERANCE = 1e-6
 
-COMPARED_HEADER_FIELDS = ["challenger", "region", "lead_days_count"]
+COMPARED_HEADER_FIELDS = [
+    "challenger",
+    "region",
+    "lead_days_count",
+    "first_day",
+    "last_day",
+    "days_count",
+    "assimilated_observations",
+]
 ROW_KEY_FIELDS = ["metric", "reference", "variable", "depth", "lead_day"]
 TOLERATED_ROW_FIELDS = {"value", "missing_fraction"}
 
@@ -23,7 +31,7 @@ def _numbers_are_within_tolerance(first_number: float | None, second_number: flo
 
 
 def _rows_by_key(scores: dict) -> dict[tuple, dict]:
-    return {tuple(row[field] for field in ROW_KEY_FIELDS): row for row in scores["rows"]}
+    return {tuple(row.get(field) for field in ROW_KEY_FIELDS): row for row in scores["rows"]}
 
 
 def _row_field_matches(field: str, first_row: dict, second_row: dict) -> bool:

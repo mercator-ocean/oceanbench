@@ -4,6 +4,7 @@
 
 import json
 import sys
+from pathlib import Path
 
 import jsonschema
 import numpy
@@ -16,9 +17,12 @@ from oceanbench.core import evaluate
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.reanalysis_scores import reanalysis_scores_document
 from oceanbench.core.regions import resolve_region
+from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.start_date_selection import StartDateSelection, start_date_selection
 from tests import synthetic_class4, synthetic_sharding
 from tests.score_tables import class4_table
+
+SAMPLE_SCORES_FILE = Path(__file__).parents[1] / "assets" / "reanalysis_sample.global.reanalysis-scores.json"
 
 _REANALYSIS_CODE = """
 from tests.test_reanalysis_scores import daily_dataset
@@ -121,3 +125,9 @@ def test_evaluate_scores_only_the_selected_days(synthetic_observations, monkeypa
 def test_shards_and_staging_refuse_a_reanalysis(synthetic_observations):
     with pytest.raises(ValueError, match="only evaluated with"):
         evaluate.open_challenger_dataset(_REANALYSIS_CODE)
+
+
+def test_the_sample_scores_match_the_schema():
+    document = json.loads(SAMPLE_SCORES_FILE.read_text(encoding="utf-8"))
+    validate_against_schema(document, "reanalysis-scores-v1")
+    assert document["days_count"] == 7

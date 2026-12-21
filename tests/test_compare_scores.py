@@ -67,3 +67,17 @@ def test_reports_missing_rows_and_header_changes() -> None:
 
     assert differences[0].startswith("lead_days_count:")
     assert differences[1] == f"missing row {tuple(removed_row[field] for field in compare_scores.ROW_KEY_FIELDS)}"
+
+
+def test_compares_reanalysis_scores_without_lead_days() -> None:
+    reference = json.loads(
+        (PROJECT_ROOT / "assets" / "reanalysis_sample.global.reanalysis-scores.json").read_text("utf-8")
+    )
+    scores = copy.deepcopy(reference)
+    scores["days_count"] = 14
+    scores["rows"][0]["value"] += 1e-4
+
+    differences = compare_scores.scores_differences(reference, scores)
+
+    assert compare_scores.scores_differences(reference, copy.deepcopy(reference)) == []
+    assert len(differences) == 2 and differences[0].startswith("days_count:")

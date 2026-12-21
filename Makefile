@@ -72,8 +72,8 @@ evaluate-ibi-region:
 compare-sample: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
 compare-sample:
 	${ACTIVATE_ENVIRONMENT}
-	name=$$(basename $(SAMPLE) .py); \
-	python tests/compare_scores.py assets/$$name.global.scores.json $$name.global.scores.json
+	reference=$$(ls assets/$$(basename $(SAMPLE) .py).global.*scores.json); \
+	python tests/compare_scores.py $$reference $$(basename $$reference)
 
 compare-ibi: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
 compare-ibi:

@@ -1,0 +1,173 @@
+{
+  "schema_version": 1,
+  "oceanbench_version": "0.7.0",
+  "challenger": "reanalysis_sample",
+  "region": {
+    "id": "global",
+    "display_name": "Global",
+    "official": true,
+    "bounds": null
+  },
+  "resolution": "quarter_degree",
+  "first_day": "2024-01-03",
+  "last_day": "2024-01-09",
+  "days_count": 7,
+  "assimilated_observations": {
+    "profiles": true,
+    "sea_level": true,
+    "drifter_currents": false
+  },
+  "challenger_code": "# Open one week of the GLORYS12 reanalysis at 1/4 degree with xarray.\n# A reanalysis has one field per day on a \"time\" dimension, and no lead days.\n# For your own files: xarray.open_mfdataset(\"my_reanalysis/*.nc\", chunks={\"time\": 1})\nimport xarray\n\nchallenger_dataset: xarray.Dataset = (\n    xarray.open_dataset(\n        \"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/glorys14_refull_2024/20240103.zarr\",\n        engine=\"zarr\",\n        chunks={},\n    )\n    .sel(time=slice(\"2024-01-03\", \"2024-01-09\"))\n    .assign_attrs(\n        # Which observations the product assimilated. Leave out the ones you do not know.\n        assimilated_observations={\n            \"profiles\": True,\n            \"sea_level\": True,\n            \"drifter_currents\": False,\n        }\n    )\n)\nchallenger_dataset\n",
+  "created_at": "2026-12-21T20:47:27+00:00",
+  "timings": {
+    "open_challenger_dataset": 0.539988037198782,
+    "rmsd_of_variables_compared_to_observations": 49.849429324269295,
+    "total": 50.398833555635065
+  },
+  "rows": [
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "temperature",
+      "standard_name": "sea_water_potential_temperature",
+      "depth": "surface",
+      "unit": "\u00b0C",
+      "value": 0.7569643212555652,
+      "observations": 20628,
+      "missing": 0,
+      "assimilated": null
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "temperature",
+      "standard_name": "sea_water_potential_temperature",
+      "depth": "0-5m",
+      "unit": "\u00b0C",
+      "value": 0.5217395193628291,
+      "observations": 25969,
+      "missing": 0,
+      "assimilated": true
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "temperature",
+      "standard_name": "sea_water_potential_temperature",
+      "depth": "5-100m",
+      "unit": "\u00b0C",
+      "value": 0.8776010689981376,
+      "observations": 381811,
+      "missing": 0,
+      "assimilated": true
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "temperature",
+      "standard_name": "sea_water_potential_temperature",
+      "depth": "100-300m",
+      "unit": "\u00b0C",
+      "value": 0.8620616373791006,
+      "observations": 362514,
+      "missing": 0,
+      "assimilated": true
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "temperature",
+      "standard_name": "sea_water_potential_temperature",
+      "depth": "300-600m",
+      "unit": "\u00b0C",
+      "value": 0.4471904277812445,
+      "observations": 357062,
+      "missing": 0,
+      "assimilated": true
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "salinity",
+      "standard_name": "sea_water_salinity",
+      "depth": "0-5m",
+      "unit": "PSU",
+      "value": 0.17652745686566487,
+      "observations": 22263,
+      "missing": 0,
+      "assimilated": true
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "salinity",
+      "standard_name": "sea_water_salinity",
+      "depth": "5-100m",
+      "unit": "PSU",
+      "value": 0.20286326857670064,
+      "observations": 296052,
+      "missing": 0,
+      "assimilated": true
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "salinity",
+      "standard_name": "sea_water_salinity",
+      "depth": "100-300m",
+      "unit": "PSU",
+      "value": 0.11362617935694933,
+      "observations": 283588,
+      "missing": 0,
+      "assimilated": true
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "salinity",
+      "standard_name": "sea_water_salinity",
+      "depth": "300-600m",
+      "unit": "PSU",
+      "value": 0.06573230585897367,
+      "observations": 296773,
+      "missing": 0,
+      "assimilated": true
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "sea level anomaly",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "value": 0.07171602238923053,
+      "observations": 2092782,
+      "missing": 0,
+      "assimilated": true
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "zonal current",
+      "standard_name": "eastward_sea_water_velocity",
+      "depth": "15m",
+      "unit": "m/s",
+      "value": 0.11349261155032696,
+      "observations": 158027,
+      "missing": 0,
+      "assimilated": false
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "meridional current",
+      "standard_name": "northward_sea_water_velocity",
+      "depth": "15m",
+      "unit": "m/s",
+      "value": 0.11740864932062046,
+      "observations": 158027,
+      "missing": 0,
+      "assimilated": false
+    }
+  ]
+}
