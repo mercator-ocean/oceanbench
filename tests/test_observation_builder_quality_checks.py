@@ -244,7 +244,7 @@ def test_sea_ice_lookup_is_skipped_for_a_day_after_the_end_of_the_product(monkey
     assert counts["sea_ice_unavailable"] == 1
 
 
-def _profile(platform: str, time: str, depths, salinity, clim_salinity, temperature=None, latitude=46.82):
+def _profile(platform: str, time: str, depths, salinity, temperature=None, latitude=46.82):
     return [
         {
             "obs_type": PROFILE,
@@ -252,16 +252,15 @@ def _profile(platform: str, time: str, depths, salinity, clim_salinity, temperat
             "time": time,
             "depth": depth,
             "salinity": value,
-            "clim_salinity": clim,
             "temperature": 12.0 if temperature is None else temperature,
             "latitude": latitude,
         }
-        for depth, value, clim in zip(depths, salinity, clim_salinity)
+        for depth, value in zip(depths, salinity)
     ]
 
 
 def test_profile_temperature_far_from_climatology_is_not_checked():
-    rows = _profile("profile", f"{DAY}T12:00", [1.0, 2.0], [35.0, 35.0], [35.0, 35.0], temperature=24.0)
+    rows = _profile("profile", f"{DAY}T12:00", [1.0, 2.0], [35.0, 35.0], temperature=24.0)
     for row in rows:
         row["clim_temperature"] = 12.0
     checked, counts = _check(rows)
@@ -304,7 +303,7 @@ def test_reject_list_blanks_the_listed_salinity_and_keeps_the_temperature():
             "reason": ["salinity 25.00 at every level"],
         }
     )
-    rows = _profile("6902866", "2024-02-03T12:06", [1.5, 2.5], [25.0, 25.0], [35.34, 35.34])
+    rows = _profile("6902866", "2024-02-03T12:06", [1.5, 2.5], [25.0, 25.0])
     checked, counts = _check(rows, reject_list, date=datetime.date(2024, 2, 3))
     assert checked[builder.VAR_SAL].isna().all()
     assert checked[builder.VAR_TEMP].tolist() == [12.0, 12.0]

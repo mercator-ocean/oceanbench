@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** Class IV temperature changes for every challenger, mostly at the surface and at 300-600 m, and Class IV salinity changes in the top 5 m. All other scores are comparable with 0.7.0: a full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth).
+**Scores:** Class IV temperature changes for every challenger, mostly in the top 5 m and at 300-600 m, and Class IV salinity changes in the top 5 m. All other scores are comparable with 0.7.0: a full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth).
 
 ### Changed
 
