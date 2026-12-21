@@ -12,12 +12,11 @@ on:
         default: glonet
         type: string
       scope:
-        description: 'Full year, or quick test on the first 4 start dates.'
+        description: 'Quick test on the first 4 start dates, nothing is published.'
         required: true
-        default: full year
+        default: quick test
         type: choice
         options:
-          - full year
           - quick test
       region:
         description: 'Region the challengers are scored on.'
@@ -43,11 +42,21 @@ on:
         required: false
         default: ''
         type: string
-      main_scores:
-        description: "Also show main's scores for the models this branch does not score."
+      shards:
+        description: 'Number of shards for each challenger.'
         required: false
-        default: false
-        type: boolean
+        default: '1'
+        type: string
+      viewer_parts:
+        description: 'Viewer files to build: all, or some of maps,columns,eddies,matchups,scores.'
+        required: false
+        default: ''
+        type: string
+      class4_only_from:
+        description: 'Output prefix of an earlier launch whose Class IV results are updated.'
+        required: false
+        default: ''
+        type: string
 permissions:
   actions: read
   contents: read
@@ -103,7 +112,10 @@ jobs:
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
           REGION: ${{ inputs.region }}
-          MAIN_SCORES: ${{ inputs.main_scores }}
+          SHARDS: ${{ inputs.shards }}
+          VIEWER_PARTS: ${{ inputs.viewer_parts }}
+          CLASS4_ONLY_FROM: ${{ inputs.class4_only_from }}
+          MIXED_LAYER_DEPTH_STORE: ''
           OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
           BRANCH: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
@@ -180,6 +192,6 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
           AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
           AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
-          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || format('dev/benchmark/viewer-next/button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
         run: make delete-cancelled-edito-evaluation
         shell: micromamba-shell {0}

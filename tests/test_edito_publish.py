@@ -173,8 +173,8 @@ def test_the_reports_prefix_follows_the_site_name_and_skips_main_and_reserved_fo
     digest = publish._site_name("x" * 60)[-6:]
     assert publish.reports_prefix("x" * 60) == f"dev/benchmark/{'x' * 22}-{digest}/evaluation-reports"
     assert publish.site_url("main") == "https://oceanbench.lab.dive.edito.eu"
-    assert publish._RESERVED_FOLDERS == ("edito-button", "edito-waiting", "rebuild-preview")
-    for branch in ("main", "edito-button", "Edito_Waiting", "rebuild_preview", "---"):
+    assert publish._RESERVED_FOLDERS == ("viewer-next/button", "viewer-next/waiting", "rebuild-preview")
+    for branch in ("main", "rebuild_preview", "---"):
         assert publish.reports_prefix(branch) == ""
     assert publish.reports_prefix("AI-200") == "dev/benchmark/ai-200/evaluation-reports"
 

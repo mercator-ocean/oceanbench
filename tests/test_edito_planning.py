@@ -37,13 +37,14 @@ def test_start_dates_are_those_of_the_challengers():
     ]
 
 
-def test_the_form_has_six_fields_and_takes_any_challenger_file_of_the_branch():
+def test_the_form_takes_any_challenger_file_of_the_branch_and_the_viewer_options():
     workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text())
     inputs = workflow[True]["workflow_dispatch"]["inputs"]
-    assert list(inputs) == ["challenger", "scope", "region", "action", "run", "main_scores"]
+    options = ["shards", "viewer_parts", "class4_only_from"]
+    assert list(inputs) == ["challenger", "scope", "region", "action", "run", *options]
     assert inputs["challenger"]["type"] == "string" and inputs["challenger"]["default"] == "glonet"
     assert inputs["run"]["default"] == ""
-    assert inputs["main_scores"]["type"] == "boolean" and inputs["main_scores"]["default"] is False
+    assert inputs["scope"]["options"] == ["quick test"]
 
 
 def test_several_challengers_are_taken_separated_by_commas():
