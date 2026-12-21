@@ -210,7 +210,7 @@ def test_a_launch_writes_under_its_branch_and_run():
 
 
 def test_the_runtime_guard_counts_setup_and_merge():
-    with pytest.raises(SystemExit):
+    with pytest.raises(SystemExit, match="max_runtime_hours=2.6:"):
         plan_of(challengers="glonet", shards="1", max_runtime_hours="2.6")
     (entry,) = plan_of(challengers="glonet", shards="1", max_runtime_hours="2.7")
     assert len(entry["jobs"]) == 1

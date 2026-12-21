@@ -842,7 +842,7 @@ def test_the_deadline_is_separate_from_the_job_time_limit():
     assert watch._run_deadline(s3, "dev/benchmark/test") == first + 49 * 3600
     assert watch._run_deadline(s3, "dev/benchmark/test", "1") == first + 2 * 3600
     assert watch._run_deadline(s3, "dev/benchmark/test", "60") == first + 61 * 3600
-    assert "larger deadline_hours" in report._WATCH_ENDINGS["deadline"]
+    assert "larger `DEADLINE_HOURS`" in report._WATCH_ENDINGS["deadline"]
 
 
 def test_the_merge_is_not_relaunched_once_it_has_merged_since_the_listing(monkeypatch):

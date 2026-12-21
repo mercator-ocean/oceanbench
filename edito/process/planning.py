@@ -198,10 +198,11 @@ def _checked_shard_sizes(arguments: argparse.Namespace, challenger: str, start_c
         sys.exit(f"shards is auto or a positive number, not {arguments.shards!r}")
     sizes = shard_sizes(start_count, int(text) if text not in ("", "auto") else auto_count)
     hours = max(sizes) * _minutes_per_start(challenger) / 60 + _SHARD_OVERHEAD_HOURS
-    if hours > float(arguments.max_runtime_hours or DEFAULT_JOB_HOURS):
+    max_runtime_hours = float(arguments.max_runtime_hours or DEFAULT_JOB_HOURS)
+    if hours > max_runtime_hours:
         sys.exit(
             f"{challenger} in {len(sizes)} shard(s) needs about {hours:.0f} h per job, over"
-            f" max_runtime_hours={arguments.max_runtime_hours}: choose more shards (auto gives {auto_count})"
+            f" max_runtime_hours={max_runtime_hours:g}: choose more shards (auto gives {auto_count})"
         )
     return sizes
 

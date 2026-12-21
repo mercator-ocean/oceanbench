@@ -363,8 +363,9 @@ _WATCH_ENDINGS = {
     "ended": "The run has ended, but not every challenger merged: see the table. Action `resume` relaunches"
     " the jobs the watch gave up or that failed, then watches the run to its end.",
     "empty": "No run under this output prefix (no `_services.json`): check the output prefix, or the launch log.",
-    "deadline": "The run is past its deadline (first launch plus deadline_hours, 48 h by default, plus 1 h) with jobs"
-    " unfinished: see the table. To go on, run action `watch` on this output prefix with a larger deadline_hours.",
+    "deadline": "The run is past its deadline (first launch plus `DEADLINE_HOURS`, 48 h by default, plus 1 h) with jobs"
+    " unfinished: see the table. To go on, run `make watch-edito-evaluation` on this output prefix with a larger"
+    " `DEADLINE_HOURS`.",
     "handover": "This part of the watch reached its time: the next part goes on.",
     "time": "The last part of the watch reached its time with jobs unfinished: run action `watch` on this output"
     " prefix to go on.",
