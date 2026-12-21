@@ -7,13 +7,15 @@ The kinds of files of the viewer data, each of which can be left out of a build.
 
 ``maps`` are the zoomable maps, ``columns`` the water columns, ``eddies`` the eddy census, ``matchups`` the table
 of every Class IV match-up and the files computed from it, and ``scores`` the scores of each start date.
-``oceanbench.publish.viewer_build`` has one step for each. The viewer computes the spectra from the maps.
+``observations`` and ``errors`` are the match-ups in two parts: the observations, the same for every challenger, and
+the errors of this one. ``oceanbench.publish.viewer_build`` has one step for each. The viewer computes the spectra
+from the maps.
 """
 
-VIEWER_PARTS = ("maps", "columns", "eddies", "matchups", "scores")
+VIEWER_PARTS = ("maps", "columns", "eddies", "matchups", "observations", "errors", "scores")
 
 # The files that depend on the observations.
-CLASS4_VIEWER_PARTS = ("matchups", "scores")
+CLASS4_VIEWER_PARTS = ("matchups", "observations", "errors", "scores")
 
 
 def parse_viewer_parts(text: str | None) -> tuple[str, ...]:

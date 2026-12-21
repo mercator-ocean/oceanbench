@@ -36,7 +36,7 @@ from oceanbench.core.dataset_source import get_challenger_description, get_chall
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.regions import GLOBAL_REGION_NAME, RegionSpec
 from oceanbench.core.viewer_parts import VIEWER_PARTS
-from oceanbench.publish import viewer_data
+from oceanbench.publish import viewer_data, viewer_matchups
 from oceanbench.publish.column_store import COLUMN_STORE_SUFFIX, build_column_store, column_store_slug
 from oceanbench.publish.viewer_artifacts import (
     PYRAMID_SUFFIX,
@@ -184,6 +184,57 @@ def _merge_matchups(inputs: ViewerInputs, shard_directories: list[Path], directo
     return _write_matchups(replace(inputs, matchups=matchups), directory)
 
 
+def _lead_days_count(inputs: ViewerInputs) -> int:
+    return inputs.challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
+
+
+def _write_observations(inputs: ViewerInputs, directory: Path) -> ViewerArtifacts:
+    if inputs.matchups is not None and len(inputs.matchups) > 0:
+        viewer_matchups.write_observations(
+            class4_matchups(inputs.matchups),
+            viewer_matchups.observations_directory(directory, inputs.region.id),
+            inputs.region.id,
+            _lead_days_count(inputs),
+        )
+    return ViewerArtifacts()
+
+
+def _merge_observations(inputs: ViewerInputs, shard_directories: list[Path], directory: Path) -> ViewerArtifacts:
+    viewer_matchups.merge_shards(
+        [viewer_matchups.observations_directory(shard, inputs.region.id) for shard in shard_directories],
+        viewer_matchups.observations_directory(directory, inputs.region.id),
+        inputs.region.id,
+        _lead_days_count(inputs),
+    )
+    return ViewerArtifacts()
+
+
+def _write_errors(inputs: ViewerInputs, directory: Path) -> ViewerArtifacts:
+    if inputs.matchups is not None and len(inputs.matchups) > 0:
+        viewer_matchups.write_errors(
+            class4_matchups(inputs.matchups),
+            viewer_matchups.errors_directory(directory, inputs.region.id, inputs.challenger_name),
+            inputs.region.id,
+            _lead_days_count(inputs),
+            dataset=inputs.challenger_name,
+        )
+    return ViewerArtifacts()
+
+
+def _merge_errors(inputs: ViewerInputs, shard_directories: list[Path], directory: Path) -> ViewerArtifacts:
+    viewer_matchups.merge_shards(
+        [
+            viewer_matchups.errors_directory(shard, inputs.region.id, inputs.challenger_name)
+            for shard in shard_directories
+        ],
+        viewer_matchups.errors_directory(directory, inputs.region.id, inputs.challenger_name),
+        inputs.region.id,
+        _lead_days_count(inputs),
+        dataset=inputs.challenger_name,
+    )
+    return ViewerArtifacts()
+
+
 def _write_scores(inputs: ViewerInputs, directory: Path) -> ViewerArtifacts:
     return _write_scores_of(inputs, directory, inputs.class4_rows_by_start, inputs.class4_bias_by_start)
 
@@ -226,6 +277,8 @@ VIEWER_STEPS = {
     "maps": ViewerStep(_write_maps, _write_maps, _merge_maps),
     "eddies": ViewerStep(_write_eddies, _write_eddies, _merge_eddies),
     "matchups": ViewerStep(_write_matchups, _write_shard_matchups, _merge_matchups),
+    "observations": ViewerStep(_write_observations, _write_observations, _merge_observations),
+    "errors": ViewerStep(_write_errors, _write_errors, _merge_errors),
     "scores": ViewerStep(_write_scores, _write_shard_scores, _merge_scores),
 }
 

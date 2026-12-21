@@ -48,7 +48,7 @@ on:
         default: '1'
         type: string
       viewer_parts:
-        description: 'Viewer files to build: all, or some of maps,columns,eddies,matchups,scores.'
+        description: 'Viewer files to build: all, or some of maps,columns,eddies,matchups,observations,errors,scores.'
         required: false
         default: ''
         type: string

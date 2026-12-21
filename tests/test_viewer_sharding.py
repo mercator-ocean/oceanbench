@@ -14,7 +14,7 @@ from oceanbench.core import evaluate, sharding
 from oceanbench.core.classIV_matchups import Class4Matchups, read_matchups_by_start, write_matchups_by_start
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.start_date_selection import start_date_selection
-from oceanbench.core.viewer_parts import VIEWER_PARTS, parse_viewer_parts
+from oceanbench.core.viewer_parts import CLASS4_VIEWER_PARTS, VIEWER_PARTS, parse_viewer_parts
 from oceanbench.publish import viewer_artifacts
 from oceanbench.publish.viewer_build import VIEWER_STEPS
 from oceanbench.publish.viewer_data import files_updated_by_class4
@@ -124,7 +124,7 @@ def test_class4_only_shards_update_the_scores_and_the_viewer_data_to_those_of_a_
         (updated_files / file).parent.mkdir(parents=True, exist_ok=True)
         shutil.copy(viewer_directory / file, updated_files / file)
     updated_rows = _merge(
-        _write_shards(tmp_path / "class4-shards", ("matchups", "scores"), class4_only=True),
+        _write_shards(tmp_path / "class4-shards", CLASS4_VIEWER_PARTS, class4_only=True),
         tmp_path / "updated",
         viewer_directory=updated_files,
         earlier_scores_file=scores_file,

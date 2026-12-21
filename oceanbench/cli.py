@@ -19,6 +19,7 @@ from oceanbench.core.runtime_configuration import (
     runtime_configuration_from_environment,
 )
 from oceanbench.core.version import __version__
+from oceanbench.core.viewer_parts import VIEWER_PARTS
 
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/mercator-ocean/oceanbench"
 GITHUB_API_BASE = "https://api.github.com/repos/mercator-ocean/oceanbench/contents"
@@ -287,7 +288,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         "--viewer-parts",
         default=None,
         help=(
-            "Comma-separated kinds of viewer files to build, among maps, columns, eddies, matchups and scores"
+            f"Comma-separated kinds of viewer files to build, among {', '.join(VIEWER_PARTS)}"
             " (default: all). Needs --viewer-artifacts-dir"
         ),
     )

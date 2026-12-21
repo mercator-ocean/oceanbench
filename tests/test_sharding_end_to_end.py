@@ -15,6 +15,7 @@ from oceanbench.core.regions import resolve_region
 from oceanbench.core.scores import score_rows
 from oceanbench.core.start_date_selection import StartDateSelection, start_date_selection
 from oceanbench.core import lagrangian_trajectory
+from oceanbench.publish import viewer_matchups
 from tests import synthetic_class4, synthetic_sharding
 
 _METRIC_FUNCTION_NAMES = [
@@ -39,6 +40,7 @@ def synthetic_references(monkeypatch, tmp_path):
     monkeypatch.setattr(sharding, "METRIC_FUNCTION_NAMES", _METRIC_FUNCTION_NAMES)
     monkeypatch.setattr(core_metrics, "glorys_reanalysis_dataset", synthetic_sharding.reference_dataset)
     monkeypatch.setattr(core_metrics, "observations_by_start", synthetic_sharding.observations_by_start)
+    monkeypatch.setattr(viewer_matchups, "observation_platforms", synthetic_sharding.observation_platforms)
     monkeypatch.setattr(core_metrics, "_CLASS4_VARIABLES", synthetic_class4.VARIABLES)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_sharding.ocean_mask)
 

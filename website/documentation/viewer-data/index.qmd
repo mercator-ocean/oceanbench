@@ -37,7 +37,7 @@ oceanbench evaluate glonet.py --viewer-only --viewer-artifacts-dir viewer-data
 
 `--viewer-only` reads the score rows from the `glonet.global.scores.json` of the previous evaluation (in the current directory, in `--output-bucket`/`--output-prefix` when a bucket is given, or at `--scores-file`), checks that its challenger, region and OceanBench version match, recomputes only the Class IV match-ups and skips the other metrics. It writes no scores file.
 
-`--viewer-parts` builds only some kinds of files, among `maps`, `columns`, `eddies`, `matchups` and `scores`. The other files of the directory stay as they are. After a change of the observations, only `matchups,scores` have to be built again.
+`--viewer-parts` builds only some kinds of files, among `maps`, `columns`, `eddies`, `matchups`, `observations`, `errors` and `scores`. The other files of the directory stay as they are. After a change of the observations, only `matchups,observations,errors,scores` have to be built again.
 
 ## Eddies
 
@@ -81,6 +81,9 @@ The directory mirrors the viewer data prefix and can hold several challengers an
 
 `insights/<challenger>/<region>/`
 :   `class4-matchups.parquet` (every Class IV match-up), `eddies.json` and one `eddies-start-<date>-lead-<N>.json` per start date and lead day (the detected mesoscale eddies, see [Eddies](#eddies)), `rmsd-by-depth.json` (Class IV RMSD per depth bin, for variables observed at several depths), `year-error-geography.json` and `year-rmsd-by-start.json` (the yearly error map and the RMSD of every start date, official regions only).
+
+`matchups/<region>/observations/<date>/<variable>.parquet`, `matchups/<region>/errors/<challenger>/<date>/<variable>.parquet`
+:   The Class IV match-ups with the observations stored once: latitude, longitude, depth, time, value, platform and instrument in the first file, and forecast minus observation in the second. Row N of both files is the same observation. A row group is one lead day and one depth bin. Numbers are whole numbers of a fixed step, given in the `oceanbench` entry of the file metadata with the list of row groups. Each row group has a checksum of its observations: use two files together only where the checksums are equal. An `index.json` in each folder lists the start dates.
 
 SLA is model SSH minus the GLO12 MDT plus a constant datum offset; because a model's global-mean SSH level is arbitrary and differs between systems (GLORYS sits about 5 cm above GLO12 in 2024), challengers use the leaderboard's GLO12-tuned constant (-0.1148 m), while the GLORYS reference and the GLORYS-based climatology use a GLORYS-specific constant derived from the 2024 global-mean SSH difference between the two systems, so a uniform SLA bias of a few centimetres indicates datum, not skill, and the climatology's bias of about -6 cm is sea-level rise since its 1993-2019 base period. `year-rmsd-by-start.json` also gives, per start date and lead day, `rmsd_centred`: the RMSD with that start and lead's pooled bias removed, sqrt(MSE - bias²), which for SLA discards the datum offset.
 

@@ -33,6 +33,10 @@ _OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY = 1
 OBSERVATIONS_STAGE_VERSION = "v6"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
 EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v3.0.0"
+OBSERVATIONS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v3"
+OBSERVED_PLACE_KEYS = [Dimension.TIME.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
+_ARGO_PROFILE_TYPE = 1
+_OBSERVATION_TYPE_NAMES = {_ARGO_PROFILE_TYPE: "argo_profile", 2: "drifter_sst", 3: "drifter_current", 4: "sla"}
 
 
 class ObservationDataUnavailableError(ValueError):
@@ -102,7 +106,35 @@ def load_mean_dynamic_topography(resolution: str) -> Dataset:
 
 def observation_path(day_datetime: numpy.datetime64) -> str:
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
-    return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v3/{day_string}.zarr"
+    return f"{OBSERVATIONS_URL}/{day_string}.zarr"
+
+
+def observation_platforms(day_datetime: numpy.datetime64) -> pandas.DataFrame:
+    """
+    The platform and the instrument behind each time and place of one daily observation file, for each variable.
+
+    The scores do not need them, so they are read apart from the observations.
+    """
+    source_keys = ["obs_type", "platform_code", "platform_source", "sla_mission"]
+    with open_remote_zarr(observation_path(day_datetime), decode_cf=False) as day_dataset:
+        consumed_dataset = _require_observation_basis_version(day_dataset)[
+            [*_consumed_observation_variable_keys(), *source_keys]
+        ].load()
+    observed = pandas.DataFrame({key: consumed_dataset[key].values for key in OBSERVED_PLACE_KEYS})
+    observed[Dimension.TIME.key()] = pandas.to_datetime(observed[Dimension.TIME.key()])
+    sources = pandas.DataFrame({key: consumed_dataset[key].values for key in source_keys})
+    details = sources["platform_source"].where(sources["obs_type"] == _ARGO_PROFILE_TYPE, sources["sla_mission"])
+    instruments = (sources["obs_type"].map(_OBSERVATION_TYPE_NAMES) + " " + details).str.strip()
+    described = observed.assign(platform=sources["platform_code"], instrument=instruments)
+    return pandas.concat(
+        [
+            described[numpy.isfinite(consumed_dataset[variable_key].values)]
+            .drop_duplicates(OBSERVED_PLACE_KEYS)
+            .assign(variable=variable_key)
+            for variable_key in _observed_variable_keys()
+        ],
+        ignore_index=True,
+    ).astype({"platform": "category", "instrument": "category", "variable": "category"})
 
 
 def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dataset:
@@ -116,17 +148,23 @@ def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dat
     return day_observations_dataset
 
 
+def _observed_variable_keys() -> list[str]:
+    return [
+        Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(),
+        Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(),
+        Variable.SEA_WATER_SALINITY.key(),
+        Variable.EASTWARD_SEA_WATER_VELOCITY.key(),
+        Variable.NORTHWARD_SEA_WATER_VELOCITY.key(),
+    ]
+
+
 def _consumed_observation_variable_keys() -> list[str]:
     return [
         Dimension.TIME.key(),
         Dimension.DEPTH.key(),
         Dimension.LATITUDE.key(),
         Dimension.LONGITUDE.key(),
-        Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(),
-        Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(),
-        Variable.SEA_WATER_SALINITY.key(),
-        Variable.EASTWARD_SEA_WATER_VELOCITY.key(),
-        Variable.NORTHWARD_SEA_WATER_VELOCITY.key(),
+        *_observed_variable_keys(),
     ]
 
 
