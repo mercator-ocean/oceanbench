@@ -196,6 +196,18 @@ def test_the_index_lists_each_version_with_its_challengers():
     }
 
 
+def test_the_index_lists_the_reanalyses_apart_from_the_challengers():
+    prefix = "dev/benchmark/b/evaluation-reports"
+    listing = [
+        f"{prefix}/0.7.0/glorys12.global.reanalysis-scores.json",
+        f"{prefix}/0.7.0/glo12_analysis.global.reanalysis-scores.json",
+        f"{prefix}/0.7.0/glonet.global.scores.json",
+    ]
+    assert publish._index_from_listing(prefix, listing)["versions"] == {
+        "0.7.0": {"challengers": ["glonet"], "reanalyses": ["glo12_analysis", "glorys12"]}
+    }
+
+
 class _RacingS3(StubS3):
 
     def __init__(self, late_key, **kwargs):

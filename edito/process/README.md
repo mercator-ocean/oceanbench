@@ -25,7 +25,7 @@ The workflow runs from the branch it is pressed on, so a branch gets the current
 
 | Field | Meaning |
 |---|---|
-| `challenger` | A file name of `challenger_datasets/` without `.py`, several separated by commas, or `all` |
+| `challenger` | A file name of `challenger_datasets/` or `reanalysis_datasets/` without `.py`, several separated by commas, or `all` for every file of `challenger_datasets/` |
 | `scope` | `full year` (52 start dates), or `quick test` for the first 4, never published |
 | `region` | `global` or `ibi` |
 | `action` | What to do, see below |

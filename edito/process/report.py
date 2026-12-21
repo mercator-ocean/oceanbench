@@ -32,7 +32,7 @@ from planning import (
     dev_prefix,
     starts_label,
 )
-from publish import SCORES_SUFFIX, quick_test, reports_prefix, site_url
+from publish import quick_test, reports_prefix, site_url
 from run_state import (
     STORE_ERRORS,
     LAUNCH_FAILED,
@@ -222,7 +222,7 @@ _REPORT_ENDINGS = {
 
 
 def _merged_scores_keys(listing) -> list[str]:
-    return sorted(key for key in listing if re.search(rf"/merged/[^/]+{re.escape(SCORES_SUFFIX)}$", key))
+    return sorted(key for key in listing if re.search(r"/merged/[^/]+[.-]scores\.json$", key))
 
 
 def _scores_lines(manifests, keys: list[str]) -> list[str]:

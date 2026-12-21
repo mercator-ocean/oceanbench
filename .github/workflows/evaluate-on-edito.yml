@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       challenger:
-        description: 'Challenger file name in challenger_datasets/, several separated by commas, or all.'
+        description: 'File name in challenger_datasets/ or reanalysis_datasets/, several separated by commas, or all challengers.'
         required: true
         default: glonet
         type: string

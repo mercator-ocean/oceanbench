@@ -38,6 +38,7 @@ START_DATES = tuple(
     for days in range(0, (_YEAR_LAST_START_DATE - _YEAR_FIRST_START_DATE).days + 1, 7)
 )
 _QUICK_TEST_START_COUNT = 4
+_QUICK_TEST_REANALYSIS_DAY_COUNT = 1
 MINUTES_PER_START = {
     "glo12": 7.0,
     "glo12_persistence": 14.5,
@@ -77,7 +78,8 @@ def _minutes_per_start(challenger: str) -> float:
 
 
 def unmeasured_challengers(challengers: list[str]) -> list[str]:
-    return [challenger for challenger in challengers if challenger not in MINUTES_PER_START]
+    measured = {*MINUTES_PER_START, *_available_reanalyses()}
+    return [challenger for challenger in challengers if challenger not in measured]
 
 
 def _auto_shard_count(challenger: str, start_count: int) -> int:
@@ -90,16 +92,21 @@ def _available_challengers() -> list[str]:
     return sorted(path.stem for path in (REPOSITORY_DIRECTORY / "challenger_datasets").glob("*.py"))
 
 
+def _available_reanalyses() -> list[str]:
+    return sorted(path.stem for path in (REPOSITORY_DIRECTORY / "reanalysis_datasets").glob("*.py"))
+
+
 def _challengers(text: str) -> list[str]:
     available = _available_challengers()
     if text.strip() == "all":
         return available
     names = [name.strip().removesuffix(".py") for name in text.split(",") if name.strip()]
-    unknown = [name for name in names if name not in available]
+    unknown = [name for name in names if name not in (*available, *_available_reanalyses())]
     if unknown or not names:
         sys.exit(
             f"Unknown challenger {', '.join(unknown) or repr(text)}: the challengers of this branch are the files of"
-            f" challenger_datasets/: {', '.join(available)}, or all"
+            f" challenger_datasets/: {', '.join(available)}, or all, and those of reanalysis_datasets/:"
+            f" {', '.join(_available_reanalyses())}"
         )
     return names
 
@@ -255,18 +262,39 @@ def _shard_jobs(
     ]
 
 
-def _challenger_plan(arguments: argparse.Namespace, challenger: str, start_dates: list[str]) -> dict:
+def _reanalysis_jobs(
+    arguments: argparse.Namespace, reanalysis: str, name_parts: list[str], common: dict, prefix: str
+) -> list[dict]:
+    day_count = None if arguments.scope == "year" else _QUICK_TEST_REANALYSIS_DAY_COUNT
+    inputs = {**common, "CHALLENGER": f"reanalysis_datasets/{reanalysis}.py"}
+    return [_single_job(name_parts, inputs, prefix, day_count)]
+
+
+def _forecast_jobs(
+    arguments: argparse.Namespace,
+    challenger: str,
+    name_parts: list[str],
+    common: dict,
+    prefix: str,
+    start_dates: list[str],
+) -> list[dict]:
     start_count = None if arguments.scope == "year" else len(start_dates)
     sizes = _checked_shard_sizes(arguments, challenger, len(start_dates))
+    if len(sizes) == 1:
+        return [_single_job(name_parts, common, prefix, start_count)]
+    return _shard_jobs(name_parts, common, prefix, start_dates, sizes, start_count)
+
+
+def _challenger_plan(arguments: argparse.Namespace, challenger: str, start_dates: list[str]) -> dict:
     region = getattr(arguments, "evaluation_region", "global")
     base = dev_prefix(arguments.output_prefix)
     prefix = f"{base}/{challenger}" if region == "global" else f"{base}/{region}/{challenger}"
     common = _common_inputs(arguments, challenger, region)
     name_parts = [JOB_PREFIX, challenger, arguments.run_id]
     jobs = (
-        [_single_job(name_parts, common, prefix, start_count)]
-        if len(sizes) == 1
-        else _shard_jobs(name_parts, common, prefix, start_dates, sizes, start_count)
+        _reanalysis_jobs(arguments, challenger, name_parts, common, prefix)
+        if challenger in _available_reanalyses()
+        else _forecast_jobs(arguments, challenger, name_parts, common, prefix, start_dates)
     )
     return {
         "challenger": challenger,

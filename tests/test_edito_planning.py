@@ -73,6 +73,22 @@ def test_all_leaves_out_the_reference_rows():
     assert "glonet" in names
 
 
+@pytest.mark.parametrize("scope, day_count", [("year", None), ("quick", "1")])
+def test_a_reanalysis_runs_in_one_job(scope, day_count):
+    (entry,) = plan_of(challengers="glorys12", scope=scope)
+    (job,) = entry["jobs"]
+    assert job["inputs"]["CHALLENGER"] == "reanalysis_datasets/glorys12.py"
+    assert job["inputs"]["MODE"] == "evaluate"
+    assert job["inputs"].get("START_COUNT") == day_count
+    assert job["inputs"]["OUTPUT_PREFIX"] == f"{entry['prefix']}/merged"
+    assert planning.unmeasured_challengers(["glorys12", "a_new_model"]) == ["a_new_model"]
+
+
+def test_all_leaves_out_the_reanalyses():
+    names = {entry["challenger"] for entry in plan_of(challengers="all")}
+    assert names.isdisjoint({"glorys12", "glo12_analysis"})
+
+
 def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
     (entry,) = plan_of()
     shards = entry["jobs"]

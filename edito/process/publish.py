@@ -20,6 +20,7 @@ from planning import BUCKET, LAUNCH_PREFIX_ROOT, REPOSITORY_DIRECTORY
 from run_state import TRANSIENT_ERRORS, WAITING_BOARD_PREFIX, list_keys, merged_key, read_manifests
 
 SCORES_SUFFIX = ".scores.json"
+_REANALYSIS_SCORES_SUFFIX = ".global.reanalysis-scores.json"
 _SITE_PREFIX = "oceanbench"
 _SITE_NAME_LENGTH = 40
 NAME_HASH_LENGTH = 6
@@ -73,6 +74,15 @@ def _challenger_of(file_name: str) -> str:
     return file_name.rsplit(".", 3)[0]
 
 
+def _reanalyses(prefix: str, listing) -> dict[str, list[str]]:
+    versions: dict[str, list[str]] = {}
+    for key in listing:
+        parts = key.removeprefix(f"{prefix}/").split("/")
+        if len(parts) == 2 and parts[1].endswith(_REANALYSIS_SCORES_SUFFIX):
+            versions.setdefault(parts[0], []).append(parts[1].removesuffix(_REANALYSIS_SCORES_SUFFIX))
+    return versions
+
+
 def _scores_files(prefix: str, listing) -> dict[str, list[str]]:
     versions: dict[str, list[str]] = {}
     for key in listing:
@@ -95,12 +105,17 @@ def _source_tags(file_names: list[str], copied: dict[str, str]) -> dict[str, str
 
 def _index_from_listing(prefix: str, listing, from_main: dict | None = None) -> dict:
     versions = _scores_files(prefix, listing)
-    ordered = sorted(versions, key=_version_sort_key, reverse=True)
+    reanalyses = _reanalyses(prefix, listing)
+    ordered = sorted({*versions, *reanalyses}, key=_version_sort_key, reverse=True)
 
     def entry(version: str) -> dict:
         copied = (from_main or {}).get(version, {})
-        tags = _source_tags(versions[version], copied)
-        return {"challengers": sorted(tags), **({"sources": dict(sorted(tags.items()))} if copied else {})}
+        tags = _source_tags(versions.get(version, []), copied)
+        return {
+            "challengers": sorted(tags),
+            **({"sources": dict(sorted(tags.items()))} if copied else {}),
+            **({"reanalyses": sorted(reanalyses[version])} if version in reanalyses else {}),
+        }
 
     return {"default": ordered[0] if ordered else "", "versions": {version: entry(version) for version in ordered}}
 
