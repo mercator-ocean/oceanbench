@@ -245,6 +245,20 @@ def test_a_one_degree_challenger_runs_in_one_job():
     assert (job["inputs"]["MODE"], job["inputs"]["START_COUNT"]) == ("evaluate", "4")
 
 
+def test_every_job_builds_the_viewer_parts_of_the_launch():
+    (entry,) = plan_of(shards="2", viewer_parts="maps,scores")
+    assert {job["inputs"]["VIEWER_PARTS"] for job in entry["jobs"]} == {"maps,scores"}
+    assert planning.merge_job_inputs(entry["jobs"][0]["inputs"])["VIEWER_PARTS"] == "maps,scores"
+    assert "VIEWER_PARTS" not in plan_of()[0]["jobs"][0]["inputs"]
+
+
+def test_class4_only_runs_use_shards_and_the_results_of_the_earlier_launch():
+    (entry,) = plan_of(challengers="glonet_1_degree", scope="quick", class4_only_from="dev/benchmark/earlier")
+    inputs = entry["jobs"][0]["inputs"]
+    assert inputs["MODE"] == "shard"
+    assert inputs["EARLIER_OUTPUT_PREFIX"] == "dev/benchmark/earlier/glonet_1_degree/merged"
+
+
 @pytest.mark.parametrize("prefix", ["public/x", "dev/../public", ""])
 def test_outputs_stay_under_dev(prefix):
     with pytest.raises(SystemExit):

@@ -17,8 +17,8 @@ CLASS4_VIEWER_PARTS = ("matchups", "scores")
 
 
 def parse_viewer_parts(text: str | None) -> tuple[str, ...]:
-    """The parts named in a comma separated list, in the order of ``VIEWER_PARTS``; all of them when it is empty."""
-    names = [name.strip() for name in (text or "").split(",") if name.strip()]
+    """The parts named in a comma separated list, in the order of ``VIEWER_PARTS``, or all for ``all``."""
+    names = [name.strip() for name in (text or "").split(",") if name.strip() not in ("", "all")]
     unknown_names = [name for name in names if name not in VIEWER_PARTS]
     if unknown_names:
         raise ValueError(f"Unknown viewer parts {unknown_names}, expected some of {list(VIEWER_PARTS)}")
