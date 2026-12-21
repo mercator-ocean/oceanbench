@@ -27,6 +27,13 @@ _REGION = resolve_region("global")
 _SHARD_START_DATES = [["2023-01-04", "2023-01-11"], ["2023-01-18", "2023-01-25"]]
 
 
+def _remove_empty_directories(directory: Path) -> None:
+    # The bucket between the shards and the merge stores files only.
+    for path in sorted(directory.rglob("*"), reverse=True):
+        if path.is_dir() and not any(path.iterdir()):
+            path.rmdir()
+
+
 def _write_shards(directory: Path, viewer_parts=None, class4_only: bool = False) -> list[Path]:
     shard_directories = [directory / start_dates[0] for start_dates in _SHARD_START_DATES]
     for shard_directory, start_dates in zip(shard_directories, _SHARD_START_DATES, strict=True):
@@ -41,6 +48,7 @@ def _write_shards(directory: Path, viewer_parts=None, class4_only: bool = False)
             viewer_parts=viewer_parts,
             class4_only=class4_only,
         )
+        _remove_empty_directories(shard_directory)
     return shard_directories
 
 
@@ -153,11 +161,13 @@ def test_the_parts_left_out_are_not_built(synthetic_references, tmp_path) -> Non
 
 
 def test_shards_with_different_viewer_parts_are_refused(synthetic_references, tmp_path) -> None:  # noqa: F811
-    shard_directories = _write_shards(tmp_path / "shards", ("matchups",))
-    (shard_directories[1] / sharding.VIEWER_DIRECTORY / "eddies").mkdir()
+    matchups_shards = _write_shards(tmp_path / "matchups", ("matchups",))
+    scores_shards = _write_shards(tmp_path / "scores", ("scores",))
+    plain_shards = _write_shards(tmp_path / "plain")
 
-    with pytest.raises(ValueError, match="do not hold the same kinds"):
-        _merge(shard_directories, tmp_path / "merged", viewer_directory=tmp_path / "viewer")
+    for shard_directories in ([matchups_shards[0], scores_shards[1]], [matchups_shards[0], plain_shards[1]]):
+        with pytest.raises(ValueError, match="do not hold the same kinds"):
+            _merge(shard_directories, tmp_path / "merged", viewer_directory=tmp_path / "viewer")
 
 
 def test_viewer_parts_are_read_from_a_comma_separated_list() -> None:

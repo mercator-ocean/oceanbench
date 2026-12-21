@@ -394,7 +394,7 @@ def test_the_viewer_files_are_uploaded_when_viewer_parts_are_set():
     bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run", "VIEWER_PARTS": "all"}
     assert job_runner._upload_sources(_settings(**bucket), PATHS)[-1] == PATHS.viewer
     assert job_runner._upload_sources(_settings(**bucket, MODE="merge"), PATHS)[-1] == PATHS.viewer
-    assert PATHS.viewer not in job_runner._upload_sources(_settings(**bucket, MODE="shard"), PATHS)
+    assert job_runner._upload_sources(_settings(**bucket, MODE="shard"), PATHS)[-1] == PATHS.viewer
 
 
 def test_the_scores_file_is_uploaded_first():

@@ -321,7 +321,7 @@ def _upload_sources(settings: _JobSettings, paths: _JobPaths) -> list[Path]:
     if not settings.output_bucket:
         return []
     shard = [paths.merge_inputs, paths.memory_csv, paths.step_markers] if settings.mode == "shard" else []
-    viewer = [paths.viewer] if settings.viewer_parts and settings.mode != "shard" else []
+    viewer = [paths.viewer] if settings.viewer_parts else []
     return [paths.run / scores_file_name(settings), *shard, *viewer]
 
 

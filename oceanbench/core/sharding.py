@@ -75,6 +75,7 @@ from oceanbench.core.viewer_parts import CLASS4_VIEWER_PARTS
 
 MERGE_INPUTS_DIRECTORY = "merge-inputs"
 VIEWER_DIRECTORY = "viewer"
+_VIEWER_PARTS_FILE = "parts.json"
 _MERGE_INPUTS_FORMAT_VERSION = 1
 _MERGE_INPUTS_FORMAT_FILE = "format.json"
 _START_DATES_FILE = "start-dates.json"
@@ -293,6 +294,7 @@ def evaluate_shard(
             results.class4_matchups,
             viewer_parts,
         )
+        _write_json(list(viewer_parts), output_directory / VIEWER_DIRECTORY / _VIEWER_PARTS_FILE)
     return scores_file
 
 
@@ -549,8 +551,8 @@ def _with_earlier_rows(rows: list[dict], earlier_rows: list[dict]) -> list[dict]
 
 
 def _shard_viewer_parts(shards: list[_Shard]) -> list[str]:
-    directories = [shard.directory / VIEWER_DIRECTORY for shard in shards]
-    parts = [sorted(path.name for path in directory.glob("*") if path.is_dir()) for directory in directories]
+    files = [shard.directory / VIEWER_DIRECTORY / _VIEWER_PARTS_FILE for shard in shards]
+    parts = [_read_json(file) if file.is_file() else [] for file in files]
     if not parts[0] or any(shard_parts != parts[0] for shard_parts in parts):
         raise ValueError(f"The shards do not hold the same kinds of viewer files: {parts}")
     return parts[0]
