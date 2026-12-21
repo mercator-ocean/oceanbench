@@ -181,11 +181,6 @@ def test_glonet_high_resolution_challenger_loader_uses_super_resolution_track(
     )
     monkeypatch.setattr(
         challenger_datasets,
-        "with_remote_http_retries",
-        lambda _operation_name, callback: callback(),
-    )
-    monkeypatch.setattr(
-        challenger_datasets,
         "available_glonet_high_resolution_first_day_datetimes",
         lambda: glo36v1.GLONET_HIGH_RESOLUTION_FIRST_DAY_DATETIMES,
     )
@@ -219,11 +214,6 @@ def test_glonet_high_resolution_week_loader_opens_zarr_lazily(monkeypatch) -> No
         challenger_datasets,
         "maybe_stage_weekly_dataset",
         fake_maybe_stage_weekly_dataset,
-    )
-    monkeypatch.setattr(
-        challenger_datasets,
-        "with_remote_http_retries",
-        lambda _operation_name, callback: callback(),
     )
     monkeypatch.setattr(
         challenger_datasets,
@@ -274,7 +264,6 @@ def test_glo36v1_reference_dataset_uses_matching_dates_and_available_lead_days(
         return xarray.Dataset()
 
     monkeypatch.setattr(glo36, "maybe_stage_weekly_dataset", fake_maybe_stage_weekly_dataset)
-    monkeypatch.setattr(glo36, "with_remote_http_retries", lambda _operation_name, callback: callback())
     challenger_dataset = with_dataset_source(
         _challenger_dataset(["2023-01-04", "2024-01-10"], lead_days_count=10),
         kind="challenger",
@@ -344,12 +333,13 @@ def test_glonet_high_resolution_observation_scores_use_current_variables_only(
 ) -> None:
     captured = {}
 
-    def fake_rmsd_class4_validation(**kwargs):
+    def fake_class4_rmsd_and_sums(**kwargs):
         captured.update(kwargs)
-        return xarray.Dataset()
+        return xarray.Dataset(), None
 
     monkeypatch.setattr(metrics, "observations", lambda _dataset: xarray.Dataset())
-    monkeypatch.setattr(metrics, "rmsd_class4_validation", fake_rmsd_class4_validation)
+    monkeypatch.setattr(metrics, "has_increasing_start_dates", lambda _dataset: False)
+    monkeypatch.setattr(metrics, "class4_rmsd_and_sums", fake_class4_rmsd_and_sums)
     challenger_dataset = with_dataset_source(
         _challenger_dataset(["2026-08-30"], lead_days_count=1),
         kind="challenger",
@@ -359,6 +349,9 @@ def test_glonet_high_resolution_observation_scores_use_current_variables_only(
     metrics.rmsd_of_variables_compared_to_observations(challenger_dataset)
 
     assert captured["variables"] == [
+        Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID,
+        Variable.SEA_WATER_POTENTIAL_TEMPERATURE,
+        Variable.SEA_WATER_SALINITY,
         Variable.NORTHWARD_SEA_WATER_VELOCITY,
         Variable.EASTWARD_SEA_WATER_VELOCITY,
     ]

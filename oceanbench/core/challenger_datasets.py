@@ -23,7 +23,6 @@ from oceanbench.core.glo36v1 import (
 )
 from oceanbench.core.remote_http import (
     require_remote_dataset_dimensions,
-    with_remote_http_retries,
 )
 from oceanbench.core.runtime_configuration import current_runtime_configuration
 from oceanbench.core.weekly_stage import maybe_stage_weekly_dataset
@@ -54,7 +53,7 @@ def glo12() -> xarray.Dataset:
             attach_source_metadata_when_not_staged=current_runtime_configuration().has_local_stage(),
         )
 
-    return with_remote_http_retries("glo12 challenger dataset open", open_dataset)
+    return open_dataset()
 
 
 def glo12_1_degree() -> xarray.Dataset:
@@ -115,7 +114,7 @@ def glo36v1() -> xarray.Dataset:
             attach_source_metadata_when_not_staged=True,
         )
 
-    return with_remote_http_retries("glo36v1 challenger dataset open", open_dataset)
+    return open_dataset()
 
 
 def _glo36v1_dataset_path(start_datetime: datetime) -> str:
@@ -152,7 +151,7 @@ def glonet_high_resolution() -> xarray.Dataset:
             attach_source_metadata_when_not_staged=True,
         )
 
-    return with_remote_http_retries("glonet high-resolution challenger dataset open", open_dataset)
+    return open_dataset()
 
 
 def _glonet_high_resolution_dataset_path(start_datetime: datetime) -> str:
@@ -300,4 +299,4 @@ def _open_multizarr_forecasts_as_challenger_dataset(
             attach_source_metadata_when_not_staged=current_runtime_configuration().has_local_stage(),
         )
 
-    return with_remote_http_retries("challenger dataset open", open_dataset)
+    return open_dataset()

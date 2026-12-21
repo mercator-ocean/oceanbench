@@ -18,7 +18,6 @@ from oceanbench.core.glo36v1 import (
     matching_glo36v1_first_day_datetimes,
     prepare_glo36v1_week_dataset,
 )
-from oceanbench.core.remote_http import with_remote_http_retries
 from oceanbench.core.weekly_stage import maybe_stage_weekly_dataset
 
 logger = logging.getLogger(__name__)
@@ -84,10 +83,7 @@ def glo36v1_reference() -> Dataset:
     Open the full GLO36V1 reference dataset available on EDITO.
     """
     first_day_datetimes = numpy.array(GLO36V1_FIRST_DAY_DATETIMES)
-    return with_remote_http_retries(
-        "GLO36V1 full reference dataset open",
-        lambda: _glo36v1_reference_dataset(first_day_datetimes, GLO36V1_LEAD_DAYS_COUNT),
-    )
+    return _glo36v1_reference_dataset(first_day_datetimes, GLO36V1_LEAD_DAYS_COUNT)
 
 
 def glo36v1_reference_dataset(challenger_dataset: Dataset) -> Dataset:
@@ -103,10 +99,7 @@ def glo36v1_reference_dataset(challenger_dataset: Dataset) -> Dataset:
 
     first_day_datetimes = matching_glo36v1_first_day_datetimes(challenger_dataset)
     lead_days_count = _glo36v1_reference_lead_days_count(challenger_dataset)
-    reference_dataset = with_remote_http_retries(
-        "GLO36V1 reference dataset open",
-        lambda: _glo36v1_reference_dataset(first_day_datetimes, lead_days_count),
-    )
+    reference_dataset = _glo36v1_reference_dataset(first_day_datetimes, lead_days_count)
     _GLO36V1_REFERENCE_DATASET_CACHE[cache_key] = reference_dataset
 
     unmatched_count = challenger_dataset.sizes[Dimension.FIRST_DAY_DATETIME.key()] - len(first_day_datetimes)

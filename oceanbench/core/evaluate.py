@@ -21,6 +21,7 @@ from oceanbench import metrics
 from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
+from oceanbench.core.glo36v1 import is_super_resolution_dataset
 from oceanbench.core.s3_client import s3_client
 from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
 from oceanbench.core.runtime_configuration import (
@@ -240,6 +241,9 @@ def _metric_results(
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
 ) -> dict:
+    metric_function_names = (
+        [CLASS4_METRIC_FUNCTION_NAME] if is_super_resolution_dataset(challenger_dataset) else METRIC_FUNCTION_NAMES
+    )
     return {
         metric_function_name: _printed(
             metric_function_name,
@@ -257,7 +261,7 @@ def _metric_results(
                 ),
             ),
         )
-        for metric_function_name in METRIC_FUNCTION_NAMES
+        for metric_function_name in metric_function_names
     }
 
 
