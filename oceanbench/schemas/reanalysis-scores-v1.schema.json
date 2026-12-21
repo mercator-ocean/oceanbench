@@ -1,0 +1,224 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "OceanBench reanalysis scores file, version 1",
+  "description": "Scores of one reanalysis or analysis on one region, written by `oceanbench evaluate` as <name>.<region>.reanalysis-scores.json.",
+  "type": "object",
+  "required": [
+    "schema_version",
+    "oceanbench_version",
+    "challenger",
+    "region",
+    "resolution",
+    "first_day",
+    "last_day",
+    "days_count",
+    "assimilated_observations",
+    "challenger_code",
+    "created_at",
+    "timings",
+    "rows"
+  ],
+  "properties": {
+    "schema_version": {
+      "description": "Version of this schema. Incremented on any change that breaks a reader of the previous version.",
+      "const": 1
+    },
+    "oceanbench_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "challenger": {
+      "type": "string",
+      "minLength": 1
+    },
+    "region": {
+      "type": "object",
+      "required": [
+        "id",
+        "display_name",
+        "official",
+        "bounds"
+      ],
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1
+        },
+        "display_name": {
+          "type": "string"
+        },
+        "official": {
+          "type": "boolean"
+        },
+        "bounds": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "required": [
+                "minimum_latitude",
+                "maximum_latitude",
+                "minimum_longitude",
+                "maximum_longitude"
+              ],
+              "properties": {
+                "minimum_latitude": {
+                  "type": "number"
+                },
+                "maximum_latitude": {
+                  "type": "number"
+                },
+                "minimum_longitude": {
+                  "type": "number"
+                },
+                "maximum_longitude": {
+                  "type": "number"
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "resolution": {
+      "enum": [
+        "one_degree",
+        "quarter_degree",
+        "twelfth_degree"
+      ]
+    },
+    "first_day": {
+      "description": "First scored day.",
+      "type": "string",
+      "format": "date"
+    },
+    "last_day": {
+      "description": "Last scored day.",
+      "type": "string",
+      "format": "date"
+    },
+    "days_count": {
+      "description": "Number of scored days. Only whole weeks, Wednesday to Tuesday, are scored.",
+      "type": "integer",
+      "minimum": 1
+    },
+    "selected_days": {
+      "description": "The scored days, when OCEANBENCH_START_DATES or OCEANBENCH_START_COUNT selected them. Absent otherwise.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "format": "date"
+      },
+      "minItems": 1
+    },
+    "assimilated_observations": {
+      "description": "What the product declares: true if it assimilated these observations, false if not. A type that is not declared is absent.",
+      "type": "object",
+      "properties": {
+        "profiles": {
+          "type": "boolean"
+        },
+        "sea_level": {
+          "type": "boolean"
+        },
+        "drifter_temperature": {
+          "type": "boolean"
+        },
+        "drifter_currents": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": false
+    },
+    "challenger_code": {
+      "type": "string"
+    },
+    "created_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "timings": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "number"
+      }
+    },
+    "rows": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/row"
+      },
+      "minItems": 1
+    }
+  },
+  "$defs": {
+    "row": {
+      "type": "object",
+      "required": [
+        "metric",
+        "reference",
+        "variable",
+        "standard_name",
+        "depth",
+        "unit",
+        "value",
+        "observations",
+        "missing",
+        "assimilated"
+      ],
+      "properties": {
+        "metric": {
+          "const": "rmsd_of_variables"
+        },
+        "reference": {
+          "const": "observations"
+        },
+        "variable": {
+          "type": "string",
+          "minLength": 1
+        },
+        "standard_name": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "depth": {
+          "type": "string",
+          "minLength": 1
+        },
+        "unit": {
+          "type": "string"
+        },
+        "value": {
+          "type": [
+            "number",
+            "null"
+          ]
+        },
+        "observations": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "missing": {
+          "type": [
+            "integer",
+            "null"
+          ]
+        },
+        "assimilated": {
+          "description": "Whether the product assimilated the observations of this score. Null when not declared.",
+          "type": [
+            "boolean",
+            "null"
+          ]
+        }
+      },
+      "additionalProperties": false
+    }
+  }
+}

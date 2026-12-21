@@ -23,6 +23,9 @@ from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.s3_client import s3_client
 from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
+from oceanbench.core.lead_day_utils import lead_day_labels
+from oceanbench.core.reanalysis import assimilated_observations, is_reanalysis, scored_days_as_start_dates
+from oceanbench.core.reanalysis_scores import reanalysis_scores_document, reanalysis_scores_file_name
 from oceanbench.core.runtime_configuration import (
     RuntimeConfiguration,
     runtime_configuration_from_environment,
@@ -117,16 +120,23 @@ def start_date_selection_from_environment() -> StartDateSelection:
     )
 
 
+def _run_challenger_python_code(challenger_python_code: str, selection: StartDateSelection) -> xarray.Dataset:
+    _add_current_directory_to_python_path()
+    challenger_namespace: dict = {"__name__": "__main__"}
+    with selecting_start_dates(selection):
+        exec(challenger_python_code, challenger_namespace)
+    return challenger_namespace["challenger_dataset"]
+
+
 def open_challenger_dataset(
     challenger_python_code: str,
     selection: StartDateSelection | None = None,
 ) -> xarray.Dataset:
     selection = start_date_selection_from_environment() if selection is None else selection
-    _add_current_directory_to_python_path()
-    challenger_namespace: dict = {"__name__": "__main__"}
-    with selecting_start_dates(selection):
-        exec(challenger_python_code, challenger_namespace)
-    return select_start_dates(challenger_namespace["challenger_dataset"], selection)
+    challenger_dataset = _run_challenger_python_code(challenger_python_code, selection)
+    if is_reanalysis(challenger_dataset):
+        raise ValueError("A reanalysis has no start dates, it is only evaluated with `oceanbench evaluate`")
+    return select_start_dates(challenger_dataset, selection)
 
 
 def evaluate_challenger(
@@ -144,6 +154,9 @@ def evaluate_challenger(
 
     The scores file name is automatically derived from the challenger file name and the region:
     ``glonet.py`` becomes ``glonet.global.scores.json``.
+
+    A dataset with daily fields on a ``time`` dimension and no lead days is a reanalysis.
+    It is only compared to observations and its scores file is ``<name>.<region>.reanalysis-scores.json``.
 
     Parameters
     ----------
@@ -318,6 +331,46 @@ def _upload_scores_file(scores_file_name: str, output_bucket: str, output_name: 
     )
 
 
+def _forecast_scores_document(
+    challenger_name: str,
+    challenger_python_code: str,
+    challenger_dataset: xarray.Dataset,
+    region: RegionSpec,
+    selection: StartDateSelection,
+    timings: dict[str, float],
+    evaluation_start: float,
+) -> dict:
+    selected_dataset = select_start_dates(challenger_dataset, selection)
+    results = evaluate_metrics(selected_dataset, region, timings)
+    timings["total"] = perf_counter() - evaluation_start
+    return scores_document(
+        challenger_name, challenger_python_code, selected_dataset, region, results.tables, timings, selection
+    )
+
+
+def _reanalysis_scores_document(
+    reanalysis_name: str,
+    reanalysis_python_code: str,
+    reanalysis_dataset: xarray.Dataset,
+    region: RegionSpec,
+    selection: StartDateSelection,
+    timings: dict[str, float],
+    evaluation_start: float,
+) -> dict:
+    assimilated = assimilated_observations(reanalysis_dataset)
+    scored_dataset = select_start_dates(scored_days_as_start_dates(reanalysis_dataset), selection)
+    table = timed_step(
+        timings,
+        CLASS4_METRIC_FUNCTION_NAME,
+        lambda: metrics.rmsd_of_variables_compared_to_observations(scored_dataset, region=region),
+    )
+    _printed(CLASS4_METRIC_FUNCTION_NAME, (table.rename(columns={lead_day_labels(1, 1)[0]: "RMSD"}),))
+    timings["total"] = perf_counter() - evaluation_start
+    return reanalysis_scores_document(
+        reanalysis_name, reanalysis_python_code, scored_dataset, assimilated, region, table, timings, selection
+    )
+
+
 def _evaluate_challenger(
     challenger_python_code_uri_or_local_path: str,
     output_bucket: str | None,
@@ -333,15 +386,17 @@ def _evaluate_challenger(
     challenger_dataset = timed_step(
         timings,
         "open_challenger_dataset",
-        lambda: open_challenger_dataset(challenger_python_code, selection),
+        lambda: _run_challenger_python_code(challenger_python_code, selection),
     )
-    results = evaluate_metrics(challenger_dataset, region, timings)
-    timings["total"] = perf_counter() - evaluation_start
-
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
-    output_file_name = scores_file_name(challenger_name, region)
-    document = scores_document(
-        challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings, selection
+    file_name, document_function = (
+        (reanalysis_scores_file_name, _reanalysis_scores_document)
+        if is_reanalysis(challenger_dataset)
+        else (scores_file_name, _forecast_scores_document)
+    )
+    output_file_name = file_name(challenger_name, region)
+    document = document_function(
+        challenger_name, challenger_python_code, challenger_dataset, region, selection, timings, evaluation_start
     )
     output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
     if output_bucket:
@@ -349,5 +404,6 @@ def _evaluate_challenger(
     else:
         write_scores_file(document, output_file_name)
     print(format_evaluation_timings(timings, output_name))
-    uploaded_url = uploaded_scores_file_url(output_bucket, output_name) if output_bucket else None
-    print(scores_page_instructions(output_file_name, uploaded_url))
+    if not is_reanalysis(challenger_dataset):
+        uploaded_url = uploaded_scores_file_url(output_bucket, output_name) if output_bucket else None
+        print(scores_page_instructions(output_file_name, uploaded_url))
