@@ -279,6 +279,13 @@ function visibleRowNames(trackChallengerNames, baseline) {
 }
 
 function trackKeyForChallenger(name) {
+  if (
+    name === "glo36v1" ||
+    name.endsWith("_high_resolution") ||
+    name.endsWith("_super_resolution")
+  ) {
+    return "super_resolution";
+  }
   return name.endsWith("_1_degree") ? "one_degree" : "high_resolution";
 }
 

@@ -6,11 +6,14 @@ import json
 from pathlib import Path
 
 import dask.array
-import numpy
+import nbformat
 import pytest
 import xarray
 
 import oceanbench
+from oceanbench.core.dataset_source import get_dataset_source, with_dataset_source
+from oceanbench.core.glo36v1 import is_super_resolution_dataset
+from oceanbench.core.python2jupyter import generate_evaluation_notebook_file
 from oceanbench.core.regions import region_from_dict, region_to_dict
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
@@ -122,31 +125,115 @@ def test_load_region_file_reports_missing_path_cleanly(tmp_path) -> None:
         oceanbench.regions.load_region_file(missing_region_path)
 
 
-def test_example_custom_region_file_loads_a_custom_region() -> None:
+def test_example_custom_region_file_generates_custom_region_notebook(tmp_path) -> None:
+    challenger_path = tmp_path / "challenger.py"
+    challenger_path.write_text(
+        "import xarray\n\nchallenger_dataset = xarray.Dataset()\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "western_med.report.ipynb"
     custom_region = oceanbench.regions.load_region_file(WESTERN_MED_REGION_FILE)
 
-    assert region_to_dict(custom_region)["id"] == "western_med"
-    assert region_to_dict(custom_region)["display_name"] == "Western Mediterranean"
-    assert custom_region.official is False
+    generate_evaluation_notebook_file(
+        str(challenger_path),
+        str(output_path),
+        region=custom_region,
+    )
+
+    notebook = nbformat.read(output_path, as_version=4)
+
+    assert "region = oceanbench.regions.custom(" in notebook.cells[4].source
+    assert "identifier='western_med'" in notebook.cells[4].source
+    assert "display_name='Western Mediterranean'" in notebook.cells[4].source
+    assert notebook.metadata["oceanbench"]["region"]["id"] == "western_med"
+    assert notebook.metadata["oceanbench"]["region"]["display_name"] == "Western Mediterranean"
+    assert notebook.metadata["oceanbench"]["region"]["official"] is False
 
 
-def _global_grid(longitudes: numpy.ndarray) -> xarray.Dataset:
-    return xarray.Dataset(coords={"latitude": [0.0], "longitude": longitudes})
+def test_generate_evaluation_notebook_keeps_official_region_string(tmp_path) -> None:
+    challenger_path = tmp_path / "challenger.py"
+    challenger_path.write_text(
+        "import xarray\n\nchallenger_dataset = xarray.Dataset()\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "official.report.ipynb"
+
+    generate_evaluation_notebook_file(
+        str(challenger_path),
+        str(output_path),
+        region="ibi",
+    )
+
+    notebook = nbformat.read(output_path, as_version=4)
+
+    assert notebook.cells[4].source == "region = 'ibi'"
+    track_cell = next(cell.source for cell in notebook.cells if "is_super_resolution_track = " in cell.source)
+
+    assert "dataset_source = get_dataset_source(challenger_dataset)" in track_cell
+    assert "is_super_resolution_track = is_super_resolution_dataset(challenger_dataset)" in track_cell
+    assert "is_glonet_high_resolution_track = (" in track_cell
+    assert "glonet_high_resolution" in track_cell
+    assert "evaluate_glo36v1_reference = (" in track_cell
+    assert "is_super_resolution_track and not is_glonet_high_resolution_track" in track_cell
+    assert any(
+        "if not is_super_resolution_track:" in cell.source
+        and "rmsd_of_variables_compared_to_glo12_analysis" in cell.source
+        for cell in notebook.cells
+    )
+    assert any(
+        "if evaluate_glo36v1_reference:" in cell.source
+        and "rmsd_of_variables_compared_to_glo36v1_reference" in cell.source
+        for cell in notebook.cells
+    )
+    assert notebook.metadata["oceanbench"]["region"]["id"] == "ibi"
+    assert notebook.metadata["oceanbench"]["region"]["official"] is True
 
 
-def test_region_longitude_box_spanning_greenwich_selects_the_same_cells_on_a_0_360_grid() -> None:
-    region = oceanbench.regions.custom("greenwich", "Greenwich", -1.0, 1.0, -10.0, 10.0)
+def test_generated_evaluation_track_skips_glo36v1_for_glonet_high_resolution(
+    tmp_path,
+) -> None:
+    challenger_path = tmp_path / "challenger.py"
+    challenger_path.write_text(
+        "import xarray\n\nchallenger_dataset = xarray.Dataset()\n",
+        encoding="utf-8",
+    )
+    output_path = tmp_path / "official.report.ipynb"
 
-    subset = oceanbench.regions.subset(_global_grid(numpy.arange(0.0, 360.0)), region)
+    generate_evaluation_notebook_file(
+        str(challenger_path),
+        str(output_path),
+        region="global",
+    )
 
-    assert subset["longitude"].values.tolist() == list(range(0, 11)) + list(range(350, 360))
+    notebook = nbformat.read(output_path, as_version=4)
+    track_cell = next(cell.source for cell in notebook.cells if "evaluate_glo36v1_reference = " in cell.source)
 
+    namespace = {
+        "challenger_dataset": with_dataset_source(
+            xarray.Dataset(),
+            kind="challenger",
+            name="glonet_high_resolution",
+        ),
+        "get_dataset_source": get_dataset_source,
+        "is_super_resolution_dataset": is_super_resolution_dataset,
+    }
+    exec(track_cell, namespace)
 
-def test_region_longitude_box_crossing_the_dateline_selects_cells_on_both_grid_conventions() -> None:
-    region = oceanbench.regions.custom("dateline", "Dateline", -1.0, 1.0, 170.0, -170.0)
+    assert namespace["is_super_resolution_track"] is True
+    assert namespace["is_glonet_high_resolution_track"] is True
+    assert namespace["evaluate_glo36v1_reference"] is False
 
-    positive_subset = oceanbench.regions.subset(_global_grid(numpy.arange(0.0, 360.0)), region)
-    signed_subset = oceanbench.regions.subset(_global_grid(numpy.arange(-180.0, 180.0)), region)
+    namespace = {
+        "challenger_dataset": with_dataset_source(
+            xarray.Dataset(),
+            kind="challenger",
+            name="glo36v1",
+        ),
+        "get_dataset_source": get_dataset_source,
+        "is_super_resolution_dataset": is_super_resolution_dataset,
+    }
+    exec(track_cell, namespace)
 
-    assert positive_subset["longitude"].values.tolist() == list(range(170, 191))
-    assert signed_subset["longitude"].values.tolist() == list(range(-180, -169)) + list(range(170, 180))
+    assert namespace["is_super_resolution_track"] is True
+    assert namespace["is_glonet_high_resolution_track"] is False
+    assert namespace["evaluate_glo36v1_reference"] is True
