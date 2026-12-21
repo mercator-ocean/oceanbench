@@ -16,7 +16,7 @@ from oceanbench.core.dataset_utils import (
 )
 
 MAXIMUM_MIXED_LAYER_DEPTH = 600.0
-ALGORITHM_VERSION = 1
+ALGORITHM_VERSION = 2
 
 
 def compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
@@ -46,7 +46,6 @@ def _compute_absolute_salinity(
 def _compute_potential_density(
     absolute_salinity: xarray.DataArray,
     temperature: xarray.DataArray,
-    depth: xarray.DataArray,
 ) -> xarray.DataArray:
     absolute_salinity = absolute_salinity.clip(min=0)  # filter out negative salinities
 
@@ -62,7 +61,7 @@ def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
     latitude = dataset[Dimension.LATITUDE.key()]
     longitude = dataset[Dimension.LONGITUDE.key()]
     absolute_salinity = _compute_absolute_salinity(salinity, depth, longitude, latitude)
-    potential_density = _compute_potential_density(absolute_salinity, temperature, depth)
+    potential_density = _compute_potential_density(absolute_salinity, temperature)
     surface_density = potential_density.isel({Dimension.DEPTH.key(): 0})
 
     delta_density = potential_density - surface_density

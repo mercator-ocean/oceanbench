@@ -38,7 +38,7 @@ from oceanbench.core import mixed_layer_depth
 from oceanbench.core.s3_client import s3_client
 
 _STORE_VERSION = 1
-_ALGORITHM_CODE_HASHES = {1: "913fae0b209e"}
+_ALGORITHM_CODE_HASHES = {1: "913fae0b209e", 2: "cc825511ad05"}
 _GUARD_FIELDS_RECORDED_BUT_NOT_COMPARED = ("dask_version",)
 VARIABLE = "mixed_layer_depth"
 

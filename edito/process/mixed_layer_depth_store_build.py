@@ -19,6 +19,7 @@ from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.derived_quantities import compute_mixed_layer_depth
 from oceanbench.core.evaluate import open_challenger_dataset
+from oceanbench.core.reference_depths import reference_at_challenger_depths
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
 from oceanbench.core.regions import GLOBAL_REGION_NAME, subset_dataset_to_region
@@ -36,7 +37,9 @@ def _store_batch(reference_dataset_of, batch, key: tuple) -> None:
             )
         cache.reference_mixed_layer_depth(
             key,
-            subset_dataset_to_region(reference_dataset_of(batch), GLOBAL_REGION_NAME),
+            reference_at_challenger_depths(
+                subset_dataset_to_region(reference_dataset_of(batch), GLOBAL_REGION_NAME), batch
+            ),
             compute_mixed_layer_depth,
         )
         if not cache.has("reference", key):

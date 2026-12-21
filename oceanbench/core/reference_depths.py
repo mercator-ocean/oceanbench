@@ -7,6 +7,8 @@ import hashlib
 import numpy
 import xarray
 
+from oceanbench.core.dataset_utils import Dimension
+
 REFERENCE_DEPTH_GRID_ROUNDING_DECIMALS = 3
 REFERENCE_DEPTH_GRID_HASH_ATTRIBUTE = "oceanbench_reference_depth_grid_hash"
 REFERENCE_DEPTH_GRID_ROUNDING_ATTRIBUTE = "oceanbench_reference_depth_grid_rounding_decimals"
@@ -42,3 +44,11 @@ def with_reference_depth_grid_metadata(dataset: xarray.Dataset, target_depths: n
     attrs[REFERENCE_DEPTH_GRID_ROUNDING_ATTRIBUTE] = REFERENCE_DEPTH_GRID_ROUNDING_DECIMALS
     attrs[REFERENCE_TARGET_DEPTHS_ATTRIBUTE] = rounded_depths.tolist()
     return dataset.assign_attrs(attrs)
+
+
+def reference_at_challenger_depths(
+    reference_dataset: xarray.Dataset,
+    challenger_dataset: xarray.Dataset,
+) -> xarray.Dataset:
+    depth_dimension = Dimension.DEPTH.key()
+    return reference_dataset.sel({depth_dimension: challenger_dataset[depth_dimension].values}, method="nearest")

@@ -10,7 +10,7 @@ import pandas
 import xarray
 
 from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
-from oceanbench.core.dataset_utils import Dimension, Variable
+from oceanbench.core.dataset_utils import Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
 from oceanbench.core.lagrangian_trajectory import (
     LagrangianStartDeviations,
@@ -20,6 +20,7 @@ from oceanbench.core.lagrangian_trajectory import (
 )
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.ocean_mask import ocean_mask
+from oceanbench.core.reference_depths import reference_at_challenger_depths
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
 from oceanbench.core.references.observations import (
@@ -279,14 +280,6 @@ def _variables_rmsd_arguments(
     )
 
 
-def _reference_at_challenger_depths(
-    reference_dataset: xarray.Dataset,
-    challenger_dataset: xarray.Dataset,
-) -> xarray.Dataset:
-    depth_dimension = Dimension.DEPTH.key()
-    return reference_dataset.sel({depth_dimension: challenger_dataset[depth_dimension].values}, method="nearest")
-
-
 def _mixed_layer_depth_rmsd_arguments(
     challenger_dataset: xarray.Dataset,
     region: RegionLike,
@@ -300,7 +293,7 @@ def _mixed_layer_depth_rmsd_arguments(
         ),
         reference_dataset=mixed_layer_depth_cache.reference_mixed_layer_depth(
             region_key + (reference_dataset_of.__name__,),
-            _reference_at_challenger_depths(
+            reference_at_challenger_depths(
                 subset_dataset_to_region(reference_dataset_of(regional_challenger_dataset), region),
                 regional_challenger_dataset,
             ),

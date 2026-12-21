@@ -50,8 +50,8 @@ def _mld_value(dataset: xarray.Dataset, monkeypatch) -> float:
     monkeypatch.setattr(
         mixed_layer_depth,
         "_compute_potential_density",
-        lambda _absolute_salinity, _temperature, depth: dataset["potential_density"].sel(
-            {Dimension.DEPTH.key(): depth}
+        lambda _absolute_salinity, temperature: dataset["potential_density"].sel(
+            {Dimension.DEPTH.key(): temperature[Dimension.DEPTH.key()]}
         ),
     )
 
@@ -100,7 +100,8 @@ def test_mixed_layer_depth_caps_depth_before_density_computation(monkeypatch) ->
         lambda salinity, _depth, _longitude, _latitude: salinity,
     )
 
-    def compute_potential_density(_absolute_salinity, _temperature, depth):
+    def compute_potential_density(_absolute_salinity, temperature):
+        depth = temperature[Dimension.DEPTH.key()]
         density_depths.extend(depth.values.tolist())
         return dataset["potential_density"].sel({Dimension.DEPTH.key(): depth})
 
@@ -198,7 +199,7 @@ def test_density_is_sigma0_from_conservative_temperature() -> None:
         dataset[Dimension.LATITUDE.key()],
     )
     density = mixed_layer_depth._compute_potential_density(
-        absolute_salinity, dataset[Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()], depth
+        absolute_salinity, dataset[Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()]
     )
 
     depths = numpy.array(PROFILE_DEPTHS)

@@ -138,10 +138,10 @@ class _LocalBucket:
         shutil.copyfile(self.root / key, target)
 
 
-def _entry_as_built_on_2026_11_25(root, key_prefix, values, **guard_changes):
+def _write_store_entry(root, key_prefix, values, **guard_changes):
     attributes = {
         "mld_store_version": 1,
-        "mld_code_hash": "913fae0b209e",
+        "mld_code_hash": mixed_layer_depth_store._guard()["mld_code_hash"],
         "gsw_version": metadata.version("gsw"),
         "dask_version": "2026.11.0",
         "sha256": mixed_layer_depth_store._data_checksum(values),
@@ -159,7 +159,7 @@ def _entry_as_built_on_2026_11_25(root, key_prefix, values, **guard_changes):
         ({}, "hit"),
         ({"dask_version": "2099.1.0"}, "hit"),
         ({"gsw_version": "0.0.1"}, "miss"),
-        ({"mld_code_hash": "x"}, "miss"),
+        ({"mld_code_hash": mixed_layer_depth_store._ALGORITHM_CODE_HASHES[1]}, "miss"),
     ],
 )
 def test_store_reads_entries_of_the_v1_store_and_computes_on_a_guard_mismatch(
@@ -169,7 +169,7 @@ def test_store_reads_entries_of_the_v1_store_and_computes_on_a_guard_mismatch(
     values = _reference_values()[0, 0]
     key = mixed_layer_depth_store.entry_key("glorys/grid-a/levels-2-b/v1", "2024-06-01")
     assert key == "ref-mld/glorys/grid-a/levels-2-b/v1/2024-06-01.zarr"
-    _entry_as_built_on_2026_11_25(tmp_path / "bucket", key, values, **guard_changes)
+    _write_store_entry(tmp_path / "bucket", key, values, **guard_changes)
     monkeypatch.setattr(mixed_layer_depth_store, "_client", lambda: _LocalBucket(tmp_path / "bucket"))
     template = xarray.DataArray(numpy.zeros_like(values), dims=("latitude", "longitude"))
     found = mixed_layer_depth_store.fetch({"2024-06-01": key}, str(tmp_path / "local"), template)
