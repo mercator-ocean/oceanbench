@@ -4,10 +4,13 @@
 
 import numpy
 import pytest
+import xarray
 
 from oceanbench.pyramids.quantization import (
     QUANTIZED_FILL_VALUE,
-    quantization_for_range,
+    STORED_VALUE_RANGES,
+    clip_to_stored_range,
+    variable_quantization,
 )
 
 
@@ -16,27 +19,20 @@ def _round_trip(values: numpy.ndarray, quantization) -> numpy.ndarray:
     return stored * quantization.scale_factor + quantization.add_offset
 
 
-def test_round_trip_error_within_one_quantization_step():
-    values = numpy.linspace(-2.0, 34.0, 5000)
-    quantization = quantization_for_range(values.min(), values.max())
+@pytest.mark.parametrize("standard_name", STORED_VALUE_RANGES)
+def test_round_trip_error_within_half_a_quantization_step(standard_name):
+    values = numpy.linspace(*STORED_VALUE_RANGES[standard_name], 5000)
+    quantization = variable_quantization(standard_name)
     decoded = _round_trip(values, quantization)
-    assert numpy.abs(decoded - values).max() <= quantization.quantization_step
+    assert numpy.abs(decoded - values).max() <= quantization.quantization_step / 2 + 1e-9
 
 
-def test_stored_levels_stay_below_the_fill_sentinel():
-    values = numpy.linspace(-2.0, 34.0, 5000)
-    quantization = quantization_for_range(values.min(), values.max())
-    stored = numpy.round((values - quantization.add_offset) / quantization.scale_factor)
-    assert stored.min() >= 0
-    assert stored.max() < QUANTIZED_FILL_VALUE
-
-
-def test_constant_field_is_encoded_exactly():
-    quantization = quantization_for_range(7.5, 7.5)
-    decoded = _round_trip(numpy.full(10, 7.5), quantization)
-    assert numpy.allclose(decoded, 7.5)
-
-
-def test_a_range_without_finite_values_raises():
-    with pytest.raises(ValueError):
-        quantization_for_range(numpy.nan, numpy.inf)
+@pytest.mark.parametrize("standard_name", STORED_VALUE_RANGES)
+def test_stored_levels_stay_below_the_fill_sentinel(standard_name):
+    minimum_value, maximum_value = STORED_VALUE_RANGES[standard_name]
+    values = xarray.DataArray([minimum_value - 100, minimum_value, maximum_value, maximum_value + 100])
+    quantization = variable_quantization(standard_name)
+    clipped = clip_to_stored_range(values, standard_name).values
+    stored = numpy.round((clipped - quantization.add_offset) / quantization.scale_factor)
+    assert stored.min() == 0
+    assert stored.max() == QUANTIZED_FILL_VALUE - 1

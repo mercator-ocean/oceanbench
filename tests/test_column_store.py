@@ -25,7 +25,7 @@ from oceanbench.publish.column_store import (
     object_count,
 )
 from oceanbench.pyramids.builder import deflate_compressor
-from oceanbench.pyramids.quantization import quantization_for_range
+from oceanbench.pyramids.quantization import STORED_VALUE_RANGES, variable_quantization
 
 
 _TEMPERATURE = "sea_water_potential_temperature"
@@ -117,15 +117,6 @@ def _synthetic_challenger(
     ).chunk({_START: 1, _LEAD: leads, "depth": depths, "latitude": 80, "longitude": 100})
 
 
-def test_quantization_round_trip_within_half_step():
-    generator = numpy.random.default_rng(3)
-    values = generator.normal(15.0, 5.0, size=200_000).astype("float64")
-    quantization = quantization_for_range(float(values.min()), float(values.max()))
-    stored = numpy.round((values - quantization.add_offset) / quantization.scale_factor).astype("uint16")
-    decoded = stored.astype("float64") * quantization.scale_factor + quantization.add_offset
-    assert numpy.max(numpy.abs(decoded - values)) <= quantization.quantization_step / 2 + 1e-9
-
-
 def test_writes_only_temperature_and_salinity_on_the_one_degree_grid(tmp_path):
     dataset = _synthetic_challenger()
     result = build_column_store(dataset, output_path=str(tmp_path / f"synthetic{COLUMN_STORE_SUFFIX}"))
@@ -180,15 +171,15 @@ def test_round_trip_through_store_within_half_step(tmp_path):
     for name in (_TEMPERATURE, _SALINITY):
         # The store is written on the 1-degree grid, so the round-trip bound is measured against
         # the interpolated field, not the native one.
-        original = interpolated[name].rename({_START: "start_date", _LEAD: "lead_day"}).values
+        minimum_value, maximum_value = STORED_VALUE_RANGES[name]
+        original = interpolated[name].clip(minimum_value, maximum_value).values
         decoded = store[name].values
         finite = numpy.isfinite(original)
         step = float(store[name].encoding["scale_factor"])
-        # Half a quantization step is the ideal float64 bound (proven exactly in
-        # test_quantization_round_trip_within_half_step). xarray's CF encoder evaluates
+        # Half a quantization step is the ideal float64 bound. xarray's CF encoder evaluates
         # round((value - add_offset) / scale_factor) in the source float32, so the store adds the
-        # float32 rounding of that expression, bounded by the data span times float32 eps.
-        span = float(original[finite].max() - original[finite].min())
+        # float32 rounding of that expression, bounded by the stored span times float32 eps.
+        span = maximum_value - minimum_value
         float32_slack = span * numpy.finfo(numpy.float32).eps * 2
         assert numpy.all(numpy.abs(decoded[finite] - original[finite]) <= step / 2 + float32_slack + 1e-9)
         # Land NaNs survive the fill-value round trip.
@@ -233,7 +224,7 @@ def test_profile_click_cost_under_budget_on_realistic_field():
     field = _realistic_column_field(
         starts=1, leads=10, depths=50, latitudes=latitudes, longitudes=longitudes, generator=generator, floor=2.0
     )[0]
-    quantization = quantization_for_range(float(numpy.nanmin(field)), float(numpy.nanmax(field)))
+    quantization = variable_quantization("sea_water_potential_temperature")
     stored = numpy.where(
         numpy.isfinite(field),
         numpy.round((field - quantization.add_offset) / quantization.scale_factor),

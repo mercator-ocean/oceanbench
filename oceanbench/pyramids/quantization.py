@@ -4,12 +4,22 @@
 
 from dataclasses import dataclass
 
-import numpy
+import xarray
+
+from oceanbench.core.dataset_utils import Variable
 
 # Viewer fields are stored as uint16 with a per-variable scale and offset, land as an explicit fill value.
 QUANTIZED_FILL_VALUE = 65535
 _QUANTIZED_MAXIMUM_LEVEL = 65534
-_RANGE_MARGIN_FRACTION = 0.01
+# Every dataset and every start is stored with the same scale, so the starts of one dataset can be written
+# apart and their chunks put together afterwards. Values outside of a range are stored as its bound.
+STORED_VALUE_RANGES = {
+    Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(): (-10.0, 10.0),
+    Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(): (-10.0, 50.0),
+    Variable.SEA_WATER_SALINITY.key(): (-5.0, 50.0),
+    Variable.EASTWARD_SEA_WATER_VELOCITY.key(): (-5.0, 5.0),
+    Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): (-5.0, 5.0),
+}
 
 
 @dataclass(frozen=True)
@@ -26,21 +36,19 @@ class Quantization:
         return self.scale_factor
 
 
-def quantization_for_range(minimum_value: float, maximum_value: float) -> Quantization:
-    """Choose a uint16 quantization spanning ``[minimum_value, maximum_value]`` with margin.
+def variable_quantization(standard_name: str) -> Quantization:
+    """The uint16 quantization of a variable, which spans its stored value range."""
+    minimum_value, maximum_value = STORED_VALUE_RANGES[standard_name]
+    return Quantization(
+        scale_factor=(maximum_value - minimum_value) / _QUANTIZED_MAXIMUM_LEVEL,
+        add_offset=minimum_value,
+    )
 
-    A constant field (``minimum == maximum``) gets a unit scale so decoding is exact.
-    """
-    if not numpy.isfinite(minimum_value) or not numpy.isfinite(maximum_value):
-        raise ValueError("Cannot quantize a variable with no finite values.")
-    value_span = maximum_value - minimum_value
-    if value_span <= 0:
-        return Quantization(scale_factor=1.0, add_offset=float(minimum_value))
-    margin = _RANGE_MARGIN_FRACTION * value_span
-    lower = minimum_value - margin
-    upper = maximum_value + margin
-    scale_factor = (upper - lower) / _QUANTIZED_MAXIMUM_LEVEL
-    return Quantization(scale_factor=float(scale_factor), add_offset=float(lower))
+
+def clip_to_stored_range(values: xarray.DataArray, standard_name: str) -> xarray.DataArray:
+    """The values with those outside of the stored range replaced by its bounds, since uint16 would wrap them."""
+    minimum_value, maximum_value = STORED_VALUE_RANGES[standard_name]
+    return values.clip(minimum_value, maximum_value, keep_attrs=True)
 
 
 def zarr_encoding(quantization: Quantization, compressor: object) -> dict:

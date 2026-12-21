@@ -5,7 +5,6 @@
 from dataclasses import dataclass
 from pathlib import Path
 
-import dask
 import numpy
 import xarray
 import zarr
@@ -14,8 +13,13 @@ from oceanbench.core.attribution import copernicus_marine_attribution_attrs
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import VARIABLE_METADATA, Dimension, Variable
 from oceanbench.core.interpolate import apply_one_degree_interpolation, one_degree_target_grid
-from oceanbench.pyramids.builder import LEAD_DAY_DIMENSION, START_DATE_DIMENSION, deflate_compressor
-from oceanbench.pyramids.quantization import Quantization, quantization_for_range, zarr_encoding
+from oceanbench.pyramids.builder import (
+    LEAD_DAY_DIMENSION,
+    START_DATE_DIMENSION,
+    START_DATE_ENCODING,
+    deflate_compressor,
+)
+from oceanbench.pyramids.quantization import clip_to_stored_range, variable_quantization, zarr_encoding
 
 DEPTH_DIMENSION = Dimension.DEPTH.key()
 
@@ -101,14 +105,6 @@ def _column_variables(dataset: xarray.Dataset) -> xarray.Dataset:
     )
 
 
-def _quantizations(columns: xarray.Dataset) -> dict[str, Quantization]:
-    minimums, maximums = dask.compute(columns.min(skipna=True), columns.max(skipna=True))
-    return {
-        name: quantization_for_range(float(minimums[name].values), float(maximums[name].values))
-        for name in columns.data_vars
-    }
-
-
 def _chunk_sizes(columns: xarray.Dataset, latitude_tile_size: int, longitude_tile_size: int, pack_leads: bool) -> dict:
     lead_size = int(columns.sizes[LEAD_DAY_DIMENSION])
     depth_size = int(columns.sizes[DEPTH_DIMENSION])
@@ -139,14 +135,15 @@ def object_count(columns: xarray.Dataset, chunk_sizes: dict) -> int:
     return chunks_per_variable * len(columns.data_vars)
 
 
-def _encoding(columns: xarray.Dataset, quantizations: dict[str, Quantization], chunk_sizes: dict) -> dict:
+def _encoding(columns: xarray.Dataset, chunk_sizes: dict) -> dict:
     compressor = deflate_compressor()
     chunk_shape = tuple(chunk_sizes[dimension] for dimension in columns[next(iter(columns.data_vars))].dims)
     encoding = {}
     for name in columns.data_vars:
-        encoding[name] = {**zarr_encoding(quantizations[name], compressor), "chunks": chunk_shape}
+        encoding[name] = {**zarr_encoding(variable_quantization(name), compressor), "chunks": chunk_shape}
     for coordinate_name in set(columns.variables) - set(columns.data_vars):
         encoding[coordinate_name] = {"compressor": compressor}
+    encoding[START_DATE_DIMENSION].update(START_DATE_ENCODING)
     return encoding
 
 
@@ -176,10 +173,9 @@ def build_column_store(
     The store is consolidated zarr v2 with one uint16 array per variable of dims
     ``(start_date, lead_day, depth, latitude, longitude)``, depth contiguous in every chunk.
     """
-    columns = _column_variables(dataset)
+    columns = _column_variables(dataset).map(lambda column: clip_to_stored_range(column, column.name))
     chunk_sizes = _chunk_sizes(columns, latitude_tile_size, longitude_tile_size, pack_leads)
-    quantizations = _quantizations(columns)
-    encoding = _encoding(columns, quantizations, chunk_sizes)
+    encoding = _encoding(columns, chunk_sizes)
 
     store_path = Path(output_path)
     store_path.parent.mkdir(parents=True, exist_ok=True)
