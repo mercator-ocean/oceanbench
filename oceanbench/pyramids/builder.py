@@ -20,7 +20,13 @@ from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.version import __version__ as OCEANBENCH_VERSION
 from oceanbench.pyramids import levels as level_planning
-from oceanbench.pyramids.quantization import Quantization, quantization_for_range, zarr_encoding
+from oceanbench.pyramids.quantization import (
+    Quantization,
+    STORED_VALUE_RANGES,
+    clip_to_stored_range,
+    variable_quantization,
+    zarr_encoding,
+)
 
 START_DATE_DIMENSION = "start_date"
 LEAD_DAY_DIMENSION = "lead_day"
@@ -28,11 +34,10 @@ LEAD_DAY_DIMENSION = "lead_day"
 # and the coarse levels collapse to a single tile. The pyramid is zarr v2 since zarr 2 cannot write shards.
 DEFAULT_TILE_SIZE = 1024
 _DEFLATE_COMPRESSION_LEVEL = 6
-# A layer with a display range must resolve it in at least this many quantization steps, so a single
-# spurious extreme value that stretches the uint16 range fails the build instead of blurring the map.
-MINIMUM_QUANTIZATION_STEPS_PER_DISPLAY_RANGE = 2000
-# A layer without a declared display range gets the 2nd-98th percentile of its level-0 values, so a few
-# outliers do not stretch the colour scale. The percentiles are taken on a regular subsample (every k-th
+# The one-day units do not depend on the first start, so stores written apart have the same start encoding.
+START_DATE_ENCODING = {"units": "days since 1970-01-01", "dtype": "int64", "chunks": (1,)}
+# The display range of a layer is the 2nd-98th percentile of its coarsest level, so a few outliers do not
+# stretch the colour scale. The percentiles are taken on a regular subsample (every k-th
 # cell in latitude and longitude, all starts and lead days) of at most ROBUST_RANGE_SAMPLE_SIZE values.
 ROBUST_RANGE_PERCENTILES = (2.0, 98.0)
 ROBUST_RANGE_SAMPLE_SIZE = 4_000_000
@@ -48,7 +53,6 @@ class VariableSpec:
     depth: str
     units: str
     default_colormap: str
-    default_range: tuple[float, float] | None = None
 
 
 @dataclass(frozen=True)
@@ -82,21 +86,37 @@ def _robust_range(sample: numpy.ndarray, data_range: tuple[float, float]) -> tup
     return (low, high) if high > low else data_range
 
 
-def _variable_ranges(
-    layers: xarray.Dataset,
-) -> tuple[dict[str, tuple[float, float]], dict[str, tuple[float, float]]]:
-    """True minimum and maximum, and robust display range, of each layer, in one pass over the data."""
-    stride = robust_range_stride(layers)
-    subsample = layers.isel(
-        {Dimension.LATITUDE.key(): slice(None, None, stride), Dimension.LONGITUDE.key(): slice(None, None, stride)}
-    )
-    minimums, maximums, samples = dask.compute(layers.min(skipna=True), layers.max(skipna=True), subsample)
+def _data_ranges(layers: xarray.Dataset) -> dict[str, tuple[float, float]]:
+    minimums, maximums = dask.compute(layers.min(skipna=True), layers.max(skipna=True))
     data_ranges = {name: (float(minimums[name].values), float(maximums[name].values)) for name in layers.data_vars}
-    robust_ranges = {
-        name: _robust_range(numpy.asarray(samples[name].values, dtype="float64"), data_ranges[name])
-        for name in layers.data_vars
+    empty_layers = [name for name, data_range in data_ranges.items() if not numpy.isfinite(data_range).all()]
+    if empty_layers:
+        raise ValueError(f"Layers without any finite value, or with an infinite one: {empty_layers}")
+    return data_ranges
+
+
+def _warn_about_clipped_values(name: str, data_range: tuple[float, float], standard_name: str) -> None:
+    minimum_value, maximum_value = STORED_VALUE_RANGES[standard_name]
+    if data_range[0] < minimum_value or data_range[1] > maximum_value:
+        _logger.warning(
+            f"Layer {name!r} spans [{data_range[0]:.6g}, {data_range[1]:.6g}], "
+            f"it is stored within [{minimum_value:.6g}, {maximum_value:.6g}]."
+        )
+
+
+def robust_ranges(
+    store_path: Path, coarsest_level: int, data_ranges: dict[str, tuple[float, float]]
+) -> dict[str, tuple[float, float]]:
+    """The display range of each layer, read from the coarsest level of a written pyramid."""
+    with xarray.open_zarr(store_path, group=f"level/{coarsest_level}", consolidated=False) as layers:
+        stride = robust_range_stride(layers)
+        sample = layers.isel(
+            {Dimension.LATITUDE.key(): slice(None, None, stride), Dimension.LONGITUDE.key(): slice(None, None, stride)}
+        ).compute()
+    return {
+        name: _robust_range(numpy.asarray(sample[name].values, dtype="float64"), data_range)
+        for name, data_range in data_ranges.items()
     }
-    return data_ranges, robust_ranges
 
 
 def deflate_compressor() -> numcodecs.abc.Codec:
@@ -127,6 +147,7 @@ def _write_level(
     coordinate_names = set(tiled_layers.variables) - set(tiled_layers.data_vars)
     for coordinate_name in coordinate_names:
         encoding[coordinate_name] = {"compressor": compressor}
+    encoding[START_DATE_DIMENSION].update(START_DATE_ENCODING)
     tiled_layers.to_zarr(
         store_path,
         group=f"level/{level_index}",
@@ -136,17 +157,12 @@ def _write_level(
     )
 
 
-def _display_range(spec: VariableSpec, robust_range: tuple[float, float]) -> tuple[float, float]:
-    return spec.default_range if spec.default_range is not None else robust_range
-
-
 def _variable_manifest_entry(
     spec: VariableSpec,
     quantization: Quantization,
     data_range: tuple[float, float],
-    robust_range: tuple[float, float],
+    display_range: tuple[float, float],
 ) -> dict:
-    default_range = _display_range(spec, robust_range)
     return {
         "standard_name": spec.standard_name,
         "depth": spec.depth,
@@ -156,36 +172,9 @@ def _variable_manifest_entry(
         "quantization_step": quantization.quantization_step,
         "fill_value": quantization.fill_value,
         "default_colormap": spec.default_colormap,
-        "default_range": [float(default_range[0]), float(default_range[1])],
+        "default_range": [float(display_range[0]), float(display_range[1])],
         "data_range": [float(data_range[0]), float(data_range[1])],
     }
-
-
-def _check_quantization_resolves_the_display_range(
-    name: str,
-    spec: VariableSpec,
-    quantization: Quantization,
-    data_range: tuple[float, float],
-    robust_range: tuple[float, float],
-) -> None:
-    """
-    Fail when the quantization step exceeds 1/MINIMUM_QUANTIZATION_STEPS_PER_DISPLAY_RANGE of a declared display
-    range; only warn for a robust range derived from the data, since the data then define both spans.
-    """
-    display_range = _display_range(spec, robust_range)
-    display_span = abs(display_range[1] - display_range[0])
-    maximum_step = display_span / MINIMUM_QUANTIZATION_STEPS_PER_DISPLAY_RANGE
-    if quantization.quantization_step <= maximum_step:
-        return
-    message = (
-        f"Variable {name!r} spans [{data_range[0]:.6g}, {data_range[1]:.6g}], so its uint16 quantization step "
-        f"{quantization.quantization_step:.6g} exceeds 1/{MINIMUM_QUANTIZATION_STEPS_PER_DISPLAY_RANGE} of its "
-        f"display range [{display_range[0]:.6g}, {display_range[1]:.6g}] ({maximum_step:.6g}); "
-        "check the data for spurious values."
-    )
-    if spec.default_range is not None:
-        raise ValueError(message)
-    _logger.warning(message)
 
 
 def _bounds(layers: xarray.Dataset) -> dict:
@@ -199,7 +188,7 @@ def _bounds(layers: xarray.Dataset) -> dict:
     }
 
 
-def _manifest_provenance() -> dict:
+def manifest_provenance() -> dict:
     # The viewer uses generated_at as the cache token of the dataset stores.
     return {
         "oceanbench_version": OCEANBENCH_VERSION,
@@ -212,7 +201,7 @@ def _manifest(
     specs: dict[str, VariableSpec],
     quantizations: dict[str, Quantization],
     data_ranges: dict[str, tuple[float, float]],
-    robust_ranges: dict[str, tuple[float, float]],
+    display_ranges: dict[str, tuple[float, float]],
     level_plans: list[level_planning.LevelPlan],
     *,
     dataset_slug: str | None,
@@ -237,13 +226,13 @@ def _manifest(
         "tile_size": tile_size,
         "bounds": _bounds(layers),
         "variables": {
-            name: _variable_manifest_entry(specs[name], quantizations[name], data_ranges[name], robust_ranges[name])
+            name: _variable_manifest_entry(specs[name], quantizations[name], data_ranges[name], display_ranges[name])
             for name in layers.data_vars
         },
         "start_dates": start_dates,
         "lead_days": lead_days,
         "has_columns": has_columns,
-        "provenance": _manifest_provenance(),
+        "provenance": manifest_provenance(),
     }
     if dataset_slug is not None:
         manifest["dataset"] = dataset_slug
@@ -264,6 +253,11 @@ def _write_root_attributes(store_path: Path, dataset_slug: str | None, year: int
         root_group.attrs["dataset"] = dataset_slug
     if year is not None:
         root_group.attrs["year"] = year
+
+
+def manifest_path_of(store_path: Path) -> Path:
+    """The manifest beside a pyramid store."""
+    return store_path.with_name(store_path.name.replace(".zarr", "") + ".viewer-manifest.json")
 
 
 def build_pyramid(
@@ -290,19 +284,15 @@ def build_pyramid(
     if missing_specs:
         raise ValueError(f"Missing variable specs for: {sorted(missing_specs)}")
     store_path = Path(output_path)
-    manifest_path = store_path.with_name(store_path.name.replace(".zarr", "") + ".viewer-manifest.json")
+    manifest_path = manifest_path_of(store_path)
 
-    data_ranges, robust_ranges = _variable_ranges(layers)
-    quantizations = {
-        name: quantization_for_range(data_ranges[name][0], data_ranges[name][1]) for name in layers.data_vars
-    }
-    for name in layers.data_vars:
-        _check_quantization_resolves_the_display_range(
-            name, specs[name], quantizations[name], data_ranges[name], robust_ranges[name]
-        )
+    data_ranges = _data_ranges(layers)
+    for name, data_range in data_ranges.items():
+        _warn_about_clipped_values(name, data_range, specs[name].standard_name)
+    quantizations = {name: variable_quantization(specs[name].standard_name) for name in layers.data_vars}
 
     level_plans = level_planning.plan_levels(layers)
-    current_layers = layers
+    current_layers = layers.map(lambda layer: clip_to_stored_range(layer, specs[layer.name].standard_name))
     for plan in level_plans:
         _write_level(
             current_layers,
@@ -317,13 +307,14 @@ def build_pyramid(
 
     _write_root_attributes(store_path, dataset_slug, year, tile_size)
     zarr.consolidate_metadata(str(store_path))
+    display_ranges = robust_ranges(store_path, level_plans[-1].level, data_ranges)
 
     manifest = _manifest(
         layers,
         specs,
         quantizations,
         data_ranges,
-        robust_ranges,
+        display_ranges,
         level_plans,
         dataset_slug=dataset_slug,
         year=year,

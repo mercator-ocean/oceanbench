@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-import dataclasses
 import logging
 
 import numpy
@@ -163,32 +162,47 @@ def test_missing_variable_spec_is_rejected(tmp_path):
         build_pyramid(layers, {}, output_path=str(tmp_path / "synthetic.zarr"))
 
 
-def _temperature_with_display_range(maximum_value: float) -> tuple[xarray.Dataset, dict[str, VariableSpec]]:
+def _temperature_with_an_extreme_value(extreme_value: float) -> xarray.Dataset:
     layers = _synthetic_layers()[["sea_water_potential_temperature"]].load()
-    layers["sea_water_potential_temperature"][0, 0, 10, 10] = maximum_value
-    specs = {
-        "sea_water_potential_temperature": VariableSpec(
-            "sea_water_potential_temperature", "surface", "degC", "thermal", default_range=(-2.0, 32.0)
+    layers["sea_water_potential_temperature"][0, 0, 10, 10] = extreme_value
+    return layers.chunk({START_DATE_DIMENSION: 1, LEAD_DAY_DIMENSION: 1})
+
+
+def test_a_value_outside_of_the_stored_range_is_stored_as_its_bound_with_a_warning(tmp_path, caplog):
+    layers = _temperature_with_an_extreme_value(1.0e4)
+
+    with caplog.at_level(logging.WARNING, logger="oceanbench.pyramids.builder"):
+        result = build_pyramid(layers, _specs(), output_path=str(tmp_path / "spurious.zarr"), tile_size=16)
+
+    stored = xarray.open_zarr(result.zarr_path, group="level/0")["sea_water_potential_temperature"]
+    assert float(stored[0, 0, 10, 10]) == pytest.approx(50.0)
+    assert float(stored.max()) == pytest.approx(50.0)
+    assert result.manifest["variables"]["sea_water_potential_temperature"]["data_range"][1] == 1.0e4
+    assert any("it is stored within [-10, 50]" in record.getMessage() for record in caplog.records)
+
+
+def test_a_layer_without_finite_values_is_rejected(tmp_path):
+    layers = _synthetic_layers()[["sea_water_salinity"]] * numpy.nan
+
+    with pytest.raises(ValueError, match="without any finite value.*sea_water_salinity"):
+        build_pyramid(layers, _specs(), output_path=str(tmp_path / "empty.zarr"), tile_size=16)
+
+
+def test_the_encoding_does_not_depend_on_the_starts(tmp_path):
+    layers = _synthetic_layers()
+    whole = build_pyramid(layers, _specs(), output_path=str(tmp_path / "whole.zarr"), tile_size=16)
+    second = build_pyramid(
+        layers.isel({START_DATE_DIMENSION: [1]}), _specs(), output_path=str(tmp_path / "second.zarr"), tile_size=16
+    )
+
+    whole_chunk = tmp_path / "whole.zarr/level/0/sea_water_salinity/1.0.0.0"
+    second_chunk = tmp_path / "second.zarr/level/0/sea_water_salinity/0.0.0.0"
+    assert whole_chunk.read_bytes() == second_chunk.read_bytes()
+    for name in ("scale_factor", "add_offset", "quantization_step"):
+        assert (
+            whole.manifest["variables"]["sea_water_salinity"][name]
+            == second.manifest["variables"]["sea_water_salinity"][name]
         )
-    }
-    return layers, specs
-
-
-def test_a_spurious_extreme_value_that_blurs_the_display_range_is_rejected(tmp_path):
-    layers, specs = _temperature_with_display_range(1.0e4)
-
-    with pytest.raises(ValueError, match="sea_water_potential_temperature.*10000.*quantization step"):
-        build_pyramid(layers, specs, output_path=str(tmp_path / "spurious.zarr"), tile_size=16)
-
-
-def test_a_field_resolving_its_display_range_records_its_quantization_step(tmp_path):
-    layers, specs = _temperature_with_display_range(40.0)
-
-    result = build_pyramid(layers, specs, output_path=str(tmp_path / "sane.zarr"), tile_size=16)
-
-    entry = result.manifest["variables"]["sea_water_potential_temperature"]
-    assert entry["quantization_step"] == entry["scale_factor"]
-    assert entry["quantization_step"] <= 34.0 / 2000
 
 
 def _salinity_with_outliers() -> xarray.Dataset:
@@ -204,47 +218,23 @@ def test_the_default_range_ignores_outliers_and_the_data_range_keeps_them(tmp_pa
     result = build_pyramid(layers, _specs(), output_path=str(tmp_path / "salinity.zarr"), tile_size=16)
 
     entry = result.manifest["variables"]["sea_water_salinity"]
-    values = layers["sea_water_salinity"].values
-    expected = numpy.nanpercentile(values, [2.0, 98.0])
-    assert entry["default_range"] == pytest.approx(expected, abs=0.05)
+    coarsest = xarray.open_zarr(result.zarr_path, group="level/2")["sea_water_salinity"].values
+    assert entry["default_range"] == pytest.approx(numpy.nanpercentile(coarsest, [2.0, 98.0]))
     assert entry["data_range"] == [-0.0003, 42.1]
-    # The quantization still spans the true minimum and maximum.
-    assert entry["add_offset"] < -0.0003
-    assert entry["add_offset"] + 65534 * entry["scale_factor"] > 42.1
     validate_against_schema(result.manifest, "viewer-manifest")
 
 
 def test_the_default_range_is_computed_on_a_regular_subsample(tmp_path, monkeypatch):
-    monkeypatch.setattr(builder_module, "ROBUST_RANGE_SAMPLE_SIZE", 1600)
+    monkeypatch.setattr(builder_module, "ROBUST_RANGE_SAMPLE_SIZE", 100)
     layers = _salinity_with_outliers()
-    assert builder_module.robust_range_stride(layers) == 4
 
     result = build_pyramid(layers, _specs(), output_path=str(tmp_path / "salinity.zarr"), tile_size=16)
 
-    subsample = layers["sea_water_salinity"].values[..., ::4, ::4]
+    coarsest = xarray.open_zarr(result.zarr_path, group="level/2")
+    assert builder_module.robust_range_stride(coarsest) == 4
+    subsample = coarsest["sea_water_salinity"].values[..., ::4, ::4]
     expected = numpy.nanpercentile(subsample, [2.0, 98.0])
     assert result.manifest["variables"]["sea_water_salinity"]["default_range"] == pytest.approx(expected)
-
-
-def test_a_declared_default_range_is_kept(tmp_path):
-    layers, specs = _temperature_with_display_range(40.0)
-
-    result = build_pyramid(layers, specs, output_path=str(tmp_path / "declared.zarr"), tile_size=16)
-
-    entry = result.manifest["variables"]["sea_water_potential_temperature"]
-    assert entry["default_range"] == [-2.0, 32.0]
-    assert entry["data_range"][1] == 40.0
-
-
-def test_an_extreme_value_against_a_robust_range_only_warns(tmp_path, caplog):
-    layers, specs = _temperature_with_display_range(1.0e4)
-    undeclared = {name: dataclasses.replace(spec, default_range=None) for name, spec in specs.items()}
-
-    with caplog.at_level(logging.WARNING, logger="oceanbench.pyramids.builder"):
-        result = build_pyramid(layers, undeclared, output_path=str(tmp_path / "spurious.zarr"), tile_size=16)
-
-    assert result.manifest["variables"]["sea_water_potential_temperature"]["data_range"][1] == 1.0e4
-    assert any("quantization step" in record.getMessage() for record in caplog.records)
 
 
 def test_layer_units_in_the_zarr_attributes_match_the_manifest(tmp_path):
