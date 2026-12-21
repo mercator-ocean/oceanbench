@@ -95,6 +95,8 @@ make release-patch
 
 The website source code is under the `website` directory.
 The `main` branch is automatically deployed to the OceanBench website.
+The website pulls its branch and rebuilds every 5 minutes, so a merge shows within about 7 minutes.
+The "Update website" workflow fails when the website does not serve the latest commit, whose hash is in `/commit.txt`.
 To deploy or update a branch on EDITO, run the "Update website" GitHub workflow on it, or `make deploy-website-on-edito` (creating a service needs `EDITO_ACCESS_TOKEN` or `EDITO_OFFLINE_TOKEN`).
 The website displays the scores files of each version stored on [EDITO](https://datalab.dive.edito.eu/my-files/oceanbench-bucket/public/evaluation-reports/), Versions 0.1.0 to 0.6.0 were published as report notebooks and were converted to scores files with `make convert-report-notebooks OUTPUT_DIRECTORY=<directory> CONVERT_ARGUMENTS=--upload`, which needs the S3 variables of the bucket.
 
