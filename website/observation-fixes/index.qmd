@@ -5,64 +5,108 @@ SPDX-License-Identifier: EUPL-1.2
 -->
 
 ---
-title: "Two fixes to the OceanBench observations"
-pagetitle: "OceanBench observation fixes"
+title: "Cleaning the observations used for scoring"
+pagetitle: "OceanBench observation cleaning"
 resources:
-  - figA_two_temperatures.png
-  - figC_error_share.png
-  - figD_three_drifters.png
-  - figE_rejected_map.png
+  - woa23_distance.png
+  - woa23_map.png
+  - woa23_example_fault.png
+  - woa23_example_gulf.png
+  - woa23_example_kuroshio.png
 ---
 
 ```{=html}
 <style>
 .observation-fixes-figure {
   margin: 20px 0;
-  overflow-x: auto;
 }
 .observation-fixes-figure img {
   width: 100%;
   height: auto;
   display: block;
 }
+.observation-fixes-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.observation-fixes-examples figure {
+  flex: 1 1 220px;
+  max-width: 420px;
+  margin: 0;
+}
 </style>
 ```
 
-Both fixes change every model's scores against observations, but not its scores against GLORYS or GLO12 analyses.
+**This is a proposal. The released scores do not use it yet.**
 
-## 1. Same kind of temperature ([#400](https://github.com/mercator-ocean/oceanbench/pull/400))
+## The rules
 
-Instruments record in situ temperature, models give potential temperature, and OceanBench compared them directly. We now convert the observations with [TEOS-10](https://www.teos-10.org/).
+We start from the quality flags of the Copernicus in situ files. We then blank a value in three cases:
 
-<figure class="observation-fixes-figure"><img src="figA_two_temperatures.png" alt="Difference between in situ and potential temperature by depth: 0.018 degrees at 110 m, 0.039 at 310 m, 0.057 at 590 m"></figure>
+| Rule | Values blanked in 2024 |
+|---|---:|
+| The instrument is on a short list of eight broken ones, each with a written reason | 6,665 |
+| A drifter measures above 2 °C where sea ice covers at least 80 % | 1,138 |
+| A drifter is more than 5 standard deviations from the [World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas), south of 66° N | 1,028 |
 
-**Independent check:** the Met Office [EN4](https://www.metoffice.gov.uk/hadobs/en4/) dataset publishes the same profiles already converted. For February 2024, 95 % of our values are within 0.0004 °C of theirs, the largest gap 0.027 °C.
+This is 0.41 % of drifter temperatures, and 4,444 float salinities, nearly all from one float with a drifting sensor (3902150). Nothing is deleted: the raw value and the reason stay in the file. No rule uses a model.
 
-The comparison becomes correct, but errors do not shrink everywhere. Below 40 m the GLO12 bias grows, from +0.031 to +0.049 °C at 40 to 200 m.
+## Why floats have no climatology limit
 
-## 2. Remove measurements of faulty instruments ([#405](https://github.com/mercator-ocean/oceanbench/pull/405))
+The Argo experts keep nearly all the float values that are far from the atlas. For drifters it is the opposite: beyond 5 standard deviations, most are wrong.
 
-We remove 3,701 measurements of 2024, 3,575 drifter temperatures (0.33 %) and 126 salinities, most flagged good in the [Copernicus in situ files](https://github.com/mercator-ocean/oceanbench/blob/66237a0fff702ab857e8b459be2a162aafe0ea0d/helper_scripts/observations2024_v2/build_observations.py#L110-L111). Three rules:
+Floats are judged by the Argo experts, who check them months later, and drifters by the satellite sea surface temperature. About a third of the float values beyond 5 standard deviations are not judged yet.
 
-- 291 more than 10 °C from the [GLORYS](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) monthly climatology
-- 1,063 above 2 °C where sea ice covers at least 80 %
-- 2,347 from a [reject list](https://github.com/mercator-ocean/oceanbench/blob/66237a0fff702ab857e8b459be2a162aafe0ea0d/helper_scripts/observations2024_v2/reject_list.csv) of seven platforms
+<figure class="observation-fixes-figure"><img src="woa23_distance.png" alt="Share of good values by distance from the World Ocean Atlas: above 91 percent for floats at every distance, falling to 18 percent at 5 to 6 standard deviations for drifters"></figure>
 
-<figure class="observation-fixes-figure"><img src="figD_three_drifters.png" alt="Three rejected drifters compared with the climatology and with neighbouring platforms"></figure>
+A limit on all instruments removes real water in the same places each time: strong currents, eddies, the Mediterranean and the Gulf of Mexico.
 
-<figure class="observation-fixes-figure"><img src="figC_error_share.png" alt="0.31 percent of drifter comparisons carry 42 percent of GLO12 and 46 percent of GLONET 3 squared error"></figure>
+<figure class="observation-fixes-figure"><img src="woa23_map.png" alt="Maps of the values of 2024 removed by a limit at 3 standard deviations, 1.28 percent, and at 5, 0.20 percent"></figure>
 
-<figure class="observation-fixes-figure"><img src="figE_rejected_map.png" alt="Map of rejected measurements, world and north polar view"></figure>
+## Three examples
 
-**Independent check:** against the [ESA CCI satellite temperature](https://data.marine.copernicus.eu/product/SST_GLO_SST_L4_REP_OBSERVATIONS_010_024) of the same day, all 198 open-water measurements rejected by the 10 °C rule are more than 6 °C off. A kept drifter is usually within 1 °C.
+<div class="observation-fixes-examples">
+<figure><img class="img-fluid" src="woa23_example_fault.png" alt="Drifter 5201811 falls to 0.7 degrees while its neighbours measure about 28 to 29.5"><figcaption>A fault, removed. Five drifters nearby measure about 28 to 29.5 °C.</figcaption></figure>
+<figure><img class="img-fluid" src="woa23_example_gulf.png" alt="Salinity profile of float 4903279 in the Gulf of Mexico, beyond 3 standard deviations"><figcaption>Real water, lost at 3. About half of the 11 floats nearby show it too.</figcaption></figure>
+<figure><img class="img-fluid" src="woa23_example_kuroshio.png" alt="Temperature profile of float 2902878 in a warm ring of the Kuroshio, beyond 5 standard deviations"><figcaption>Real water, lost even at 5. The experts keep this profile.</figcaption></figure>
+</div>
 
-## 3. Known limits
+## Effect on scores
 
-- Removing measurements far from the climatology lowers errors by construction. The proof is in the platforms: stuck values, gaps with neighbours and with the satellite.
-- The 10 °C limit is a choice, wide on purpose. At kept drifters in 2024, the satellite was never more than 9.7 °C from the climatology.
-- Some faulty drifters remain: about 0.15 % of kept open-water measurements are more than 5 °C from the satellite. Under sea ice the satellite cannot check, so the argument is physical.
+Change of RMSD against provider flags only, lowest to highest over 14 published models and 10 lead days, global:
 
-## 4. Two questions
+| | Proposal | Extra change with a limit of 3 on floats and drifters |
+|---|---:|---:|
+| Temperature, surface | -18.7 to -8.9 % | -2.3 to -0.7 % |
+| Temperature, 0 to 5 m | -32.8 to -12.1 % | -2.3 to +0.1 % |
+| Temperature, 5 to 600 m | 0 | -5.3 to -0.8 % |
+| Salinity, 0 to 5 m | -9.8 to 0 % | -8.3 to -1.2 % |
+| Salinity, 5 to 100 m | -2.4 to 0 % | -6.4 to -2.0 % |
+| Salinity, 100 to 600 m | -0.5 to 0 % | -6.6 to -1.6 % |
 
-1. Is the TEOS-10 conversion the right one?
-2. Do you agree with the two thresholds and the [list of seven platforms](https://github.com/mercator-ocean/oceanbench/blob/66237a0fff702ab857e8b459be2a162aafe0ea0d/helper_scripts/observations2024_v2/reject_list.csv)?
+A climatology limit lowers errors by construction, so a lower error is no proof that it is right.
+
+**Ranking.** The order of the 7 full resolution models changes in 6 of 90 tables, between models less than 0.7 % apart. At 1 degree, with the climatology included, it changes in 21 of 90, 17 of them in salinity above 100 m, where one stuck float weighed a lot. A limit of 3 would change 24 and 26 tables again, and would favour the climatology below 300 m.
+
+## Known limits
+
+- North of 66° N, only the sea ice rule and the list apply.
+- Broken floats, and drifters with a moderate error, are only caught by the provider flags or by hand. Drifter 6202637 is about 4 °C too cold from January to November and never passes the limit of 5.
+- Wrong positions are not tested beyond the provider flags. 219 drifters have at least one jump of over 20 km at more than 3 m/s.
+- In January 2024 the Copernicus files hold several profiles for the same float dive, so one January day weighs about three times a later day in the 0 to 5 m layer. Keeping one profile per dive would change the RMSD by -5.5 to +6.9 % at 0 to 5 m and by -2.9 to +3.0 % at 5 to 100 m, and the order in 44 of 180 tables, between models less than 1.6 % apart. This proposal keeps them all.
+
+## Who cleans what
+
+| Data | Cleaning |
+|---|---|
+| Model inputs from the loader | None: raw values, with the flags known that day |
+| Each model | Its own, chosen by its team |
+| Observations used for scoring | The rules above, the same for all models |
+
+Temperatures are also converted to potential temperature, as in the models ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
+
+## Two questions
+
+1. Do you agree to put no climatology limit on Argo floats?
+2. Is 5 standard deviations right for drifters?
