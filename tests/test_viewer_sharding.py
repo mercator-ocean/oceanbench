@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import json
+import shutil
 from datetime import date
 from pathlib import Path
 
@@ -16,6 +17,7 @@ from oceanbench.core.start_date_selection import start_date_selection
 from oceanbench.core.viewer_parts import VIEWER_PARTS, parse_viewer_parts
 from oceanbench.publish import viewer_artifacts
 from oceanbench.publish.viewer_build import VIEWER_STEPS
+from oceanbench.publish.viewer_data import files_updated_by_class4
 from tests import synthetic_sharding
 from tests.test_classiv_matchups import _matchups
 from tests.test_sharding_end_to_end import _CHALLENGER_CODE, synthetic_references  # noqa: F401
@@ -109,12 +111,17 @@ def test_class4_only_shards_update_the_scores_and_the_viewer_data_to_those_of_a_
     )
     assert full_rows != rows
 
+    updated_files = tmp_path / "updated-viewer"
+    for file in files_updated_by_class4(_NAME, _REGION):
+        (updated_files / file).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy(viewer_directory / file, updated_files / file)
     updated_rows = _merge(
         _write_shards(tmp_path / "class4-shards", ("matchups", "scores"), class4_only=True),
         tmp_path / "updated",
-        viewer_directory=viewer_directory,
+        viewer_directory=updated_files,
         earlier_scores_file=scores_file,
     )
+    shutil.copytree(updated_files, viewer_directory, dirs_exist_ok=True)
 
     assert updated_rows == full_rows
     _assert_same_viewer_data(viewer_directory, tmp_path / "expected")
@@ -154,7 +161,7 @@ def test_shards_with_different_viewer_parts_are_refused(synthetic_references, tm
 
 
 def test_viewer_parts_are_read_from_a_comma_separated_list() -> None:
-    assert parse_viewer_parts(None) == parse_viewer_parts("") == VIEWER_PARTS
+    assert parse_viewer_parts(None) == parse_viewer_parts("") == parse_viewer_parts("all") == VIEWER_PARTS
     assert parse_viewer_parts("eddies, maps") == ("maps", "eddies")
     with pytest.raises(ValueError, match="Unknown viewer parts"):
         parse_viewer_parts("maps,spectra")

@@ -254,6 +254,16 @@ def _launch_arguments(command: argparse.ArgumentParser) -> None:
         default=DEFAULT_MIXED_LAYER_DEPTH_STORE,
         help="S3 prefix of the stored reference mixed layer depth fields (empty: compute them in each job)",
     )
+    command.add_argument(
+        "--viewer-parts",
+        default="",
+        help="also build these kinds of viewer files: all, or some of maps,columns,eddies,matchups,scores",
+    )
+    command.add_argument(
+        "--class4-only-from",
+        default="",
+        help="output prefix of an earlier launch: score the Class IV observations again and update its results",
+    )
     _wave_arguments(command)
 
 

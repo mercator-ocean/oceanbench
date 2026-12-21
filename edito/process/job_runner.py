@@ -118,6 +118,8 @@ class _JobSettings:
     merge_start_count: str = ""
     max_runtime_hours: float = 0.0
     commit: str = ""
+    viewer_parts: str = ""
+    earlier_output_prefix: str = ""
 
 
 def _boolean(environment: dict, name: str, default: bool) -> bool:
@@ -151,6 +153,8 @@ def _settings_from_environment(environment: dict) -> _JobSettings:
         merge_start_count=environment.get("MERGE_START_COUNT", "").strip(),
         max_runtime_hours=float(environment.get("MAX_RUNTIME_HOURS") or 0),
         commit=environment.get("COMMIT", "").strip(),
+        viewer_parts=environment.get("VIEWER_PARTS", "").strip(),
+        earlier_output_prefix=environment.get("EARLIER_OUTPUT_PREFIX", "").strip().strip("/"),
     )
 
 
@@ -182,6 +186,10 @@ def _validate(settings: _JobSettings, environment: dict) -> None:
     _require(
         not (settings.merge_output_prefix or settings.merge_start_count) or settings.mode == "shard",
         "MERGE_OUTPUT_PREFIX and MERGE_START_COUNT are only for MODE=shard",
+    )
+    _require(
+        not settings.earlier_output_prefix or settings.mode != "evaluate",
+        "EARLIER_OUTPUT_PREFIX is only for MODE=shard and MODE=merge",
     )
     if settings.output_bucket:
         _require(bool(settings.output_prefix), "OUTPUT_PREFIX is not set: the job never writes at the root of a bucket")
@@ -215,6 +223,14 @@ class _JobPaths:
     @property
     def merge_inputs(self) -> Path:
         return self.run / "merge-inputs"
+
+    @property
+    def viewer(self) -> Path:
+        return self.run / "viewer"
+
+    @property
+    def earlier(self) -> Path:
+        return self.work / "earlier"
 
     @property
     def memory_csv(self) -> Path:
@@ -266,6 +282,8 @@ def _main_command(
             settings.last_start_date,
             "--step-markers",
             str(paths.step_markers),
+            *(["--viewer-parts", settings.viewer_parts] if settings.viewer_parts else []),
+            *(["--class4-only"] if settings.earlier_output_prefix else []),
             *_region_arguments(settings),
         ]
     if settings.mode == "merge":
@@ -276,6 +294,12 @@ def _main_command(
             *map(str, shard_directories),
             "--output-dir",
             str(paths.run),
+            *(["--viewer-dir", str(paths.viewer)] if settings.viewer_parts else []),
+            *(
+                ["--earlier-scores-file", str(paths.earlier / scores_file_name(settings))]
+                if settings.earlier_output_prefix
+                else []
+            ),
             *_region_arguments(settings),
         ]
     return [
@@ -284,6 +308,11 @@ def _main_command(
         str(challenger_file),
         "--max-workers",
         "1",
+        *(
+            ["--viewer-artifacts-dir", str(paths.viewer), "--viewer-parts", settings.viewer_parts]
+            if settings.viewer_parts
+            else []
+        ),
         *_region_arguments(settings),
     ]
 
@@ -292,7 +321,8 @@ def _upload_sources(settings: _JobSettings, paths: _JobPaths) -> list[Path]:
     if not settings.output_bucket:
         return []
     shard = [paths.merge_inputs, paths.memory_csv, paths.step_markers] if settings.mode == "shard" else []
-    return [paths.run / scores_file_name(settings), *shard]
+    viewer = [paths.viewer] if settings.viewer_parts and settings.mode != "shard" else []
+    return [paths.run / scores_file_name(settings), *shard, *viewer]
 
 
 def _repository_commit(repository: Path = REPOSITORY_DIRECTORY) -> str:
@@ -472,6 +502,18 @@ def _fetch_shards(settings: _JobSettings, paths: _JobPaths) -> list[Path]:
     for prefix, directory in zip(settings.shard_prefixes, directories):
         edito_job.download_shard(settings.output_bucket, prefix, directory)
     return directories
+
+
+def _fetch_earlier_results(settings: _JobSettings, paths: _JobPaths) -> None:
+    from oceanbench.core.evaluate import resolve_evaluation_region
+    from oceanbench.publish.viewer_data import files_updated_by_class4
+
+    bucket, prefix = settings.output_bucket, settings.earlier_output_prefix
+    edito_job.download_files(bucket, prefix, [scores_file_name(settings)], paths.earlier)
+    if settings.viewer_parts:
+        region = resolve_evaluation_region(settings.region or None)
+        viewer_files = files_updated_by_class4(_challenger_name(settings), region)
+        edito_job.download_files(bucket, f"{prefix}/{paths.viewer.name}", viewer_files, paths.viewer)
 
 
 def _remaining_seconds(settings: _JobSettings, job_start: float) -> float | None:
@@ -708,6 +750,8 @@ def _compute_and_upload(settings: _JobSettings, paths: _JobPaths, clock: _StageC
     if settings.mode == "merge":
         with clock.stage("fetch shards"):
             shard_directories = _fetch_shards(settings, paths)
+            if settings.earlier_output_prefix:
+                _fetch_earlier_results(settings, paths)
     command = _main_command(settings, paths, challenger_file, shard_directories)
     with clock.stage(_STAGE_NAMES[settings.mode]):
         log(f"command: {' '.join(command)}")

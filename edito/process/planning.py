@@ -215,6 +215,24 @@ def _checked_shard_sizes(arguments: argparse.Namespace, challenger: str, start_c
     return sizes
 
 
+def _challenger_folder(output_prefix: str, challenger: str, region: str) -> str:
+    base = dev_prefix(output_prefix)
+    return f"{base}/{challenger}" if region == "global" else f"{base}/{region}/{challenger}"
+
+
+def _viewer_inputs(arguments: argparse.Namespace, challenger: str, region: str) -> dict:
+    viewer_parts = getattr(arguments, "viewer_parts", "").strip()
+    earlier_prefix = getattr(arguments, "class4_only_from", "").strip()
+    return {
+        **({"VIEWER_PARTS": viewer_parts} if viewer_parts else {}),
+        **(
+            {"EARLIER_OUTPUT_PREFIX": f"{_challenger_folder(earlier_prefix, challenger, region)}/merged"}
+            if earlier_prefix
+            else {}
+        ),
+    }
+
+
 def _common_inputs(arguments: argparse.Namespace, challenger: str, region: str) -> dict:
     mixed_layer_depth_store = getattr(arguments, "mixed_layer_depth_store", DEFAULT_MIXED_LAYER_DEPTH_STORE).strip()
     return {
@@ -224,6 +242,7 @@ def _common_inputs(arguments: argparse.Namespace, challenger: str, region: str) 
         "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
         **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
         **({"OCEANBENCH_MIXED_LAYER_DEPTH_STORE": mixed_layer_depth_store} if mixed_layer_depth_store else {}),
+        **_viewer_inputs(arguments, challenger, region),
     }
 
 
@@ -268,13 +287,12 @@ def _challenger_plan(arguments: argparse.Namespace, challenger: str, start_dates
     start_count = None if arguments.scope == "year" else len(start_dates)
     sizes = _checked_shard_sizes(arguments, challenger, len(start_dates))
     region = getattr(arguments, "evaluation_region", "global")
-    base = dev_prefix(arguments.output_prefix)
-    prefix = f"{base}/{challenger}" if region == "global" else f"{base}/{region}/{challenger}"
+    prefix = _challenger_folder(arguments.output_prefix, challenger, region)
     common = _common_inputs(arguments, challenger, region)
     name_parts = [JOB_PREFIX, challenger, arguments.run_id]
     jobs = (
         [_single_job(name_parts, common, prefix, start_count)]
-        if len(sizes) == 1
+        if len(sizes) == 1 and "EARLIER_OUTPUT_PREFIX" not in common
         else _shard_jobs(name_parts, common, prefix, start_dates, sizes, start_count)
     )
     return {

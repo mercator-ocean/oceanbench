@@ -75,6 +75,7 @@ Then set the process inputs. Each one is an environment variable of the job. Onl
 | `OUTPUT_BUCKET` | `my-bucket` | Bucket to upload to. The job writes with the `AWS_*` variables that EDITO injects |
 | `OUTPUT_PREFIX` | `dev/my-test` | Prefix to upload under, required with `OUTPUT_BUCKET` |
 | `OVERWRITE` | `true` | Write into a prefix that already holds objects |
+| `VIEWER_PARTS` | `maps,scores` | Also build these kinds of [viewer files](https://oceanbench.edito.eu/documentation/viewer-data/), or `all`, into the `viewer` folder of the output |
 
 A full year in one job takes up to 14 hours for a 1/12 degree challenger. The button splits it into shards.
 The other `OCEANBENCH_*` variables of OceanBench can be given as inputs too.
@@ -84,6 +85,12 @@ Without `OUTPUT_BUCKET`, the job prints the scores file in its log, gzipped and 
 ```bash
 sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64 -d | gunzip > scores.json
 ```
+
+## Build the viewer data
+
+`launch.py launch --viewer-parts all` also builds the viewer data: each shard writes its start dates and the merge joins them into `<challenger>/merged/viewer/`. Each kind of file is a step of its own, and the log gives its time. Any of them can be left out, for example `--viewer-parts maps,columns,scores`.
+
+When only the observations changed, `--class4-only-from <output prefix of the earlier launch> --viewer-parts matchups,scores` scores the Class IV observations alone. The new output holds the updated scores file, match-ups, scores and index files. The maps, water columns and eddies of the earlier launch stay valid and are not written again.
 
 ## When something fails
 

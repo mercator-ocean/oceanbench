@@ -13,6 +13,7 @@ set -euo pipefail
 readonly PROCESS_DIRECTORY="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 readonly REPOSITORY_DIRECTORY="$(cd "$PROCESS_DIRECTORY/../.." && pwd)"
 readonly WORK_DIRECTORY="${WORK_DIR:-/tmp/oceanbench-job}"
+readonly EDDY_TRACKER="git+https://github.com/Murkyy/py-eddy-tracker@3753962e9553f0fb0fd47219afadd1a019bff30a"
 export OCEANBENCH_JOB_START_SECONDS="$(date +%s)"
 
 log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
@@ -64,7 +65,14 @@ export NUMBA_CACHE_DIR="${NUMBA_CACHE_DIR:-$WORK_DIRECTORY/numba-cache}"
 log "OceanBench EDITO process job, python $(python3 -c 'import platform; print(platform.python_version())'): installing"
 mkdir -p "$WORK_DIRECTORY"
 POETRY_VIRTUALENVS_CREATE=false POETRY_CACHE_DIR="$WORK_DIRECTORY/poetry-cache" \
-    poetry install --no-interaction --directory "$REPOSITORY_DIRECTORY"
+    poetry install --no-interaction --directory "$REPOSITORY_DIRECTORY" ${VIEWER_PARTS:+--extras viewer}
+case ",${VIEWER_PARTS:-}," in
+    *,all,* | *,eddies,*)
+        log "installing the eddy tracker"
+        pip_install numba opencv-python-headless pint polygon3 pyyaml
+        pip_install --no-deps "$EDDY_TRACKER"
+        ;;
+esac
 python3 -m pip freeze >"$WORK_DIRECTORY/pip-freeze.txt"
 
 cd "$PROCESS_DIRECTORY"

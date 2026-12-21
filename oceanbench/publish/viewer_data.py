@@ -5,9 +5,9 @@
 """
 The scores and the index files of the viewer data, in a directory that mirrors the viewer data prefix.
 
-The viewer files of a challenger are written by ``viewer_build``. The index files ``datasets.json``, ``insights.json`` and
-``scores-summary.json`` are merged with what the directory already holds, so evaluating several
-challengers into the same directory gives a complete viewer data tree.
+The viewer files of a challenger are written by ``viewer_build``. The index files ``datasets.json``,
+``insights.json`` and ``scores-summary.json`` are merged with what the directory already holds, so evaluating
+several challengers into the same directory gives a complete viewer data tree.
 
 The scores summary reports the official score as its mean. Its 95% interval is a seeded bootstrap
 over the start dates of per-start scores. Gridded per-start scores are the ones the scoring run kept,
@@ -54,6 +54,12 @@ _CONFIDENCE = 0.95
 
 def _insights_directory(directory: Path, challenger_name: str, region: RegionSpec) -> Path:
     return directory / "insights" / challenger_name / region.id
+
+
+def files_updated_by_class4(challenger_name: str, region: RegionSpec) -> tuple[str, ...]:
+    """The viewer paths a build of the Class IV parts alone updates rather than writes anew."""
+    scores_by_start = _insights_directory(Path(), challenger_name, region) / SCORES_BY_START_FILENAME
+    return (DATASETS_FILENAME, INSIGHTS_FILENAME, SCORES_SUMMARY_FILENAME, scores_by_start.as_posix())
 
 
 def _start_dates(challenger_dataset: xarray.Dataset) -> list[pandas.Timestamp]:
