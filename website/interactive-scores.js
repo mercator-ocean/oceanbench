@@ -394,7 +394,7 @@ const ONE_DEGREE_SUFFIX = "_1_degree";
 // first one the catalog holds; older viewer data named the 1 degree GLORYS glorys_one_degree).
 const VIEWER_REFERENCE_DATASETS = {
   glorys: { skillReference: "glorys", dataset: "glorys", oneDegreeDatasets: ["glorys_1_degree", "glorys_one_degree"] },
-  glo12: { skillReference: "glo12", dataset: "glo12", oneDegreeDatasets: ["glo12_1_degree"] },
+  glo12: { skillReference: "glo12", dataset: "glo12_analysis", oneDegreeDatasets: ["glo12_analysis_1_degree"] },
 };
 const VIEWER_GRIDDED_REFERENCES = {
   rmsd_variables_glorys: VIEWER_REFERENCE_DATASETS.glorys,
@@ -404,13 +404,13 @@ const VIEWER_GRIDDED_REFERENCES = {
 // The viewer view that shows exactly what a score cell measures: that model, variable, lead
 // day and region. An observation score maps the model's mean |obs - model| at the Class IV
 // match-ups pooled over every start ("All dates"), alone. A surface score against GLORYS or
-// GLO12 shows the model and that reference as a difference. Null when the viewer has no
-// view of that exact score: the 0-5m temperature and deeper Argo bins, depth rows against a
-// reference, the mixed layer depth, the geostrophic currents and the Lagrangian deviation.
+// the GLO12 analysis shows the model and that reference as a difference. Null when the viewer
+// has no view of that exact score: the 0-5m temperature and deeper Argo bins, depth rows
+// against a reference, a reference the catalog does not hold, the mixed layer depth, the
+// geostrophic currents and the Lagrangian deviation.
 function referenceComparisonSlug(reference, slug) {
-  return slug.endsWith(ONE_DEGREE_SUFFIX)
-    ? reference.oneDegreeDatasets.find((candidate) => viewerCatalog.datasets.has(candidate)) || reference.oneDegreeDatasets[0]
-    : reference.dataset;
+  const candidates = slug.endsWith(ONE_DEGREE_SUFFIX) ? reference.oneDegreeDatasets : [reference.dataset];
+  return candidates.find((candidate) => candidate !== slug && viewerCatalog.datasets.has(candidate)) || null;
 }
 
 function viewerCellView(metricKey, depth, variable, slug) {
@@ -424,6 +424,7 @@ function viewerCellView(metricKey, depth, variable, slug) {
   const variableKey = VIEWER_GRIDDED_VARIABLES[depth]?.[variable];
   if (!reference || !variableKey) return null;
   const comparisonSlug = referenceComparisonSlug(reference, slug);
+  if (!comparisonSlug) return null;
   return { variableKey, parameters: { dm: "diff", sref: reference.skillReference }, comparisonSlug };
 }
 
@@ -435,15 +436,11 @@ function viewerCellHref(name, regionId, metricKey, depth, variable, day) {
   if (!manifest.lead_days.includes(Number(day))) return null;
   const insights = viewerCatalog.insights?.datasets?.[slug]?.[regionId];
   if (!insights || (view.requiresMatchups && !insights.class4_matchups)) return null;
-  const comparisonSlug = viewerCatalog.datasets.has(view.comparisonSlug) && view.comparisonSlug !== slug ? view.comparisonSlug : null;
-  const panels = [slug, comparisonSlug].filter(Boolean);
-  const parameters = { ...view.parameters };
-  // A display mode only means something with two panels.
-  if (panels.length < 2) delete parameters.dm;
+  const panels = [slug, view.comparisonSlug].filter(Boolean);
   return viewerHref({
     layout: String(panels.length),
     l: day,
-    ...parameters,
+    ...view.parameters,
     region: regionId,
     from: "score",
     ...Object.fromEntries(panels.map((panelSlug, index) => [`p${index}`, `${panelSlug},${view.variableKey},field`])),
