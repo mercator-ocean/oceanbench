@@ -9,6 +9,8 @@ from pathlib import Path
 
 import pandas
 
+_START_FILE_SUFFIX = ".arrow"
+
 
 class Class4Matchups:
     """
@@ -190,6 +192,25 @@ class _DiskClass4Matchups(Class4Matchups):
         ]
         parts = [part for part in parts if len(part)]
         return pandas.concat(parts, ignore_index=True) if parts else self._empty
+
+
+def write_matchups_by_start(matchups: Class4Matchups, directory: Path) -> list[Path]:
+    """Write the match-ups of each start date to ``<directory>/<start date>.arrow``."""
+    directory.mkdir(parents=True, exist_ok=True)
+    paths = [directory / f"{first_day.date().isoformat()}{_START_FILE_SUFFIX}" for first_day in matchups.first_days()]
+    for first_day, path in zip(matchups.first_days(), paths, strict=True):
+        _feather().write_feather(matchups.start(first_day).reset_index(drop=True), path, compression="zstd")
+    return paths
+
+
+def read_matchups_by_start(directories: list[Path], variable_order: list[str]) -> Class4Matchups:
+    """The match-ups written by ``write_matchups_by_start`` in several directories, read one start date at a time."""
+    matchups = Class4Matchups.on_disk(variable_order)
+    paths = [path for directory in directories for path in directory.glob(f"*{_START_FILE_SUFFIX}")]
+    for path in sorted(paths, key=lambda path: path.name):
+        for variable, rows in _feather().read_feather(path).groupby("variable", sort=False, observed=True):
+            matchups.add(variable, rows.reset_index(drop=True))
+    return matchups
 
 
 def class4_matchups(matchups: "pandas.DataFrame | Class4Matchups") -> Class4Matchups:

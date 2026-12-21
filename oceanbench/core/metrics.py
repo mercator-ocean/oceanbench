@@ -179,13 +179,29 @@ def class4_rmsd_and_sums_compared_to_observations(
     return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
 
 
+def class4_variable_names() -> list[str]:
+    return [variable.key() for variable in _CLASS4_VARIABLES]
+
+
 def class4_rmsd_and_matchups_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> tuple[pandas.DataFrame, Class4Matchups]:
-    matchups = Class4Matchups.on_disk([variable.key() for variable in _CLASS4_VARIABLES])
+    matchups = Class4Matchups.on_disk(class4_variable_names())
     table, _ = _class4_compared_to_observations(challenger_dataset, region, keep_sums=False, matchups=matchups)
     return table, matchups
+
+
+def class4_rmsd_sums_and_matchups_compared_to_observations(
+    challenger_dataset: xarray.Dataset,
+    region: RegionLike = GLOBAL_REGION_NAME,
+    last_start_date: date | None = None,
+) -> tuple[pandas.DataFrame, Class4StartSums | None, Class4Matchups]:
+    matchups = Class4Matchups.on_disk(class4_variable_names())
+    table, sums = _class4_compared_to_observations(
+        challenger_dataset, region, keep_sums=True, last_start_date=last_start_date, matchups=matchups
+    )
+    return table, sums, matchups
 
 
 def rmsd_of_variables_compared_to_observations(

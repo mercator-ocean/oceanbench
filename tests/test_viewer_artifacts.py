@@ -16,7 +16,10 @@ import xarray
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.lead_day_utils import lead_day_labels
 from oceanbench.core.regions import custom_region, padded_region, subset_dataset_to_region
+from oceanbench.core.viewer_parts import VIEWER_PARTS
 from oceanbench.publish import viewer_artifacts
+from oceanbench.publish.viewer_artifacts import ViewerArtifacts
+from oceanbench.publish.viewer_build import VIEWER_STEPS, ViewerInputs
 from tests import synthetic_class4
 from tests.test_classiv_matchups import _class4_table, _matchups
 
@@ -494,10 +497,10 @@ def test_regional_eddy_census_keeps_only_the_eddies_centred_in_the_region(py_edd
 def _custom_region_artifacts(tmp_path, challenger_dataset: xarray.Dataset):
     region = custom_region("band", "Band", 22.0, 38.0, -8.0, 8.0)
     matchups = _frame([(_SEA_SURFACE_HEIGHT_KEY, "surface")], ["2024-01-03"], [0, 1], 20)
-    rows_by_start = viewer_artifacts.class4_rmsd_rows_by_start(matchups)
-    return viewer_artifacts.write_viewer_artifacts(
-        tmp_path, "your_model", challenger_dataset, region, matchups, rows_by_start
-    )
+    inputs = ViewerInputs("your_model", challenger_dataset, region, VIEWER_PARTS, matchups)
+    artifacts = [VIEWER_STEPS[name].write(inputs, tmp_path) for name in ("maps", "columns", "eddies", "matchups")]
+    insights = {key: link for step_artifacts in artifacts for key, link in step_artifacts.insights.items()}
+    return ViewerArtifacts(insights, any(step_artifacts.has_maps for step_artifacts in artifacts))
 
 
 def test_viewer_artifacts_of_a_custom_region_have_no_year_files_and_no_maps(tmp_path, py_eddy_tracker) -> None:

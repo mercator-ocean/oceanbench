@@ -7,6 +7,7 @@ import json
 import logging
 import os
 import sys
+from collections.abc import Sequence
 from datetime import date
 from dataclasses import dataclass
 from os import environ
@@ -50,6 +51,7 @@ from oceanbench.core.scores import (
 )
 from oceanbench.core.scores_page import scores_page_instructions, uploaded_scores_file_url
 from oceanbench.core.version import __version__
+from oceanbench.core.viewer_parts import CLASS4_VIEWER_PARTS, VIEWER_PARTS, parse_viewer_parts
 
 
 def _parse_variable_environment(
@@ -144,6 +146,7 @@ def evaluate_challenger(
     viewer_artifacts_directory: str | None = None,
     viewer_only: bool = False,
     scores_file: str | None = None,
+    viewer_parts: str | None = None,
 ):
     """
     Compute all the benchmark scores for the given challenger dataset, by calling all functions of the `metrics` module.
@@ -172,6 +175,8 @@ def evaluate_challenger(
         Build only the map viewer data, for a challenger that was already scored: the score rows are read from the scores file of a previous evaluation, only the Class IV match-ups are recomputed, and no scores file is written. Needs ``viewer_artifacts_directory``.
     scores_file : str, optional
         With ``viewer_only``, the local scores file to read. By default, the scores file of the challenger and region is read from ``output_bucket``/``output_prefix`` if a bucket is given, else from the current directory.
+    viewer_parts : str, optional
+        The parts of the viewer data to write, a comma separated list of ``maps``, ``columns``, ``eddies``, ``matchups`` and ``scores``. All of them by default. The others are left as they are.
     """  # noqa
     resolved_challenger_python_code_uri_or_local_path = _parse_input_mandatory(
         challenger_python_code_uri_or_local_path,
@@ -202,6 +207,7 @@ def evaluate_challenger(
             resolved_region,
             resolved_viewer_artifacts_directory,
             scores_file,
+            parse_viewer_parts(viewer_parts),
         )
         return
     if scores_file:
@@ -213,6 +219,7 @@ def evaluate_challenger(
         resolved_runtime_configuration,
         resolved_region,
         resolved_viewer_artifacts_directory,
+        parse_viewer_parts(viewer_parts),
     )
 
 
@@ -240,6 +247,27 @@ class MetricResults:
     class4_matchups: Class4Matchups | None = None
 
 
+def _class4_result(
+    challenger_dataset: xarray.Dataset,
+    region: RegionSpec,
+    last_start_date: date | None,
+    keep_sums: bool,
+    keep_matchups: bool,
+) -> tuple[pandas.DataFrame, tuple[core_metrics.Class4StartSums | None, Class4Matchups | None]]:
+    if keep_sums and keep_matchups:
+        table, sums, matchups = core_metrics.class4_rmsd_sums_and_matchups_compared_to_observations(
+            challenger_dataset, region, last_start_date=last_start_date
+        )
+        return table, (sums, matchups)
+    if keep_matchups:
+        table, matchups = core_metrics.class4_rmsd_and_matchups_compared_to_observations(challenger_dataset, region)
+        return table, (None, matchups)
+    table, sums = core_metrics.class4_rmsd_and_sums_compared_to_observations(
+        challenger_dataset, region, last_start_date=last_start_date
+    )
+    return table, (sums, None)
+
+
 def _metric_result(
     metric_function_name: str,
     challenger_dataset: xarray.Dataset,
@@ -248,13 +276,12 @@ def _metric_result(
     keep_lagrangian_start_deviations: bool,
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
-    keep_class4_matchups: bool = False,
+    keep_class4_sums: bool,
+    keep_class4_matchups: bool,
 ):
-    if keep_class4_matchups and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
-        return core_metrics.class4_rmsd_and_matchups_compared_to_observations(challenger_dataset, region)
-    if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
-        return core_metrics.class4_rmsd_and_sums_compared_to_observations(
-            challenger_dataset, region, last_start_date=class4_last_start_date
+    if metric_function_name == CLASS4_METRIC_FUNCTION_NAME and (keep_class4_sums or keep_class4_matchups):
+        return _class4_result(
+            challenger_dataset, region, class4_last_start_date, keep_class4_sums, keep_class4_matchups
         )
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
         return core_metrics.gridded_metric_with_start_scores(metric_function_name, challenger_dataset, region)
@@ -278,7 +305,9 @@ def _metric_results(
     keep_lagrangian_start_deviations: bool,
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
-    keep_class4_matchups: bool = False,
+    keep_class4_sums: bool,
+    keep_class4_matchups: bool,
+    metric_function_names: Sequence[str],
 ) -> dict:
     return {
         metric_function_name: _printed(
@@ -294,11 +323,12 @@ def _metric_results(
                     keep_lagrangian_start_deviations,
                     lagrangian_seeding_mask,
                     class4_last_start_date,
+                    keep_class4_sums,
                     keep_class4_matchups,
                 ),
             ),
         )
-        for metric_function_name in METRIC_FUNCTION_NAMES
+        for metric_function_name in metric_function_names
     }
 
 
@@ -310,7 +340,9 @@ def evaluate_metrics(
     keep_lagrangian_start_deviations: bool = False,
     lagrangian_seeding_mask: xarray.DataArray | None = None,
     class4_last_start_date: date | None = None,
+    keep_class4_sums: bool = False,
     keep_class4_matchups: bool = False,
+    metric_function_names: Sequence[str] | None = None,
 ) -> MetricResults:
     with mixed_layer_depth_cache.evaluation_cache():
         results = _metric_results(
@@ -321,9 +353,11 @@ def evaluate_metrics(
             keep_lagrangian_start_deviations,
             lagrangian_seeding_mask,
             class4_last_start_date,
+            keep_class4_sums,
             keep_class4_matchups,
+            METRIC_FUNCTION_NAMES if metric_function_names is None else metric_function_names,
         )
-    class4_kept = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1]
+    class4_sums, class4_matchups = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1] or (None, None)
     return MetricResults(
         tables={name: table for name, (table, _) in results.items()},
         gridded_start_scores={
@@ -331,13 +365,13 @@ def evaluate_metrics(
             for name, (_, kept) in results.items()
             if name in GRIDDED_METRIC_FUNCTION_NAMES and kept is not None
         },
-        class4_sums=None if keep_class4_matchups else class4_kept,
+        class4_sums=class4_sums,
         lagrangian_start_deviations={
             name: kept
             for name, (_, kept) in results.items()
             if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
         },
-        class4_matchups=class4_kept if keep_class4_matchups else None,
+        class4_matchups=class4_matchups,
     )
 
 
@@ -375,6 +409,7 @@ def _evaluate_challenger(
     runtime_configuration: RuntimeConfiguration,
     region: RegionSpec,
     viewer_artifacts_directory: str | None = None,
+    viewer_parts: Sequence[str] = VIEWER_PARTS,
 ):
     if viewer_artifacts_directory:
         require_viewer_extra()
@@ -416,6 +451,7 @@ def _evaluate_challenger(
             results.class4_matchups,
             document,
             start_tables_by_metric(results.gridded_start_scores),
+            viewer_parts,
         )
 
 
@@ -440,9 +476,10 @@ def _build_viewer_data(
     matchups,
     document: dict,
     start_tables: dict | None = None,
+    viewer_parts: Sequence[str] = VIEWER_PARTS,
 ) -> None:
     # Imported here so that scoring alone never loads the viewer builder and its optional dependencies.
-    from oceanbench.publish.viewer_data import build_viewer_data
+    from oceanbench.publish.viewer_build import build_viewer_data
 
     viewer_start = perf_counter()
     build_viewer_data(
@@ -453,12 +490,13 @@ def _build_viewer_data(
         matchups,
         document["rows"],
         start_tables,
+        viewer_parts,
     )
     viewer_duration = perf_counter() - viewer_start
     print(f"Viewer data for {challenger_name} written to {viewer_artifacts_directory} in {viewer_duration:.1f} s")
 
 
-def _read_scores_document(
+def read_scores_document(
     challenger_name: str,
     region: RegionSpec,
     output_bucket: str | None,
@@ -507,13 +545,27 @@ def _build_viewer_data_only(
     region: RegionSpec,
     viewer_artifacts_directory: str,
     scores_file: str | None,
+    viewer_parts: Sequence[str] = VIEWER_PARTS,
 ) -> None:
     require_viewer_extra()
     set_runtime_configuration(runtime_configuration)
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
     # Checked before opening the dataset, so a missing or stale scores file fails fast.
-    document = _read_scores_document(challenger_name, region, output_bucket, output_prefix, scores_file)
+    document = read_scores_document(challenger_name, region, output_bucket, output_prefix, scores_file)
     challenger_python_code = read_challenger_python_code(challenger_python_code_uri_or_local_path)
     challenger_dataset = open_challenger_dataset(challenger_python_code)
-    _, matchups = core_metrics.class4_rmsd_and_matchups_compared_to_observations(challenger_dataset, region)
-    _build_viewer_data(viewer_artifacts_directory, challenger_name, challenger_dataset, region, matchups, document)
+    needs_matchups = bool(set(viewer_parts) & set(CLASS4_VIEWER_PARTS))
+    matchups = (
+        core_metrics.class4_rmsd_and_matchups_compared_to_observations(challenger_dataset, region)[1]
+        if needs_matchups
+        else None
+    )
+    _build_viewer_data(
+        viewer_artifacts_directory,
+        challenger_name,
+        challenger_dataset,
+        region,
+        matchups,
+        document,
+        viewer_parts=viewer_parts,
+    )

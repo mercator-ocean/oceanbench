@@ -3,9 +3,9 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 """
-Build the viewer data of one evaluated challenger and region in a directory that mirrors the viewer data prefix.
+The scores and the index files of the viewer data, in a directory that mirrors the viewer data prefix.
 
-Besides the viewer files of the challenger, the index files ``datasets.json``, ``insights.json`` and
+The viewer files of a challenger are written by ``viewer_build``. The index files ``datasets.json``, ``insights.json`` and
 ``scores-summary.json`` are merged with what the directory already holds, so evaluating several
 challengers into the same directory gives a complete viewer data tree.
 
@@ -15,6 +15,7 @@ or else are recomputed one start date at a time with the ``oceanbench.metrics`` 
 per-start scores are pooled from the match-ups of each start with ``compute_class4_rmsd_table``.
 """
 
+from collections.abc import Sequence
 import fcntl
 import json
 import os
@@ -26,7 +27,7 @@ import xarray
 
 from oceanbench import metrics
 from oceanbench.core.classIV_matchups import Class4Matchups, class4_matchups
-from oceanbench.core.dataset_source import DEFAULT_CHALLENGER_KIND, get_challenger_kind, get_challenger_own_reference
+from oceanbench.core.dataset_source import DEFAULT_CHALLENGER_KIND, get_challenger_own_reference
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.regions import RegionSpec, region_to_dict
 from oceanbench.core.scores import CLASS4_METRIC_FUNCTION_NAME, GRIDDED_METRIC_FUNCTION_NAMES, score_rows
@@ -36,10 +37,7 @@ from oceanbench.publish.viewer_artifacts import (
     PYRAMID_MANIFEST_SUFFIX,
     PYRAMID_SUFFIX,
     ViewerArtifacts,
-    class4_rmsd_rows_by_start,
     confidence_interval,
-    write_region_eddy_census,
-    write_viewer_artifacts,
 )
 
 DATASETS_FILENAME = "datasets.json"
@@ -52,6 +50,16 @@ _SUMMARY_REFERENCES = {"glorys_reanalysis": "glorys", "glo12_analysis": "glo12",
 _DEPTHLESS_METRICS = {"rmsd_of_mixed_layer_depth", "rmsd_of_geostrophic_currents"}
 SUMMARY_BOOTSTRAP_DRAWS = 1000
 _CONFIDENCE = 0.95
+
+
+def _insights_directory(directory: Path, challenger_name: str, region: RegionSpec) -> Path:
+    return directory / "insights" / challenger_name / region.id
+
+
+def _start_dates(challenger_dataset: xarray.Dataset) -> list[pandas.Timestamp]:
+    return [
+        pandas.Timestamp(start_date) for start_date in challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
+    ]
 
 
 def _score_key(metric: str, reference: str, standard_name: str, depth: str, lead_day: int) -> tuple:
@@ -84,6 +92,35 @@ def gridded_scores_by_start(challenger_dataset: xarray.Dataset, region: RegionSp
             for metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES
         }
     )
+
+
+def gridded_scores_from_document(document: dict, score_file_rows: list[dict]) -> dict[tuple, numpy.ndarray]:
+    """The gridded scores of each start date of ``score_file_rows``, from an earlier ``scores_by_start_document``."""
+    series_by_score = {
+        (series["function"], series["reference"], series["variable"], series["depth"]): series["rmsd"]
+        for series in document["gridded"]["series"]
+    }
+    scores = {}
+    for row in score_file_rows:
+        metric, reference, variable, depth = (row[key] for key in ("metric", "reference", "standard_name", "depth"))
+        series = series_by_score.get(
+            (metric, _SUMMARY_REFERENCES.get(reference), variable, None if metric in _DEPTHLESS_METRICS else depth)
+        )
+        if series is not None:
+            values = series[document["lead_days"].index(row["lead_day"])]
+            scores[_score_key(metric, reference, variable, depth, row["lead_day"])] = numpy.array(values, dtype=float)
+    return scores
+
+
+def read_gridded_scores_by_start(
+    directory: str, challenger_name: str, region: RegionSpec, start_dates: list[str], score_file_rows: list[dict]
+) -> dict[tuple, numpy.ndarray]:
+    """The gridded scores of each start date kept by an earlier build of the viewer data in ``directory``."""
+    path = _insights_directory(Path(directory), challenger_name, region) / SCORES_BY_START_FILENAME
+    document = _read_json(path, None)
+    if document is None or document["dates"] != start_dates:
+        raise ValueError(f"{path} does not hold the scores of the start dates {start_dates}")
+    return gridded_scores_from_document(document, score_file_rows)
 
 
 def class4_scores_by_start(
@@ -359,10 +396,11 @@ def update_viewer_indexes(
     dataset_slug: str,
     region: RegionSpec,
     artifacts: ViewerArtifacts,
-    summary_rows: list[dict],
     kind: str = DEFAULT_CHALLENGER_KIND,
 ) -> None:
-    """Merge the entries of one challenger and region into the index files, replacing its previous entries.
+    """Merge the entries of one challenger and region into the index files.
+
+    Its previous entries are replaced, apart from the insights ``artifacts`` does not name.
 
     The viewer menu lists native resolutions only: a ``*_1_degree`` entry whose native entry is in the same
     ``datasets.json`` is left out, its stores staying readable as the column twin of the native entry.
@@ -388,106 +426,55 @@ def update_viewer_indexes(
 
         insights_path = directory / INSIGHTS_FILENAME
         insights = _read_json(insights_path, {"datasets": {}, "regions": {}})
-        insights["datasets"].setdefault(dataset_slug, {})[region.id] = artifacts.insights
+        regions = insights["datasets"].setdefault(dataset_slug, {})
+        regions[region.id] = {**regions.get(region.id, {}), **artifacts.insights}
         insights["regions"][region.id] = region_to_dict(region)["bounds"]
         insights["scores_summary"] = f"./data/{SCORES_SUMMARY_FILENAME}"
         _write_index(insights, insights_path)
 
-        summary_path = directory / SCORES_SUMMARY_FILENAME
-        kept_rows = [
-            row
-            for row in _read_json(summary_path, [])
-            if (row["challenger"], row["region"]) != (dataset_slug, region.id)
-        ]
-        summary_path.write_text(json.dumps(sorted(kept_rows + summary_rows, key=_summary_sort_key)), encoding="utf-8")
+        if artifacts.summary_rows is not None:
+            summary_path = directory / SCORES_SUMMARY_FILENAME
+            kept_rows = [
+                row
+                for row in _read_json(summary_path, [])
+                if (row["challenger"], row["region"]) != (dataset_slug, region.id)
+            ]
+            summary_rows = sorted(kept_rows + artifacts.summary_rows, key=_summary_sort_key)
+            summary_path.write_text(json.dumps(summary_rows), encoding="utf-8")
     finally:
         os.close(directory_descriptor)
 
 
-def build_viewer_data(
-    directory: str,
+def write_scores(
+    directory: Path,
     challenger_name: str,
     challenger_dataset: xarray.Dataset,
     region: RegionSpec,
-    matchups: pandas.DataFrame | Class4Matchups | None,
-    document_rows: list[dict],
-    start_tables: dict[str, list[pandas.DataFrame]] | None = None,
-) -> None:
-    """
-    Write the viewer data of one evaluated challenger and region into ``directory``.
-
-    ``matchups`` are the Class IV match-ups the scores were computed from, ``None`` when the
-    observations are unavailable, and ``document_rows`` the rows of the scores file.
-    ``start_tables`` are the gridded score tables of each start date kept by the scoring run, by metric
-    function name. Without them, the gridded metrics are computed again one start date at a time.
-    """
-    output_directory = Path(directory)
-    output_directory.mkdir(parents=True, exist_ok=True)
-    has_matchups = matchups is not None and len(matchups) > 0
-    rows_by_start = class4_rmsd_rows_by_start(matchups) if has_matchups else None
-    artifacts = write_viewer_artifacts(
-        output_directory, challenger_name, challenger_dataset, region, matchups, rows_by_start
-    )
-    start_dates = [
-        pandas.Timestamp(start_date) for start_date in challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
-    ]
-    gridded_by_start = (
-        gridded_scores_from_start_tables(start_tables)
-        if start_tables
-        else gridded_scores_by_start(challenger_dataset, region)
-    )
-    class4_by_start = class4_scores_by_start(rows_by_start, start_dates) if has_matchups else {}
-    summary_rows = scores_summary_rows(
-        challenger_name, region, document_rows, start_dates, gridded_by_start, class4_by_start
-    )
+    document_rows: Sequence[dict],
+    gridded_by_start: dict[tuple, numpy.ndarray],
+    class4_rows_by_start: pandas.DataFrame | None,
+    class4_bias: pandas.Series | None,
+) -> tuple[str, list[dict]]:
+    """Write the scores of each start date. Returns their viewer path and the rows of the scores summary."""
+    start_dates = _start_dates(challenger_dataset)
+    has_class4 = class4_rows_by_start is not None
+    class4_by_start = class4_scores_by_start(class4_rows_by_start, start_dates) if has_class4 else {}
     own_reference = get_challenger_own_reference(challenger_dataset)
-    artifacts.insights["scores_by_start"] = write_scores_by_start(
-        output_directory,
+    dropped_reference = None if own_reference is None else _SUMMARY_REFERENCES[own_reference]
+    link = write_scores_by_start(
+        directory,
         scores_by_start_document(
             challenger_name,
             region.id,
             start_dates,
             gridded_by_start,
-            class4_by_start if has_matchups else None,
-            class4_bias_arrays(class4_bias_by_start(matchups), start_dates) if has_matchups else None,
-            dropped_reference=None if own_reference is None else _SUMMARY_REFERENCES[own_reference],
+            class4_by_start if has_class4 else None,
+            class4_bias_arrays(class4_bias, start_dates) if has_class4 else None,
+            dropped_reference=dropped_reference,
         ),
     )
-    if own_reference is not None:
-        # A reference (GLORYS, GLO12 analysis) scored against its own gridded fields is zero by construction.
-        summary_rows = [row for row in summary_rows if row["reference"] != _SUMMARY_REFERENCES[own_reference]]
-    update_viewer_indexes(
-        output_directory, challenger_name, region, artifacts, summary_rows, get_challenger_kind(challenger_dataset)
+    summary_rows = scores_summary_rows(
+        challenger_name, region, document_rows, start_dates, gridded_by_start, class4_by_start
     )
-
-
-def rebuild_eddy_census(
-    directory: str, challenger_name: str, challenger_dataset: xarray.Dataset, region: RegionSpec
-) -> None:
-    """
-    Rewrite only the eddy census of a challenger and region already in the viewer data ``directory``.
-
-    Maps, water columns, match-ups and year files are left as they are; only the eddy files and the
-    ``eddies`` entry of ``insights.json`` change. Useful after an eddy census format change, e.g.::
-
-        from oceanbench.core.evaluate import open_challenger_dataset, resolve_evaluation_region
-        dataset = open_challenger_dataset(open("glonet.py").read())
-        rebuild_eddy_census("viewer", "glonet", dataset, resolve_evaluation_region("global"))
-    """
-    output_directory = Path(directory)
-    insights_path = output_directory / INSIGHTS_FILENAME
-    entries = _read_json(insights_path, {"datasets": {}})["datasets"]
-    if region.id not in entries.get(challenger_name, {}):
-        raise ValueError(f"No viewer data of {challenger_name} for region {region.id} in {directory}")
-    insights_directory = output_directory / "insights" / challenger_name / region.id
-    file_name = write_region_eddy_census(insights_directory, challenger_name, challenger_dataset, region)
-    directory_descriptor = os.open(output_directory, os.O_RDONLY)
-    try:
-        fcntl.flock(directory_descriptor, fcntl.LOCK_EX)
-        insights = _read_json(insights_path, {"datasets": {}})
-        insights["datasets"][challenger_name][region.id]["eddies"] = (
-            None if file_name is None else f"./data/insights/{challenger_name}/{region.id}/{file_name}"
-        )
-        _write_index(insights, insights_path)
-    finally:
-        os.close(directory_descriptor)
+    # A reference (GLORYS, GLO12 analysis) scored against its own gridded fields is zero by construction.
+    return link, [row for row in summary_rows if row["reference"] != dropped_reference]

@@ -11,7 +11,7 @@ shows the same population as the scores file. Pooled RMSD values come from
 geography and the confidence intervals have no official counterpart and are computed here.
 """
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 import hashlib
 import json
 import logging
@@ -28,13 +28,10 @@ import xarray
 from oceanbench.core import eddy_census
 from oceanbench.core.classIV_support import compute_class4_rmsd_table
 from oceanbench.core.classIV_matchups import Class4Matchups, class4_matchups
-from oceanbench.core.dataset_source import get_challenger_description, get_challenger_kind
 from oceanbench.core.dataset_utils import DEPTH_BIN_DISPLAY_ORDER, Dimension, Variable
-from oceanbench.core.regions import GLOBAL_REGION_NAME, RegionSpec, padded_region, subset_dataset_to_region
+from oceanbench.core.regions import RegionSpec, padded_region, subset_dataset_to_region
 from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.version import __version__
-from oceanbench.publish.column_store import COLUMN_STORE_SUFFIX, build_column_store, column_store_slug
-from oceanbench.pyramids import build_pyramid, viewer_layers
 
 MATCHUP_PARQUET_FILENAME = "class4-matchups.parquet"
 EDDY_CENSUS_FILENAME = "eddies.json"
@@ -113,8 +110,11 @@ _CONFIDENCE = 0.95
 
 @dataclass(frozen=True)
 class ViewerArtifacts:
-    insights: dict[str, str | None]
-    has_maps: bool
+    """The insight files, whether maps, and the scores summary rows written. ``None`` rows leave the summary as is."""
+
+    insights: dict[str, str | None] = field(default_factory=dict)
+    has_maps: bool = False
+    summary_rows: list[dict] | None = None
 
 
 def confidence_interval(bootstrap_values: numpy.ndarray, confidence: float) -> tuple[float, float]:
@@ -740,13 +740,23 @@ def _all_eddy_frames(dataset: xarray.Dataset, centre_region: RegionSpec | None, 
     keys: list[tuple[int, int]] = []
 
     def fields():
-        for start_index, lead_day_index, field, date in eddy_census.challenger_fields(dataset):
+        for start_index, lead_day_index, sea_surface_height, date in eddy_census.challenger_fields(dataset):
             keys.append((start_index, lead_day_index))
-            yield field, date
+            yield sea_surface_height, date
 
     for position, eddies in enumerate(eddy_census.detect_eddies_in_fields(fields(), max_workers)):
         start_index, lead_day_index = keys[position]
         yield start_index, _eddy_frame(eddies, lead_day_index, centre_region)
+
+
+def _write_compact_json(document: dict, path: Path) -> None:
+    path.write_text(json.dumps(document, sort_keys=True, separators=(",", ":")), encoding="utf-8")
+
+
+def _write_eddy_index(metadata: dict, start_entries: list[dict], path: Path) -> None:
+    # "leads" repeats the first start for readers of the previous index shape.
+    index = {**metadata, "starts": start_entries, "leads": start_entries[0]["leads"] if start_entries else []}
+    path.write_text(json.dumps(index, sort_keys=True, indent=2), encoding="utf-8")
 
 
 def write_eddy_census(
@@ -784,17 +794,13 @@ def write_eddy_census(
         start_date = start_dates[start_index]
         file_name = f"eddies-start-{start_date}-lead-{frame['lead_day']}.json"
         payload = {**metadata, "start_index": start_index, "start_date": start_date, "frame": encoded_eddy_frame(frame)}
-        (output_path.parent / file_name).write_text(
-            json.dumps(payload, sort_keys=True, separators=(",", ":")), encoding="utf-8"
-        )
+        _write_compact_json(payload, output_path.parent / file_name)
         lead_entries_by_start[start_index].append({"lead_day": frame["lead_day"], "file": file_name})
     start_entries = [
         {"start_index": start_index, "start_date": start_date, "leads": lead_entries_by_start[start_index]}
         for start_index, start_date in enumerate(start_dates)
     ]
-    # "leads" repeats the first start for readers of the previous index shape.
-    index = {**metadata, "starts": start_entries, "leads": start_entries[0]["leads"] if start_entries else []}
-    output_path.write_text(json.dumps(index, sort_keys=True, indent=2), encoding="utf-8")
+    _write_eddy_index(metadata, start_entries, output_path)
 
 
 def _eddy_census_is_possible(challenger_dataset: xarray.Dataset) -> bool:
@@ -835,82 +841,72 @@ def _write_json(document: dict, path: Path) -> None:
     path.write_text(json.dumps(document), encoding="utf-8")
 
 
-def write_viewer_artifacts(
-    directory: Path,
+def write_matchup_insights(
+    insights_directory: Path,
     dataset_slug: str,
-    challenger_dataset: xarray.Dataset,
     region: RegionSpec,
     matchups: pandas.DataFrame | Class4Matchups | None,
     rows_by_start: pandas.DataFrame | None,
-) -> ViewerArtifacts:
+    lead_days_count: int,
+) -> dict[str, str | None]:
     """
-    Write the viewer files of one challenger and region under ``directory``.
+    Write the files computed from the Class IV match-ups and return their names, ``None`` for a file not written.
 
-    The maps (pyramid and water-column store) are written for the global region only, as
-    ``<slug>.zarr``, ``<slug>.viewer-manifest.json`` and ``<slug>.columns.zarr``; a challenger with a one-degree
-    twin (``column_store.ONE_DEGREE_COLUMN_TWINS``) writes no column store and reads its twin's. The insights are
-    written under ``insights/<slug>/<region>/``; the year files need a super-observation grid, so
-    they are written for the official regions only.
+    The year files need a super-observation grid, so they are written for the official regions only.
     """
-    insights_directory = directory / "insights" / dataset_slug / region.id
-    insights_directory.mkdir(parents=True, exist_ok=True)
-    insights: dict[str, str | None] = {
-        "class4_matchups": None,
-        "eddies": None,
-        "rmsd_by_depth": None,
-        "year_error_geography": None,
-        "year_rmsd_by_start": None,
-    }
-    lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
-
-    if matchups is not None and len(matchups):
+    has_matchups = matchups is not None and len(matchups) > 0
+    has_year_files = has_matchups and region.id in YEAR_GRIDS
+    if has_matchups:
         write_matchup_parquet(matchups, insights_directory / MATCHUP_PARQUET_FILENAME)
-        insights["class4_matchups"] = MATCHUP_PARQUET_FILENAME
-        variables = rmsd_by_depth(matchups)
-        if variables:
-            document = {"schema_version": 1, "challenger": dataset_slug, "region": region.id, "variables": variables}
-            _write_json(document, insights_directory / RMSD_BY_DEPTH_FILENAME)
-            insights["rmsd_by_depth"] = RMSD_BY_DEPTH_FILENAME
-        if region.id in YEAR_GRIDS:
-            grid = YEAR_GRIDS[region.id]
-            _write_json(
-                year_error_geography(matchups, grid, lead_days_count),
-                insights_directory / YEAR_ERROR_GEOGRAPHY_FILENAME,
-            )
-            _write_json(
-                year_rmsd_by_start(matchups, rows_by_start, grid, lead_days_count),
-                insights_directory / YEAR_RMSD_BY_START_FILENAME,
-            )
-            insights["year_error_geography"] = YEAR_ERROR_GEOGRAPHY_FILENAME
-            insights["year_rmsd_by_start"] = YEAR_RMSD_BY_START_FILENAME
-
-    insights["eddies"] = write_region_eddy_census(insights_directory, dataset_slug, challenger_dataset, region)
-
-    has_maps = region.id == GLOBAL_REGION_NAME
-    if has_maps:
-        year = pandas.Timestamp(challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values[0]).year
-        if column_store_slug(dataset_slug) == dataset_slug:
-            build_column_store(
-                challenger_dataset,
-                output_path=str(directory / f"{dataset_slug}{COLUMN_STORE_SUFFIX}"),
-                dataset_slug=dataset_slug,
-                year=year,
-            )
-        layers, specs = viewer_layers(challenger_dataset)
-        build_pyramid(
-            layers,
-            specs,
-            output_path=str(directory / f"{dataset_slug}{PYRAMID_SUFFIX}"),
-            dataset_slug=dataset_slug,
-            year=year,
-            has_columns=True,
-            kind=get_challenger_kind(challenger_dataset),
-            description=get_challenger_description(challenger_dataset),
+    variables = rmsd_by_depth(matchups) if has_matchups else {}
+    if variables:
+        document = {"schema_version": 1, "challenger": dataset_slug, "region": region.id, "variables": variables}
+        _write_json(document, insights_directory / RMSD_BY_DEPTH_FILENAME)
+    if has_year_files:
+        grid = YEAR_GRIDS[region.id]
+        _write_json(
+            year_error_geography(matchups, grid, lead_days_count), insights_directory / YEAR_ERROR_GEOGRAPHY_FILENAME
         )
-    return ViewerArtifacts(
-        insights={
-            key: None if file_name is None else f"./data/insights/{dataset_slug}/{region.id}/{file_name}"
-            for key, file_name in insights.items()
-        },
-        has_maps=has_maps,
+        _write_json(
+            year_rmsd_by_start(matchups, rows_by_start, grid, lead_days_count),
+            insights_directory / YEAR_RMSD_BY_START_FILENAME,
+        )
+    return {
+        "class4_matchups": MATCHUP_PARQUET_FILENAME if has_matchups else None,
+        "rmsd_by_depth": RMSD_BY_DEPTH_FILENAME if variables else None,
+        "year_error_geography": YEAR_ERROR_GEOGRAPHY_FILENAME if has_year_files else None,
+        "year_rmsd_by_start": YEAR_RMSD_BY_START_FILENAME if has_year_files else None,
+    }
+
+
+def join_eddy_censuses(insights_directories: list[Path], output_directory: Path) -> str | None:
+    """
+    Join the eddy censuses of the same challenger and region over successive start dates.
+
+    Returns the index file name, or ``None`` when no directory holds a census.
+    """
+    index_paths = [directory / EDDY_CENSUS_FILENAME for directory in insights_directories]
+    present_paths = [path for path in index_paths if path.is_file()]
+    if not present_paths:
+        return None
+    if len(present_paths) < len(index_paths):
+        raise ValueError(f"Only {len(present_paths)} of {len(index_paths)} shards have an eddy census.")
+    indexes = [json.loads(path.read_text(encoding="utf-8")) for path in index_paths]
+    metadata = [{key: value for key, value in index.items() if key not in ("starts", "leads")} for index in indexes]
+    if any(shard_metadata != metadata[0] for shard_metadata in metadata):
+        raise ValueError("The eddy censuses were not detected with the same method.")
+    starts = [
+        (directory, start)
+        for directory, index in zip(insights_directories, indexes, strict=True)
+        for start in index["starts"]
+    ]
+    for start_index, (directory, start) in enumerate(starts):
+        for lead in start["leads"]:
+            payload = json.loads((directory / lead["file"]).read_text(encoding="utf-8"))
+            _write_compact_json({**payload, "start_index": start_index}, output_directory / lead["file"])
+    _write_eddy_index(
+        metadata[0],
+        [{**start, "start_index": start_index} for start_index, (_, start) in enumerate(starts)],
+        output_directory / EDDY_CENSUS_FILENAME,
     )
+    return EDDY_CENSUS_FILENAME
