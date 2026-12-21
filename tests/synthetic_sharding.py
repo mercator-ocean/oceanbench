@@ -116,6 +116,28 @@ def _next_file_observations(first_day: numpy.datetime64, observation_count: int 
     )
 
 
+def observation_platforms(day) -> pandas.DataFrame:
+    """What ``references.observations.observation_platforms`` gives for these observations."""
+    observations = pandas.concat([start_observations(first_day).to_dataframe() for first_day in FIRST_DAYS])
+    of_previous_day = [
+        _next_file_observations(first_day).to_dataframe()
+        for first_day in FIRST_DAYS
+        if day == pandas.Timestamp(first_day) + pandas.Timedelta(days=LEAD_DAYS_COUNT)
+    ]
+    daily_file = pandas.concat([observations[observations[Dimension.TIME.key()] == day], *of_previous_day])
+    places = daily_file[[Dimension.TIME.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]]
+    platforms = places.assign(
+        platform=[f"float-{row % 7}" for row in range(len(places))], instrument="argo_profile 854"
+    )
+    return pandas.concat(
+        [
+            platforms.assign(variable=variable.key())
+            for variable in (Variable.SEA_WATER_POTENTIAL_TEMPERATURE, Variable.SEA_WATER_SALINITY)
+        ],
+        ignore_index=True,
+    )
+
+
 def observations_by_start(challenger: xarray.Dataset, last_start_date=None):
     first_days = challenger[Dimension.FIRST_DAY_DATETIME.key()].values
     last_start = numpy.datetime64(last_start_date, "ns") if last_start_date is not None else first_days.max()

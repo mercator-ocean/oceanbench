@@ -34,8 +34,10 @@ CLASS4_MATCHUP_COLUMNS = [
     "depth_bin",
     "lead_day",
     "first_day",
+    Dimension.TIME.key(),
     Dimension.LATITUDE.key(),
     Dimension.LONGITUDE.key(),
+    Dimension.DEPTH.key(),
     "observation_value",
     "model_value",
 ]
