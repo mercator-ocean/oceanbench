@@ -125,6 +125,8 @@ def test_the_challenger_and_region_name_the_scores_file():
         "model.arctic.scores.json"
     )
     assert job_runner.scores_file_name(_settings()) == "glonet.global.scores.json"
+    reanalysis = replace(_settings(), challenger="reanalysis_datasets/glorys12.py")
+    assert job_runner.scores_file_name(reanalysis) == "glorys12.global.reanalysis-scores.json"
 
 
 def test_upload_sources_per_mode():

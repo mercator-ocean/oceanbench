@@ -242,7 +242,7 @@ def _challenger_name(settings: _JobSettings) -> str:
 
 
 def scores_file_name(settings: _JobSettings) -> str:
-    return edito_job.scores_file_name(_challenger_name(settings), settings.region)
+    return edito_job.scores_file_name(settings.challenger, settings.region)
 
 
 def _region_arguments(settings: _JobSettings) -> list[str]:

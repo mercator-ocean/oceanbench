@@ -423,7 +423,8 @@ def claim_once(client, bucket: str, key: str, owner: str) -> bool:
 
 
 def scores_file_name(challenger: str, region: str) -> str:
-    return f"{Path(challenger.rsplit('/', 1)[-1]).stem}.{(region or 'global').lower()}.scores.json"
+    kind = "reanalysis-scores" if challenger.startswith("reanalysis_datasets/") else "scores"
+    return f"{Path(challenger.rsplit('/', 1)[-1]).stem}.{(region or 'global').lower()}.{kind}.json"
 
 
 def merged_scores_key(prefix: str, inputs: dict) -> str:
