@@ -44,7 +44,7 @@ challenger_dataset = dataset.assign_attrs(
 )
 ```
 
-Leave out the observations you are not sure about. They are shown as not declared.
+Leave out the observations you are not sure about. Their scores are marked `?` in the [table](/reanalyses/index.qmd).
 
 ## Run the evaluation
 

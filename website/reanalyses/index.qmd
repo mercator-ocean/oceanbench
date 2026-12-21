@@ -16,10 +16,12 @@ Root mean square difference (RMSD) between daily reanalysis or analysis fields a
 
 {{< include _reanalyses-table.md >}}
 
-A product is close to the observations it assimilated. Only the scores marked `*` are an independent check:
+**What the marks mean.** Most products use some of these observations to correct their own fields. This is called assimilation. A product is close to the observations it already used, so a low score is then expected.
 
-- `*` the product did not assimilate these observations
-- `?` the product does not say if it assimilated them
-- no mark: the product assimilated them
+| Mark | Did the product use these observations? | Is the score an independent check? |
+|:----:|------------------|------------------|
+| `*` | No | Yes |
+| `?` | The product does not say | Unknown |
+| no mark | Yes | No |
 
 [How reanalyses are scored](/documentation/evaluate-a-reanalysis/index.qmd)
