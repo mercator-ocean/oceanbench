@@ -2600,14 +2600,16 @@ function renderColumnProfileRail() {
   if (!groups.size) {
     elements["rail-column-note"].textContent = "No water column at this point.";
   } else {
-    const labels = [...groups.values()].map((group) => group.label.toLowerCase()).join(" and ");
+    const quantities = [...groups.values()]
+      .map((group) => (group.unit ? `${group.label} (${group.unit})` : group.label))
+      .join(" and ");
     // readColumnProfileAt clamps to the column store's last start when it holds fewer
     // starts than the maps; say so rather than show another date's profile unannounced.
     const clamped = (columnProfile ? columnProfile.forecasts : []).filter((forecast) => forecast.startClamped);
     const clampNote = clamped.length
       ? ` ${clamped.map((forecast) => forecast.datasetLabel).join(" and ")}: last stored start shown.`
       : "";
-    elements["rail-column-note"].textContent = `Profile at this start, lead ${shared.leadDay}.${clampNote}`;
+    elements["rail-column-note"].textContent = `${quantities} at this start, lead ${shared.leadDay}.${clampNote}`;
   }
   const heading = section.querySelector("h3");
   if (heading) attachMethodNote(heading, "column-profile");
