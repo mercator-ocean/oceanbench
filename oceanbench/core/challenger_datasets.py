@@ -218,7 +218,8 @@ def _hclimrep_dataset_path(start_datetime: datetime) -> str:
 # (glow_nextgen_sstl_ceiling). glow_nextgen_base2 is another network, trained twice as long, with unsmoothed satellite
 # SST as input, run with the inputs of glow_nextgen_sstl_best. nextgen_base2_nolate is glow_nextgen_base2 less the Argo
 # profiles not yet on the Argo data centre at the start date. nextgen_base2_pack52v2 is the network of
-# glow_nextgen_base2 fed from the as-issued 2024 observation pack.
+# glow_nextgen_base2 fed from the as-issued 2024 observation pack. nextgen_n1 is another network of the same
+# architecture, trained 2013-2022 with cleaned float targets and real float arrival dates, fed from the same pack.
 _GLOW_NEXTGEN_SSTL_DEV_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev"
 _GLOW_NEXTGEN_SSTL_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob2024"
 _GLOW_NEXTGEN_SSTL_FLOOR_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob2024-f"
@@ -228,6 +229,7 @@ _GLOW_NEXTGEN_SSTL_CEILING_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob20
 _GLOW_NEXTGEN_BASE2_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-base2-ob2024"
 _NEXTGEN_BASE2_NOLATE_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-base2-nolate-ob2024"
 _NEXTGEN_BASE2_PACK52V2_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-base2-pack52v2-ob2024"
+_NEXTGEN_N1_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-n1-ob2024"
 _GLOW_NEXTGEN_SSTL_LEAD_DAYS_COUNT = 9
 
 
@@ -312,6 +314,15 @@ def nextgen_base2_pack52v2(first_day_datetimes: list[datetime] | None = None) ->
 def _nextgen_base2_pack52v2_dataset_path(start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
     return f"{_NEXTGEN_BASE2_PACK52V2_URL}/{start_datetime_string}.zarr"
+
+
+def nextgen_n1(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    return _glow_nextgen_sstl_variant(_nextgen_n1_dataset_path, first_day_datetimes)
+
+
+def _nextgen_n1_dataset_path(start_datetime: datetime) -> str:
+    start_datetime_string = start_datetime.strftime("%Y%m%d")
+    return f"{_NEXTGEN_N1_URL}/{start_datetime_string}.zarr"
 
 
 def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> str:
