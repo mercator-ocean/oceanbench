@@ -3,9 +3,10 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import numpy
+import pandas
 import xarray
 
-from oceanbench.core import challenger_datasets, glo36v1, metrics
+from oceanbench.core import challenger_datasets, evaluate, glo36v1, metrics
 from oceanbench.core.dataset_source import with_dataset_source
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.dataset_utils import Dimension, Variable
@@ -297,35 +298,23 @@ def test_super_resolution_detection_uses_source_name_or_thirty_sixth_grid() -> N
     assert glo36v1.is_super_resolution_dataset(thirty_sixth_degree_dataset)
 
 
-def test_glorys_and_glo12_scores_are_skipped_for_super_resolution_challengers(
-    monkeypatch,
-) -> None:
-    def fail_reference_loader(_dataset):
-        raise AssertionError("reference loader should not be called")
+def test_super_resolution_evaluation_uses_observations_only(monkeypatch) -> None:
+    called = []
 
-    monkeypatch.setattr(metrics, "glorys_reanalysis_dataset", fail_reference_loader)
-    monkeypatch.setattr(metrics, "glo12_analysis_dataset", fail_reference_loader)
+    def fake_metric_result(metric_function_name, *args, **kwargs):
+        called.append(metric_function_name)
+        return pandas.DataFrame({"Message": ["test"]}), None
+
+    monkeypatch.setattr(evaluate, "_metric_result", fake_metric_result)
     challenger_dataset = with_dataset_source(
         _challenger_dataset(["2023-01-04"], lead_days_count=1),
         kind="challenger",
         name="glonet_high_resolution",
     )
 
-    metric_functions = [
-        metrics.rmsd_of_variables_compared_to_glorys_reanalysis,
-        metrics.rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis,
-        metrics.rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis,
-        metrics.deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis,
-        metrics.rmsd_of_variables_compared_to_glo12_analysis,
-        metrics.rmsd_of_mixed_layer_depth_compared_to_glo12_analysis,
-        metrics.rmsd_of_geostrophic_currents_compared_to_glo12_analysis,
-        metrics.deviation_of_lagrangian_trajectories_compared_to_glo12_analysis,
-    ]
+    evaluate._metric_results(challenger_dataset, "global", {}, False, False, None, None)
 
-    for metric_function in metric_functions:
-        scores = metric_function(challenger_dataset)
-        assert list(scores.columns) == ["Message"]
-        assert "GLO36V1 reference scores" in scores["Message"].iloc[0]
+    assert called == ["rmsd_of_variables_compared_to_observations"]
 
 
 def test_glonet_high_resolution_observation_scores_use_current_variables_only(
