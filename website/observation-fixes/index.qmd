@@ -104,7 +104,6 @@ Lowest to highest over 14 published models and 10 lead days, against the Coperni
 | Float 6902866 | 1 to 9 February 2024 | Salinity stuck at 25.000 at every depth, about 35 around it |
 | Float 3902150 | 7 January to 24 November 2024 | Salinity up to 2.7 below the atlas, rejected by the Argo experts |
 
-- **Not final (22 December 2026).** The files with all four rules are still being built.
 - North of 66° N, drifters are only checked by the ice rule and the list.
 - Drifters with a moderate error can stay below 5. Drifter 6202637, on the list, is about 4 °C colder than the satellite from January to November and never passes 5.
 :::
