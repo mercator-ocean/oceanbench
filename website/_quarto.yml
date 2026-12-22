@@ -27,6 +27,7 @@ project:
     - assets/mercator-ocean.png
     - external-links.js
     - news/posts/your-scores-on-the-website/BestModelEver.global.scores.json
+    - ensembles/index.html
 website:
   title: "OceanBench"
   description: "OceanBench is a benchmarking tool to evaluate ocean forecasting systems against reference ocean datasets and observations."
