@@ -22,6 +22,10 @@ and the affected reports are re-published (never silently overwritten).
 
 **Scores:** mixed layer depth and Class IV temperature (mostly at 300-600 m) change for every challenger. All other scores are comparable with 0.7.0.
 
+### Challengers
+
+- 2026-12-22: Njord added, a machine-learning model of the University of Helsinki and Linköping University. The scores are those of the mean of its 20 members, at 1/4 degree and 6 depths down to 541 m, started from GLO12 nowcasts and forced by the mean of the IFS ensemble forecasts. They are published with the 0.6.0 scores of the other challengers. The `njord` and `njord_1_degree` functions open the forecasts.
+
 ### Changed
 
 - The 1/12 degree datasets are read one horizontal field at a time, which makes evaluations faster. The values are unchanged, only the dask chunks of the GLO12, LangYa, WenHai, XiHe and GLO12 persistence challenger datasets differ ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
