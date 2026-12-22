@@ -313,7 +313,7 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
 
     assert (opening["view"], opening["a"], opening["b"], opening["lead"]) == ("forecasts", "glonet", "glo12", 5)
     assert (opening["time"], opening["area"], opening["start"]) == ("week", "gulf-stream", CATALOG["start_dates"][-1])
-    assert [below_the_surface[key] for key in ("view", "time", "lead")] == ["errors", "week", 5]
+    assert [below_the_surface[key] for key in ("view", "layer", "time", "lead")] == ["forecasts", "surface", "week", 5]
     assert (removed["view"], removed["time"]) == ("forecasts", "week")
     assert [sign[key] for key in ("view", "time", "errors")] == ["errors", "year", "sign"]
     assert drawn["area"] == "-60,30,-50,30,-55,40"
@@ -321,6 +321,49 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
     assert (repaired["a"], repaired["b"], repaired["area"]) == ("glo12", "glonet", "-12,31,3,44")
     assert [across["area"], edge["area"], empty["area"]] == ["171,4,-172.5,90", "-180,0,-170,5", "whole-ocean"]
     assert repaired["start"] == "2024-01-03"
+
+
+def test_a_view_never_changes_by_itself(run_in_node):
+    state = {"view": "forecasts", "time": "week", "variable": "temperature", "layer": "surface", "start": "2024-01-03"}
+    year = {**state, "view": "errors", "time": "year"}
+    choices = [
+        [state, {"lead": 3}],
+        [state, {"time": "year"}],
+        [state, {"layer": "100-300m"}],
+        [year, {"view": "closer"}],
+        [year, {"view": "difference"}],
+        [{**year, "layer": "100-300m"}, {"view": "forecasts"}],
+        [{**year, "time": "week", "layer": "100-300m"}, {"view": "forecasts"}],
+        [{**year, "time": "week"}, {"view": "closer"}],
+        [{**year, "view": "closer"}, {"time": "week", "start": "2024-01-10"}],
+    ]
+    refusals = run_in_node(
+        "texts.js",
+        "given.choices.map(([state, changes]) => api.refusalOf(state, changes, given.catalog))",
+        {"choices": choices, "catalog": CATALOG},
+    )
+
+    assert [refusal and refusal["changes"] for refusal in refusals] == [
+        None,
+        {"time": "year", "view": "closer"},
+        {"layer": "100-300m", "view": "errors"},
+        None,
+        {"view": "difference", "time": "week"},
+        {"view": "forecasts", "time": "week", "layer": "surface"},
+        {"view": "forecasts", "layer": "surface"},
+        {"view": "closer", "time": "year"},
+        {"time": "week", "start": "2024-01-10", "view": "errors"},
+    ]
+    assert [refusals[index]["choice"] for index in (1, 2, 4, 5, 6, 7, 8)] == [
+        "Show who is closer",
+        "Show the errors of 3 Jan",
+        "Show one week",
+        "Show one week at the surface",
+        "Show the surface",
+        "Show all 2024",
+        "Show the errors of 10 Jan",
+    ]
+    assert refusals[1]["text"] == "Forecast maps show one week, not the whole year."
 
 
 def test_a_difference_agrees_with_the_two_numbers_above_it(run_in_node):

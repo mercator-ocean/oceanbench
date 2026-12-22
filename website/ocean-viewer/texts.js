@@ -4,8 +4,9 @@
 
 // Numbers, dates and sentences as they are shown. `context` is the one of pictures.js.
 
-import { needsMaps } from "./state.js";
+import { canShow, needsMaps } from "./state.js";
 import { columnSums, FALSE_CALL_SHARE, scoresOf } from "./statistics.js";
+import { VARIABLES } from "./variables.js";
 
 const DAY_MILLISECONDS = 86400000;
 const SATELLITES = {
@@ -121,6 +122,37 @@ export function sentenceOf({ state, variable, catalog, area, models, label, peri
 export function areaOffer({ state, area }) {
   if (!area.outlines || state.time !== "year") return null;
   return { text: "A drawn area has numbers for one week, not yet for the whole year.", choice: "Show one week", changes: { time: "week", view: "errors" } };
+}
+
+// What else a view needs, and the words for it.
+function viewRepair({ view, variable }, can, year) {
+  if (view === "closer") return { changes: { time: "year" }, choice: `Show all ${year}` };
+  const [week, surface] = [can.time ? {} : { time: "week" }, can.layer ? {} : { layer: VARIABLES[variable].mapLayer }];
+  const choice = [can.time ? "" : "one week", can.layer ? "" : "the surface"].filter(Boolean).join(" at ");
+  return { changes: { ...week, ...surface }, choice: `Show ${choice}` };
+}
+
+// The view that can show a period or a depth.
+function periodRepair({ time, start }) {
+  if (time === "year") return { changes: { view: "closer" }, choice: "Show who is closer" };
+  return { changes: { view: "errors" }, choice: `Show the errors of ${dateText(start, 0, { day: "numeric", month: "short" })}` };
+}
+
+/**
+ * Why a choice cannot be shown with the rest of the state, and the `changes` that show it, named by `choice`.
+ * Null when it can be shown. The page never changes the view or the period without asking.
+ */
+export function refusalOf(state, changes, catalog) {
+  const next = { ...state, ...changes };
+  const can = canShow(next);
+  if (can.time && can.layer) return null;
+  const repair = "view" in changes ? viewRepair(next, can, yearOf(catalog)) : periodRepair(next);
+  const only = [can.time ? "" : "show one week, not the whole year", can.layer ? "" : "are at the surface only"].filter(Boolean).join(", and ");
+  return {
+    text: next.view === "closer" ? "\"Who is closer\" needs the whole year, not one week." : `Forecast maps ${only}.`,
+    choice: repair.choice,
+    changes: { ...changes, ...repair.changes },
+  };
 }
 
 /** What the view shows, behind the "?" of the card. */

@@ -11,12 +11,17 @@ const OPENING = {
   view: "forecasts", time: "week", variable: "temperature", layer: "surface", lead: "5", a: "glonet", b: "glo12",
   area: "gulf-stream", start: "", errors: "size", observations: "", position: "",
 };
-// The times that have a meaning for a view. The first one is chosen when the present one has none.
+// The times that have a meaning for a view. A link gets the first one when its own has none.
 const TIMES = { forecasts: ["week"], difference: ["week"], errors: ["week", "year"], closer: ["year"] };
 const CHOICES = { view: Object.keys(TIMES), errors: ["size", "sign"], observations: ["", "on"] };
 
 /** Whether a view shows the maps of the models. The other views only need observations. */
 export const needsMaps = (view) => view === "forecasts" || view === "difference";
+
+/** Whether a view can show the time and the depth of a state. There are forecast maps at one depth only. */
+export const canShow = ({ view, time, variable, layer }) => ({
+  time: TIMES[view].includes(time), layer: !needsMaps(view) || layer === VARIABLES[variable].mapLayer,
+});
 
 // The view of an address of the first form of the page.
 function translated({ view, yearMap = "closer", dateMap = "side", cell, ...others }) {
@@ -48,16 +53,22 @@ function nearest(wanted, values, fallback) {
   return values.reduce((best, value, index) => (Math.abs(value - wanted) < Math.abs(values[best] - wanted) ? index : best), 0);
 }
 
-/** The nearest state that can be shown: every value exists in the catalog. */
+/** The time and the depth that an address asks for, also when its view cannot show them. */
+export function askedIn(address, catalog) {
+  const { time, layer, variable = OPENING.variable } = translated(address);
+  const layers = Object.hasOwn(VARIABLES, variable) ? Object.keys(catalog.layers[VARIABLES[variable].name]) : [];
+  return { ...(["week", "year"].includes(time) ? { time } : {}), ...(layers.includes(layer) ? { layer } : {}) };
+}
+
+/** The nearest state that can be shown: every value exists in the catalog. The view stays, its time and its depth follow. */
 export function validState(wanted, catalog) {
   const state = { ...OPENING, ...translated(wanted) };
   const allowed = (value, values, fallback) => (values.includes(value) ? value : fallback);
   const chosen = (key) => allowed(state[key], CHOICES[key], OPENING[key]);
   const variable = allowed(state.variable, Object.keys(VARIABLES), OPENING.variable);
   const { name, mapLayer } = VARIABLES[variable];
-  const layer = allowed(state.layer, Object.keys(catalog.layers[name]), mapLayer);
-  // Below the surface there are observations but no maps.
-  const view = needsMaps(chosen("view")) && layer !== mapLayer ? "errors" : chosen("view");
+  const view = chosen("view");
+  const layer = needsMaps(view) ? mapLayer : allowed(state.layer, Object.keys(catalog.layers[name]), mapLayer);
   const forecasts = catalog.models.map((model) => model.name);
   const models = needsMaps(view) ? [...forecasts, ...Object.keys(REFERENCE_MAPS)] : forecasts;
   const newest = forecasts.includes("glonet3") ? "glonet3" : OPENING.a;

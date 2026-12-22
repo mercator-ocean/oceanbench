@@ -10,10 +10,10 @@ import { download, drawerOf } from "./drawer.js";
 import { createMap } from "./maps.js";
 import { comparedSquares, viewOf } from "./pictures.js";
 import { LAND_COLORS } from "./scales.js";
-import { needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
+import { askedIn, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
-import { areaOffer, depthText, helpOf, sentenceOf, titleOf } from "./texts.js";
+import { areaOffer, depthText, helpOf, refusalOf, sentenceOf, titleOf } from "./texts.js";
 import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf, isInArea } from "./variables.js";
 
 const COLORS = {
@@ -61,9 +61,11 @@ const contextOf = (ofState) => ({
 });
 
 // One line over the map: what happens, or what went wrong with a way to try again.
-const notes = { late: "", map: "", numbers: "", view: "" };
+const notes = { late: "", map: "", numbers: "" };
 const retries = {};
 let offered = null;
+// The last choice that the view could not show.
+let refusal = null;
 function showNotes() {
   const button = status.querySelector("button");
   const canRetry = Object.values(retries).some(Boolean);
@@ -301,7 +303,7 @@ function showState(context, aim) {
   byId("map-title").textContent = titleOf(context);
   byId("sentence").hidden = state.time !== "year";
   byId("help").innerHTML = helpOf(context);
-  setOffer(areaOffer(context));
+  setOffer(refusal || areaOffer(context));
   time.show(context);
   showArea();
   if (aim) map.moveTo(aim);
@@ -310,33 +312,24 @@ function showState(context, aim) {
 let dragTimer = 0;
 
 /**
- * Applies a choice. While the weeks are dragged, their files wait until the slider rests.
+ * Applies a choice. When the view cannot show it, the page stays as it is, says why and offers what can be shown.
+ * While the weeks are dragged, their files wait until the slider rests.
  * Returns a promise that ends when the choice is on the screen.
  */
 function change(changes, isDragged = false, isPlayed = false) {
   if (!isPlayed) time.stop();
-  const old = wanted;
+  refusal = refusalOf(wanted, changes, catalog);
+  setOffer(refusal || areaOffer(contextOf(state)));
+  if (refusal) { showChoice(wanted); return Promise.resolve(); }
   wanted = validState({ ...wanted, ...changes }, catalog);
   if ("area" in changes) target = cameraOf(wanted);
   showChoice(wanted);
-  setNote("view", "layer" in changes && needsMaps(old.view) && !needsMaps(wanted.view) ? "No forecast map at this depth, showing the errors." : "");
   clearTimeout(dragTimer);
   if (!isDragged || "lead" in changes) return load(isDragged);
   turn += 1;
   setWaiting(true);
   dragTimer = setTimeout(load, DRAG_MILLISECONDS, true);
   return Promise.resolve();
-}
-
-const chooseView = (view) => {
-  const { mapLayer } = VARIABLES[wanted.variable];
-  return change({ view, ...(needsMaps(view) ? { layer: mapLayer } : {}) });
-};
-
-function chooseTime(changes, ...how) {
-  if (changes.time === "year" && needsMaps(wanted.view)) return change({ ...changes, view: "closer" }, ...how);
-  if (changes.time === "week" && wanted.view === "closer") return change({ ...changes, view: "errors" }, ...how);
-  return change(changes, ...how);
 }
 
 // Choosing the model of the other side swaps the two.
@@ -395,7 +388,7 @@ function connect() {
     const [variable, layer] = what.value.split("/");
     change({ variable, layer });
   });
-  byId("views").addEventListener("change", ({ target }) => chooseView(target.value));
+  byId("views").addEventListener("change", ({ target }) => change({ view: target.value }));
   byId("errors-choice").addEventListener("change", ({ target }) => change({ errors: target.value }));
   root.querySelector("[name=observations]").addEventListener("change", ({ target }) => change({ observations: target.checked ? "on" : "" }));
   byId("zoom").addEventListener("click", ({ target }) => { if (target.value) map.zoomBy(Number(target.value)); });
@@ -433,9 +426,9 @@ function connect() {
 
 function followAddress() {
   time.stop();
-  setNote("view", "");
   drawArea(false);
   wanted = validState(readAddress(), catalog);
+  refusal = refusalOf(wanted, askedIn(readAddress(), catalog), catalog);
   target = cameraOf(wanted);
   return load(false, false);
 }
@@ -461,18 +454,18 @@ async function begin() {
     },
     onCorners: showCorners,
     onShape: (corners) => { drawArea(false); chooseArea(corners.flat().join(",")); },
-    onMove: (position) => { 
+    onMove: (position) => {
       if (areaMenu.open) return;
       state = { ...state, position };
       if (!target) wanted = { ...wanted, position };
       writeAddress(state, false);
-     },
+    },
     onWait: (isWaiting) => stage.classList.toggle("loading", isWaiting),
     onError: (error) => fail("map", error, load),
     keyStep: (degreesPerPixel) => (state.time === "year" ? CELL_DEGREES : KEY_PIXELS * degreesPerPixel),
     margins: cardMargins,
   });
-  time = createTime({ weeks: byId("weeks"), days: byId("days") }, catalog.start_dates, chooseTime);
+  time = createTime({ weeks: byId("weeks"), days: byId("days") }, catalog.start_dates, change);
   connect();
   await followAddress();
   map.loadCoast().catch(console.warn);
