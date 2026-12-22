@@ -9,7 +9,7 @@ set -euo pipefail
 readonly API_URL="https://datalab.dive.edito.eu/api"
 readonly CATALOG_ID="data-visualization"
 readonly PACKAGE_NAME="static-pages"
-readonly PACKAGE_VERSION="1.2.1"
+readonly PACKAGE_VERSION="1.3.3"
 readonly BUILD_SCRIPT_PATH="website/build-website.sh"
 readonly MAIN_BRANCH="main"
 readonly MAIN_SERVICE_NAME="${MAIN_SERVICE_NAME:-oceanbench}"
@@ -240,6 +240,9 @@ create_or_update_service() {
   previous_build="$(served_build)"
   if update_service; then
     echo "Updated existing ${SERVICE_NAME}"
+  elif [ -z "${previous_build}" ] && ! is_main_site; then
+    echo "${SERVICE_NAME} exists but serves no build: installing it again"
+    create_service
   else
     echo "The rebuild call of ${SERVICE_NAME} failed: the health check tells whether it rebuilt" >&2
   fi

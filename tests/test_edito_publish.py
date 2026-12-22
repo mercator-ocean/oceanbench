@@ -112,6 +112,21 @@ def test_a_failed_rebuild_call_never_creates_a_site_that_exists(exists, update_s
     assert ("The rebuild call of site failed" in process.stderr) is warned
 
 
+@pytest.mark.parametrize("main_site, created", [(False, True), (True, False)])
+def test_a_branch_site_that_never_served_a_build_is_installed_again(main_site, created):
+    stubs = (
+        "serves_expected_content() { return 1; }\n"
+        "service_exists() { return 0; }\n"
+        "served_build() { :; }\n"
+        "update_service() { return 1; }\n"
+        f"is_main_site() {{ return {0 if main_site else 1}; }}\n"
+        "create_service() { echo created; }"
+    )
+    process = _shell_deploy_steps(stubs, "create_or_update_service")
+    assert process.returncode == 0
+    assert ("created" in process.stdout) is created
+
+
 @pytest.mark.parametrize(
     "previous, served, healthy", [("b1", "b1", False), ("b1", "b2", True), ("", "", False), ("", "b1", True)]
 )
