@@ -5,47 +5,60 @@
 """
 All the score tables with the fields on the GPU.
 
-The metrics are the ones of the evaluation without a GPU, in another order: the fields of the lead days that are
-stored together give all the gridded scores of these days, while the observations and the drift go on beside them.
+The metrics are the ones of the evaluation without a GPU, cut into tasks: the Class IV scores of a start, its drift
+against a reference, and the gridded scores of one variable for the lead days that are stored together. Each process
+does one task after the other. Threads would not do: Python runs one of them at a time in a process.
 """
 
+import multiprocessing
 import sys
 from collections.abc import Callable, Iterable, Iterator
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
-from functools import partial
+from datetime import date
+from functools import lru_cache, partial
 from itertools import chain
 from math import ceil
-from threading import Lock
+from types import ModuleType
 from typing import NamedTuple
 
+import cloudpickle
 import dask
 import numpy
 import pandas
 import xarray
 
 from oceanbench.core import metrics, rmsd
-from oceanbench.core.arrays import gpu_memory, on_cpu, on_gpu
+from oceanbench.core.arrays import gpu_memory, limit_gpu_memory, on_cpu, on_gpu
+from oceanbench.core.classIV import class4_table_from_sums
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import DepthLevel, Dimension, Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
+from oceanbench.core.gpu_reading import reading_on_gpu
+from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
+from oceanbench.core.lagrangian_trajectory import lagrangian_score_table, seeding_surface_ocean_mask
 from oceanbench.core.mixed_layer_depth import MAXIMUM_MIXED_LAYER_DEPTH
 from oceanbench.core.regions import RegionLike, subset_dataset_to_region
+from oceanbench.core.runtime_configuration import (
+    RuntimeConfiguration,
+    current_runtime_configuration,
+    set_runtime_configuration,
+)
 from oceanbench.core.scores import (
     CLASS4_METRIC_FUNCTION_NAME,
     LAGRANGIAN_METRIC_FUNCTION_NAMES,
     METRIC_FUNCTION_NAMES,
 )
 
+_LARGEST_NUMBER_OF_PROCESSES = 8
 _LARGEST_NUMBER_OF_DASK_THREADS = 32
-_LARGEST_NUMBER_OF_SCORES_AT_ONCE = 16
-# Shares of the memory of the GPU. The calculations take the rest.
+# Shares of the memory of one process on the GPU. The calculations take the rest.
 _MEMORY_OF_THE_SCORED_FIELDS = 0.5
 _MEMORY_OF_THE_DASK_THREADS = 0.2
+# What CUDA and nvCOMP take in each process, beside the memory of the arrays.
+_BYTES_OF_THE_LIBRARIES = 600 * 10**6
 # Points of the grid whose densities are computed together, at all the depths.
 _POINTS_AT_ONCE = 512 * 4320
-_ONE_CALCULATION_AT_A_TIME = Lock()
-_THREAD_TURN_SECONDS = 0.0001
 
 _CHALLENGER = "challenger"
 _REFERENCES = {
@@ -66,10 +79,16 @@ _FIELDS_TO_READ = {
 }
 
 
-class _Task(NamedTuple):
-    quantity: str
-    variables: list[Variable]
-    lazy_fields: dict[str, xarray.Dataset]
+class _Evaluation(NamedTuple):
+    region: RegionLike
+    last_start_date: date
+    runtime_configuration: RuntimeConfiguration
+    process_memory: int
+
+
+@lru_cache(maxsize=2)
+def _datasets(start: bytes) -> dict[str, xarray.Dataset]:
+    return cloudpickle.loads(start)
 
 
 def _fields_to_read(
@@ -87,35 +106,38 @@ def _lead_days_stored_together(datasets: Iterable[xarray.Dataset]) -> int:
     return max(max(sizes[Dimension.LEAD_DAY_INDEX.key()]) for sizes in chunks)
 
 
-def _tasks(challenger_dataset: xarray.Dataset, region: RegionLike) -> Iterator[_Task]:
+def _tasks(challenger_dataset: xarray.Dataset, region: RegionLike) -> Iterator[tuple]:
+    """The function and the arguments of each task, in the same order for each start: the longest tasks come first."""
     first_day_key, lead_day_key = Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()
-    regional_dataset = subset_dataset_to_region(challenger_dataset, region)
-    depths = regional_dataset[Dimension.DEPTH.key()].values
-    mixed_layer_depths = depths[depths <= MAXIMUM_MIXED_LAYER_DEPTH]
-    for start in range(regional_dataset.sizes[first_day_key]):
-        start_dataset = regional_dataset.isel({first_day_key: slice(start, start + 1)})
-        datasets = {_CHALLENGER: start_dataset} | {
-            name: subset_dataset_to_region(reference_of(start_dataset), region)
+    first_start = None
+    for position in range(challenger_dataset.sizes[first_day_key]):
+        start_dataset = challenger_dataset.isel({first_day_key: slice(position, position + 1)})
+        datasets = {_CHALLENGER: dask.optimize(start_dataset)[0]} | {
+            name: subset_dataset_to_region(reference_of(subset_dataset_to_region(start_dataset, region)), region)
             for name, reference_of in _REFERENCES.items()
         }
+        start = cloudpickle.dumps(datasets)
+        first_start = first_start or start
+        yield _class4_sums, start
+        for metric_name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
+            yield _drift, start, first_start, metric_name
         days_together = _lead_days_stored_together(datasets.values())
-        for lead_day in range(0, regional_dataset.sizes[lead_day_key], days_together):
-            lead_days = {lead_day_key: slice(lead_day, lead_day + days_together)}
-            fields = {name: dataset.isel(lead_days) for name, dataset in datasets.items()}
+        for lead_day in range(0, challenger_dataset.sizes[lead_day_key], days_together):
             for quantity, variables in _SCORED_QUANTITIES:
-                yield _Task(
-                    quantity,
-                    variables,
-                    {
-                        name: _fields_to_read(dataset, quantity, variables, mixed_layer_depths)
-                        for name, dataset in fields.items()
-                    },
-                )
+                yield _gridded_scores, start, slice(lead_day, lead_day + days_together), quantity, variables
 
 
-def _gpu_bytes(task: _Task) -> int:
-    sizes = [fields.nbytes for fields in task.lazy_fields.values()]
-    return max(sizes) if task.quantity == "mixed_layer_depth" else sum(sizes)
+def _class4_sums(evaluation: _Evaluation, start: bytes) -> tuple[pandas.DataFrame, metrics.Class4StartSums | None]:
+    return metrics.class4_rmsd_and_sums_compared_to_observations(
+        on_gpu(_datasets(start)[_CHALLENGER]), evaluation.region, evaluation.last_start_date
+    )
+
+
+def _drift(evaluation: _Evaluation, start: bytes, first_start: bytes, metric_name: str) -> tuple[numpy.ndarray, ...]:
+    surface_ocean_mask = seeding_surface_ocean_mask(on_gpu(_datasets(first_start)[_CHALLENGER]))
+    return metrics.lagrangian_metric_with_start_deviations(
+        metric_name, on_gpu(_datasets(start)[_CHALLENGER]), evaluation.region, surface_ocean_mask
+    )[1].by_start
 
 
 def _latitude_bands(dataset: xarray.Dataset, bands_count: int) -> list[xarray.Dataset]:
@@ -130,8 +152,7 @@ def _mixed_layer_depth(lazy_fields: xarray.Dataset, fields_memory: int) -> xarra
     def mixed_layer_depths(lazy_band: xarray.Dataset) -> list[xarray.Dataset]:
         fields = on_gpu(lazy_band.compute())
         points_count = fields.sizes[Dimension.LATITUDE.key()] * fields.sizes[Dimension.LONGITUDE.key()]
-        with _ONE_CALCULATION_AT_A_TIME:
-            return list(map(compute_mixed_layer_depth, _latitude_bands(fields, ceil(points_count / _POINTS_AT_ONCE))))
+        return list(map(compute_mixed_layer_depth, _latitude_bands(fields, ceil(points_count / _POINTS_AT_ONCE))))
 
     lazy_bands = _latitude_bands(lazy_fields, ceil(lazy_fields.nbytes / fields_memory))
     return xarray.concat(chain.from_iterable(map(mixed_layer_depths, lazy_bands)), Dimension.LATITUDE.key())
@@ -141,10 +162,7 @@ def _scored_dataset(quantity: str, lazy_fields: xarray.Dataset, fields_memory: i
     if quantity == "mixed_layer_depth":
         return _mixed_layer_depth(lazy_fields, fields_memory)
     fields = on_gpu(lazy_fields.compute())
-    if quantity == "geostrophic_currents":
-        with _ONE_CALCULATION_AT_A_TIME:
-            return compute_geostrophic_currents(fields).compute()
-    return fields
+    return compute_geostrophic_currents(fields).compute() if quantity == "geostrophic_currents" else fields
 
 
 def _scores(
@@ -173,15 +191,30 @@ def _scores(
     return scores_of_depths(rmsd._rmsd_by_start), scores_of_depths(rmsd._missing_fractions_by_forecast)
 
 
-def _scores_of_task(task: _Task, fields_memory: int) -> dict[str, tuple[xarray.Dataset, xarray.Dataset]]:
-    datasets = {
-        name: _scored_dataset(task.quantity, lazy_fields, fields_memory)
-        for name, lazy_fields in task.lazy_fields.items()
+def _gridded_scores(
+    evaluation: _Evaluation, start: bytes, lead_days: slice, quantity: str, variables: list[Variable]
+) -> dict[str, tuple[xarray.Dataset, xarray.Dataset]]:
+    fields_memory = int(_MEMORY_OF_THE_SCORED_FIELDS * evaluation.process_memory)
+    datasets = _datasets(start)
+    datasets = datasets | {_CHALLENGER: subset_dataset_to_region(datasets[_CHALLENGER], evaluation.region)}
+    depths = datasets[_CHALLENGER][Dimension.DEPTH.key()].values
+    scored_datasets = {
+        name: _scored_dataset(
+            quantity,
+            _fields_to_read(
+                dataset.isel({Dimension.LEAD_DAY_INDEX.key(): lead_days}),
+                quantity,
+                variables,
+                depths[depths <= MAXIMUM_MIXED_LAYER_DEPTH],
+            ),
+            fields_memory,
+        )
+        for name, dataset in datasets.items()
     }
-    with _ONE_CALCULATION_AT_A_TIME:
-        return {
-            reference: _scores(datasets[_CHALLENGER], datasets[reference], task.variables) for reference in _REFERENCES
-        }
+    return {
+        reference: _scores(scored_datasets[_CHALLENGER], scored_datasets[reference], variables)
+        for reference in _REFERENCES
+    }
 
 
 def _joined(datasets: list[xarray.Dataset], starts_count: int, lead_days_count: int) -> xarray.Dataset:
@@ -196,16 +229,7 @@ def _joined(datasets: list[xarray.Dataset], starts_count: int, lead_days_count: 
     return xarray.concat(starts, first_day_key)
 
 
-def _gridded_tables(
-    challenger_dataset: xarray.Dataset, region: RegionLike, fields_memory: int
-) -> dict[str, pandas.DataFrame]:
-    tasks = list(_tasks(challenger_dataset, region))
-    tasks_at_once = fields_memory // max(map(_gpu_bytes, tasks))
-    with ThreadPoolExecutor(min(max(tasks_at_once, 1), _LARGEST_NUMBER_OF_SCORES_AT_ONCE)) as task_threads:
-        scores = list(task_threads.map(partial(_scores_of_task, fields_memory=fields_memory), tasks))
-    starts_count = challenger_dataset.sizes[Dimension.FIRST_DAY_DATETIME.key()]
-    lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
-
+def _gridded_tables(scores: list[dict], starts_count: int, lead_days_count: int) -> dict[str, pandas.DataFrame]:
     def table(quantity: str, reference: str) -> pandas.DataFrame:
         positions = [position for position, (name, _) in enumerate(_SCORED_QUANTITIES) if name == quantity]
         scores_by_variables = [
@@ -229,47 +253,87 @@ def _gridded_tables(
     }
 
 
-def _check_shared_indexes(datasets: list[xarray.Dataset | xarray.DataArray]) -> None:
-    """pandas examines an index when it is first used, and answers wrongly to other threads in the meantime."""
-    if not all(index.is_unique for dataset in datasets for index in dataset.indexes.values()):
-        raise ValueError("The coordinates of the dataset must have no duplicates")
+def _class4_table(
+    results: list[tuple[pandas.DataFrame, metrics.Class4StartSums | None]], lead_days_count: int
+) -> pandas.DataFrame:
+    messages = [table for table, sums in results if sums is None]
+    if messages:
+        return messages[0]
+    return class4_table_from_sums(metrics.joined_class4_sums([sums for _, sums in results]), lead_days_count)
 
 
-def _number_of_dask_threads(challenger_dataset: xarray.Dataset, threads_memory: int) -> int:
-    """Each thread decodes one field, which takes about three times the field in double precision."""
+def _grid_bytes(challenger_dataset: xarray.Dataset) -> int:
+    """One field in double precision."""
     sizes = rename_dataset_with_standard_names(challenger_dataset).sizes
-    field_bytes = sizes[Dimension.LATITUDE.key()] * sizes[Dimension.LONGITUDE.key()] * numpy.dtype("f8").itemsize
-    return min(max(threads_memory // (3 * field_bytes), 1), _LARGEST_NUMBER_OF_DASK_THREADS)
+    return sizes[Dimension.LATITUDE.key()] * sizes[Dimension.LONGITUDE.key()] * numpy.dtype("f8").itemsize
+
+
+def _number_of_processes(challenger_dataset: xarray.Dataset, memory: int) -> int:
+    fields_bytes = (1 + len(_REFERENCES)) * len(DepthLevel) * _grid_bytes(challenger_dataset)
+    process_bytes = fields_bytes / _MEMORY_OF_THE_SCORED_FIELDS + _BYTES_OF_THE_LIBRARIES
+    return min(max(int(memory // process_bytes), 1), _LARGEST_NUMBER_OF_PROCESSES)
+
+
+def _number_of_dask_threads(challenger_dataset: xarray.Dataset, process_memory: int) -> int:
+    """Each thread decodes one field, which takes about three times the field in double precision."""
+    threads_memory = _MEMORY_OF_THE_DASK_THREADS * process_memory
+    threads_count = int(threads_memory // (3 * _grid_bytes(challenger_dataset)))
+    return min(max(threads_count, 1), _LARGEST_NUMBER_OF_DASK_THREADS)
+
+
+def _result_of_task(evaluation: _Evaluation, task: tuple):
+    function, start, *arguments = task
+    set_runtime_configuration(evaluation.runtime_configuration)
+    metrics.ocean_mask()
+    limit_gpu_memory(evaluation.process_memory)
+    threads_count = _number_of_dask_threads(_datasets(start)[_CHALLENGER], evaluation.process_memory)
+    with reading_on_gpu(), ThreadPoolExecutor(threads_count) as threads, dask.config.set(pool=threads):
+        return function(evaluation, start, *arguments)
 
 
 @contextmanager
-def _short_thread_turns() -> Iterator[None]:
+def _processes(count: int) -> Iterator[ProcessPoolExecutor]:
     """
-    Each short NumPy or CuPy call gives the Python lock back, then waits for the turn of a busy thread to end.
+    New processes run the main script again, which would start a second evaluation. An empty script takes its place.
 
-    With the turns of 5 ms of Python, the drift beside one busy thread is 60 times slower than alone.
+    They are copies of a process that has imported this file and has not used the GPU.
     """
-    usual_turn = sys.getswitchinterval()
-    sys.setswitchinterval(_THREAD_TURN_SECONDS)
+    context = multiprocessing.get_context("forkserver")
+    context.set_forkserver_preload([__name__])
+    main_script = sys.modules["__main__"]
+    sys.modules["__main__"] = ModuleType("__main__")
     try:
-        yield
+        with ProcessPoolExecutor(count, mp_context=context) as processes:
+            yield processes
     finally:
-        sys.setswitchinterval(usual_turn)
+        sys.modules["__main__"] = main_script
 
 
-@_short_thread_turns()
 def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike) -> dict[str, pandas.DataFrame]:
-    _check_shared_indexes([challenger_dataset, metrics.ocean_mask()])
-    challenger_dataset_on_gpu = on_gpu(challenger_dataset)
+    """The challenger must have been opened inside `reading_on_gpu`."""
     memory = gpu_memory()
-    dask_threads_count = _number_of_dask_threads(challenger_dataset, int(_MEMORY_OF_THE_DASK_THREADS * memory))
-    with ThreadPoolExecutor(dask_threads_count) as dask_threads, ThreadPoolExecutor() as metric_threads:
-        with dask.config.set(pool=dask_threads):
-            other_tables = {
-                name: metric_threads.submit(getattr(metrics, name), challenger_dataset_on_gpu, region)
-                for name in [CLASS4_METRIC_FUNCTION_NAME, *LAGRANGIAN_METRIC_FUNCTION_NAMES]
-            }
-            tables = _gridded_tables(challenger_dataset, region, int(_MEMORY_OF_THE_SCORED_FIELDS * memory)) | {
-                name: table.result() for name, table in other_tables.items()
-            }
+    processes_count = _number_of_processes(challenger_dataset, memory)
+    start_dates = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
+    lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
+    evaluation = _Evaluation(
+        region=region,
+        last_start_date=pandas.Timestamp(start_dates[-1]).date(),
+        runtime_configuration=current_runtime_configuration(),
+        process_memory=memory // processes_count - _BYTES_OF_THE_LIBRARIES,
+    )
+    with _processes(processes_count) as processes:
+        results = list(processes.map(partial(_result_of_task, evaluation), _tasks(challenger_dataset, region)))
+    tasks_by_start = len(results) // len(start_dates)
+    class4_results, *drifts = (results[position::tasks_by_start] for position in range(1 + len(_REFERENCES)))
+    gridded_scores = [scores for position, scores in enumerate(results) if position % tasks_by_start > len(_REFERENCES)]
+    tables = {
+        CLASS4_METRIC_FUNCTION_NAME: _class4_table(class4_results, lead_days_count),
+        **{
+            name: lagrangian_score_table(
+                mean_weekly_lagrangian_deviations(list(chain.from_iterable(by_start))), lead_days_count
+            )
+            for name, by_start in zip(LAGRANGIAN_METRIC_FUNCTION_NAMES, drifts)
+        },
+        **_gridded_tables(gridded_scores, len(start_dates), lead_days_count),
+    }
     return {name: tables[name] for name in METRIC_FUNCTION_NAMES}

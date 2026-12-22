@@ -2,9 +2,6 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-import subprocess
-import sys
-
 import numcodecs.blosc
 import numpy
 import pytest
@@ -24,17 +21,6 @@ def store_path(tmp_path) -> str:
     path = str(tmp_path / "fields.zarr")
     dataset.to_zarr(path, encoding={"thetao": chunks, "packed": chunks | packing}, write_empty_chunks=False)
     return path
-
-
-def test_the_processes_of_the_toolbox_do_not_run_the_main_script_again(tmp_path):
-    script = tmp_path / "script.py"
-    script.write_text(
-        "from oceanbench.core.gpu_reading import _toolbox_processes\n"
-        "print('evaluation')\n"
-        "print(_toolbox_processes().submit(abs, -1).result())\n"
-    )
-    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=True)
-    assert result.stdout.split() == ["evaluation", "1"]
 
 
 @pytest.mark.parametrize(

@@ -34,6 +34,12 @@ def gpu_memory() -> int:
     return min(free_bytes, pool.get_limit() or free_bytes)
 
 
+def limit_gpu_memory(size: int) -> None:
+    import cupy
+
+    cupy.get_default_memory_pool().set_limit(size=size)
+
+
 def is_on_gpu(data: ArrayLike) -> bool:
     if isinstance(data, xarray.Dataset):
         return any(map(is_on_gpu, data.data_vars.values()))

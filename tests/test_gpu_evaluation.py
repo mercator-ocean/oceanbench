@@ -2,7 +2,9 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
@@ -48,6 +50,8 @@ def challenger_path(tmp_path, monkeypatch) -> Path:
     monkeypatch.setattr(core_metrics, "observations_by_start", synthetic_sharding.observations_by_start)
     monkeypatch.setattr(core_metrics, "_CLASS4_VARIABLES", synthetic_class4.VARIABLES)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_sharding.ocean_mask)
+    monkeypatch.setattr(gpu_evaluation, "_processes", ThreadPoolExecutor)
+    monkeypatch.setattr(gpu_evaluation, "_LARGEST_NUMBER_OF_PROCESSES", 1)
     return tmp_path / "challenger.zarr"
 
 
@@ -67,6 +71,8 @@ def _assert_same_scores(challenger_path: Path) -> None:
 @pytest.mark.parametrize("gpu_bytes", [16 * 2**30, 20_000], ids=["large memory", "small memory"])
 def test_the_scores_are_the_usual_ones_without_a_gpu(gpu_bytes, numpy_as_cupy, challenger_path, monkeypatch):
     monkeypatch.setattr(gpu_evaluation, "gpu_memory", lambda: gpu_bytes)
+    monkeypatch.setattr(gpu_evaluation, "limit_gpu_memory", lambda size: None)
+    monkeypatch.setattr(gpu_evaluation, "_BYTES_OF_THE_LIBRARIES", 0)
     monkeypatch.setattr(gpu_evaluation, "_POINTS_AT_ONCE", 100)
     _assert_same_scores(challenger_path)
 
@@ -75,6 +81,18 @@ def test_the_scores_are_the_usual_ones_on_a_gpu(challenger_path):
     if not pytest.importorskip("cupy").is_available():
         pytest.skip("No GPU")
     _assert_same_scores(challenger_path)
+
+
+def test_the_processes_do_not_run_the_main_script_again(tmp_path):
+    script = tmp_path / "script.py"
+    script.write_text(
+        "from oceanbench.core.gpu_evaluation import _processes\n"
+        "print('evaluation')\n"
+        "with _processes(2) as processes:\n"
+        "    print(*processes.map(abs, [-1, -2]))\n"
+    )
+    result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=True)
+    assert result.stdout.split() == ["evaluation", "1", "2"]
 
 
 def test_the_profiles_are_interpolated_as_without_a_gpu(numpy_as_cupy):

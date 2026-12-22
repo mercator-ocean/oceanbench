@@ -9,16 +9,10 @@ decompressed by the functions of this file instead, and the lazy datasets of the
 """
 
 import asyncio
-import multiprocessing
-import sys
 from collections.abc import Callable, Iterator
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, wait
+from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
 from functools import lru_cache, partial, reduce
-from itertools import accumulate
-from tempfile import NamedTemporaryFile
-from threading import Lock
-from types import ModuleType
 from unittest.mock import patch
 
 import numpy
@@ -33,11 +27,7 @@ from numcodecs.blosc import Blosc
 from oceanbench.core.arrays import is_on_gpu
 from oceanbench.core.gpu_decoding import decode_chunks
 
-_TOOLBOX_PROCESSES = 4
 _TOOLBOX_THREADS = 24
-# One store of the toolbox keeps ten connections at most.
-_TOOLBOX_STORES = 3
-_ONE_START_OF_THE_PROCESSES = Lock()
 _CONNECTIONS = {"timeout": "120s", "pool_max_idle_per_host": "256"}
 
 
@@ -48,10 +38,13 @@ class _CopernicusStore(custom_open_zarr.CustomS3Store):
         super().__init__(**options)
         self.options = tuple(sorted(options.items()))
 
+    def __reduce__(self) -> tuple:
+        return _copernicus_store, (self.options,)
+
 
 @lru_cache(maxsize=32)
-def _toolbox_stores(options: tuple) -> list[custom_open_zarr.CustomS3Store]:
-    return [custom_open_zarr.CustomS3Store(**dict(options)) for _ in range(_TOOLBOX_STORES)]
+def _copernicus_store(options: tuple) -> _CopernicusStore:
+    return _CopernicusStore(**dict(options))
 
 
 @lru_cache(maxsize=1)
@@ -59,44 +52,8 @@ def _toolbox_threads() -> ThreadPoolExecutor:
     return ThreadPoolExecutor(_TOOLBOX_THREADS)
 
 
-def _write_with_toolbox(options: tuple, keys: list[str], path: str) -> list[int | None]:
-    """Write the chunks one after the other in the file, and return their sizes."""
-    stores = _toolbox_stores(options)
-    reads = [
-        _toolbox_threads().submit(stores[position % _TOOLBOX_STORES].get, key) for position, key in enumerate(keys)
-    ]
-    chunks = [read.result() for read in reads]
-    with open(path, "wb") as file:
-        file.writelines(chunk for chunk in chunks if chunk is not None)
-    return [None if chunk is None else len(chunk) for chunk in chunks]
-
-
-@lru_cache(maxsize=1)
-def _toolbox_processes() -> ProcessPoolExecutor:
-    """
-    The toolbox reads in Python code. In threads of this process it would slow everything else down.
-
-    New processes run the main script again, which would start a second evaluation. An empty script takes its place.
-    """
-    processes = ProcessPoolExecutor(_TOOLBOX_PROCESSES, mp_context=multiprocessing.get_context("spawn"))
-    with patch.dict(sys.modules, {"__main__": ModuleType("__main__")}):
-        wait([processes.submit(int) for _ in range(_TOOLBOX_PROCESSES)])
-    return processes
-
-
-def _read_from_copernicus(store: _CopernicusStore, keys: list[str]) -> list[memoryview | None]:
-    """
-    The chunks come through a file, which is deleted at once and seldom reaches the disk.
-
-    As the result of the process they would come in thousands of small pieces, and each one waits for the Python lock.
-    """
-    with _ONE_START_OF_THE_PROCESSES:
-        processes = _toolbox_processes()
-    with NamedTemporaryFile() as file:
-        sizes = processes.submit(_write_with_toolbox, store.options, keys, file.name).result()
-        content = memoryview(file.read())
-    ends = accumulate(size or 0 for size in sizes)
-    return [None if size is None else content[end - size : end] for size, end in zip(sizes, ends)]
+def _read_from_copernicus(store: _CopernicusStore, keys: list[str]) -> list[bytes | None]:
+    return list(_toolbox_threads().map(store.get, keys))
 
 
 @lru_cache(maxsize=512)

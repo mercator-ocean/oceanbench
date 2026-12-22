@@ -43,8 +43,8 @@ from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
-from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums
-from oceanbench.core.regions import RegionDoesNotOverlapError, RegionSpec, region_to_dict
+from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums, joined_class4_sums
+from oceanbench.core.regions import RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.scores import (
@@ -450,10 +450,7 @@ def _merged_class4_sums(shards: list[_Shard]) -> pandas.DataFrame | None:
         )
     if any(shard.class4_sums is None for shard in shards):
         raise ValueError("Some shards hold no Class IV sums")
-    region_overlap_errors = [shard.class4_sums.region_overlap_error for shard in shards]
-    if not any(shard.class4_sums.overlaps_region for shard in shards) and any(region_overlap_errors):
-        raise RegionDoesNotOverlapError(next(error for error in region_overlap_errors if error))
-    sums = pandas.concat([shard.class4_sums.sums for shard in shards], ignore_index=True)
+    sums = joined_class4_sums([shard.class4_sums for shard in shards])
     if sums.duplicated(["variable", "first_day", "depth_bin", "lead_day"]).any():
         raise ValueError("Two shards hold the Class IV sums of the same start date")
     return sums
