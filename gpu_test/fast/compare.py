@@ -2,16 +2,19 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""python fast/compare.py EXPECTED.json FOUND.json: the largest gap of each score and of its missing fraction."""
+"""python fast/compare.py EXPECTED.json FOUND.json: the largest gap of each score and of its missing fraction.
+
+Both may be links."""
 
 import json
 import sys
+from urllib.request import urlopen
 
 KEYS = ("metric", "reference", "variable", "depth", "lead_day")
 
 
 def rows_of(path: str) -> dict:
-    with open(path) as file:
+    with urlopen(path) if path.startswith("https://") else open(path) as file:
         return {tuple(row.get(key) for key in KEYS): row for row in json.load(file)["rows"]}
 
 

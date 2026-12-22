@@ -41,15 +41,16 @@ class Bands:
 
 
 def _error_sums(xp):
+    # Inside cupy.fuse the dtype argument of a sum is ignored, so the values are converted before the sum.
     def squared_error_by_row(challenger, reference, is_ocean):
         is_scored = is_ocean & ~xp.isnan(challenger) & ~xp.isnan(reference)
-        return xp.sum(xp.where(is_scored, (challenger - reference) ** 2, 0), axis=-1, dtype="f8")
+        return xp.sum(xp.where(is_scored, (challenger - reference) ** 2, 0).astype("f8"), axis=-1)
 
     def scored_by_row(challenger, reference, is_ocean):
-        return xp.sum(is_ocean & ~xp.isnan(challenger) & ~xp.isnan(reference), axis=-1, dtype="f8")
+        return xp.sum((is_ocean & ~xp.isnan(challenger) & ~xp.isnan(reference)).astype("f8"), axis=-1)
 
     def scorable_by_row(reference, is_ocean):
-        return xp.sum(is_ocean & ~xp.isnan(reference), axis=-1, dtype="f8")
+        return xp.sum((is_ocean & ~xp.isnan(reference)).astype("f8"), axis=-1)
 
     return tuple(_fused(xp, function) for function in (squared_error_by_row, scored_by_row, scorable_by_row))
 
