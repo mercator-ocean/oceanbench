@@ -7,6 +7,8 @@
 
 const STARTS_PER_BLOCK = 4;
 const MINIMUM_BLOCKS = 6;
+/** The weeks with observations that the test needs. */
+export const NEEDED_WEEKS = STARTS_PER_BLOCK * MINIMUM_BLOCKS;
 /** A difference is certain when at most this share of such calls is due to chance: one test for an area, all squares together for a map. */
 export const FALSE_CALL_SHARE = 0.05;
 export const MINIMUM_OBSERVATIONS = 10;
@@ -138,6 +140,17 @@ export function compareModels(squaredFirst, squaredSecond, count, startCount, pe
   });
   const certain = benjaminiHochberg(compared.map((cell) => (cell ? cell.probability : NaN)), FALSE_CALL_SHARE);
   return compared.map((cell, number) => cell && { ...cell, certain: certain[number] });
+}
+
+/**
+ * For each cell the size of the error (RMSE), its direction (the mean of the signed errors) and the number of observations, all from
+ * the single observations of a period. Null where nothing was measured.
+ */
+export function cellErrors(squared, errors, count, startCount, period) {
+  return Array.from({ length: count.length / startCount }, (_, cell) => {
+    const [squares, sum, observations] = [squared, errors, count].map((table) => total(periodSums(table, startCount, [cell], period)));
+    return observations ? { observations, size: Math.sqrt(squares / observations), direction: sum / observations } : null;
+  });
 }
 
 /** Which probabilities to keep so that the expected share of false ones among them stays at `share`. */

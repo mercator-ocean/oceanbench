@@ -5,7 +5,6 @@
 // Reads the public files: yearly sums (build_viewer_data.py), match-ups and maps.
 
 import { imageOf } from "./scales.js";
-import { WORLD } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/yearly/`;
@@ -184,71 +183,6 @@ export async function valuesInside(field, boxes) {
 
 /** Value of a field at a position, NaN on land and while its tile is not there: nothing is read from a coarser level. */
 export const fieldValue = (field, degreesPerPixel, longitude, latitude) => valueIn(field, levelOf(field, degreesPerPixel), longitude, latitude) ?? NaN;
-
-// The average of the field over a cell of `degrees`, from nine positions. Land does not count.
-function averageAround(field, level, longitude, latitude, degrees) {
-  let [sum, count] = [0, 0];
-  for (let part = 0; part < 9; part += 1) {
-    const value = valueIn(field, level, longitude + (((part % 3) - 1) * degrees) / 3, latitude + ((Math.floor(part / 3) - 1) * degrees) / 3);
-    if (!Number.isNaN(value)) { sum += value; count += 1; }
-  }
-  return sum / count;
-}
-
-/**
- * The first field minus the second one, as a field on the coarser of both grids, with values up to `limit`.
- * Each cell takes the average of the finer field over it. With `isCentered` the average difference over their common ocean is removed.
- * `valuesAt(degreesPerPixel, longitude, latitude)` gives the two values that were compared.
- */
-export async function differenceField(first, second, limit, isCentered) {
-  const [grid, other] = first.levels[0].degrees >= second.levels[0].degrees ? [first, second] : [second, first];
-  const sign = grid === first ? 1 : -1;
-  const [scale, offset] = [(2 * limit) / (LAND - 1), -limit];
-  const differences = async (level, tile) => {
-    const fine = levelOf(other, level.degrees * 1.01);
-    const [west, south] = tile.box;
-    const values = await requestTile(level, tile);
-    await Promise.all(tilesIn(other, fine, tile.box).map((part) => requestTile(fine, part)));
-    const result = new Float32Array(values ? values.length : 0).fill(NaN);
-    for (let cell = 0; cell < result.length; cell += 1) {
-      if (values[cell] === LAND) continue;
-      const longitude = west + ((cell % level.tileColumns) + 0.5) * level.degrees;
-      const latitude = south + (Math.floor(cell / level.tileColumns) + 0.5) * level.degrees;
-      result[cell] = sign * (values[cell] * grid.scale + grid.offset - averageAround(other, fine, longitude, latitude, level.degrees));
-    }
-    return result;
-  };
-  const average = async () => {
-    const level = grid.levels.at(-1);
-    let [sum, weights] = [0, 0];
-    await Promise.all(tilesIn(grid, level, WORLD).map(async (tile) => {
-      (await differences(level, tile)).forEach((value, cell) => {
-        if (Number.isNaN(value)) return;
-        const latitude = tile.box[1] + (Math.floor(cell / level.tileColumns) + 0.5) * level.degrees;
-        const weight = Math.cos((latitude * Math.PI) / 180);
-        sum += weight * value;
-        weights += weight;
-      });
-    }));
-    return weights ? sum / weights : 0;
-  };
-  const removed = isCentered ? await average() : 0;
-  const read = (level) => async (_, tile) => {
-    const values = await differences(level, tile);
-    const steps = new Uint16Array(values.length).fill(LAND);
-    for (let cell = 0; cell < values.length; cell += 1) {
-      if (!Number.isNaN(values[cell])) steps[cell] = Math.max(0, Math.min(LAND - 1, Math.round((values[cell] - removed - offset) / scale)));
-    }
-    return steps;
-  };
-  const valuesAt = (degreesPerPixel, longitude, latitude) => {
-    const level = levelOf(grid, degreesPerPixel);
-    const [east, north] = [[longitude, grid.west], [latitude, grid.south]].map(([position, edge]) => edge + (Math.floor((position - edge) / level.degrees) + 0.5) * level.degrees);
-    const values = [valueIn(grid, level, longitude, latitude), averageAround(other, levelOf(other, level.degrees * 1.01), east, north, level.degrees)];
-    return grid === first ? values : values.reverse();
-  };
-  return { ...grid, scale, offset, removed, valuesAt, levels: grid.levels.map((level) => ({ ...level, tiles: new Map(), read: read(level) })) };
-}
 
 // Colours one tile at a time, so that the page can answer between two of them.
 let coloring = Promise.resolve();

@@ -48,8 +48,6 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 .map { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; background: var(--map); }
 .picture canvas { display: block; width: 100%; height: 100%; }
 #stage > :is(.box, #scale) { align-self: start; position: relative; z-index: 11; min-width: 0; }
-/* The year curve opens over the other boxes, so that they stay where they are. */
-#stage > #weeks { grid-area: 1 / 1 / -2 / -1; align-self: end; z-index: 12; }
 .box { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
 #map-title, .switch legend { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
@@ -67,9 +65,15 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #place label span:nth-child(even) { display: none; }
 #ocean-viewer #area { min-height: 0; padding: 0; border: 0; background: none; font-weight: 700; }
 #area[aria-expanded="true"]::after { content: "▴"; }
+/* It lies on the maps, so that nothing moves when it comes. */
+#stage > #use-view { grid-area: 3 / 1 / auto / -1; place-self: start center; font-weight: 600; }
+/* Only the choices that do something in the view are there. */
+#stage[data-view="closer"] #more label, #stage[data-view="errors"] #more label:has([name="observations"]) { display: none !important; }
 #more { grid-area: 1 / 4; padding: 0; }
 #more summary { min-width: 44px; line-height: 40px; text-align: center; }
 #more nav { right: 0; width: max-content; }
+#ocean-viewer #more .icons { display: flex; }
+#ocean-viewer .icons button { flex: 1; min-height: 40px; padding: 0; border: 0; font-size: 1.2rem; }
 
 .switch { display: flex; flex-wrap: wrap; min-width: 0; margin: 0; padding: 4px; }
 .switch label { flex: auto; }
@@ -77,6 +81,7 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 .switch span { display: block; padding: 5px 11px; border-radius: 4px; text-align: center; }
 .switch :checked + span { background: var(--bs-body-color); color: var(--ob-surface-raised); }
 .switch :focus-visible + span { outline: 3px solid var(--ob-accent); }
+.switch :disabled + span { opacity: 0.45; }
 #views { grid-area: 1 / 3; }
 
 #stage:not([data-view]) > * { visibility: hidden; }
@@ -86,27 +91,37 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #ocean-viewer .model.b { background: #c9500f; }
 #ocean-viewer .model.low { grid-row: 2; top: 0; }
 .model.a { text-align: right; }
+.model .choice { display: block; }
 .model b { display: block; font-size: 1.05rem; }
-.model small { display: block; font-size: 0.82rem; }
-.model .basis b { display: inline; font-size: inherit; font-weight: inherit; white-space: nowrap; }
+#ocean-viewer .model button { min-height: 0; padding: 0; border: 0; background: none; font-size: 0.82rem; text-align: inherit; }
+#ocean-viewer .model button:hover { text-decoration: underline; }
+#ocean-viewer .model button:empty { display: none; }
+#ocean-viewer .model mark { margin-left: 8px; padding: 0 6px; border-radius: 8px; background: #fff; color: #1c2430; font-weight: 700; }
+.model button b { display: inline; font-size: 1rem; }
 #swipe { position: absolute; z-index: 9; top: 0; bottom: 0; width: 44px; margin-left: -22px; outline: none; pointer-events: none; touch-action: none; }
 #swipe::before { content: ""; position: absolute; left: 16px; width: 12px; height: 100%; background: linear-gradient(to right, transparent 4px, rgb(0 0 0 / 30%) 4px 5px, #fff 5px 7px, rgb(0 0 0 / 30%) 7px 8px, transparent 8px); pointer-events: auto; cursor: ew-resize; }
 #swipe span { position: absolute; top: calc(44% - 22px); width: 44px; height: 44px; border-radius: 50%; background: #fff; box-shadow: var(--float); pointer-events: auto; cursor: ew-resize; user-select: none; }
 #swipe span::before { content: "‹ ›"; display: block; color: #1c2430; font-size: 18px; font-weight: 700; line-height: 41px; text-align: center; }
 
-#sentence { grid-area: 2 / 1 / auto / span 2; justify-self: start; max-width: 24rem; }
-#ocean-viewer #sentence { margin-top: 2.6rem; }
-#stage:has(.low) #sentence { margin-top: 5.2rem; }
-#ocean-viewer #sentence button { display: block; margin: 6px 0 2px; }
+/* All models at the place, beside the map of who is closer */
+#ranks { grid-area: 2 / 1 / 4 / -1; right: 0; width: 21rem; max-height: 100%; overflow: auto; padding: 4px 14px 6px; }
+/* It scrolls in a low window, and never makes the page longer. */
+#stage > #ranks { position: absolute; z-index: 10; }
+#ranks:not([open]) { width: auto; }
+#stage:has(#ranks:not([hidden])) .model { max-width: calc((100% - 21rem) / 2 - 28px); }
+#ocean-viewer #ranks summary { min-height: 32px; margin: 0; color: inherit; font-weight: 700; line-height: 32px; cursor: pointer; }
+/* How many observations there are is already said in the legend. */
+#ranks :is(small, caption) { display: none; }
 #drawing, #choosing { grid-area: 2 / 1 / auto / -1; justify-self: center; }
 #ocean-viewer #drawing button { margin: 8px 8px 0 0; }
 #ocean-viewer #choosing button + button { margin-left: 8px; }
 /* Nothing is read while an area is chosen. */
-#stage:has(#area[aria-expanded="true"]) :is(.model, #swipe, #scale, #sentence) { visibility: hidden !important; }
+#stage:has(#area[aria-expanded="true"]) :is(.model, #swipe, #scale, #ranks) { visibility: hidden !important; }
 
-#scale { grid-area: 4 / 1 / auto / -1; justify-self: end; display: flex; align-items: center; gap: 8px 20px; padding: 6px 14px; font-size: 0.8rem; line-height: 1.3; }
+#scale { grid-area: 4 / 1 / auto / -1; justify-self: end; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 6px 14px; font-size: 0.8rem; line-height: 1.3; }
 #scale .title { display: flex; justify-content: space-between; gap: 6px; text-align: center; }
 #scale .colors { width: 14rem; }
+#scale .basis { contain: inline-size; flex: 1 0 100%; min-height: 1.3em; margin-top: -4px; font-size: inherit; text-align: right; }
 .ramp { display: flex; margin: 3px 0 1px; }
 .ramp i { height: 9px; }
 .ramp i:nth-child(2) { flex: 1; }
@@ -123,6 +138,12 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 .marks .track { width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; }
 .marks .patch { border: 1px solid color-mix(in srgb, currentcolor 45%, transparent); }
 .marks .few { background: radial-gradient(#8b9298 1.1px, transparent 1.5px) 0 0 / 5px 5px; }
+.marks .certain { background: linear-gradient(90deg, var(--series-a) 50%, var(--series-b) 50%); }
+.marks .uncertain { background: linear-gradient(90deg, color-mix(in srgb, var(--series-a) 28%, var(--map)) 50%, color-mix(in srgb, var(--series-b) 28%, var(--map)) 50%); }
+#ocean-viewer .word { min-height: 0; padding: 0; border: 0; background: none; font-size: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+/* The size of an error, or its direction */
+#scale .choices { padding: 0; }
+#scale .choices label { position: relative; }
 #scale:empty { visibility: hidden; }
 /* It lies over the map and takes no room, so that nothing moves when it comes and goes. */
 #stage > #status { grid-area: 3 / 1 / auto / -1; place-self: end center; font-weight: 600; }
@@ -156,7 +177,6 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .profile { width: 270px; }
 #ocean-viewer .detail .close { float: right; min-width: 32px; min-height: 32px; margin: -4px -6px 0 0; padding: 0; border: 0; font-size: 1.2rem; }
 .profile .switch { margin: 8px 0 4px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--ob-muted) 16%, transparent); }
-.profile :disabled + span { opacity: 0.45; }
 #stage .profile .depth { height: 1.5em; opacity: 1; font-weight: 600; }
 .profile .plot { height: 270px; touch-action: none; }
 .profile svg { display: block; width: 100%; height: 100%; font-size: 11px; }
@@ -168,49 +188,56 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #stage .profile table { width: 100%; }
 #stage .profile td { text-align: right; }
 
-/* The bar of the day, and the curve of the year above it */
-#time { grid-area: 5 / 1 / auto / -1; display: flex; align-items: center; gap: 18px; min-height: 56px; padding: 6px 18px; }
-#ocean-viewer #time button { min-height: 40px; border: 0; background: none; }
+/* The bar of the day with the curve of the year, and the panel of the curve above it */
+#time { grid-area: 5 / 1 / auto / -1; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 4px 14px; }
+#ocean-viewer #time > button { min-height: 40px; border: 0; background: none; }
 #ocean-viewer #play { padding: 0; }
 #play svg { display: block; width: 18px; height: 18px; fill: currentcolor; }
 #ocean-viewer #date { padding: 0; text-align: left; }
 #date .valid { display: none; font-weight: 700; }
-#day { min-width: 8.6em; }
-#time input { flex: 1; min-width: 60px; height: 28px; accent-color: var(--ob-accent); cursor: pointer; }
-:is(#weeks, #drawer) header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
-:is(#weeks, #drawer) h2 { margin: 0; padding: 0; border: 0; font-size: 1.05rem; }
-#weeks h2 { margin-right: auto; font-size: 0.94rem; }
-#ocean-viewer header button[value="close"] { min-width: 34px; padding: 0; border: 0; font-size: 1.3rem; }
-#weeks .chart { margin: 5px 0; cursor: pointer; touch-action: none; }
-#all-year { white-space: nowrap; }
-#weeks p { min-height: 1.5em; color: var(--ob-muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+#day { min-width: 11.2em; }
+#time input { width: 170px; height: 28px; accent-color: var(--ob-accent); cursor: pointer; }
+.year { position: relative; flex: 1; min-width: 0; }
+.year .chart { height: 46px; cursor: pointer; touch-action: none; }
+.year .handle { fill: var(--ob-accent); stroke: none; cursor: ew-resize; }
+#weeks { position: absolute; bottom: calc(100% + 12px); left: min(0px, 100% - 34rem); width: max-content; max-width: 34rem; padding: 8px 14px 10px; }
+#weeks small { color: var(--ob-muted); }
+#weeks p { margin: 2px 0 6px; min-height: 1.5em; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
+#weeks p span { white-space: nowrap; }
 #weeks p .mark { margin: 0 4px 0 8px; vertical-align: -1px; }
+.periods { display: flex; flex-wrap: wrap; gap: 6px; }
+#ocean-viewer .periods button { min-height: 32px; padding: 0 10px; }
+#ocean-viewer .periods [aria-pressed="true"] { background: var(--bs-body-color); color: var(--ob-surface-raised); }
+:is(.periods, #drawer) button:disabled { opacity: 0.45; }
+#drawer header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#drawer h2 { margin: 0; padding: 0; border: 0; font-size: 1.05rem; }
+#ocean-viewer header button[value="close"] { min-width: 34px; padding: 0; border: 0; font-size: 1.3rem; }
 
 /* All numbers, beside the map */
 #drawer { position: relative; contain: size; width: 430px; overflow: auto; padding: 0 18px 18px; border-left: 1px solid var(--ob-border); background: var(--ob-surface-raised); }
 #drawer header { position: sticky; z-index: 2; top: 0; margin: 0 -18px; padding: 8px 10px 6px 18px; background: var(--ob-surface-raised); }
 #drawer h3 { margin: 6px 0 0; font-size: 1.05rem; }
 #drawer h4 { margin: 22px 0 6px; font-size: 0.95rem; }
-#drawer caption { padding: 0 0 4px; color: var(--ob-muted); font-size: 0.82rem; text-align: left; caption-side: top; }
-#drawer table { width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
-#drawer :is(th, td) { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--ob-border); }
-#drawer th { color: var(--ob-muted); font-weight: 400; vertical-align: bottom; }
-#drawer :is(th, td):not(:first-child) { text-align: right; }
+:is(#drawer, #ranks) caption { padding: 0 0 4px; color: var(--ob-muted); font-size: 0.82rem; text-align: left; caption-side: top; }
+:is(#drawer, #ranks) table { width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+:is(#drawer, #ranks) :is(th, td) { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--ob-border); }
+:is(#drawer, #ranks) th { color: var(--ob-muted); font-weight: 400; vertical-align: bottom; }
+:is(#drawer, #ranks) :is(th, td):not(:first-child) { text-align: right; }
 #drawer small { display: block; color: var(--ob-muted); white-space: nowrap; }
-#ocean-viewer #ranking td button { min-height: 30px; padding: 0 10px 0 8px; border-color: var(--ob-border); text-align: left; white-space: nowrap; }
-#ocean-viewer #ranking td button:hover { border-color: var(--ob-muted); }
-#ocean-viewer #ranking td button[aria-pressed="true"] { border-color: var(--series); }
-#ranking button[aria-pressed="true"], #where [aria-current] { font-weight: 700; }
-#drawer .mark { margin-right: 6px; }
-#ranking td:nth-child(2) { width: 38%; text-align: left; }
-#drawer .tied { background: color-mix(in srgb, var(--ob-muted) 14%, transparent); }
+#ocean-viewer :is(#ranking, #ranks) td button { min-height: 30px; padding: 0 10px 0 8px; border-color: var(--ob-border); text-align: left; white-space: nowrap; }
+#ocean-viewer :is(#ranking, #ranks) td button:hover { border-color: var(--ob-muted); }
+#ocean-viewer :is(#ranking, #ranks) td button[aria-pressed="true"] { border-color: var(--series); }
+:is(#ranking, #ranks) button[aria-pressed="true"], #where [aria-current] { font-weight: 700; }
+:is(#drawer, #ranks) .mark { margin-right: 6px; }
+:is(#ranking, #ranks) td:nth-child(2) { width: 38%; text-align: left; }
+:is(#drawer, #ranks) .tied { background: color-mix(in srgb, var(--ob-muted) 14%, transparent); }
 #where b { padding: 1px 5px; border-radius: 3px; background: color-mix(in srgb, var(--series) 28%, transparent); }
 .bar { display: block; position: relative; height: 12px; }
 .bar::before { content: ""; position: absolute; inset: 2px auto 2px 0; width: var(--error); border-radius: 2px; background: var(--series); }
 /* The 95 % range, a line with an end on both sides */
 .bar.range::after { content: ""; position: absolute; left: var(--low); width: var(--range); height: 100%; border: solid currentColor; border-width: 0 1.5px; background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat; }
 .note i { --error: 0; --low: 0; --range: 100%; display: inline-block; width: 24px; height: 12px; margin-right: 6px; vertical-align: -1px; }
-#ocean-viewer #drawer .note { margin-top: 6px; color: var(--ob-muted); font-size: 0.82rem; }
+#ocean-viewer :is(#drawer, #ranks) .note { margin-top: 6px; color: var(--ob-muted); font-size: 0.82rem; }
 #ocean-viewer #drawer details summary { display: inline-block; color: var(--ob-muted); font-size: 0.82rem; text-decoration: underline; list-style: none; cursor: pointer; }
 #drawer details > div { overflow-x: auto; }
 #drawer .body > button { margin-top: 18px; }
@@ -218,7 +245,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .chart svg { display: block; width: 100%; }
 .chart .clickable { cursor: pointer; }
 .chart text { fill: var(--ob-muted); font-size: 11px; }
-.chart path { fill: none; stroke: var(--series); stroke-width: 1.4; }
+.chart path { fill: none; stroke: var(--series); stroke-width: 1.4; stroke-linecap: round; }
 .chart path:is(.a, .b) { stroke-width: 2; }
 .chart circle { fill: var(--series); }
 .chart text:is(.a, .b) { fill: currentcolor; font-weight: 600; }
@@ -237,41 +264,59 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 /* A phone on its side. */
 @media (max-height: 27rem) and (orientation: landscape) {
   #ocean-viewer #stage { --open: 3rem; padding: 8px; }
-  #ocean-viewer #sentence { grid-row: 2 / span 3; max-width: 19.5rem; }
+}
+
+@container (max-width: 64rem) {
+  #drawer { position: absolute; z-index: 40; inset: 0 0 0 auto; box-shadow: var(--float); }
 }
 
 /* The widths count in letters, so that large text gets this layout too. The same limit is in page.js. */
 @container (max-width: 46rem) {
   #stage:has(.stacked) { --open: 12rem; }
-  #stage { grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(5, auto) / auto 1fr auto; padding: 8px; }
-  /* The maps end above the bars, so that both halves are as high. */
-  #maps, #swipe { grid-row-end: 6; }
+  #stage { grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(4, auto) / auto 1fr auto; padding: 8px; }
+  /* The maps are between the bars, so that both halves are as high and nothing but the names of the models covers them. */
+  #maps, #swipe { grid-row: 2 / 4; }
+  #stage:has(#ranks[hidden]) :is(#maps, #swipe) { bottom: -8px; height: auto; }
   #place { grid-column: 1 / span 2; justify-self: start; padding: 8px 12px; }
   #place label span:nth-child(odd) { display: none; }
   #place label span:nth-child(even) { display: inline; }
-  #choosing { grid-row: 6; }
+  #choosing { grid-row: 5; }
+  #stage > #ranks { position: relative; }
+  #ranks { grid-area: 4 / 1 / auto / -1; right: auto; width: auto; margin: 0; max-height: clamp(4.4rem, 100dvh - 40rem, 14rem); padding: 0 12px; }
+  @media (max-height: 36rem) {
+    #stage:has(.stacked) { --open: 7rem; }
+    #ranks { max-height: 2.6rem; }
+  }
   #more { grid-column: 3; }
-  #ocean-viewer .model { grid-row: 2; top: 0; max-width: calc(50% - 18px); padding: 6px 12px; }
+  #stage > #more { z-index: 16; }
+  #ocean-viewer .model { grid-row: 2; top: 8px; max-width: calc(50% - 18px); padding: 6px 12px; }
+  #stage:has(#ranks:not([hidden])) .model { max-width: calc(50% - 18px); }
   #stage:has(.stacked) .model { max-width: calc(100% - 32px); }
   #ocean-viewer .model.a { text-align: left; }
+  /* The number under the name is on the same line when there is room for it. */
+  #ocean-viewer .model:not([hidden]) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 10px; }
   .model b { font-size: 1rem; }
-  .model .basis span { position: absolute; clip-path: inset(50%); }
-  .model .basis b::before { content: ""; display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 4px; border: 1.5px solid; border-radius: 50%; }
+  .model span:has(+ mark) { display: none; }
+  #ocean-viewer .model mark { margin-left: 0; }
+  #ranks td { padding-block: 1px; }
   /* It has its own place below the maps, as high before the first map as after it. */
   /* The title may take two lines, and the maps keep their size. */
-  #scale { grid-row: 6; justify-self: stretch; flex-wrap: wrap; min-height: 4.6rem; gap: 4px 12px; padding: 4px 12px; }
+  #scale { grid-row: 5; justify-self: stretch; flex-wrap: wrap; min-height: 4.6rem; gap: 4px 12px; padding: 4px 12px; }
   #scale .colors { flex: 1 1 8rem; width: auto; }
-  .marks { column-gap: 10px; }
+  .values.long span:nth-child(even) { display: none; }
+  #stage > #use-view { margin-top: 2.6rem; }
+  #scale .choices ~ .colors { order: -1; flex-basis: 100%; }
+  .marks { column-gap: 10px; max-width: 100%; }
+  .marks span { white-space: normal; }
   .marks:not(:has(:nth-child(4))) { grid-template-rows: repeat(3, auto); }
-  #stage:has(#weeks:not([hidden])) > #status { margin-top: 3.2rem; }
-  #sentence { grid-area: 5 / 1 / auto / -1; justify-self: stretch; max-width: none; }
-  #ocean-viewer #stage #sentence { margin-top: 0; }
-  #views { grid-area: 7 / 1 / auto / -1; }
-  #weeks { padding: 8px 12px; }
-  #time { grid-row: 8; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; padding: 4px 14px; }
-  #play { grid-row: 1 / span 2; }
+  #views { grid-area: 6 / 1 / auto / -1; }
+  #time { grid-row: 7; display: grid; grid-template-columns: auto auto 1fr; gap: 0 12px; padding: 2px 12px; }
+  #time input { order: 1; width: auto; min-width: 60px; }
+  .year { order: 2; grid-column: 1 / -1; }
+  #weeks { right: 0; left: 0; width: auto; padding: 8px 12px; }
   #ocean-viewer #time #date { min-height: 28px; }
   #date .valid { display: inline; }
+  #ocean-viewer #date::after { content: none; }
   #date .start, #day { display: none; }
   .profile { display: grid; grid-template-columns: 200px 130px; column-gap: 12px; width: 342px; }
   .profile > :is(b, small, .switch) { grid-column: 1 / -1; }

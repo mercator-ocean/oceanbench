@@ -31,12 +31,10 @@ const DIAMOND_SIZE = 1.35;
 // The width of a point when the screen holds fewer points than this.
 const LARGE_POINTS = [[150, 16], [600, 12]];
 const CLOSE_PIXELS = 10;
-// How near the pointer has to be to an observation, also where a click beside it chooses an area.
-const [NEAR_PIXELS, NEAR_PIXELS_IN_WORLD] = [11, 6];
+// How near the pointer has to be to an observation.
+const NEAR_PIXELS = 11;
 // The least width and height of the place where an area can be chosen, for a finger.
 const AREA_PIXELS = 44;
-// The areas can be chosen on a map that shows this many degrees.
-const WORLD_DEGREES = 300;
 const [NAME_PIXELS, NAME_LINE] = [12, 16];
 // More than the colours of a scale.
 const STAMP_COLUMNS = 300;
@@ -313,12 +311,12 @@ const ROOM = [-Infinity, -86, Infinity, 86];
  * Creates the maps in `element`, which holds the `handle` of the swipe, two `.map` elements, and two `labels`,
  * one that follows the pointer and one with the details of an observation, after a click on it. A click on an observation or on one
  * of the `areas`, `[{ name, label, boxes, cells }]`, is the only one with an effect. The `boxes` of the two models follow the line, below its `neighbours`
- * when there is no room between them. `handlers` has `onLabel(longitude, latitude, isObservation, isDetail)`, the content of a label,
+ * when there is no room between them, and never over the `panel`. `handlers` has `onLabel(longitude, latitude, isObservation, isDetail)`, the content of a label,
  * a text or an element, `onArea(name)`, when an area is chosen,
  * `onMove(position)` with "" for a fitted box and null while an area is chosen or drawn, `onWait(isWaiting)`, `onError(error)`, `keyStep(degreesPerPixel)`, the degrees of one arrow key, `margins(size)`,
  * the pixels to leave free around a box in a map, `onCorners(corners, isFull)` while a shape is drawn, and `onShape(corners)` when it is closed.
  */
-export function createMap({ element, handle, labels, boxes, neighbours, areas }, handlers) {
+export function createMap({ element, handle, labels, boxes, neighbours, panel, areas }, handlers) {
   // The whole world is the smallest map.
   const smallestZoom = ([width, height]) => Math.log2(360 / WORLD_PIXELS / Math.max(360 / width, 180 / height));
   const newView = (size) => new View({ projection: "EPSG:4326", center: [0, 0], extent: ROOM, constrainOnlyCenter: true, zoom: 1, maxZoom: 9, minZoom: smallestZoom(size) });
@@ -390,20 +388,20 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     }
     return nearest < 0 ? null : [points.longitude[nearest] + position[0] - longitude, points.latitude[nearest]];
   };
-  const isWorldShown = () => view.getResolution() * map.getSize()[0] >= WORLD_DEGREES;
+  // A square of 5 degrees has a detail, like an observation.
+  const isOnSquare = () => !isChoosing && !corners && Boolean(pointed) && pictures.some(({ isCells }) => isCells);
   // Finds what is under the pointer: an observation wins over an area.
   const read = () => {
-    const canChoose = isChoosing || (!corners && isWorldShown());
-    const observation = pointed && !isChoosing && !corners ? observationAt(pointed.position, canChoose ? NEAR_PIXELS_IN_WORLD : NEAR_PIXELS) : null;
+    const observation = pointed && !isChoosing && !corners ? observationAt(pointed.position, NEAR_PIXELS) : null;
     isOnObservation = Boolean(observation);
     places[0] = observation || pointed?.position || null;
     const isKept = isChoosing && pointed?.by !== "mouse" && pointed?.by !== "touch";
-    const under = canChoose && pointed && !observation ? areaAt(choices, inWorld(pointed.position), AREA_PIXELS * view.getResolution()) : null;
+    const under = isChoosing && pointed ? areaAt(choices, inWorld(pointed.position), AREA_PIXELS * view.getResolution()) : null;
     const next = isKept ? lit : under;
     if (next !== lit) { lit = next; shownPanes().forEach(({ draw }) => draw()); }
     labels[0].classList.toggle("marked", pointed?.by === "key" && !isChoosing);
     labels[0].classList.toggle("observed", isOnObservation);
-    panes.forEach((pane) => pane.element.classList.toggle("active", isOnObservation || Boolean(lit)));
+    panes.forEach((pane) => pane.element.classList.toggle("active", isOnObservation || isOnSquare() || Boolean(lit)));
   };
   // A finger gets a button for what a click does.
   const choiceText = () => (lit && { touch: `<button type="button" value="${lit.name}">Go to ${lit.label}</button>`, key: `<small>${lit.label}</small>` }[pointed.by]) || "";
@@ -427,7 +425,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
   let covers = null;
   const coversNow = () => {
     const { left, top } = element.getBoundingClientRect();
-    return [...boxes, ...neighbours].map((box) => box.getBoundingClientRect()).map((box) => [box.left - left, box.top - top, box.right - left, box.bottom - top]);
+    return [...boxes, ...neighbours, panel].map((box) => box.getBoundingClientRect()).map((box) => [box.left - left, box.top - top, box.right - left, box.bottom - top]);
   };
   // Beside the position when there is room, else below or above it, so that a label never covers its own place, and not over another box if it can.
   const labelCorner = ([x, y], [wide, tall], [width, height]) => {
@@ -535,7 +533,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
   };
 
   // The boxes of the models are on both sides of the line. A box without room on its side is hidden, it would only stand on the other model.
-  let measured = { widths: [0, 0], free: [0, 0] };
+  let measured = { widths: [0, 0], free: [0, 0], end: 0 };
   const placeBoxes = () => {
     covers = null;
     const width = element.clientWidth;
@@ -546,14 +544,15 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
       boxes.forEach((box, index) => {
         box.classList.add("low");
         // The second box stays below the first one, which is high when the text is large.
-        const top = index ? Math.max(cornerOf(1)[1] - box.offsetTop, boxes[0].offsetHeight) + BOX_GAP : 0;
+        const top = Math.max(index && boxes[0].offsetHeight + BOX_GAP, cornerOf(index)[1] + element.offsetTop + BOX_GAP - box.offsetTop);
         Object.assign(box.style, { visibility: "", transform: `translate(${BOX_GAP}px, ${top}px)` });
       });
       return;
     }
     const isLow = spans.some(([left, right], index) => hasRoom[index] && (left < measured.free[0] || right > measured.free[1]));
+    const shift = isLow ? Math.min(0, measured.end - spans[1][1]) : 0;
     boxes.forEach((box, index) => {
-      Object.assign(box.style, { visibility: hasRoom[index] ? "" : "hidden", transform: `translateX(${Math.round(spans[index][0])}px)` });
+      Object.assign(box.style, { visibility: hasRoom[index] ? "" : "hidden", transform: `translateX(${Math.round(spans[index][0] + shift)}px)` });
       box.classList.toggle("low", isLow);
     });
   };
@@ -565,11 +564,12 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
       widths: boxes.map(({ offsetWidth }) => offsetWidth),
       free: [Math.max(0, ...left.map(({ offsetLeft, offsetWidth }) => offsetLeft + offsetWidth)) + BOX_MARGIN,
         Math.min(...right.map(({ offsetLeft }) => offsetLeft), 2 * middle) - BOX_MARGIN],
+      end: panel.offsetWidth && panel.offsetTop < element.clientHeight / 2 ? panel.offsetLeft - BOX_GAP : Infinity,
     };
     placeBoxes();
   };
   const boxObserver = new ResizeObserver(measureBoxes);
-  [element, ...boxes, ...neighbours].forEach((one) => boxObserver.observe(one));
+  [element, ...boxes, ...neighbours, panel].forEach((one) => boxObserver.observe(one));
 
   const setSwipe = (value) => {
     swipe = Math.max(0, Math.min(1, value));
@@ -599,7 +599,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
 
   const drawMarksSoon = oncePerPicture(drawMarks);
   const point = (position, by = "mouse", pane = 0) => {
-    pointed = position && { position, by };
+    pointed = position && Math.abs(position[1]) <= 90 ? { position, by } : null;
     owners[0] = pane;
     if (corners) drawMarksSoon();
     refreshLabels();
@@ -680,7 +680,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     } else if (corners && event.key === " ") addCorner(pointed?.position || view.getCenter());
     else if (corners && event.key === "Backspace") setCorners(corners.slice(0, -1));
     else if (corners && event.key === "Enter") closeShape();
-    else if (event.key === "Enter" && isOnObservation) showDetail();
+    else if (event.key === "Enter" && (isOnObservation || isOnSquare())) showDetail();
     else if (event.key === "Enter" && lit) handlers.onArea(lit.name);
     else if (zoomStep) zoomBy(zoomStep);
     else return;
@@ -698,7 +698,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
       closeLabel();
       point(coordinate, by, index);
       read();
-      if (isOnObservation) showDetail();
+      if (isOnObservation || isOnSquare()) showDetail();
       else if (lit && by === "mouse") handlers.onArea(lit.name);
     });
     pane.map.on("dblclick", () => { if (corners) closeShape(); return !corners; });

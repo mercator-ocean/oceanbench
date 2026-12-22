@@ -9,7 +9,7 @@ import { chartTable, lineChart } from "./charts.js";
 import { loadSums } from "./data.js";
 import { addressOf } from "./state.js";
 import { areaScores, columnSums } from "./statistics.js";
-import { CERTAIN_TEXT, NO_YEAR_TEXT, areaOffer, fewText, measuredText, observationsText, periodText, shortLabel, variableText, yearOf } from "./texts.js";
+import { CERTAIN_TEXT, fewText, measuredText, observationsText, onlyOneText, periodText, shortLabel, variableText, yearOf } from "./texts.js";
 import { areaOf, hasYear, layersOf } from "./variables.js";
 
 const DOWNLOAD_COLUMNS = ["section", "area", "variable", "layer", "lead_day", "start_date", "model", "quantity", "value", "low", "high", "observations", "unit"];
@@ -32,12 +32,12 @@ function publishedText({ state, variable, catalog, models, label, period: [first
   return changed.length ? `Published score, with observations that another model lacks: ${changed.map(({ name }) => `${label(name)} ${scoreOf(name)}`).join(", ")}.` : "";
 }
 
-function rankingPart(context, sums, exact) {
-  const { state, variable, catalog, models, label, period: [firstWeek, lastWeek] } = context;
+/** All models at a place, with the 95 % range of their errors when the period is long enough for one. */
+export function rankingPart(context, sums, exact) {
+  const { state, variable, catalog, models, label, period: weeks } = context;
   const scores = areaScores(context, models, sums, exact);
-  if (!scores && areaOffer(context)) return `<p>${areaOffer(context).text}</p>`;
   const { observations, reason, models: known } = scores || {};
-  if (!observations) return "<p>There is no observation in this area.</p>";
+  if (!observations) return "<p>Nothing was measured here.</p>";
   // Without a test the order would look like a ranking, so the models keep the order of the catalogue.
   const ranking = reason ? models.map((model) => known.find(({ name }) => name === model)).filter(Boolean) : known;
   const number = (value) => value.toFixed(variable.digits);
@@ -52,17 +52,17 @@ function rankingPart(context, sums, exact) {
   const rows = ranking.map((model, index) => {
     const { name, error, range: limits, isCertain } = model;
     const button = `<button type="button" value="${name}" title="Compare with ${label(state.a)}" aria-pressed="${[state.a, state.b].includes(name)}">${named(name, context)}</button>`;
-    return `<tr ${isTied && (index === 0 || isCertain === false) ? 'class="tied"' : ""}><td>${button}</td><td>${barOf(model)}</td><td>${number(error)}${limits ? `<small>${limits.map(number).join(" to ")}</small>` : ""}</td></tr>`;
+    return `<tr ${isTied && (index === 0 || isCertain === false) ? 'class="tied"' : ""}><td>${button}</td><td>${barOf(model)}</td><td title="${limits ? `95 % range ${limits.map(number).join(" to ")} ${variable.unit}` : ""}">${number(error)}${limits ? `<small>${limits.map(number).join(" to ")}</small>` : ""}</td></tr>`;
   });
   const stopped = catalog.models.filter(({ name }) => !models.includes(name)).map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`);
   const notes = [
-    reason === "observations" || firstWeek < lastWeek ? fewText(scores) : "",
+    fewText(scores),
     ranking.some(({ range: limits }) => limits) ? '<i class="bar range"></i>95 % range' : "",
-    isTied ? `<i class="tied"></i>Too close to call. ${CERTAIN_TEXT}` : "",
+    isTied ? `<button type="button" class="word" popovertarget="help" title="${CERTAIN_TEXT}"><i class="tied"></i>Too close to the first to call</button>` : "",
     ...stopped, publishedText(context, ranking),
   ];
   keep("ranking", context, ranking.map(({ name, error, range: limits }) => ({
-    model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations, start_date: [...new Set([firstWeek, lastWeek])].map((week) => catalog.start_dates[week]).join(" to "),
+    model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations, start_date: [...new Set(weeks)].map((week) => catalog.start_dates[week]).join(" to "),
   })));
   return `<table><caption>${observationsText(observations)}</caption><tbody>${rows.join("")}</tbody></table>
     ${notes.filter(Boolean).map((note) => `<p class="note">${note}</p>`).join("")}`;
@@ -89,7 +89,7 @@ export function areasTable(context, sums) {
     return `<tr>${[link, ...errors.map((error, index) => errorText(error, index, winner)), observations.toLocaleString("en")].map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
   });
   return `<table><thead><tr><th></th>${pair.map((name) => `<th>${named(name, context)}</th>`).join("")}<th>Observations</th></tr></thead><tbody>${rows.join("")}</tbody></table>
-    <p class="note">${areas.some(({ winner }) => winner) ? "<b>Marked</b>: the difference is certain." : "No difference is certain here."}</p>`;
+    <p class="note">${areas.some(({ winner }) => winner) ? '<b>Marked</b>: the difference is <button type="button" class="word" popovertarget="help">certain</button>.' : "No difference is certain here."}</p>`;
 }
 
 // Error of every model for each forecast day, over the year.
@@ -121,13 +121,13 @@ export async function drawerOf(context, exact) {
   return (element) => {
     downloadRows.clear();
     const chart = ofYear && leadDaysChart(context, ofYear);
-    element.innerHTML = `<h3>How far off the forecasts are, in ${variable.unit}</h3>
-      <p class="note">Typical error against measurements ${measuredText(variable)} (RMSE). Smaller is better.</p>
+    element.innerHTML = `<h3>Average error, in ${variable.unit}</h3>
+      <p class="note">Against measurements ${measuredText(variable)} (RMSE). Smaller is better.</p>
       <p>${variableText(context)}, day ${state.lead}, ${periodText(context)}</p>
       <section id="ranking"><h4>${shortLabel(area)}</h4>${rankingPart(context, ofDay, exact)}</section>
-      <section id="where"><h4>By area</h4>${ofDay ? areasTable(context, ofDay) : `<p>${NO_YEAR_TEXT}</p>`}</section>
+      <section id="where"><h4>By area</h4>${ofDay ? areasTable(context, ofDay) : `<p>${onlyOneText(context)}</p>`}</section>
       <section id="lead-days"><h4>By forecast day, all ${yearOf(catalog)}</h4>
-        ${chart ? `<details><summary>As a table</summary><div>${chartTable(chart)}</div></details>` : `<p>${ofDay ? "Not here yet for a drawn area." : NO_YEAR_TEXT}</p>`}</section>
+        ${chart ? `<details><summary>As a table</summary><div>${chartTable(chart)}</div></details>` : `<p>${onlyOneText(context)}</p>`}</section>
       <button type="button" value="download">Download these numbers</button>`;
     if (chart) element.querySelector("details").before(lineChart(chart));
   };

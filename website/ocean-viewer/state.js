@@ -4,33 +4,34 @@
 
 // The whole state of the page is in its address, so that a view can be shared.
 
-import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areasOf, cellBox, hasYear, layersOf } from "./variables.js";
+import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, cellBox, hasYear, layersOf } from "./variables.js";
 
 /** What a visitor sees first: an ordinary week of 2024 for both models. */
 const OPENING = {
   view: "forecasts", variable: "temperature", layer: "surface", lead: "10", a: "glonet", b: "glo12",
-  area: "agulhas", start: "2024-11-13", from: "", to: "", maps: "side", observations: "on", position: "",
+  area: "agulhas", start: "2024-11-13", from: "", to: "", error: "size", maps: "side", observations: "on", position: "",
 };
-const CHOICES = { view: ["forecasts", "difference", "closer"], maps: ["side", "swipe", "one"], observations: ["on", "off"] };
+const CHOICES = {
+  view: ["forecasts", "errors", "closer"], error: ["size", "direction"], maps: ["side", "swipe", "one"], observations: ["on", "off"],
+};
 
-/** Whether a view shows the maps of the models, at one start date and one depth. The other view compares over a period. */
-export const needsMaps = (view) => view !== "closer";
+/** Whether a view shows the maps of the forecasts, which exist for one start date and at one depth. */
+export const needsMaps = (view) => view === "forecasts";
 
 /** Whether each model has its own map. The other ways are one map with a swipe, and one model alone. */
-export const isPair = ({ view, maps }) => view === "forecasts" && maps === "side";
-export const isAlone = ({ view, maps }) => view === "forecasts" && maps === "one";
+export const isPair = ({ view, maps }) => view !== "closer" && maps === "side";
+export const isAlone = ({ view, maps }) => view !== "closer" && maps === "one";
 
 /** Whether a view can show the variable and the depth of a state. */
-export const canShow = ({ view, variable, layer }) => ({
-  layer: !needsMaps(view) || layer === VARIABLES[variable].mapLayer, variable: needsMaps(view) || hasYear(VARIABLES[variable]),
-});
+export const canShow = ({ view, variable, layer }) => (needsMaps(view) ? layer === VARIABLES[variable].mapLayer : view !== "closer" || hasYear(VARIABLES[variable]));
 
-// The view of an address of an earlier form of the page. The errors are now at the points of the forecasts.
+// The view of an address of an earlier form of the page.
 function translated({ view, yearMap = "closer", dateMap = "side", cell, ...others }) {
   const area = cell && Number(cell) < 2592 ? { area: cellBox(Number(cell)).join(",") } : {};
-  const points = { ...others, ...area, view: "forecasts", observations: "on" };
-  if (view === "errors" || (view === "date" && dateMap === "points") || (view === "year" && yearMap !== "closer")) return points;
-  return { ...others, ...area, ...(view ? { view: { date: "forecasts", year: "closer" }[view] || view } : {}) };
+  const kept = { ...others, ...area };
+  if (view === "date" && dateMap === "points") return { ...kept, view: "errors", from: others.start, to: others.start };
+  if (view === "year" && yearMap !== "closer") return { ...kept, view: "errors" };
+  return { ...kept, ...(view ? { view: { date: "forecasts", difference: "forecasts", year: "closer" }[view] || view } : {}) };
 }
 
 // A box may cross the date line: its west side is then larger than its east side.
@@ -55,30 +56,24 @@ function nearest(wanted, values, fallback) {
   return values.reduce((best, value, index) => (Math.abs(value - wanted) < Math.abs(values[best] - wanted) ? index : best), 0);
 }
 
-// The variable and the depth that an address asks for, also when its view cannot show them.
-function askedIn(address, catalog) {
-  const { layer, variable = OPENING.variable } = translated(address);
-  if (!Object.hasOwn(VARIABLES, variable)) return {};
-  return { variable, ...(Object.keys(layersOf(catalog, VARIABLES[variable])).includes(layer) ? { layer } : {}) };
-}
-
-// The start dates of a period in their order, empty for the whole year.
-function validPeriod({ from, to }, starts) {
+// The first and the last start date of a period in their order. An address without one asks for one forecast in Forecasts and for the year elsewhere.
+function validPeriod({ from, to }, view, start, starts) {
   const [first, last] = [from, to].map((date) => starts.indexOf(date)).sort((one, other) => one - other);
-  return first < 0 || last - first === starts.length - 1 ? { from: "", to: "" } : { from: starts[first], to: starts[last] };
+  if (first >= 0) return { from: starts[first], to: starts[last] };
+  return needsMaps(view) ? { from: start, to: start } : { from: starts[0], to: starts.at(-1) };
 }
 
-/** The nearest state that can be shown: every value exists in the catalog. The view stays, its variable and its depth follow. */
+/** The nearest state that can be shown: every value exists in the catalog. The question stays, and a view that cannot show it gives way to one that can. */
 export function validState(wanted, catalog) {
   const state = { ...OPENING, ...translated(wanted) };
   const allowed = (value, values, fallback) => (values.includes(value) ? value : fallback);
   const chosen = (key) => allowed(state[key], CHOICES[key], OPENING[key]);
-  const view = chosen("view");
-  const asked = allowed(state.variable, Object.keys(VARIABLES), OPENING.variable);
-  const variable = canShow({ view, variable: asked }).variable ? asked : "eastward-current";
+  const variable = allowed(state.variable, Object.keys(VARIABLES), OPENING.variable);
   const { mapLayer } = VARIABLES[variable];
   const layers = layersOf(catalog, VARIABLES[variable]);
-  const layer = needsMaps(view) ? mapLayer : allowed(state.layer, Object.keys(layers), mapLayer);
+  const layer = allowed(state.layer, Object.keys(layers), mapLayer);
+  const asked = chosen("view");
+  const view = canShow({ view: asked, variable, layer }) ? asked : { forecasts: "errors", closer: "forecasts" }[asked];
   const forecasts = catalog.models.map((model) => model.name);
   const models = needsMaps(view) ? [...forecasts, ...Object.keys(REFERENCE_MAPS)] : forecasts;
   const newest = forecasts.includes("glonet3") ? "glonet3" : OPENING.a;
@@ -88,44 +83,33 @@ export function validState(wanted, catalog) {
   const { lead_days: leadDays } = layers[layer];
   const lead = state.lead === "" ? NaN : Number(state.lead);
   const starts = catalog.start_dates.map(Date.parse);
+  const nearestStart = catalog.start_dates[nearest(Date.parse(state.start), starts, starts.length - 1)];
+  const { from, to } = validPeriod(state, asked, nearestStart, catalog.start_dates);
+  const start = nearestStart >= from && nearestStart <= to ? nearestStart : from;
   return {
-    view, variable, layer, a, ...validPeriod(state, catalog.start_dates),
+    view, variable, layer, a, start, from, to, error: chosen("error"),
     lead: leadDays[nearest(lead, leadDays, leadDays.indexOf(Number(OPENING.lead)))],
     b: b === a ? [OPENING.b, OPENING.a].find((other) => other !== a) : b,
     area: validArea(state.area, catalog),
-    start: catalog.start_dates[nearest(Date.parse(state.start), starts, starts.length - 1)],
     maps: chosen("maps"),
     observations: chosen("observations"),
     position: position.length === 3 && position.every(Number.isFinite) ? state.position : "",
   };
 }
 
-/**
- * The changes of a choice with the view that can show it. When the view itself is chosen, the variable and the depth follow it:
- * `kept` remembers those that it cannot show, for the next view that can.
- */
-export function followed(state, changes, kept) {
-  if (!("view" in changes)) {
-    const isPeriod = "from" in changes || "to" in changes;
-    const can = canShow({ ...state, ...changes });
-    const view = !can.layer || (isPeriod && needsMaps(state.view)) ? "closer" : state.view;
-    return { changes: { ...changes, view: can.variable ? view : "forecasts" }, kept: "variable" in changes ? null : kept };
-  }
-  const chosen = kept || { variable: state.variable, layer: state.layer };
-  const can = canShow({ ...state, ...chosen, ...changes });
-  return { changes: { ...chosen, ...changes }, kept: can.layer && can.variable ? null : chosen };
-}
-
-/** The state of an address. Its variable and its depth come first, then its view. */
-export function stateOf(address, catalog) {
-  const state = validState(address, catalog);
-  return validState({ ...state, ...followed(state, askedIn(address, catalog), null).changes }, catalog);
-}
+/** Whether a longer period has numbers. The speed of a current and a drawn area have them for one forecast only. */
+export const hasPeriods = ({ variable, area }, catalog) => hasYear(VARIABLES[variable]) && !areaOf(area, catalog).outlines;
 
 /** The first and the last start date of the numbers, as places in the list of start dates. */
-export function periodOf({ view, start, from, to }, { start_dates: starts }) {
-  if (needsMaps(view)) return [starts.indexOf(start), starts.indexOf(start)];
-  return from ? [starts.indexOf(from), starts.indexOf(to)] : [0, starts.length - 1];
+export function periodOf(state, catalog) {
+  const [first, last] = hasPeriods(state, catalog) ? [state.from, state.to] : [state.start, state.start];
+  return [first, last].map((date) => catalog.start_dates.indexOf(date));
+}
+
+/** The changes for a chosen time. The maps show a forecast of the period. */
+export function timeChanges({ start }, [first, last], { start_dates: starts }) {
+  const [from, to] = [starts[first], starts[last]];
+  return { from, to, start: start >= from && start <= to ? start : from };
 }
 
 export function readAddress() {

@@ -210,7 +210,7 @@ def test_the_cells_of_a_period_are_compared_on_its_start_dates_alone(run_in_node
         ({"reason": "observations", "observations": 7, "weeks": 5}, "Only 7 observations: too few to compare models."),
         (
             {"reason": "weeks", "observations": 70, "weeks": 12},
-            "Observations in only 12 weeks: too few to name a winner.",
+            "12 weeks: too short to be sure, 24 are needed.",
         ),
         ({"reason": "", "observations": 700, "weeks": 52}, ""),
     ],
@@ -258,52 +258,59 @@ def _lightness(pixel: int) -> float:
     return float(numpy.cbrt(cones @ linear) @ [0.2104542553, 0.793617785, -0.0040720468])
 
 
-def test_a_sentence_with_a_winner_tells_when_few_squares_are_certain(run_in_node):
-    sentences = run_in_node(
+def test_a_ranking_without_a_winner_says_that_the_two_are_too_close(run_in_node):
+    lines = run_in_node(
         "texts.js",
-        "given.squares.map((squares) => api.sentenceOf("
-        "{ ...given.context, label: (name) => name }, given.scores, squares))",
-        {
-            "context": {
-                "state": {"a": "one", "b": "two", "lead": 5},
-                "catalog": {"start_dates": ["2024-01-03", "2024-01-10"]},
-                "period": [0, 1],
-                "area": {"label": "Whole ocean", "cells": [0, 1, 2]},
-                "models": ["one", "two"],
-            },
-            "scores": {"observations": 780, "winner": "one"},
-            "squares": [
-                [{"certain": False}, {"certain": False}, None],
-                [{"certain": True}, {"certain": False}, {"certain": False}],
-                [{"certain": True}, {"certain": True}, {"certain": False}],
-            ],
-        },
-    )
-
-    start = "one is closer to the measurements on day 5 in the whole ocean, all 2024."
-    assert sentences == [
-        f"{start} None of its 2 squares is certain on its own.",
-        f"{start} Only 1 of its 3 squares is certain on its own.",
-        start,
-    ]
-
-
-def test_a_place_with_few_certain_squares_offers_the_whole_world(run_in_node):
-    offers = run_in_node(
-        "texts.js",
-        "given.map((one) => api.worldOffer(one, Array(20).fill({ certain: one.certain }))?.changes || null)",
+        "given.map((scores) => api.tieText({ label: (name) => name, state: { a: 'one', b: 'two' } }, scores))",
         [
-            {"state": {"view": view, "area": area}, "area": {"cells": list(range(20))}, "certain": certain}
-            for view, area, certain in [
-                ("closer", "agulhas", False),
-                ("closer", "agulhas", True),
-                ("closer", "whole-ocean", False),
-                ("forecasts", "agulhas", False),
-            ]
+            {"models": [{}, {}], "winner": None, "reason": ""},
+            {"models": [{}, {}], "winner": "one", "reason": ""},
+            {"models": [{}, {}], "winner": None, "reason": "One forecast is too few for a range."},
+            {"models": [{}], "winner": None, "reason": ""},
+            None,
         ],
     )
 
-    assert offers == [{"area": "whole-ocean", "position": ""}, None, None, None]
+    assert "one and two: too close to call" in lines[0]
+    assert lines[1:] == [""] * 4
+
+
+def test_the_sources_of_the_observations_are_named_as_they_are_marked(run_in_node):
+    drifters = [["circle", "Drifter"]]
+    several = [["diamond", "Argo float"], *drifters]
+    texts = run_in_node(
+        "texts.js",
+        "given.map(([count, measuredBy]) => api.sourcesText(count, { measuredBy }).replaceAll('\u00a0', ' '))",
+        [[14, several], [1, several], [3, [["diamond", "Argo float"]]], [1, drifters], [0, several]],
+    )
+
+    assert texts == [" from 14 instruments", " from 1 instrument", " from 3 floats", " from 1 drifter", ""]
+
+
+def test_the_errors_of_a_square_come_from_its_single_observations(run_in_node):
+    START_COUNT = 4
+    random = numpy.random.default_rng(4)
+    dates = random.integers(0, START_COUNT, 60)
+    cells = random.integers(0, 2, 60)
+    errors = random.normal(0.2, 1, 60)
+
+    def table(values):
+        sums = numpy.zeros((3, START_COUNT))
+        numpy.add.at(sums, (cells, dates), values)
+        return sums.ravel().tolist()
+
+    shown = run_in_node(
+        "statistics.js",
+        "api.cellErrors(given.squared, given.errors, given.count, 4, [1, 2])",
+        {"squared": table(errors**2), "errors": table(errors), "count": table(numpy.ones(60))},
+    )
+
+    assert shown[2] is None
+    for cell in (0, 1):
+        inside = errors[(cells == cell) & (dates >= 1) & (dates <= 2)]
+        assert shown[cell]["observations"] == len(inside)
+        assert shown[cell]["size"] == pytest.approx(numpy.sqrt((inside**2).mean()))
+        assert shown[cell]["direction"] == pytest.approx(inside.mean())
 
 
 def test_the_speed_of_the_current_keeps_the_observations_without_a_time(run_in_node):
@@ -341,11 +348,13 @@ def test_an_observation_without_a_time_says_so(run_in_node):
     assert texts == ["2024-11-13 01:00 UTC", "time not known"]
 
 
-def test_the_line_under_a_model_says_what_it_is_and_how_far_off(run_in_node):
+def test_the_line_under_a_model_says_how_far_off_and_marks_only_a_certain_winner(run_in_node):
     lines = run_in_node(
         "texts.js",
-        "given.names.map((name) => api.modelText(name, given.context, given.scores))",
+        "given.winners.map((winner) => given.names.map((name) =>"
+        " api.modelText(name, given.context, { ...given.scores, winner })))",
         {
+            "winners": [None, "one"],
             "names": ["one", "two", "three", "glo12_analysis"],
             "context": {
                 "state": {"lead": 9},
@@ -357,24 +366,40 @@ def test_the_line_under_a_model_says_what_it_is_and_how_far_off(run_in_node):
         },
     )
 
-    assert [line.replace("\u00a0", " ") for line in lines] == [
-        "AI, off by 1.02 m",
-        "physics, nothing measured here",
-        "AI, no forecast for day 9",
-        "not a forecast",
-    ]
+    plain, marked = [[line.replace("\u00a0", " ") for line in some] for some in lines]
+    others = ["nothing measured here", "no forecast for day 9", "not a forecast"]
+    number = "<b>1.02 m</b> <span>average error</span>"
+    assert plain == [number, *others]
+    assert marked[0].startswith(f"{number}<mark ") and marked[0].endswith(">closer</mark>")
+    assert marked[1:] == others
 
 
-def test_the_number_of_a_model_comes_with_its_area_and_its_observations(run_in_node):
-    context = {"area": {"label": "Indian Ocean, north of 45 S"}, "models": ["one"]}
-
+def test_the_observations_of_the_numbers_say_when_they_cover_another_time_than_the_map(run_in_node):
     lines = run_in_node(
         "texts.js",
-        "given.cases.map(([name, scores]) => api.basisOf(name, given.context, scores))",
-        {"context": context, "cases": [["one", {"observations": 1}], ["two", {"observations": 1}], ["one", None]]},
+        "given.cases.map(([view, period, observations, area]) => {"
+        " const [from, to] = period.map((index) => given.starts[index]);"
+        " const context = { state: { view, from, to, start: given.starts[1], lead: 5 }, period: area ? [1, 1] : period,"
+        " catalog: { start_dates: given.starts }, hasPeriods: !area };"
+        " return api.basisText(context, { observations }, ' from 1 float'); })",
+        {
+            "starts": ["2024-01-03", "2024-01-10", "2024-01-17"],
+            "cases": [
+                ["forecasts", [1, 1], 1, False],
+                ["forecasts", [0, 2], 9, False],
+                ["errors", [0, 2], 9, False],
+                ["errors", [0, 2], 9, True],
+                ["errors", [0, 2], 0, False],
+            ],
+        },
     )
 
-    assert lines == ["Indian Ocean, <b>1</b><span> observation</span>", "", ""]
+    plain = [re.sub("<[^>]*>", "", line).replace("\u00a0", " ") for line in lines]
+    assert plain[0] == "1 observation from 1 float"
+    assert plain[1].startswith("9 observations from 1 float, ")
+    assert plain[2] == "9 observations from 1 float"
+    assert plain[3].startswith("9 observations from 1 float, ")
+    assert plain[4] == ""
 
 
 def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
@@ -399,33 +424,36 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
 
     assert (opening["view"], opening["a"], opening["b"], opening["lead"]) == ("forecasts", "glonet", "glo12", 5)
     assert (opening["observations"], opening["area"], opening["start"]) == ("on", "agulhas", CATALOG["start_dates"][-1])
-    assert [below_the_surface[key] for key in ("view", "layer", "lead")] == ["forecasts", "surface", 5]
+    assert [below_the_surface[key] for key in ("view", "layer", "lead")] == ["errors", "100-300m", 5]
     assert removed["view"] == "forecasts"
-    assert [sign[key] for key in ("view", "observations")] == ["forecasts", "on"]
-    assert (drawn["view"], drawn["area"]) == ("forecasts", "-60,30,-50,30,-55,40")
+    assert (sign["view"], sign["error"]) == ("errors", "size")
+    assert (drawn["view"], drawn["area"]) == ("errors", "-60,30,-50,30,-55,40")
     assert (named["area"], unknown["area"]) == ("baltic", "whole-ocean")
     assert (repaired["a"], repaired["b"], repaired["area"]) == ("glo12", "glonet", "-12,31,3,44")
     assert [across["area"], edge["area"], empty["area"]] == ["171,4,-172.5,90", "-180,0,-170,5", "whole-ocean"]
     assert repaired["start"] == "2024-01-03"
 
 
-def test_an_old_link_to_the_errors_opens_the_forecasts_with_the_points(run_in_node):
+def test_an_old_link_opens_the_view_that_answers_the_same_question(run_in_node):
     states = run_in_node(
         "state.js",
         "given.addresses.map((address) => api.validState(address, given.catalog))",
         {
             "addresses": [
-                {"view": "errors", "variable": "sea-level", "area": "baltic", "observations": "off"},
-                {"view": "errors", "time": "year", "errors": "typical"},
+                {"view": "errors", "variable": "sea-level", "area": "baltic"},
+                {"view": "date", "dateMap": "points", "start": "2024-01-03"},
+                {"view": "year", "yearMap": "bias"},
                 {"view": "year", "yearMap": "closer"},
+                {"view": "difference"},
             ],
             "catalog": CATALOG,
         },
     )
 
-    assert [state["view"] for state in states] == ["forecasts", "forecasts", "closer"]
-    assert (states[0]["variable"], states[0]["area"], states[0]["observations"]) == ("sea-level", "baltic", "on")
-    assert not {"time", "errors", "yearMap"} & set(states[1])
+    assert [state["view"] for state in states] == ["errors", "errors", "errors", "closer", "forecasts"]
+    assert (states[0]["variable"], states[0]["area"], states[0]["error"]) == ("sea-level", "baltic", "size")
+    assert (states[1]["from"], states[1]["to"]) == ("2024-01-03", "2024-01-03")
+    assert not {"time", "yearMap", "dateMap"} & set(states[2])
 
 
 def test_two_maps_stand_side_by_side_unless_the_address_asks_for_the_swipe_or_one_model(run_in_node):
@@ -439,7 +467,7 @@ def test_two_maps_stand_side_by_side_unless_the_address_asks_for_the_swipe_or_on
                 {"maps": "swipe"},
                 {"maps": "one"},
                 {"maps": "toString"},
-                {"maps": "side", "view": "difference"},
+                {"maps": "side", "view": "errors"},
                 {"maps": "one", "view": "closer"},
             ],
             "catalog": CATALOG,
@@ -451,12 +479,12 @@ def test_two_maps_stand_side_by_side_unless_the_address_asks_for_the_swipe_or_on
         ["swipe", False, False],
         ["one", False, True],
         ["side", True, False],
-        ["side", False, False],
+        ["side", True, False],
         ["one", False, False],
     ]
 
 
-def test_a_period_keeps_its_order_and_the_whole_year_has_none(run_in_node):
+def test_an_address_always_has_a_period_in_its_order_with_the_forecast_inside(run_in_node):
     catalog = {**CATALOG, "start_dates": ["2024-01-03", "2024-01-10", "2024-01-17"]}
     periods = run_in_node(
         "state.js",
@@ -468,6 +496,8 @@ def test_a_period_keeps_its_order_and_the_whole_year_has_none(run_in_node):
                 {"view": "closer", "from": "2024-01-03", "to": "2024-01-17"},
                 {"view": "closer", "from": "2023-01-03", "to": "2024-01-17"},
                 {"view": "forecasts", "from": "2024-01-03", "to": "2024-01-10", "start": "2024-01-17"},
+                {"view": "forecasts", "start": "2024-01-10"},
+                {"view": "closer", "from": "2024-01-03", "to": "2024-01-17", "area": "-12,31,3,44"},
             ],
             "catalog": catalog,
         },
@@ -475,9 +505,47 @@ def test_a_period_keeps_its_order_and_the_whole_year_has_none(run_in_node):
 
     assert periods == [
         ["2024-01-10", "2024-01-17", 1, 2],
-        ["", "", 0, 2],
-        ["", "", 0, 2],
-        ["2024-01-03", "2024-01-10", 2, 2],
+        ["2024-01-03", "2024-01-17", 0, 2],
+        ["2024-01-03", "2024-01-17", 0, 2],
+        ["2024-01-03", "2024-01-10", 0, 1],
+        ["2024-01-10", "2024-01-10", 1, 1],
+        ["2024-01-03", "2024-01-17", 2, 2],
+    ]
+
+
+def test_a_chosen_time_moves_the_forecast_only_when_it_has_to(run_in_node):
+    catalog = {"start_dates": ["2024-01-03", "2024-01-10", "2024-01-17"]}
+    changes = run_in_node(
+        "state.js",
+        "given.cases.map(([state, period]) => api.timeChanges(state, period, given.catalog))",
+        {
+            "cases": [
+                [{"start": "2024-01-03"}, [1, 1]],
+                [{"start": "2024-01-17"}, [1, 2]],
+                [{"start": "2024-01-03"}, [1, 2]],
+            ],
+            "catalog": catalog,
+        },
+    )
+
+    assert changes == [
+        {"start": "2024-01-10", "from": "2024-01-10", "to": "2024-01-10"},
+        {"start": "2024-01-17", "from": "2024-01-10", "to": "2024-01-17"},
+        {"start": "2024-01-10", "from": "2024-01-10", "to": "2024-01-17"},
+    ]
+
+
+def test_the_direct_choices_of_time_are_the_year_and_its_quarters(run_in_node):
+    starts = ["2024-01-03", "2024-03-27", "2024-04-03", "2024-07-03", "2024-12-25"]
+
+    choices = run_in_node("time.js", "api.periodChoices(given)", starts)
+
+    assert choices == [
+        ["All 2024", [0, 4]],
+        ["Jan-Mar", [0, 1]],
+        ["Apr-Apr", [2, 2]],
+        ["Jul-Jul", [3, 3]],
+        ["Dec-Dec", [4, 4]],
     ]
 
 
@@ -489,60 +557,54 @@ def test_the_points_are_small_on_the_world_and_all_come_back_close_up(run_in_nod
     assert world["width"] < 0.5 and world["spacing"] > 1.5
 
 
-def test_a_choice_goes_to_the_view_that_can_show_it(run_in_node):
-    state = {"view": "forecasts", "variable": "temperature", "layer": "surface"}
-    closer = {**state, "view": "closer"}
-    deep = {"variable": "temperature", "layer": "100-300m"}
-    speed = {"variable": "current-speed", "layer": "15m"}
-    choices = [
-        [state, {"lead": 3}],
-        [state, {"from": "2024-01-03", "to": "2024-01-03"}],
-        [state, deep],
-        [closer, speed],
-        [closer, {"from": "2024-01-03", "to": "2024-01-03"}],
-    ]
-    views = run_in_node(
+def test_a_new_view_keeps_the_question(run_in_node):
+    question = {
+        "variable": "temperature",
+        "layer": "surface",
+        "lead": 1,
+        "area": "baltic",
+        "from": "2024-01-03",
+        "to": "2024-01-10",
+        "start": "2024-01-10",
+    }
+    states = run_in_node(
         "state.js",
-        "given.map(([state, changes]) => api.followed(state, changes, null).changes.view)",
-        choices,
+        "given.views.map((view) =>"
+        " api.validState({ ...api.validState(given.question, given.catalog), view }, given.catalog))",
+        {
+            "views": ["forecasts", "errors", "closer"],
+            "question": {**question, "lead": "1", "view": "errors"},
+            "catalog": CATALOG,
+        },
     )
 
-    assert views == ["forecasts", "closer", "closer", "forecasts", "closer"]
+    assert [state["view"] for state in states] == ["forecasts", "errors", "closer"]
+    assert all({key: state[key] for key in question} == question for state in states)
 
 
-def test_a_depth_without_a_map_comes_back_with_the_view_that_shows_it(run_in_node):
-    deep = {"variable": "temperature", "layer": "100-300m"}
-    speed = {"variable": "current-speed", "layer": "15m"}
-    shown, back, other = run_in_node(
-        "state.js",
-        """(() => {
-            const surface = { view: "forecasts", variable: "temperature", layer: "surface" };
-            const shown = api.followed({ ...given.deep, view: "closer" }, { view: "forecasts" }, null);
-            const then = (changes) => api.followed(surface, changes, shown.kept);
-            return [shown, then({ view: "closer" }), then(given.speed)];
-        })()""",
-        {"deep": deep, "speed": speed},
-    )
-
-    assert shown == {"changes": {**deep, "view": "forecasts"}, "kept": deep}
-    assert back == {"changes": {**deep, "view": "closer"}, "kept": None}
-    assert other == {"changes": {**speed, "view": "forecasts"}, "kept": None}
-
-
-def test_a_difference_agrees_with_the_two_numbers_above_it(run_in_node):
-    forecasts, difference, without_the_average = run_in_node(
+def test_a_view_that_cannot_show_the_choice_says_why(run_in_node):
+    reasons = run_in_node(
         "texts.js",
-        """[
-            given.errors.map((error) => api.forecastAt(given.observed, error, given)),
-            api.differenceOf(given.errors.map((error) => api.forecastAt(given.observed, error, given)), 0, given),
-            api.differenceOf([0.512, 0.301], 0.105, { digits: 3 }),
-        ]""",
-        {"observed": 22.504, "errors": [0.816, 0.446], "digits": 2},
+        "given.map(([view, variable, layer, b]) => api.missingText({ view, variable, layer, a: 'glonet', b }))",
+        [
+            ["forecasts", "temperature", "surface", "glo12"],
+            ["forecasts", "temperature", "100-300m", "glo12"],
+            ["errors", "temperature", "100-300m", "glo12"],
+            ["errors", "current-speed", "15m", "glo12"],
+            ["closer", "current-speed", "15m", "glo12"],
+            ["closer", "temperature", "surface", "glo12_analysis"],
+        ],
     )
 
-    assert forecasts == [23.32, 22.95]
-    assert difference == 0.37
-    assert without_the_average == 0.106
+    assert [bool(reason) for reason in reasons] == [False, True, False, False, True, True]
+
+
+def test_the_color_of_an_uncertain_difference_is_near_the_sea(run_in_node):
+    red, sea = 0xFF0000FF, 0xFFFFFFFF
+    assert run_in_node("scales.js", "given.map(([color, sea]) => api.faded(color, sea))", [[red, sea], [sea, sea]]) == [
+        0xFFB8B8FF,
+        sea,
+    ]
 
 
 def test_an_observation_without_a_source_is_a_place_of_its_own(run_in_node):
@@ -607,7 +669,17 @@ def test_the_speed_map_keeps_the_land_and_the_values_of_each_cell(run_in_node):
     numpy.testing.assert_allclose([speeds[0], speeds[2]], [0.5, 1.0], atol=1e-4)
 
 
-def test_a_title_has_the_depth_and_the_year_of_a_day_in_another_year(run_in_node):
+def test_a_period_has_its_year_once_unless_it_covers_two(run_in_node):
+    periods = run_in_node(
+        "texts.js",
+        "given.periods.map((period) => api.periodText({ catalog: { start_dates: given.starts }, period }))",
+        {"starts": ["2024-01-03", "2024-01-10", "2025-01-01", "2025-01-08"], "periods": [[0, 1], [1, 2], [1, 1]]},
+    )
+
+    assert periods == ["3 Jan to 10 Jan 2024", "10 Jan 2024 to 1 Jan 2025", "forecast from 10 Jan 2024"]
+
+
+def test_a_title_has_the_depth_and_the_day_with_its_year(run_in_node):
     titles = run_in_node(
         "texts.js",
         "await (async () => { const { VARIABLES } = await import('./variables.js');"
@@ -625,10 +697,10 @@ def test_a_title_has_the_depth_and_the_year_of_a_day_in_another_year(run_in_node
     )
 
     assert [title.replace("\u00a0", " ") for title in titles] == [
-        "Surface salinity, Whole ocean, 31 Dec",
+        "Surface salinity, Whole ocean, 31 Dec 2024",
         "Surface salinity, Whole ocean, 1 Jan 2025",
         "Eastward current, 15 m, Whole ocean, 3 Jan 2025",
-        "Sea level, Whole ocean, 25 Dec",
+        "Sea level, Whole ocean, 25 Dec 2024",
     ]
 
 
@@ -673,16 +745,13 @@ def test_a_box_between_the_cell_edges_keeps_its_shape(run_in_node):
 
 
 def test_only_a_shape_between_the_cells_lacks_the_numbers_of_the_year(run_in_node):
-    offers = run_in_node(
-        "texts.js",
-        "given.map((one) => api.areaOffer(one)?.changes || null)",
-        [
-            {"state": {"start": "2024-01-10"}, "area": area, "period": period}
-            for period, area in [([0, 1], {"outlines": [[]]}), ([1, 1], {"outlines": [[]]}), ([0, 1], {"cells": [1]})]
-        ],
+    answers = run_in_node(
+        "state.js",
+        "given.areas.map((area) => api.hasPeriods({ variable: 'temperature', area }, given.catalog))",
+        {"areas": ["-12,31,3,44", "-10,30,5,45", "baltic"], "catalog": CATALOG},
     )
 
-    assert offers == [{"from": "2024-01-10", "to": "2024-01-10"}, None, None]
+    assert answers == [False, True, True]
 
 
 def test_a_box_can_cross_the_date_line(run_in_node):
@@ -798,7 +867,7 @@ def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colour
     assert re.findall(r'%">(\d+)<', legend) == ["34", "35", "36"]
     assert "background: low" not in legend and "background: high" in legend
     assert '<i class="diamond"></i>Argo float' in legend
-    assert '<i class="patch" style="background: grey"></i>Land' in legend
+    assert '<i class="patch" style="background-color: grey"></i>Land' in legend
 
 
 def test_the_table_of_the_areas_marks_an_error_only_where_the_difference_is_certain(run_in_node):

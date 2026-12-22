@@ -8,7 +8,7 @@
 const COLOR_COUNT = 256;
 // Degrees per pixel: below the first all the points come back, above the second they shrink, down to `far` of their width at the third.
 const POINTS_AT = { close: 0.025, middle: 0.06, world: 0.3, far: 0.45, spread: 1.7 };
-export const CLOSER_LIMIT = 0.3;
+const CLOSER_LIMIT = 0.3;
 
 // Stops go from the smallest to the largest value. The first model of the closer map has the first colours.
 const STOPS = {
@@ -17,7 +17,7 @@ const STOPS = {
     closerFirst: ["#1c639b", "#8dc3e7"],
     closerSecond: ["#eeaa73", "#9d3d01"],
     lowHigh: ["#134b8a", "#5b95cc", "#efefef", "#e0776a", "#97181f"],
-    belowAbove: ["#54278f", "#9e86c4", "#ffffff", "#7fb97f", "#12632f"],
+    size: ["#ece2f6", "#a98bd0", "#4a1d86"],
     height: ["#22285c", "#3b5fa0", "#5f9fc4", "#a9d3d6", "#f2f3dc"],
     warmth: ["#10264f", "#4b3b8f", "#9c4a80", "#e0694f", "#f7ab3d", "#f5f08a"],
     salt: ["#2a1a6b", "#1f5a8e", "#36907f", "#83bd6b", "#f3ee9a"],
@@ -26,18 +26,19 @@ const STOPS = {
     closerFirst: ["#98d5ff", "#4191d0"],
     closerSecond: ["#cd6e26", "#febd7c"],
     lowHigh: ["#9ccbff", "#4b86c4", "#383838", "#c65f55", "#ffb1a6"],
-    belowAbove: ["#dcc0ff", "#8a63b8", "#4a4c50", "#4c9a5c", "#aef0b4"],
+    size: ["#3b3052", "#8460b4", "#ecdcff"],
   },
 };
 export const LAND_COLORS = { light: "#d9dbd6", dark: "#3a414a" };
 /** The cells of a map without a forecast, most of them at the coast. */
 export const EMPTY_COLORS = { light: "#a3aaaf", dark: "#6f7882" };
-export const UNCERTAIN = { light: "#fbf7ee", dark: "#555c67" };
+/** The sea without anything on it, the --map of style.css. */
+export const SEA_COLORS = { light: "#dbe4ea", dark: "#232a32" };
 const FEW_DOTS = "#8b9298";
 // The distance of the dots in pixels of the page. The legend has the same ones in style.css.
 const DOT_STEP = 7;
 /** Colours of the first and of the second model, those of the marks in style.css. */
-export const MODEL_COLORS = { light: ["#257de0", "#f47230"], dark: ["#338ced", "#e76624"] };
+const MODEL_COLORS = { light: ["#257de0", "#f47230"], dark: ["#338ced", "#e76624"] };
 
 function channels(hex) {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
@@ -49,6 +50,10 @@ export function pointsAt(degrees) {
   const away = Math.min(1, Math.max(0, (degrees - middle) / (world - middle)));
   return { width: 1 - (1 - far) * away, spacing: Math.min(1, degrees / close) * (1 + (spread - 1) * away) };
 }
+
+/** A pixel colour close to the one of the sea: the sign of a difference that is not certain. */
+export const faded = (color, sea) => [0, 8, 16].reduce((mixed, shift) =>
+  (mixed | (Math.round(0.28 * ((color >>> shift) & 255) + 0.72 * ((sea >>> shift) & 255)) << shift)) >>> 0, (255 << 24) >>> 0);
 
 /** Colour as the 32-bit number of a canvas pixel. */
 export function pixelColor(hex) {
@@ -108,7 +113,7 @@ function scale(minimum, maximum, parts) {
 }
 
 /**
- * Scale of one kind of map: closer, difference or field, which goes from `ends[0]` to `ends[1]`.
+ * Scale of one kind of map: closer, size or direction of the errors, or field. All but the first go from `ends[0]` to `ends[1]`.
  * Only the models are blue and orange.
  */
 export function scaleOf(kind, variable, theme, ends = variable.field) {
@@ -118,7 +123,8 @@ export function scaleOf(kind, variable, theme, ends = variable.field) {
       ...scale(-CLOSER_LIMIT, CLOSER_LIMIT, [stops.closerFirst, stops.closerSecond]),
       gradient: `linear-gradient(to right, ${stops.closerFirst.join(", ")} 50%, ${stops.closerSecond[0]} 50%, ${stops.closerSecond[1]})`,
     }),
-    difference: () => scale(-variable.gap, variable.gap, [stops.belowAbove]),
+    size: () => scale(...ends, [stops.size]),
+    direction: () => scale(...ends, [stops.lowHigh]),
     field: () => scale(...ends, [variable.fieldColors === "signed" ? stops.lowHigh : stops[variable.fieldColors]]),
   };
   return scales[kind]();
