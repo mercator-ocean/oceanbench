@@ -9,7 +9,8 @@ fine-grid is a 1/36 degree test. card=12 limits the memory to the one of a 12 GB
 NAME=NUMBER changes a constant of the reading, the decoding or the evaluation, such as _TOOLBOX_PROCESSES=8.
 """
 
-import ctypes
+import multiprocessing
+import os
 import resource
 import subprocess
 import sys
@@ -36,6 +37,7 @@ INTERVALS = []
 BYTES = {"copernicus": 0, "bucket": 0, "decoded": 0}
 REQUESTS = {"copernicus": 0, "bucket": 0}
 SAMPLES = []
+THREADS = {}
 
 
 def timed(kind, function):
@@ -123,9 +125,34 @@ def counters():
     )
 
 
+def look_at_threads():
+    """The processor seconds of each thread, by the user and by the system, with the last value of the ended ones."""
+    ticks = os.sysconf("SC_CLK_TCK")
+    names = {thread.native_id: thread.name.rsplit("_", 1)[0] for thread in threading.enumerate()}
+    for process in [os.getpid(), *(child.pid for child in multiprocessing.active_children())]:
+        for thread in Path(f"/proc/{process}/task").iterdir():
+            try:
+                name, values = (thread / "stat").read_text().rsplit(")", 1)
+            except OSError:
+                continue
+            name = names.get(int(thread.name), name.split("(", 1)[1])
+            kind = name if process == os.getpid() else f"other process {name}"
+            THREADS[(process, thread.name)] = (kind, *(int(value) / ticks for value in values.split()[11:13]))
+
+
+def print_threads():
+    look_at_threads()
+    print("  processor seconds by the user and by the system, number of threads")
+    kinds = {kind for kind, _, _ in THREADS.values()}
+    rows = [(kind, [times for name, *times in THREADS.values() if name == kind]) for kind in kinds]
+    for kind, times in sorted(rows, key=lambda row: -sum(map(sum, row[1])))[:14]:
+        print(f"  {sum(time[0] for time in times):7.1f} {sum(time[1] for time in times):7.1f} {len(times):5}  {kind}")
+
+
 def sample(stop):
     while not stop.wait(1.0):
         SAMPLES.append(counters())
+        look_at_threads()
 
 
 def print_samples(rows=16):
@@ -156,9 +183,6 @@ def main():
     for name, number in [option.split("=") for option in options if "=" in option]:
         if name == "card":
             cupy.get_default_memory_pool().set_limit(size=int(number) * 10**9)
-        elif name == "blocking":
-            driver = ctypes.CDLL("libcuda.so.1")
-            print("blocking wait", driver.cuInit(0), driver.cuDevicePrimaryCtxSetFlags_v2(0, 4))
         else:
             change_constant(name, number)
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)
@@ -209,6 +233,7 @@ def main():
     for name, seconds in sorted(split_of(began, ended).items(), key=lambda item: -item[1]):
         print(f"  {seconds:7.1f} s  {name}")
     print_samples()
+    print_threads()
 
 
 if __name__ == "__main__":
