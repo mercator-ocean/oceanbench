@@ -129,7 +129,7 @@ class GpuDecoder:
     """Decode batches of chunks into card memory. Streams stored as they are go through one small copy kernel."""
 
     _COPY_KERNEL = """
-    __global__ void copy_streams(
+    extern "C" __global__ void copy_streams(
         const unsigned char* source, unsigned char* target,
         const long long* source_starts, const long long* target_starts, const long long* first_bytes, int stream_count)
     {
