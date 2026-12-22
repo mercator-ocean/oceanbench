@@ -32,6 +32,9 @@ cd "$REPOSITORY" && python -m pytest -q -p no:cacheprovider tests/test_gpu_decod
 
 run glonet-global-1 glonet-global-1
 run glo12-global-1 glo12-global-1
+run glo12-global-1-blocking glo12-global-1 blocking=1
+run glo12-global-1-switch glo12-global-1 switch=0.0005
+run glo12-global-1-wide glo12-global-1 _TOOLBOX_PROCESSES=8
 pip install --quiet py-spy
 PROFILER="py-spy record --native --threads --rate 25 --format raw --output lock.txt --"
 run glo12-global-1-running-threads glo12-global-1

@@ -9,6 +9,7 @@ fine-grid is a 1/36 degree test. card=12 limits the memory to the one of a 12 GB
 NAME=NUMBER changes a constant of the reading, the decoding or the evaluation, such as _TOOLBOX_PROCESSES=8.
 """
 
+import ctypes
 import resource
 import subprocess
 import sys
@@ -147,6 +148,11 @@ def main():
     for name, number in [option.split("=") for option in options if "=" in option]:
         if name == "card":
             cupy.get_default_memory_pool().set_limit(size=int(number) * 10**9)
+        elif name == "switch":
+            sys.setswitchinterval(float(number))
+        elif name == "blocking":
+            driver = ctypes.CDLL("libcuda.so.1")
+            print("blocking wait", driver.cuInit(0), driver.cuDevicePrimaryCtxSetFlags_v2(0, 4))
         else:
             change_constant(name, number)
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)

@@ -195,9 +195,8 @@ def _joined_in_pinned_memory(chunks: list[bytes], starts: numpy.ndarray, total_b
     step = max(_PINNED_STEP, 2 ** (total_bytes.bit_length() - 3))
     memory = cupy.cuda.alloc_pinned_memory(-(-total_bytes // step) * step)
     joined = numpy.frombuffer(memory, dtype=numpy.uint8, count=total_bytes)
-    view = memoryview(joined)
     for chunk, start in zip(chunks, starts.tolist()):
-        view[start : start + len(chunk)] = memoryview(chunk)
+        joined[start : start + len(chunk)] = numpy.frombuffer(chunk, dtype=numpy.uint8)
     return joined
 
 

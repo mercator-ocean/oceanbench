@@ -15,6 +15,8 @@ from collections.abc import Callable, Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from functools import lru_cache, partial, reduce
+from itertools import accumulate
+from tempfile import NamedTemporaryFile
 from threading import Lock
 from types import ModuleType
 from unittest.mock import patch
@@ -56,12 +58,16 @@ def _toolbox_threads() -> ThreadPoolExecutor:
     return ThreadPoolExecutor(_TOOLBOX_THREADS)
 
 
-def _read_with_toolbox(options: tuple, keys: list[str]) -> list[bytes | None]:
+def _write_with_toolbox(options: tuple, keys: list[str], path: str) -> list[int | None]:
+    """Write the chunks one after the other in the file, and return their sizes."""
     stores = _toolbox_stores(options)
     reads = [
         _toolbox_threads().submit(stores[position % _TOOLBOX_STORES].get, key) for position, key in enumerate(keys)
     ]
-    return [read.result() for read in reads]
+    chunks = [read.result() for read in reads]
+    with open(path, "wb") as file:
+        file.writelines(chunk for chunk in chunks if chunk is not None)
+    return [None if chunk is None else len(chunk) for chunk in chunks]
 
 
 @lru_cache(maxsize=1)
@@ -77,10 +83,19 @@ def _toolbox_processes() -> ProcessPoolExecutor:
     return processes
 
 
-def _read_from_copernicus(store: _CopernicusStore, keys: list[str]) -> list[bytes | None]:
+def _read_from_copernicus(store: _CopernicusStore, keys: list[str]) -> list[memoryview | None]:
+    """
+    The chunks come through a file, which is deleted at once and seldom reaches the disk.
+
+    As the result of the process they would come in thousands of small pieces, and each one waits for the Python lock.
+    """
     with _ONE_START_OF_THE_PROCESSES:
         processes = _toolbox_processes()
-    return processes.submit(_read_with_toolbox, store.options, keys).result()
+    with NamedTemporaryFile() as file:
+        sizes = processes.submit(_write_with_toolbox, store.options, keys, file.name).result()
+        content = memoryview(file.read())
+    ends = accumulate(size or 0 for size in sizes)
+    return [None if size is None else content[end - size : end] for size, end in zip(sizes, ends)]
 
 
 @lru_cache(maxsize=512)
