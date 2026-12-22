@@ -423,6 +423,20 @@ def test_viewer_only_takes_the_rows_of_the_scores_file_and_recomputes_only_the_c
     assert scores_path.read_text() == scores_text
 
 
+def test_viewer_only_maps_need_no_scores_file_and_no_scoring(
+    evaluated_metrics, tmp_path, monkeypatch  # noqa: F811
+) -> None:
+    class4_calls, builds, _ = _stub_viewer_build(monkeypatch)
+
+    oceanbench.evaluate_challenger(
+        "challenger.py", viewer_artifacts_directory=str(tmp_path / "viewer"), viewer_only=True, viewer_parts="maps"
+    )
+
+    assert (evaluated_metrics, class4_calls) == ([], [])
+    assert builds[0][4:] == (None, [], None, ("maps",))
+    assert not list(tmp_path.glob("*.scores.json"))
+
+
 def test_viewer_only_reads_an_explicit_scores_file_and_writes_no_scores_file(
     evaluated_metrics, tmp_path, monkeypatch  # noqa: F811
 ) -> None:

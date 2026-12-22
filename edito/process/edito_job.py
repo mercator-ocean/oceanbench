@@ -435,7 +435,9 @@ def scores_file_name(challenger: str, region: str) -> str:
     return f"{Path(challenger.rsplit('/', 1)[-1]).stem}.{(region or 'global').lower()}.scores.json"
 
 
-def merged_scores_key(prefix: str, inputs: dict) -> str:
+def merged_result_key(prefix: str, inputs: dict) -> str:
+    if inputs.get("VIEWER_ONLY") == "true":
+        return f"{prefix}/merged/{DONE_MARKER}"
     return f"{prefix}/merged/{scores_file_name(inputs['CHALLENGER'], inputs.get('REGION', ''))}"
 
 

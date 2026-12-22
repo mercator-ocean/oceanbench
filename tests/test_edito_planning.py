@@ -251,6 +251,16 @@ def test_every_job_builds_the_viewer_parts_of_the_launch():
     assert "VIEWER_PARTS" not in plan_of()[0]["jobs"][0]["inputs"]
 
 
+def test_a_viewer_only_launch_is_one_job_for_the_whole_year():
+    options = {"challengers": "wenhai", "scope": "year", "viewer_only": "true"}
+    (entry,) = plan_of(**options, viewer_parts="maps")
+    (job,) = entry["jobs"]
+    assert (job["inputs"]["MODE"], job["inputs"]["VIEWER_ONLY"]) == ("evaluate", "true")
+    for incomplete in ({}, {"viewer_parts": "maps", "class4_only_from": "dev/benchmark/earlier"}):
+        with pytest.raises(SystemExit, match="--viewer-only needs --viewer-parts"):
+            plan_of(**options, **incomplete)
+
+
 def test_class4_only_runs_use_shards_and_the_results_of_the_earlier_launch():
     (entry,) = plan_of(challengers="glonet_1_degree", scope="quick", class4_only_from="dev/benchmark/earlier")
     inputs = entry["jobs"][0]["inputs"]

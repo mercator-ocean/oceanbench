@@ -119,6 +119,7 @@ class _JobSettings:
     max_runtime_hours: float = 0.0
     commit: str = ""
     viewer_parts: str = ""
+    viewer_only: bool = False
     earlier_output_prefix: str = ""
 
 
@@ -154,6 +155,7 @@ def _settings_from_environment(environment: dict) -> _JobSettings:
         max_runtime_hours=float(environment.get("MAX_RUNTIME_HOURS") or 0),
         commit=environment.get("COMMIT", "").strip(),
         viewer_parts=environment.get("VIEWER_PARTS", "").strip(),
+        viewer_only=_boolean(environment, "VIEWER_ONLY", False),
         earlier_output_prefix=environment.get("EARLIER_OUTPUT_PREFIX", "").strip().strip("/"),
     )
 
@@ -190,6 +192,10 @@ def _validate(settings: _JobSettings, environment: dict) -> None:
     _require(
         not settings.earlier_output_prefix or settings.mode != "evaluate",
         "EARLIER_OUTPUT_PREFIX is only for MODE=shard and MODE=merge",
+    )
+    _require(
+        not settings.viewer_only or (settings.mode == "evaluate" and bool(settings.viewer_parts)),
+        "VIEWER_ONLY is only for MODE=evaluate with VIEWER_PARTS",
     )
     if settings.output_bucket:
         _require(bool(settings.output_prefix), "OUTPUT_PREFIX is not set: the job never writes at the root of a bucket")
@@ -313,6 +319,7 @@ def _main_command(
             if settings.viewer_parts
             else []
         ),
+        *(["--viewer-only"] if settings.viewer_only else []),
         *_region_arguments(settings),
     ]
 
@@ -322,7 +329,8 @@ def _upload_sources(settings: _JobSettings, paths: _JobPaths) -> list[Path]:
         return []
     shard = [paths.merge_inputs, paths.memory_csv, paths.step_markers] if settings.mode == "shard" else []
     viewer = [paths.viewer] if settings.viewer_parts else []
-    return [paths.run / scores_file_name(settings), *shard, *viewer]
+    scores = [] if settings.viewer_only else [paths.run / scores_file_name(settings)]
+    return [*scores, *shard, *viewer]
 
 
 def _repository_commit(repository: Path = REPOSITORY_DIRECTORY) -> str:
@@ -513,7 +521,9 @@ def _fetch_earlier_results(settings: _JobSettings, paths: _JobPaths) -> None:
     if settings.viewer_parts:
         region = resolve_evaluation_region(settings.region or None)
         viewer_files = files_updated_by_class4(_challenger_name(settings), region)
-        edito_job.download_files(bucket, f"{prefix}/{paths.viewer.name}", viewer_files, paths.viewer)
+        viewer_prefix, client = f"{prefix}/{paths.viewer.name}", edito_job.s3_client()
+        existing = [name for name in viewer_files if edito_job.key_exists(client, bucket, f"{viewer_prefix}/{name}")]
+        edito_job.download_files(bucket, viewer_prefix, existing, paths.viewer)
 
 
 def _remaining_seconds(settings: _JobSettings, job_start: float) -> float | None:
@@ -521,7 +531,7 @@ def _remaining_seconds(settings: _JobSettings, job_start: float) -> float | None
 
 
 def _mark_shard(settings: _JobSettings, name: str, message: str = "") -> None:
-    if settings.mode == "shard" and settings.output_bucket:
+    if (settings.mode == "shard" or settings.viewer_only) and settings.output_bucket:
         edito_job.put_marker(settings.output_bucket, settings.output_prefix, name, message)
 
 

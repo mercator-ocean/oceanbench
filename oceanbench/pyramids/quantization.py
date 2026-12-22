@@ -19,13 +19,13 @@ STORED_VALUE_RANGES = {
     Variable.EASTWARD_SEA_WATER_VELOCITY.key(): (-5.0, 5.0),
     Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): (-5.0, 5.0),
 }
-# 1 mm, 0.01 °C, 0.001 PSU and 1 mm/s: finer than a map shows, and coarser steps compress better.
+# 1 mm, 0.01 °C, 0.005 PSU and 2 mm/s: finer than a map shows, and coarser steps compress better.
 STORED_VALUE_STEPS = {
     Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(): 0.001,
     Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(): 0.01,
-    Variable.SEA_WATER_SALINITY.key(): 0.001,
-    Variable.EASTWARD_SEA_WATER_VELOCITY.key(): 0.001,
-    Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): 0.001,
+    Variable.SEA_WATER_SALINITY.key(): 0.005,
+    Variable.EASTWARD_SEA_WATER_VELOCITY.key(): 0.002,
+    Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): 0.002,
 }
 
 
