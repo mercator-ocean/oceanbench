@@ -24,5 +24,6 @@ quarto render --to html
 mkdir -p /app/repository
 rm -rf /app/repository/reports
 cp -r _site/* /app/repository
+git rev-parse HEAD > /app/repository/commit.txt
 
 popd > /dev/null

@@ -9,7 +9,7 @@ set -euo pipefail
 readonly API_URL="https://datalab.dive.edito.eu/api"
 readonly CATALOG_ID="data-visualization"
 readonly PACKAGE_NAME="static-pages"
-readonly PACKAGE_VERSION="1.3.0"
+readonly PACKAGE_VERSION="1.3.3"
 readonly BUILD_SCRIPT_PATH="website/build-website.sh"
 readonly MAIN_BRANCH="main"
 readonly MAIN_SERVICE_NAME="${MAIN_SERVICE_NAME:-oceanbench}"
@@ -17,10 +17,8 @@ readonly ONYXIA_PROJECT="${ONYXIA_PROJECT:-project-oceanbench}"
 readonly ONYXIA_REGION="WAW3-1"
 readonly TOKEN_URL="https://auth.dive.edito.eu/auth/realms/datalab/protocol/openid-connect/token"
 readonly TOKEN_CLIENT_ID="edito"
-readonly UPDATE_TIMEOUT_SECONDS=30
-readonly CURL_TIMEOUT_EXIT_CODE=28
 readonly HEALTH_CHECK_ATTEMPTS="${HEALTH_CHECK_ATTEMPTS:-60}"
-readonly HEALTH_CHECK_INTERVAL_SECONDS=10
+readonly HEALTH_CHECK_INTERVAL_SECONDS="${HEALTH_CHECK_INTERVAL_SECONDS:-10}"
 readonly SERVICE_NAME_MAXIMUM_LENGTH=40
 
 readonly BRANCH="${BRANCH:-$(git branch --show-current)}"
@@ -130,18 +128,15 @@ create_service() {
   launch_service "${token}"
 }
 
-update_service() {
-  local exit_code=0
-  curl -fsS --max-time "${UPDATE_TIMEOUT_SECONDS}" "${SERVICE_URL}/update" >/dev/null || exit_code=$?
-  case "${exit_code}" in
-  0 | "${CURL_TIMEOUT_EXIT_CODE}") return 0 ;;
-  *) return 1 ;;
-  esac
+service_exists() {
+  local status
+  status="$(curl -sS --max-time 10 -o /dev/null -w '%{http_code}' "${SERVICE_URL}/health")" || true
+  [ "${status}" != "404" ]
 }
 
-create_or_update_service() {
-  if update_service; then
-    echo "Updated existing ${SERVICE_NAME}"
+create_service_if_missing() {
+  if service_exists; then
+    echo "${SERVICE_NAME} exists and refreshes itself"
     return 0
   fi
   create_service
@@ -152,19 +147,26 @@ serves_expected_content() {
   page="$(curl -fsS --max-time 10 "${SERVICE_URL}/" 2>/dev/null)" && grep -qF -- "${EXPECTED_CONTENT}" <<<"${page}"
 }
 
+serves_latest_commit() {
+  local latest served
+  latest="$(git ls-remote "${GIT_REPOSITORY}" "refs/heads/${BRANCH}" | cut -f1)"
+  served="$(curl -fsS --max-time 10 "${SERVICE_URL}/commit.txt" 2>/dev/null)" || return 1
+  [ -n "${latest}" ] && [ "${served}" = "${latest}" ]
+}
+
 wait_until_healthy() {
   local attempt
   for attempt in $(seq 1 "${HEALTH_CHECK_ATTEMPTS}"); do
-    if serves_expected_content; then
-      echo "Healthy: ${SERVICE_URL} serves branch ${BRANCH}"
+    if serves_latest_commit && serves_expected_content; then
+      echo "Healthy: ${SERVICE_URL} serves the latest commit of ${BRANCH}"
       return 0
     fi
-    echo "Attempt ${attempt}/${HEALTH_CHECK_ATTEMPTS}: ${SERVICE_URL} not ready"
+    echo "Attempt ${attempt}/${HEALTH_CHECK_ATTEMPTS}: ${SERVICE_URL} does not serve the latest commit yet"
     sleep "${HEALTH_CHECK_INTERVAL_SECONDS}"
   done
-  echo "Unhealthy: ${SERVICE_URL} never served the expected content" >&2
+  echo "Unhealthy: ${SERVICE_URL} never served the latest commit with the expected content, its build may fail" >&2
   return 1
 }
 
-create_or_update_service
+create_service_if_missing
 wait_until_healthy
