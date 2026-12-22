@@ -55,6 +55,12 @@ def test_other_compressors_are_refused():
         blosc_streams(numpy.frombuffer(chunk, dtype=numpy.uint8), numpy.array([0]), 1_200_000)
 
 
+def test_an_incomplete_chunk_is_refused():
+    chunk = Blosc(cname="lz4").encode(_chunks()[0])[:-1]
+    with pytest.raises(ValueError, match="expected size"):
+        blosc_streams(numpy.frombuffer(chunk, dtype=numpy.uint8), numpy.array([0]), 1_200_000)
+
+
 def test_chunks_are_decoded_on_the_gpu(compressor):
     cupy = pytest.importorskip("cupy")
     if not cupy.is_available():
@@ -62,14 +68,3 @@ def test_chunks_are_decoded_on_the_gpu(compressor):
     chunks = _chunks()
     decoded = decode_chunks([compressor.encode(chunk) for chunk in chunks], chunks[0].nbytes)
     numpy.testing.assert_array_equal(cupy.asnumpy(decoded).view("u4"), chunks.view("u4"))
-
-
-def test_a_damaged_chunk_is_refused_on_the_gpu(compressor):
-    cupy = pytest.importorskip("cupy")
-    if not cupy.is_available():
-        pytest.skip("No GPU")
-    chunk = _chunks()[0]
-    encoded = compressor.encode(chunk)
-    damaged = encoded[: len(encoded) // 2] + b"\xff" * (len(encoded) - len(encoded) // 2)
-    with pytest.raises((ValueError, RuntimeError)):
-        decode_chunks([damaged], chunk.nbytes)

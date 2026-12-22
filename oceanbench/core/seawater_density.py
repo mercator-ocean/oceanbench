@@ -114,7 +114,7 @@ def _density_formula(array_module, practical_salinity, salinity_anomaly, salinit
 def _density_formula_on_gpu():
     import cupy
 
-    return cupy.fuse(partial(_density_formula, cupy), kernel_name="potential_density")
+    return cupy.fuse(kernel_name="potential_density")(partial(_density_formula, cupy))
 
 
 def _potential_density_of_block(practical_salinity, salinity_anomaly, salinity_offset, temperature):

@@ -9,7 +9,7 @@ import numpy
 import xarray
 import pandas
 
-from oceanbench.core.arrays import beside
+from oceanbench.core.arrays import beside, on_cpu
 from oceanbench.core.climate_forecast_standard_names import (
     rename_dataset_with_standard_names,
 )
@@ -408,7 +408,7 @@ def rmsd(
     ((computed_missing_fraction_dataset, computed_rmsd_dataset),) = dask.compute(
         (missing_fraction_dataset, lazy_rmsd_dataset)
     )
-    return _to_pretty_dataframe(computed_rmsd_dataset, variables, computed_missing_fraction_dataset)
+    return _to_pretty_dataframe(on_cpu(computed_rmsd_dataset), variables, on_cpu(computed_missing_fraction_dataset))
 
 
 def _missing_fractions_with_forecasts_computed_first_when_depth_resolved(

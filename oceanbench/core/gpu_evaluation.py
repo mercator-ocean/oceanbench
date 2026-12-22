@@ -20,6 +20,7 @@ import xarray
 from oceanbench.core import metrics, rmsd
 from oceanbench.core.arrays import on_cpu, on_gpu
 from oceanbench.core.dataset_utils import Dimension
+from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.regions import RegionLike, subset_dataset_to_region
 from oceanbench.core.scores import (
     CLASS4_METRIC_FUNCTION_NAME,
@@ -83,8 +84,15 @@ def _gridded_tables(challenger_dataset: xarray.Dataset, region: RegionLike) -> d
     return {name: _gridded_table([scores[name] for scores in scores_of_starts]) for name in scores_of_starts[0]}
 
 
+def _check_shared_indexes(datasets: list[xarray.Dataset | xarray.DataArray]) -> None:
+    """pandas examines an index when it is first used, and answers wrongly to other threads in the meantime."""
+    if not all(index.is_unique for dataset in datasets for index in dataset.indexes.values()):
+        raise ValueError("The coordinates of the dataset must have no duplicates")
+
+
 def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike) -> dict[str, pandas.DataFrame]:
     challenger_dataset = on_gpu(challenger_dataset)
+    _check_shared_indexes([challenger_dataset, ocean_mask()])
     with ThreadPoolExecutor(_DASK_THREADS) as dask_threads, ThreadPoolExecutor() as metric_threads:
         with dask.config.set(pool=dask_threads):
             other_tables = {

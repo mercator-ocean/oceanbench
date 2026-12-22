@@ -2,10 +2,11 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""python measured_evaluation.py CHALLENGER.py [plain-reading] [plain-order] [fine-grid]
+"""python measured_evaluation.py CHALLENGER.py [plain-reading] [plain-order] [fine-grid] [NAME=NUMBER]...
 
 The evaluation on the GPU, with a split of its time that adds up. plain-reading leaves the reading to xarray and Zarr.
 plain-order computes one metric after the other, as the evaluation without a GPU does. fine-grid is a 1/36 degree test.
+NAME=NUMBER changes a constant of the reading or of the evaluation, such as _TOOLBOX_PROCESSES=8.
 """
 
 import resource
@@ -13,7 +14,6 @@ import subprocess
 import sys
 import threading
 import time
-from contextlib import nullcontext
 from pathlib import Path
 
 import cupy
@@ -135,11 +135,15 @@ def metrics_one_after_the_other(challenger_dataset, region):
 def main():
     challenger, *options = sys.argv[1:]
     if "plain-reading" in options:
-        gpu_reading.reading_on_gpu = nullcontext
+        gpu_reading._is_field_decodable_on_gpu = lambda _array: False
     if "plain-order" in options:
         gpu_evaluation.metric_tables_on_gpu = metrics_one_after_the_other
     if "fine-grid" in options:
         use_fine_grid()
+    for name, number in [option.split("=") for option in options if "=" in option]:
+        module = gpu_reading if hasattr(gpu_reading, name) else gpu_evaluation
+        assert hasattr(module, name)
+        setattr(module, name, int(number))
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)
     gpu_reading.decode_chunks = measured_decode(gpu_reading.decode_chunks)
     gpu_decoding._joined_in_pinned_memory = timed("pack", gpu_decoding._joined_in_pinned_memory)

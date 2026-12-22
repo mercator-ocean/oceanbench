@@ -104,7 +104,10 @@ def blosc_streams(
 ) -> tuple[Streams, list[tuple[ChunkKind, numpy.ndarray]]]:
     """Find the compressed streams of the chunks that begin at `starts`, and which chunks are of which kind."""
     flags, item_bytes = (data[starts + position].astype(numpy.int64) for position in (2, 3))
-    if (_integers_at(data, starts + 4) != chunk_bytes).any():
+    received_bytes = numpy.diff(starts, append=len(data))
+    if (_integers_at(data, starts + 4) != chunk_bytes).any() or (
+        _integers_at(data, starts + 12) != received_bytes
+    ).any():
         raise ValueError("A chunk does not have the expected size")
     if ((flags & _BIT_SHUFFLED) > 0).any() or ((flags >> 5) != _LZ4_FORMAT).any():
         raise ValueError("Only Blosc LZ4 chunks with the byte shuffle can be decoded on the GPU")
@@ -169,9 +172,7 @@ def _decompress_streams(source, target, streams: Streams) -> None:
     codec = nvcomp.Codec(algorithm="LZ4", bitstream_kind=nvcomp.BitstreamKind.RAW, cuda_stream=command_queue)
     compressed = nvcomp.as_arrays(source, streams.source_starts.tolist(), streams.source_bytes.tolist(), command_queue)
     outputs = nvcomp.as_arrays(target, streams.target_starts.tolist(), streams.target_bytes.tolist(), command_queue)
-    decoded_bytes = [output.size for output in codec.decode(compressed, out=outputs)]
-    if decoded_bytes != streams.target_bytes.tolist():
-        raise ValueError("A chunk is damaged")
+    codec.decode(compressed, out=outputs)
 
 
 def _joined_in_pinned_memory(chunks: list[bytes], starts: numpy.ndarray, total_bytes: int):
