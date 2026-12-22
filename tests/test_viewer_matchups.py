@@ -11,6 +11,7 @@ import pytest
 
 from oceanbench.core.classIV_matchups import Class4Matchups
 from oceanbench.core.dataset_utils import DEPTH_BIN_DISPLAY_ORDER, Dimension, Variable
+from oceanbench.core.references.observations import EXPECTED_OBSERVATIONS_BASIS_VERSION, OBSERVATIONS_URL
 from oceanbench.publish import viewer_matchups
 from tests.test_classiv_matchups import _matchups
 
@@ -78,6 +79,23 @@ def test_observations_and_errors_hold_the_matchups_row_by_row(matchups, tmp_path
             expected["model_value"] - expected["observation_value"],
             atol=0.00051,
         )
+
+
+def test_every_file_names_the_version_of_its_observations(matchups, tmp_path) -> None:
+    _write_observations(matchups, tmp_path / "observations")
+    _write_errors(matchups, tmp_path / "errors")
+
+    sources = [
+        json.loads(pyarrow.parquet.read_schema(path).metadata[viewer_matchups.METADATA_KEY])["source"]
+        for path in tmp_path.rglob("*.parquet")
+    ]
+    indexes = [json.loads(path.read_text())["source"] for path in tmp_path.rglob("index.json")]
+
+    assert len(sources) > len(indexes) == 2
+    assert all(
+        source == {"address": OBSERVATIONS_URL, "version": EXPECTED_OBSERVATIONS_BASIS_VERSION}
+        for source in [*sources, *indexes]
+    )
 
 
 def test_checksums_follow_the_observations_and_not_the_model(matchups, tmp_path) -> None:

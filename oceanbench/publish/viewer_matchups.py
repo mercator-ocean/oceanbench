@@ -10,9 +10,10 @@ Row N of an error file belongs to row N of the observation file of the same star
     matchups/<region>/observations/<start date>/<variable>.parquet
     matchups/<region>/errors/<challenger>/<start date>/<variable>.parquet
 
-A row group is one part: one lead day and one scoring layer. The file metadata lists the parts, each with a
-checksum of its observations: two files go together only where the checksums are equal. Numbers are whole
-numbers of a fixed step. Each folder has an ``index.json`` with its start dates.
+A row group is one part: one lead day and one scoring layer. The file metadata names the version of the
+observations and lists the parts, each with a checksum of its observations: two files go together only where
+the checksums are equal. Numbers are whole numbers of a fixed step. Each folder has an ``index.json`` with its
+start dates.
 """
 
 import hashlib
@@ -39,6 +40,7 @@ from oceanbench.core.references.observations import (
 MATCHUPS_DIRECTORY = "matchups"
 METADATA_KEY = b"oceanbench"
 _FORMAT = 1
+_OBSERVATIONS_SOURCE = {"address": OBSERVATIONS_URL, "version": EXPECTED_OBSERVATIONS_BASIS_VERSION}
 _INDEX_FILENAME = "index.json"
 _VALUE_STEP = 0.001
 _OBSERVATION_STEPS = {
@@ -113,6 +115,7 @@ def _write_parts(
         "region": region_id,
         "start_date": path.parent.name,
         "variable": variable,
+        "source": _OBSERVATIONS_SOURCE,
         "steps": steps,
         "parts": [
             {
@@ -166,7 +169,7 @@ def _write_index(directory: Path, region_id: str, lead_days_count: int, **detail
         "start_dates": sorted({path.parent.name for path in paths}),
         "lead_days": lead_days_count,
         "variables": sorted({path.stem for path in paths}),
-        "source": {"address": OBSERVATIONS_URL, "version": EXPECTED_OBSERVATIONS_BASIS_VERSION},
+        "source": _OBSERVATIONS_SOURCE,
     }
     (directory / _INDEX_FILENAME).write_text(json.dumps(document, indent=1) + "\n")
 
