@@ -4,6 +4,7 @@
 
 """Move fields between the memory of the computer and the memory of the GPU."""
 
+import dask
 import dask.array
 import numpy
 import xarray
@@ -51,5 +52,9 @@ def on_cpu(data: ArrayLike) -> ArrayLike:
 
 
 def beside(values: ArrayLike, reference: ArrayLike) -> ArrayLike:
-    """Return the values, moved to the GPU when the reference is there."""
-    return on_gpu(values) if is_on_gpu(reference) else values
+    """Return the values, moved to the GPU when the reference is there, and lazy when the reference is lazy."""
+    if not is_on_gpu(reference):
+        return values
+    if not dask.is_dask_collection(reference):
+        return on_gpu(values)
+    return on_gpu(values.chunk() if isinstance(values, xarray.DataArray) else dask.array.asarray(values))

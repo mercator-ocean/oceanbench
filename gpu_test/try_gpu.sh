@@ -23,8 +23,9 @@ run() { # run NAME MODEL EXPECTED_SCORES OPTIONS...
 
 nvidia-smi --query-gpu=name,memory.used,utilization.gpu --format=csv
 cd "$REPOSITORY" && python -m pytest -q -p no:cacheprovider tests/test_gpu_decoding.py tests/test_gpu_evaluation.py \
-    tests/test_seawater_density.py 2>&1 | tail -40
-python "$TESTS/reading_speed.py" 2>&1 | grep -v INFO
+    tests/test_seawater_density.py --tb=short 2>&1 | tail -60
+python "$TESTS/probe.py"
+
 export OCEANBENCH_START_DATES=2024-01-03
 run glonet-1 glonet profile-1/glonet-default-scores.json
 run glo12-1 glo12 profile-1/glo12-default-scores.json

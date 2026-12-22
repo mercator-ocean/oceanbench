@@ -4,7 +4,6 @@
 
 import gsw
 import xarray
-import dask
 
 from oceanbench.core.arrays import beside, is_on_gpu
 from oceanbench.core.climate_forecast_standard_names import (
@@ -99,5 +98,7 @@ def _deepest_valid_depth_index(temperature: xarray.DataArray) -> xarray.DataArra
 
 
 def _depths_for_indices(depth: xarray.DataArray, indices: xarray.DataArray) -> xarray.DataArray:
-    dask_depth = beside(xarray.DataArray(dask.array.asarray(depth.data), dims=depth.dims), indices)
-    return dask_depth.isel({Dimension.DEPTH.key(): indices})
+    def depths_of_block(block):
+        return beside(depth.values, block)[block]
+
+    return xarray.apply_ufunc(depths_of_block, indices, dask="parallelized", output_dtypes=[depth.dtype])

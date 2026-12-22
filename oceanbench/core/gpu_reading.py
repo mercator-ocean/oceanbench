@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 import numpy
 import xarray.coding.variables
+import xarray.core.duck_array_ops
 import xarray.core.indexing
 import zarr
 from copernicusmarine.core_functions import custom_open_zarr
@@ -152,6 +153,19 @@ def _apply_mask_on_gpu(original: Callable, data, encoded_fill_values: list, deco
     return cupy.where(is_missing, decoded_fill_value, values).astype(dtype)
 
 
+def _wrap_array_of_gpu(original: Callable, adapter, array) -> None:
+    if is_on_gpu(array):
+        adapter.array = array
+    else:
+        original(adapter, array)
+
+
+def _single_values_as_scalars(original: Callable, *arguments, **options):
+    """CuPy takes scalars beside its arrays, but no NumPy array, even with one value."""
+    values = original(*arguments, **options)
+    return values[()] if isinstance(values, numpy.ndarray) and values.ndim == 0 else values
+
+
 def _replaced(owner, name: str, function: Callable):
     original = getattr(owner, name)
 
@@ -168,6 +182,8 @@ def reading_on_gpu() -> Iterator[None]:
         patch.object(custom_open_zarr, "CustomS3Store", _CopernicusStore),
         _replaced(zarr.core.Array, "_get_selection", _selection_on_gpu),
         _replaced(xarray.core.indexing.ImplicitToExplicitIndexingAdapter, "__getitem__", _values_of_lazy_array),
+        _replaced(xarray.core.indexing.NumpyIndexingAdapter, "__init__", _wrap_array_of_gpu),
         _replaced(xarray.coding.variables, "_apply_mask", _apply_mask_on_gpu),
+        _replaced(xarray.core.duck_array_ops, "asarray", _single_values_as_scalars),
     ):
         yield
