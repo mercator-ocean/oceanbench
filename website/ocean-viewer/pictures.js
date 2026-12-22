@@ -16,7 +16,8 @@ import { biasText, differenceOf, forecastAt, instrumentText, numberText, observa
 import { REFERENCE_MAPS, WORLD, cellNumber } from "./variables.js";
 
 const [CELL_ROWS, CELL_COLUMNS] = [36, 72];
-const [POINT_PIXELS, POINT_SPACING] = [11, 26];
+// Satellites measure along lines, so their points are small and close.
+const [POINTS, TRACKS] = [{ width: 11, spacing: 26 }, { width: 6, spacing: 10, isTrack: true }];
 const NEAR_PIXELS = 11;
 const RING = pixelColor("#1f2529");
 const SMALLEST_DIFFERENCES = 10;
@@ -180,7 +181,7 @@ async function mapsView(context) {
   const [closerA, closerB] = MODEL_COLORS[theme].map(pixelColor);
   const closerColor = (index) => (Math.abs(matchups.errors[a][index]) < Math.abs(matchups.errors[b][index]) ? closerA : closerB);
   const pointsOf = (colorOf) => (degrees) => (matchups ? {
-    longitude: matchups.longitude, latitude: matchups.latitude, width: POINT_PIXELS, spacing: POINT_SPACING, ring: RING, diamonds: matchups.floatCount, colorOf: (index) => colorOf(index, degrees),
+    longitude: matchups.longitude, latitude: matchups.latitude, ...(isSeaLevel ? TRACKS : POINTS), ring: RING, diamonds: matchups.floatCount, colorOf: (index) => colorOf(index, degrees),
   } : null);
   const pictureOf = (name, field, colorOf, message) => {
     const drawn = field && drawnOnce(field, `${theme}/${scale.minimum}/${scale.maximum}`, () => drawnField(field, scale.colorOf, pixelColor(EMPTY_COLORS[theme])));

@@ -18,6 +18,7 @@ import { readLand } from "./land.js";
 import {
   Feature, Layer, Map as OceanMap, MultiLineString, Stroke, Style, VectorLayer, VectorSource, View, defaultInteractions,
 } from "./vendor/openlayers.js";
+import { pointsAt } from "./scales.js";
 import { LARGEST_CORNERS, WORLD, cornersOf, edgesOf, rowsOf } from "./variables.js";
 
 const LARGEST_GRID = 4e6;
@@ -137,11 +138,12 @@ function stampsOf(radius, side, ...ring) {
 function drawPoints(context, frames, points, [first, last]) {
   const [{ height, north, degrees, ratio }] = frames;
   const { longitude, latitude, colorOf } = points;
-  const indices = onePerSquare(points, points.spacing * ratio * degrees);
+  const zoomed = pointsAt(ratio * degrees);
+  const indices = onePerSquare(points, zoomed.spacing * points.spacing * ratio * degrees);
   const near = frames.map((frame) => pointsNear(points, indices, frame));
   const onScreen = near.reduce((sum, part) => sum + part.onScreen, 0);
-  const pointWidth = Math.max(points.width, (LARGE_POINTS.find(([count]) => onScreen < count) || [0, 0])[1]);
-  const radius = (pointWidth * ratio) / 2;
+  const pointWidth = points.isTrack ? points.width : Math.max(points.width, (LARGE_POINTS.find(([count]) => onScreen < count) || [0, 0])[1]);
+  const radius = (Math.round(zoomed.width * pointWidth) * ratio) / 2;
   const side = 2 * Math.ceil(DIAMOND_SIZE * (radius + 1.5 * ratio)) + 2;
   const places = [];
   const colors = stampsOf(radius, side, ratio, points.ring);

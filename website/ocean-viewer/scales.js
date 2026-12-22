@@ -2,10 +2,12 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 
-// Colour scales of the maps. The ends are fixed for each variable, so two maps can always be compared.
+// Colour scales of the maps, and the size of their points. The ends are fixed for each variable, so two maps can always be compared.
 // Only the forecasts of an area have ends of their own.
 
 const COLOR_COUNT = 256;
+// Degrees per pixel: below the first all the points come back, above the second they shrink, down to `far` of their width at the third.
+const POINTS_AT = { close: 0.025, middle: 0.06, world: 0.3, far: 0.45, spread: 1.7 };
 export const CLOSER_LIMIT = 0.3;
 
 // Stops go from the smallest to the largest value. The first model of the closer map has the first colours.
@@ -38,6 +40,13 @@ export const MODEL_COLORS = { light: ["#257de0", "#f47230"], dark: ["#338ced", "
 
 function channels(hex) {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
+}
+
+/** The width and the distance of the points at a zoom, as parts of their usual ones: small and few when the world is on the screen. */
+export function pointsAt(degrees) {
+  const { close, middle, world, far, spread } = POINTS_AT;
+  const away = Math.min(1, Math.max(0, (degrees - middle) / (world - middle)));
+  return { width: 1 - (1 - far) * away, spacing: Math.min(1, degrees / close) * (1 + (spread - 1) * away) };
 }
 
 /** Colour as the 32-bit number of a canvas pixel. */
