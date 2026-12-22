@@ -201,6 +201,10 @@ body.quarto-dark .challengers-table-wrap {
   white-space: nowrap;
 }
 
+.challengers-table-wrap:has(.reanalyses-table) {
+  margin-bottom: 1.5rem;
+}
+
 .challengers-table-wrap .reanalyses-table th,
 .challengers-table-wrap .reanalyses-table td {
   padding: 0.5rem 0.3rem;
