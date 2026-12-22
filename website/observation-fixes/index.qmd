@@ -53,14 +53,14 @@ They apply after the quality flags of the Copernicus in situ files.
 |---|---|---:|
 | One profile per Argo dive | On 35 days the files repeat the same dive (1.7 % of the float values of the year) | 3,206,095 |
 | Eight instruments on a [list](#details) | Each has a documented problem | 6,502 |
-| Drifters more than 5 standard deviations from the [World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas), south of 66° N | 5 % of those compared are within 1 °C of the satellite temperature (13 % without the listed drifters) | 1,024 |
+| Drifters more than 5 standard deviations from the [World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas), south of 66° N | 13 % of those compared are within 1 °C of the satellite, 70 % are more than 3 °C off | 1,024 |
 | Drifters above 2 °C where sea ice covers at least 80 % | Covers the Arctic, where the atlas limit is not applied and would miss 250 of these. Water under ice stays near freezing | 1,144 |
 
 <figure class="observation-fixes-figure observation-fixes-map"><img src="removed_map.png" alt="World map and Arctic map of the values removed in 2024: the list along a few tracks, the atlas mostly in the tropics and subtropics, the ice rule in the Arctic Ocean"><figcaption>Values removed in 2024, without the repeated Argo profiles.</figcaption></figure>
 
 ## Distance from the atlas
 
-<figure class="observation-fixes-figure observation-fixes-bands"><img src="drifter_bands.png" alt="Share of the drifter temperatures within 1 °C, 1 to 3 °C and more than 3 °C from the satellite. Within 1 °C: 96 percent at 0 to 2 standard deviations from the atlas, 35 percent at 4 to 5, 18 percent at 5 to 6 and none over 8. Values beyond 5 are removed"><figcaption>Satellite: ESA CCI, same day and place. The percentages use only the drifter values that have a satellite value (60 %). Of the 1,941 values beyond 5, 897 come from drifters on the list.</figcaption></figure>
+<figure class="observation-fixes-figure observation-fixes-bands"><img src="drifter_bands.png" alt="Share of the drifter temperatures within 1 °C, 1 to 3 °C and more than 3 °C from the satellite. Within 1 °C: 96 percent at 0 to 2 standard deviations from the atlas, 40 percent at 4 to 5, 28 percent at 5 to 6 and none over 8. Values beyond 5 are removed"><figcaption>Satellite: ESA CCI, same day and place. The percentages use only the drifter values that have a satellite value (61 %). Without the eight listed instruments.</figcaption></figure>
 
 **Argo floats.** Beyond 5 deviations, the Argo experts still flag 100 % of the judged temperatures and 96 % of the judged salinities as good, so the atlas limit is not used for them.
 
