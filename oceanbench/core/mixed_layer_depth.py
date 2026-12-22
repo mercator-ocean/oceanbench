@@ -82,7 +82,7 @@ def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
     )
     temperature_mask = xarray.ufuncs.isfinite(temperature.isel({Dimension.DEPTH.key(): 0}))
 
-    masked_mixed_layer_depth = mixed_layer_depth_depth.where(temperature_mask)
+    masked_mixed_layer_depth = beside(mixed_layer_depth_depth.where(temperature_mask), temperature)
 
     return xarray.Dataset(
         data_vars={Variable.MIXED_LAYER_DEPTH.key(): masked_mixed_layer_depth},

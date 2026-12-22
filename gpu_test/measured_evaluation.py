@@ -17,7 +17,7 @@ import time
 from pathlib import Path
 
 import cupy
-from dask.callbacks import Callback
+import dask.local
 
 from fine_grid import use_fine_grid
 from oceanbench.core import evaluate, gpu_decoding, gpu_evaluation, gpu_reading
@@ -63,16 +63,6 @@ def measured_decode(decode_chunks):
         return run(chunks, chunk_bytes)
 
     return decode
-
-
-class Tasks(Callback):
-    begun = {}
-
-    def _pretask(self, key, dsk, state):
-        self.begun[(id(state), key)] = time.perf_counter()
-
-    def _posttask(self, key, result, dsk, state, worker_id):
-        INTERVALS.append(("task", self.begun.pop((id(state), key)), time.perf_counter()))
 
 
 def split_of(began, ended):
@@ -154,13 +144,14 @@ def main():
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)
     gpu_reading.decode_chunks = measured_decode(gpu_reading.decode_chunks)
     gpu_decoding._joined_in_pinned_memory = timed("pack", gpu_decoding._joined_in_pinned_memory)
-    gpu_evaluation._gridded_scores_of_start = timed("start", gpu_evaluation._gridded_scores_of_start)
+    for name, kind in (("_scores_of_lead_day", "lead day"), ("_scored_datasets", "derive"), ("_scores", "score")):
+        setattr(gpu_evaluation, name, timed(kind, getattr(gpu_evaluation, name)))
     evaluate._printed = lambda name, result: result
     stop = threading.Event()
     threading.Thread(target=sample, args=(stop,), daemon=True).start()
     first = counters()
-    with Tasks():
-        evaluate.evaluate_challenger(challenger)
+    dask.local.execute_task = timed("task", dask.local.execute_task)
+    evaluate.evaluate_challenger(challenger)
     last = counters()
     stop.set()
     began, ended = first[0], last[0]
