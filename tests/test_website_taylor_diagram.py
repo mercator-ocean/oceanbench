@@ -1670,6 +1670,58 @@ def test_each_model_has_its_own_colour_in_both_themes(tmp_path):
     assert measured["light"]["swatches"] != measured["dark"]["swatches"]
 
 
+def _data_of_the_nine_models() -> dict:
+    data = _full_page_data()
+    for name in ("glonet", "hclimrep", "nextgen-n1", "xihe"):
+        data["cells"][name] = data["cells"]["glonet3"]
+    data["labels"]["nextgen-n1"] = "N1 (dev)"
+    return data
+
+
+@pytest.mark.skipif(BROWSER is None, reason="no headless browser is installed")
+def test_nine_models_have_nine_colours_in_both_themes(tmp_path):
+    measured = _run_the_page_in_a_browser(tmp_path, _data_of_the_nine_models(), MODEL_COLOURS_SCRIPT, 1280)
+
+    for theme in ("light", "dark"):
+        assert len(measured[theme]["swatches"]) == 9, theme
+        assert len(set(measured[theme]["swatches"])) == 9, theme
+
+
+DRAWING_ORDER_SCRIPT = """
+document.addEventListener("DOMContentLoaded", () => {
+  const lastMark = () => [...document.querySelectorAll("#taylor-map .taylor-point")].at(-1).getAttribute("class");
+  const entries = [...document.querySelectorAll(".taylor-legend-entry")];
+  const legendEntry = entries.find((node) => node.textContent.includes("GLONET 3"));
+  const first = lastMark();
+  legendEntry.click();
+  const output = Object.assign(document.createElement("pre"), { id: "measured" });
+  output.textContent = JSON.stringify({ first, selected: lastMark() });
+  window.parent.document.body.append(output);
+});
+"""
+
+
+@pytest.mark.skipif(BROWSER is None, reason="no headless browser is installed")
+def test_persistence_is_drawn_above_the_dots_and_the_selected_model_on_top(tmp_path):
+    measured = _run_the_page_in_a_browser(tmp_path, _data_of_the_nine_models(), DRAWING_ORDER_SCRIPT, 1280)
+
+    assert "taylor-point-persistence" in measured["first"]
+    assert "taylor-point-persistence" not in measured["selected"]
+    assert "taylor-model-3" in measured["selected"]
+
+
+def test_a_model_without_a_point_is_named_with_its_last_lead_day():
+    data = _full_page_data()
+    data["cells"]["langya"] = [cell for cell in data["cells"]["langya"] if cell["lead_day"] <= 7]
+    data["cells"]["wenhai"] = [cell for cell in data["cells"]["wenhai"] if cell["variable"] != "temperature"]
+    temperature = {"variable": "temperature", "depth": "surface"}
+    zonal_current = {"variable": "zonal current", "depth": "15m"}
+
+    assert _in_the_page_script("missingPointsText", data, zonal_current, 7) == ""
+    assert _in_the_page_script("missingPointsText", data, zonal_current, 8) == "LangYa has no point after day 7."
+    assert _in_the_page_script("missingPointsText", data, temperature, 1) == "WenHai has no point here."
+
+
 ARTICLE_LOOK_SCRIPT = """
 document.addEventListener("DOMContentLoaded", () => {
   const svg = document.getElementById("taylor-map");

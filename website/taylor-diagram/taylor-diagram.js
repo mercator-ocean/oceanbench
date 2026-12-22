@@ -25,7 +25,7 @@
   const DRAG_THRESHOLD = 4;
   const DOUBLE_TAP_MILLISECONDS = 300;
   const DOUBLE_TAP_REACH = 30;
-  const MODEL_COLOURS = 7;
+  const MODEL_COLOURS = 8;
   const EMPTY_MESSAGE = "No Taylor diagram scores in this version.";
   const NO_REFERENCE = "–";
   const CANNOT_BE_TOLD_APART = "Cannot be told apart from";
@@ -231,6 +231,18 @@
         errorBars: cell.error_bars || null,
         comparedWithReference: cell.compared_with_reference || null,
       }));
+  }
+
+  function missingPointsText(data, layer, leadDay) {
+    const plottedNames = modelPoints(data, layer, leadDay).map((point) => point.name);
+    return Object.keys(data.cells)
+      .filter((name) => !plottedNames.includes(name))
+      .map((name) => {
+        const lastDay = Math.max(0, ...availableLeadDays({ cells: { [name]: data.cells[name] } }, layer));
+        const place = lastDay > 0 && lastDay < leadDay ? `after day ${lastDay}` : "here";
+        return `${data.labels[name] || name} has no point ${place}.`;
+      })
+      .join(" ");
   }
 
   function fullView() {
@@ -1008,7 +1020,9 @@
     }
 
     function drawPoints(marks) {
-      visible.forEach((point) => {
+      const height = (point) => (point.name === state.compared ? 2 : point.kind === "reference" ? 1 : 0);
+      const lowestFirst = [...visible].sort((first, second) => height(first) - height(second));
+      lowestFirst.forEach((point) => {
         marks.append(pointMark(point, `taylor-point taylor-point-${pointClass(point)}${modelClass(point.name)}`));
       });
       visible.forEach((point) => {
@@ -1268,6 +1282,7 @@
       plotted = allPoints;
       drawChart();
       updateLegend();
+      container.querySelector("#taylor-missing").textContent = missingPointsText(data, state.layer, state.leadDay);
     }
 
     function compare(challengerName) {
@@ -1654,6 +1669,7 @@
     zoomView,
     panView,
     modelColourIndex,
+    missingPointsText,
     layerLabel,
     polarPoint,
     modelPoints,
