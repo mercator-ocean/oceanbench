@@ -32,7 +32,7 @@ from oceanbench.core.classIV_matchups import (
     read_matchups_by_start,
     write_matchups_by_start,
 )
-from oceanbench.core.dataset_source import get_challenger_description, get_challenger_kind
+from oceanbench.core.dataset_source import get_challenger_description, get_challenger_kind, has_constant_lead_days
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.regions import GLOBAL_REGION_NAME, RegionSpec
 from oceanbench.core.viewer_parts import VIEWER_PARTS
@@ -47,6 +47,7 @@ from oceanbench.publish.viewer_artifacts import (
     write_region_eddy_census,
 )
 from oceanbench.pyramids import build_pyramid, viewer_layers
+from oceanbench.pyramids.builder import LEAD_DAY_DIMENSION
 from oceanbench.pyramids.joining import join_pyramids, join_stores
 
 _CLASS4_ROWS_FILENAME = "class4-rows-by-start.parquet"
@@ -104,8 +105,9 @@ class ViewerStep:
 def _write_maps(inputs: ViewerInputs, directory: Path) -> ViewerArtifacts:
     if inputs.is_global:
         layers, specs = viewer_layers(inputs.challenger_dataset)
+        is_constant = has_constant_lead_days(inputs.challenger_dataset)
         build_pyramid(
-            layers,
+            layers.isel({LEAD_DAY_DIMENSION: [0]}) if is_constant else layers,
             specs,
             output_path=str(directory / f"{inputs.challenger_name}{PYRAMID_SUFFIX}"),
             dataset_slug=inputs.challenger_name,
@@ -113,6 +115,7 @@ def _write_maps(inputs: ViewerInputs, directory: Path) -> ViewerArtifacts:
             has_columns="columns" in inputs.viewer_parts,
             kind=get_challenger_kind(inputs.challenger_dataset),
             description=get_challenger_description(inputs.challenger_dataset),
+            constant_lead_days=layers[LEAD_DAY_DIMENSION].values.tolist() if is_constant else None,
         )
     return ViewerArtifacts(has_maps=inputs.is_global)
 

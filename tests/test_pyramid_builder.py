@@ -114,6 +114,19 @@ def test_manifest_carries_the_optional_kind_and_description(tmp_path):
         validate_against_schema(result.manifest | {"kind": "oracle"}, "viewer-manifest")
 
 
+def test_manifest_lists_the_lead_days_of_a_constant_dataset(tmp_path):
+    result = build_pyramid(
+        _synthetic_layers().isel({LEAD_DAY_DIMENSION: [0]}),
+        _specs(),
+        output_path=str(tmp_path / "synthetic.zarr"),
+        tile_size=16,
+        constant_lead_days=[1, 2, 3],
+    )
+    assert result.manifest["lead_days"] == [1]
+    assert result.manifest["constant_lead_days"] == [1, 2, 3]
+    validate_against_schema(result.manifest, "viewer-manifest")
+
+
 def test_round_trip_error_within_quantization_step_and_land_preserved(tmp_path):
     layers = _synthetic_layers()
     result = build_pyramid(layers, _specs(), output_path=str(tmp_path / "synthetic.zarr"), tile_size=16)

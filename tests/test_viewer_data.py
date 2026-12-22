@@ -187,6 +187,18 @@ def test_global_viewer_data_holds_the_maps_the_insights_and_the_indexes(tmp_path
     assert len(ssh["rmsd"][0]) == len(ssh["bias"][0]) == len(ssh["n"][0]) == 2
 
 
+def test_a_constant_challenger_stores_the_maps_of_one_lead_day(tmp_path) -> None:
+    from oceanbench.core.dataset_source import with_constant_lead_days
+
+    dataset = with_constant_lead_days(_sea_surface_height_dataset(("2024-01-03", "2024-01-10")))
+    viewer_build.build_viewer_data(str(tmp_path), "your_model", dataset, GLOBAL, None, [], viewer_parts=("maps",))
+
+    manifest = json.loads((tmp_path / "your_model.viewer-manifest.json").read_text())
+    assert (manifest["lead_days"], manifest["constant_lead_days"]) == ([1], [1, 2])
+    with xarray.open_zarr(tmp_path / "your_model.zarr", group="level/0") as maps:
+        assert maps.sizes["lead_day"] == 1
+
+
 def test_a_native_challenger_reads_the_column_store_of_its_one_degree_twin(tmp_path, monkeypatch) -> None:
     for metric_function_name in viewer_data.GRIDDED_METRIC_FUNCTION_NAMES:
         monkeypatch.setattr(oceanbench.metrics, metric_function_name, _gridded_metric)

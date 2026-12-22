@@ -26,6 +26,7 @@ from oceanbench.core.interpolate import interpolate_1_degree
 from oceanbench.core.dataset_source import (
     with_challenger_kind,
     with_challenger_own_reference,
+    with_constant_lead_days,
     with_glorys_sea_surface_height_datum,
 )
 from oceanbench.core.references import glo12 as glo12_references
@@ -189,8 +190,10 @@ def _langya_dataset_path(start_datetime: datetime) -> str:
 
 
 def glo12_persistence(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return _open_multizarr_forecasts_as_challenger_dataset(
-        _glo12_persistence_dataset_path, first_day_datetimes=first_day_datetimes
+    return with_constant_lead_days(
+        _open_multizarr_forecasts_as_challenger_dataset(
+            _glo12_persistence_dataset_path, first_day_datetimes=first_day_datetimes
+        )
     )
 
 
