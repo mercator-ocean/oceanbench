@@ -10,6 +10,7 @@ The requests of the toolbox are Python code. In threads of the evaluation they s
 import itertools
 import os
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 
 import copernicusmarine
@@ -21,6 +22,17 @@ STORES = 3
 
 _stores = {}
 _threads = ThreadPoolExecutor(THREADS)
+
+
+def end_with(parent: int) -> None:
+    """End this process when the evaluation is gone. Otherwise it waits for ever after a crash."""
+
+    def watch():
+        while os.getppid() == parent:
+            time.sleep(2)
+        os._exit(1)
+
+    threading.Thread(target=watch, daemon=True).start()
 
 
 def find_store(dataset_id: str, variables: list[str], first_day: str, last_day: str) -> tuple:

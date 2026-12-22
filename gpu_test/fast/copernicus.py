@@ -20,7 +20,12 @@ _processes = None
 def _pool() -> ProcessPoolExecutor:
     global _processes
     if _processes is None:
-        _processes = ProcessPoolExecutor(PROCESSES, mp_context=multiprocessing.get_context("spawn"))
+        _processes = ProcessPoolExecutor(
+            PROCESSES,
+            mp_context=multiprocessing.get_context("spawn"),
+            initializer=toolbox_process.end_with,
+            initargs=(os.getpid(),),
+        )
     return _processes
 
 

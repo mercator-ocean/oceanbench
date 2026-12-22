@@ -13,7 +13,7 @@ cd "$TESTS" || exit 1
 
 for model in glonet glo12; do
     output="$WORK/numpy-$model"
-    python fast/evaluate.py "$output" --threads "$CPUS" "$REPOSITORY/challenger_datasets/$model.py" || continue
+    python fast/evaluate.py "$output" --threads "$CPUS" --ahead 2 "$REPOSITORY/challenger_datasets/$model.py" || continue
     python fast/compare.py "$expected/$model-default-scores.json" "$output/$model.json"
     python upload.py "$RUN/$commit" "$output/$model.json"
 done

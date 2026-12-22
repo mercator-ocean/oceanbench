@@ -38,7 +38,7 @@ for members in 5 10; do
     echo "== $members times glonet, $(date -u +%H:%M:%S)"
     python fast/evaluate.py "$WORK/gpu-members-$members" --gpu --threads "$CPUS" --ahead 1 "${files[@]}"
 done
-run two-twelfth-1 1 "" glo12=profile-1/glo12-default-scores.json xihe=normal-1/xihe-1-start.json
+run two-twelfth-1 0 "" glo12=profile-1/glo12-default-scores.json xihe=normal-1/xihe-1-start.json
 export OCEANBENCH_START_DATES=2024-01-03,2024-04-03,2024-07-03,2024-10-02
 run glonet-4 4 "--cache $WORK/cache" glonet=normal-1/glonet-4-starts.json
 run glonet-4-again 4 "--cache $WORK/cache" glonet=normal-1/glonet-4-starts.json

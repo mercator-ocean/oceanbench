@@ -58,8 +58,9 @@ while [ ! -f "$tests/STOP" ]; do
         last="$commit"
         log "try $commit starts"
         # The Copernicus Marine toolbox may write the account name.
-        bash "$tests/$try" 2>&1 | sed -E "s/(sername|assword)[^,]*/\1 HIDDEN/g" >"$WORK/try-$commit.log"
+        bash "$tests/$try" >"$WORK/output.txt" 2>&1
         log "try $commit ends with status $?"
+        sed -E "s/(sername|assword)[^,]*/\1 HIDDEN/g" "$WORK/output.txt" >"$WORK/try-$commit.log"
         python "$tests/upload.py" "$RUN" "$WORK/try-$commit.log"
         idle_since=$(date +%s)
     fi
