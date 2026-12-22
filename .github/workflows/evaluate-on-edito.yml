@@ -1,0 +1,153 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+name: Evaluate on EDITO
+on:
+  workflow_dispatch:
+    inputs:
+      challenger:
+        description: 'Challenger file name in challenger_datasets/, several separated by commas, or all.'
+        required: true
+        default: glonet
+        type: string
+      scope:
+        description: 'Full year, or quick test on the first 4 start dates.'
+        required: true
+        default: full year
+        type: choice
+        options:
+          - full year
+          - quick test
+      region:
+        description: 'Region the challengers are scored on.'
+        required: false
+        default: global
+        type: choice
+        options:
+          - global
+          - ibi
+      action:
+        description: 'What to do, see edito/process/README.md.'
+        required: false
+        default: launch
+        type: choice
+        options:
+          - launch
+          - watch
+          - report
+          - resume
+          - cleanup
+      run:
+        description: 'Earlier launch to act on: empty for the latest one, or its run number, URL or output prefix.'
+        required: false
+        default: ''
+        type: string
+      main_scores:
+        description: "Also show main's scores for the models this branch does not score."
+        required: false
+        default: false
+        type: boolean
+permissions:
+  actions: read
+  contents: read
+env:
+  TEST_ENVIRONMENT_NAME: oceanbench_test_${{ github.ref_name }}_${{ github.sha }}
+jobs:
+  evaluate-on-edito:
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      RUN_ID: ${{ github.run_number }}-${{ github.run_attempt }}
+    outputs:
+      output_prefix: ${{ steps.prefix.outputs.output_prefix }}
+      claimed: ${{ steps.run.outputs.claimed }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Set up the test environment
+        uses: ./.github/actions/set-up-test-environment
+      - name: Output prefix
+        id: prefix
+        env:
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          GITHUB_TOKEN: ${{ github.token }}
+          ACTION: ${{ inputs.action }}
+          RUN: ${{ inputs.run }}
+          BRANCH: ${{ github.ref_name }}
+        run: make edito-output-prefix
+        shell: micromamba-shell {0}
+      - name: Run
+        id: run
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+          ACTION: ${{ inputs.action }}
+          CHALLENGER: ${{ inputs.challenger }}
+          SCOPE: ${{ inputs.scope }}
+          REGION: ${{ inputs.region }}
+          MAIN_SCORES: ${{ inputs.main_scores }}
+          OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
+          BRANCH: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
+        run: make evaluate-on-edito
+        shell: micromamba-shell {0}
+  watch:
+    needs: evaluate-on-edito
+    if: ${{ !cancelled() && needs.evaluate-on-edito.outputs.output_prefix != '' && (inputs.action == 'watch' || (inputs.action == 'resume' && needs.evaluate-on-edito.result == 'success') || (inputs.action == 'launch' && needs.evaluate-on-edito.outputs.claimed == 'true')) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Set up the test environment
+        uses: ./.github/actions/set-up-test-environment
+      - name: Watch
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix }}
+          PART: ${{ matrix.part }}
+        run: make watch-edito-evaluation
+        shell: micromamba-shell {0}
+  cleanup-on-cancel:
+    needs: [evaluate-on-edito, watch]
+    if: ${{ cancelled() && inputs.action == 'launch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      RUN_ID: ${{ github.run_number }}-${{ github.run_attempt }}
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Set up the test environment
+        uses: ./.github/actions/set-up-test-environment
+      - name: Delete the services of the run
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || format('dev/benchmark/edito-button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
+        run: make delete-cancelled-edito-evaluation
+        shell: micromamba-shell {0}
