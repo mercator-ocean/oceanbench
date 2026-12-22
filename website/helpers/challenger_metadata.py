@@ -5,8 +5,7 @@
 _GLO12 = {
     "label": "GLO12",
     "url": "https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024",
-    "organisation": "Mercator Ocean",
-    "organisation_url": "https://mercator-ocean.eu",
+    "organisations": [{"name": "Mercator Ocean", "url": "https://mercator-ocean.eu"}],
     "method": "Physics-based",
     "forecast_type": "Deterministic",
     "initial_conditions": "IFS HRES",
@@ -16,8 +15,7 @@ _GLO12 = {
 _GLONET = {
     "label": "GLONET",
     "url": "https://glonet.lab.dive.edito.eu",
-    "organisation": "Mercator Ocean",
-    "organisation_url": "https://mercator-ocean.eu",
+    "organisations": [{"name": "Mercator Ocean", "url": "https://mercator-ocean.eu"}],
     "method": "ML-based",
     "forecast_type": "Deterministic",
     "initial_conditions": "GLO12",
@@ -27,8 +25,7 @@ _GLONET = {
 _WENHAI = {
     "label": "WenHai",
     "url": "https://www.nature.com/articles/s41467-025-57389-2",
-    "organisation": "DOMES",
-    "organisation_url": "http://iaos.ouc.edu.cn/DeepOceanMultispheresandEarthSystem/list.htm",
+    "organisations": [{"name": "DOMES", "url": "http://iaos.ouc.edu.cn/DeepOceanMultispheresandEarthSystem/list.htm"}],
     "method": "ML-based",
     "forecast_type": "Deterministic",
     "initial_conditions": "GLO12/IFS",
@@ -38,8 +35,7 @@ _WENHAI = {
 _XIHE = {
     "label": "XiHe",
     "url": "https://arxiv.org/abs/2402.02995",
-    "organisation": "NUDT",
-    "organisation_url": "https://english.nudt.edu.cn/",
+    "organisations": [{"name": "NUDT", "url": "https://english.nudt.edu.cn/"}],
     "method": "ML-based",
     "forecast_type": "Deterministic",
     "initial_conditions": "GLO12/IFS",
@@ -49,8 +45,7 @@ _XIHE = {
 _LANGYA = {
     "label": "LangYa",
     "url": "https://arxiv.org/abs/2412.18097",
-    "organisation": "IOCAS",
-    "organisation_url": "http://english.qdio.cas.cn/",
+    "organisations": [{"name": "IOCAS", "url": "http://english.qdio.cas.cn/"}],
     "method": "ML-based",
     "forecast_type": "Deterministic",
     "initial_conditions": "GLO12/IFS",
@@ -60,8 +55,7 @@ _LANGYA = {
 _GLO12_PERSISTENCE = {
     "label": "GLO12 persistence",
     "url": "https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024",
-    "organisation": "Mercator Ocean",
-    "organisation_url": "https://mercator-ocean.eu",
+    "organisations": [{"name": "Mercator Ocean", "url": "https://mercator-ocean.eu"}],
     "method": "Baseline",
     "forecast_type": "Deterministic",
     "initial_conditions": "GLO12",
@@ -71,12 +65,27 @@ _GLO12_PERSISTENCE = {
 _HCLIMREP = {
     "label": "HClimRep",
     "url": "https://arxiv.org/abs/2609.28601",
-    "organisation": "AWI",
-    "organisation_url": "https://www.awi.de/en/science/climate-sciences/climate-dynamics/team.html",
+    "organisations": [
+        {"name": "AWI", "url": "https://www.awi.de/en/science/climate-sciences/climate-dynamics/team.html"}
+    ],
     "forecasts_run_by": "Authors",
     "method": "ML-based",
     "forecast_type": "Deterministic",
     "initial_conditions": "GLO12/ERA5",
+    "resolution": "1/4°",
+}
+
+_NJORD = {
+    "label": "Njord",
+    "url": "https://arxiv.org/abs/2605.15470",
+    "organisations": [
+        {"name": "University of Helsinki", "url": "https://www.helsinki.fi/en"},
+        {"name": "Linköping University", "url": "https://liu.se/en"},
+    ],
+    "forecasts_run_by": "Authors",
+    "method": "ML-based",
+    "forecast_type": "Ensemble mean (20 members)",
+    "initial_conditions": "GLO12/IFS ENS mean",
     "resolution": "1/4°",
 }
 
@@ -95,6 +104,8 @@ CHALLENGERS = {
     "glo12_persistence_1_degree": {**_GLO12_PERSISTENCE, "resolution": "1°"},
     "hclimrep": _HCLIMREP,
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
+    "njord": _NJORD,
+    "njord_1_degree": {**_NJORD, "resolution": "1°"},
 }
 
 

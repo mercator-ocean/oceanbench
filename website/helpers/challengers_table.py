@@ -12,11 +12,15 @@ HEADER = (
 UNKNOWN_CHALLENGER_ROW = "| {challenger_name} |  |  |  |  |  |  |"
 
 
+def _organisation_link(organisation: dict) -> str:
+    return f"[{organisation['name']}]({organisation['url']})"
+
+
 def _known_challenger_row(challenger_name: str, challenger_metadata: dict) -> str:
     system = f"[{challenger_metadata['label']}]({challenger_metadata['url']})"
-    organisation = f"[{challenger_metadata['organisation']}]({challenger_metadata['organisation_url']})"
+    organisations = ", ".join(map(_organisation_link, challenger_metadata["organisations"]))
     return (
-        f"| {system} | {organisation} | {challenger_metadata['method']} | "
+        f"| {system} | {organisations} | {challenger_metadata['method']} | "
         f"{challenger_metadata['forecast_type']} | {challenger_metadata['initial_conditions']} | "
         f"{challenger_metadata['resolution']} | {challenger_forecasts_run_by(challenger_name)} |"
     )
