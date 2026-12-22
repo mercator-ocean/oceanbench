@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+name: Score ensembles on EDITO
+on:
+  # A push only shows the free room and the state of the jobs. It never launches one.
+  push:
+    branches:
+      - julien-test-ensembles
+  workflow_dispatch:
+    inputs:
+      parts:
+        description: 'Parts to launch: one-start, or some of quarter-1 to quarter-4 separated by spaces. Empty shows the state of the jobs.'
+        required: false
+        default: ''
+        type: string
+permissions:
+  contents: read
+jobs:
+  score-ensembles:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Install pandas
+        run: python3 -m pip install --quiet pandas
+      - name: Launch or show the state
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+          PARTS: ${{ inputs.parts }}
+          BRANCH: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          if [ -n "$PARTS" ]; then
+            read -r -a parts <<<"$PARTS"
+            python3 edito/process/launch_ensembles.py launch "${parts[@]}" --run-number "$RUN_NUMBER"
+          else
+            python3 edito/process/launch_ensembles.py state
+          fi
