@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** Class IV temperature changes for every challenger, mostly at 300-600 m. All other scores are comparable with 0.7.0: a full-year global evaluation of the 14 published challengers gives the published scores to within 0.0001 (largest absolute gap 6.1e-5, on mixed layer depth).
+**Scores:** mixed layer depth and Class IV temperature (mostly at 300-600 m) change for every challenger. All other scores are comparable with 0.7.0.
 
 ### Changed
 
@@ -40,6 +40,7 @@ and the affected reports are re-published (never silently overwritten).
 
 - Class IV now compares challengers with observed potential temperature. The observations held in situ temperature, which is warmer at depth (about 0.05 °C at 300-600 m). Class IV reads the new `observations2024-v3` store, where only the temperature column changes ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
 - Scoring several challengers in one Python session no longer compares one with the GLORYS or GLO12 reference of another. `oceanbench evaluate` was not affected ([#406](https://github.com/mercator-ocean/oceanbench/pull/406)).
+- The mixed layer depth is computed from the TEOS-10 potential density σ₀. The previous formula expected in situ temperature but received potential temperature ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)).
 
 ## 0.7.0 - 2026-11-18
 
