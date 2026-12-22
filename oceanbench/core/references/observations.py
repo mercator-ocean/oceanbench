@@ -30,9 +30,9 @@ from oceanbench.core.remote_http import (
 OBSERVATIONS_FIRST_AVAILABLE_DATE = numpy.datetime64("2024-01-01")
 LOCAL_STAGE_OBSERVATIONS_KEY = "observations"
 _OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY = 1
-OBSERVATIONS_STAGE_VERSION = "v6"
+OBSERVATIONS_STAGE_VERSION = "v7"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
-EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v3.0.0"
+EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v4.0.0"
 
 
 class ObservationDataUnavailableError(ValueError):
@@ -102,7 +102,7 @@ def load_mean_dynamic_topography(resolution: str) -> Dataset:
 
 def observation_path(day_datetime: numpy.datetime64) -> str:
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
-    return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v3/{day_string}.zarr"
+    return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v4/{day_string}.zarr"
 
 
 def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dataset:

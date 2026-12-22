@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** mixed layer depth and Class IV temperature (mostly at 300-600 m) change for every challenger. All other scores are comparable with 0.7.0.
+**Scores:** mixed layer depth and Class IV temperature (mostly in the top 100 m and at 300-600 m) change for every challenger, and Class IV salinity mostly in the top 100 m. All other scores are comparable with 0.7.0.
 
 ### Challengers
 
@@ -45,9 +45,10 @@ and the affected reports are re-published (never silently overwritten).
 
 ### Fixed
 
-- Class IV now compares challengers with observed potential temperature. The observations held in situ temperature, which is warmer at depth (about 0.05 °C at 300-600 m). Class IV reads the new `observations2024-v3` store, where only the temperature column changes ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
+- Class IV now compares challengers with observed potential temperature. The observations held in situ temperature, which is warmer at depth (about 0.05 °C at 300-600 m) ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
 - Scoring several challengers in one Python session no longer compares one with the GLORYS or GLO12 reference of another. `oceanbench evaluate` was not affected ([#406](https://github.com/mercator-ocean/oceanbench/pull/406)).
 - The mixed layer depth is computed from the TEOS-10 potential density σ₀. The previous formula expected in situ temperature but received potential temperature ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)).
+- Class IV no longer scores repeated profiles of one Argo dive, eight faulty instruments, drifter temperatures far from the World Ocean Atlas 2023 and warm drifter temperatures under sea ice. It reads the new `observations2024-v4` store ([#405](https://github.com/mercator-ocean/oceanbench/pull/405)).
 
 ## 0.7.0 - 2026-11-18
 

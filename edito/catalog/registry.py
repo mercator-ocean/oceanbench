@@ -189,7 +189,7 @@ CATALOG_ENTRIES = (
         title="Observations",
         description="In situ and satellite observations used as reference, one store per day.",
         library_functions=(),
-        source=BucketStores("public/observations2024-v3/20240103.zarr", "public/observations2024-v3/{day}.zarr"),
+        source=BucketStores("public/observations2024-v4/20240103.zarr", "public/observations2024-v4/{day}.zarr"),
         temporal_extent=TemporalExtent(REFERENCE_FIRST_DAY, REFERENCE_LAST_DAY),
     ),
     CatalogEntry(

@@ -3113,9 +3113,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.729504,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.687909,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3125,9 +3125,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.823212,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.795662,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3137,9 +3137,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.817647,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.780103,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3149,9 +3149,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.793174,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.729763,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3161,9 +3161,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.792914,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.733367,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3173,9 +3173,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.819713,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.781143,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3185,9 +3185,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.884876,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.855323,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3197,9 +3197,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.910193,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.89312,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3209,9 +3209,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.962985,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.955742,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3221,9 +3221,9 @@
       "depth": "surface",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.887023,
-      "observations": 5979,
-      "missing": 119
+      "value": 0.882518,
+      "observations": 5113,
+      "missing": 105
     },
     {
       "metric": "rmsd_of_variables",
@@ -3233,9 +3233,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.624031,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.645775,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3245,9 +3245,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.619379,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.577732,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3257,9 +3257,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.682449,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.664139,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3269,9 +3269,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.63058,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.653262,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3281,9 +3281,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.637576,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.659538,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3293,9 +3293,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.752581,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.846447,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3305,9 +3305,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.82169,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.874076,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3317,9 +3317,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.825635,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.847418,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3329,9 +3329,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.813159,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.764643,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3341,9 +3341,9 @@
       "depth": "0-5m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.888187,
-      "observations": 7664,
-      "missing": 359
+      "value": 0.806522,
+      "observations": 2133,
+      "missing": 128
     },
     {
       "metric": "rmsd_of_variables",
@@ -3353,9 +3353,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.911674,
-      "observations": 112836,
-      "missing": 5648
+      "value": 1.021222,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3365,9 +3365,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 1.084175,
-      "observations": 112836,
-      "missing": 5648
+      "value": 0.96619,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3377,9 +3377,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 1.00957,
-      "observations": 112836,
-      "missing": 5648
+      "value": 0.961052,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3389,9 +3389,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 1.00825,
-      "observations": 112836,
-      "missing": 5648
+      "value": 1.019999,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3401,9 +3401,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 1.113782,
-      "observations": 112836,
-      "missing": 5648
+      "value": 1.093829,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3413,9 +3413,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 1.006352,
-      "observations": 112836,
-      "missing": 5648
+      "value": 1.06662,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3425,9 +3425,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 1.04099,
-      "observations": 112836,
-      "missing": 5648
+      "value": 1.137028,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3437,9 +3437,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 1.243992,
-      "observations": 112836,
-      "missing": 5648
+      "value": 1.204908,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3449,9 +3449,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 1.088094,
-      "observations": 112836,
-      "missing": 5648
+      "value": 1.041546,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3461,9 +3461,9 @@
       "depth": "5-100m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 1.267295,
-      "observations": 112836,
-      "missing": 5648
+      "value": 1.192595,
+      "observations": 41729,
+      "missing": 2873
     },
     {
       "metric": "rmsd_of_variables",
@@ -3473,9 +3473,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.931086,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.8996,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3485,9 +3485,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.950168,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.915141,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3497,9 +3497,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.86471,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.836523,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3509,9 +3509,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.893215,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.894622,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3521,9 +3521,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.846312,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.856015,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3533,9 +3533,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.943664,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.954347,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3545,9 +3545,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.994066,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.96316,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3557,9 +3557,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.964808,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.939671,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3569,9 +3569,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.920707,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.87783,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3581,9 +3581,9 @@
       "depth": "100-300m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.976656,
-      "observations": 101095,
-      "missing": 6097
+      "value": 0.965215,
+      "observations": 76814,
+      "missing": 6017
     },
     {
       "metric": "rmsd_of_variables",
@@ -3593,9 +3593,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 1,
-      "value": 0.533869,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.534903,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3605,9 +3605,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 2,
-      "value": 0.554631,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.555954,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3617,9 +3617,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 3,
-      "value": 0.521735,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.525705,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3629,9 +3629,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 4,
-      "value": 0.510484,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.509793,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3641,9 +3641,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 5,
-      "value": 0.503833,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.508391,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3653,9 +3653,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 6,
-      "value": 0.579519,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.585684,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3665,9 +3665,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 7,
-      "value": 0.605968,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.607325,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3677,9 +3677,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 8,
-      "value": 0.555061,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.550034,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3689,9 +3689,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 9,
-      "value": 0.514676,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.503021,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3701,9 +3701,9 @@
       "depth": "300-600m",
       "unit": "\u00b0C",
       "lead_day": 10,
-      "value": 0.595326,
-      "observations": 102359,
-      "missing": 8300
+      "value": 0.59443,
+      "observations": 99361,
+      "missing": 8262
     },
     {
       "metric": "rmsd_of_variables",
@@ -3713,9 +3713,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.220729,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.234111,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3725,9 +3725,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.196434,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.227632,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3737,9 +3737,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.218186,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.227168,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3749,9 +3749,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.278172,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.220551,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3761,9 +3761,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.227391,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.27793,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3773,9 +3773,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.224342,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.244098,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3785,9 +3785,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.216814,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.244687,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3797,9 +3797,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.238123,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.266876,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3809,9 +3809,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.234884,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.244877,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3821,9 +3821,9 @@
       "depth": "0-5m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.258069,
-      "observations": 6693,
-      "missing": 180
+      "value": 0.263397,
+      "observations": 1768,
+      "missing": 82
     },
     {
       "metric": "rmsd_of_variables",
@@ -3833,9 +3833,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.190704,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.202751,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3845,9 +3845,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.17797,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.189137,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3857,9 +3857,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.195243,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.192347,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3869,9 +3869,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.175247,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.179056,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3881,9 +3881,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.201145,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.213302,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3893,9 +3893,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.212075,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.219564,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3905,9 +3905,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.219622,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.218843,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3917,9 +3917,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.201086,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.216119,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3929,9 +3929,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.196724,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.196501,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3941,9 +3941,9 @@
       "depth": "5-100m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.212497,
-      "observations": 91317,
-      "missing": 4105
+      "value": 0.206863,
+      "observations": 35364,
+      "missing": 2426
     },
     {
       "metric": "rmsd_of_variables",
@@ -3953,9 +3953,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.125839,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.126881,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -3965,9 +3965,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.132683,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.134037,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -3977,9 +3977,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.118843,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.119917,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -3989,9 +3989,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.123539,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.125876,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -4001,9 +4001,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.11649,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.117898,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -4013,9 +4013,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.148653,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.156267,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -4025,9 +4025,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.143685,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.146176,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -4037,9 +4037,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.120711,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.1237,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -4049,9 +4049,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.12632,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.125932,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -4061,9 +4061,9 @@
       "depth": "100-300m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.142505,
-      "observations": 80976,
-      "missing": 5597
+      "value": 0.141943,
+      "observations": 65360,
+      "missing": 5517
     },
     {
       "metric": "rmsd_of_variables",
@@ -4073,9 +4073,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 1,
-      "value": 0.073264,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.071235,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
@@ -4085,9 +4085,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 2,
-      "value": 0.081169,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.081182,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
@@ -4097,9 +4097,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 3,
-      "value": 0.07481,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.075151,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
@@ -4109,9 +4109,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 4,
-      "value": 0.071818,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.070595,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
@@ -4121,9 +4121,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 5,
-      "value": 0.080771,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.081004,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
@@ -4133,9 +4133,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 6,
-      "value": 0.082681,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.083796,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
@@ -4145,9 +4145,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 7,
-      "value": 0.087365,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.087456,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
@@ -4157,9 +4157,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 8,
-      "value": 0.087851,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.078092,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
@@ -4169,9 +4169,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 9,
-      "value": 0.076447,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.075209,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
@@ -4181,9 +4181,9 @@
       "depth": "300-600m",
       "unit": "PSU",
       "lead_day": 10,
-      "value": 0.083926,
-      "observations": 86809,
-      "missing": 7217
+      "value": 0.084117,
+      "observations": 83818,
+      "missing": 7179
     },
     {
       "metric": "rmsd_of_variables",
