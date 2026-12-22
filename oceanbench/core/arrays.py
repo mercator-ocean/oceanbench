@@ -12,6 +12,28 @@ import xarray
 ArrayLike = numpy.ndarray | xarray.DataArray | xarray.Dataset
 
 
+def check_gpu() -> None:
+    try:
+        import cupy
+        import nvidia.nvcomp  # noqa: F401
+        import obstore  # noqa: F401
+    except ImportError as error:
+        raise RuntimeError(
+            f'The GPU evaluation needs more packages ({error}). Install them with: pip install "oceanbench[gpu]"'
+        ) from error
+    if not cupy.is_available():
+        raise RuntimeError("No NVIDIA GPU with CUDA 12 was found. The evaluation without the GPU option needs none.")
+
+
+def gpu_memory() -> int:
+    """Bytes that this process can still use on the GPU."""
+    import cupy
+
+    pool = cupy.get_default_memory_pool()
+    free_bytes = cupy.cuda.Device().mem_info[0] + pool.free_bytes()
+    return min(free_bytes, pool.get_limit() or free_bytes)
+
+
 def is_on_gpu(data: ArrayLike) -> bool:
     if isinstance(data, xarray.Dataset):
         return any(map(is_on_gpu, data.data_vars.values()))

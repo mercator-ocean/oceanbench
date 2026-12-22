@@ -45,6 +45,7 @@ website:
         - documentation/data-catalog/index.qmd
         - documentation/one-degree-track/index.qmd
         - documentation/run-offline/index.qmd
+        - documentation/run-on-a-gpu/index.qmd
         - documentation/scores-api/index.qmd
         - section: API reference
           href: documentation/api/index.qmd

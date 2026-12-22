@@ -23,7 +23,11 @@ _SALINITY_OFFSET = 5.971840214030754e-1
 _TEMPERATURE_SCALE = 0.025
 _HEAT_CAPACITY = 3991.86795711963
 _REFERENCE_DENSITY = 1000.0
-_REFERENCE_SALINITY_RATIO = 35.16504 / 35.0
+_REFERENCE_SALINITY = 35.16504
+_REFERENCE_SALINITY_RATIO = _REFERENCE_SALINITY / 35.0
+_PRACTICAL_ANOMALY_RATIO = 0.35
+_ATLAS_CELL_DEGREES = 4
+_CENTRAL_AMERICA = 260, 292
 
 # One row for each power of the square root of the scaled salinity, one column for each power of the temperature.
 _POTENTIAL_ENTHALPY = (
@@ -98,7 +102,9 @@ def _polynomial_of_two_variables(coefficients, row_variable, column_variable):
 
 def _density_formula(array_module, *fields):
     practical_salinity, salinity_anomaly, salinity_offset, temperature = (field.astype("f8") for field in fields)
-    absolute_salinity = practical_salinity * _REFERENCE_SALINITY_RATIO * (1 + salinity_anomaly) + salinity_offset
+    baltic_anomaly = -salinity_offset / _REFERENCE_SALINITY
+    anomaly = array_module.where(salinity_offset > 0, baltic_anomaly, salinity_anomaly)
+    absolute_salinity = practical_salinity * _REFERENCE_SALINITY_RATIO * (1 + anomaly) + salinity_offset
     scaled_salinity = _SALINITY_SCALE * array_module.maximum(absolute_salinity, 0.0)
     scaled_enthalpy = _polynomial_of_two_variables(
         _POTENTIAL_ENTHALPY, array_module.sqrt(scaled_salinity), temperature * _TEMPERATURE_SCALE
@@ -124,20 +130,32 @@ def _salinity_offset(latitudes: numpy.ndarray, longitudes: numpy.ndarray) -> num
 
 
 def _salinity_anomaly(depth: float, latitudes: numpy.ndarray, longitudes: numpy.ndarray) -> numpy.ndarray:
-    """Relative difference between the absolute salinity and the reference salinity, the same for all salinities."""
-    pressure = gsw.p_from_z(-depth, latitudes)[:, None]
-    absolute_salinity = gsw.SA_from_SP(35.0, pressure, longitudes, latitudes[:, None])
-    difference = absolute_salinity - _salinity_offset(latitudes, longitudes)
-    return difference / (35.0 * _REFERENCE_SALINITY_RATIO) - 1
+    """Relative difference between the absolute and the reference salinity, the Baltic Sea aside."""
+    ratio = gsw.Fdelta(gsw.p_from_z(-depth, latitudes)[:, None], longitudes, latitudes[:, None])
+    return ratio / (1 + _PRACTICAL_ANOMALY_RATIO + _PRACTICAL_ANOMALY_RATIO * ratio)
 
 
-@lru_cache(maxsize=16)
+def _longitudes_to_sample(longitudes: numpy.ndarray) -> numpy.ndarray:
+    """gsw interpolates its atlas linearly in each cell of 4 degrees, except on both sides of Central America."""
+    cells = numpy.floor(longitudes % 360 / _ATLAS_CELL_DEGREES)
+    is_new_cell = cells[1:] != cells[:-1]
+    is_american = (longitudes % 360 >= _CENTRAL_AMERICA[0]) & (longitudes % 360 <= _CENTRAL_AMERICA[1])
+    is_first_or_last = numpy.append(True, is_new_cell) | numpy.append(is_new_cell, True)
+    return numpy.flatnonzero(is_first_or_last | is_american)
+
+
+@lru_cache(maxsize=256)
 def _salinity_fields(depths: tuple, latitudes: bytes, longitudes: bytes, is_on_gpu: bool) -> tuple:
-    """The salinity anomalies of all the depths and the salinity offset of one grid."""
-    grid = numpy.frombuffer(latitudes), numpy.frombuffer(longitudes)
+    """The salinity anomalies at some longitudes, how to interpolate them, and the salinity offset of one grid."""
+    grid_latitudes, grid_longitudes = numpy.frombuffer(latitudes), numpy.frombuffer(longitudes)
+    sampled = _longitudes_to_sample(grid_longitudes)
     with ThreadPoolExecutor() as threads:
-        anomalies = list(threads.map(lambda depth: _salinity_anomaly(depth, *grid).astype("f4"), depths))
-    fields = numpy.stack(anomalies), _salinity_offset(*grid).astype("f4")
+        anomaly = partial(_salinity_anomaly, latitudes=grid_latitudes, longitudes=grid_longitudes[sampled])
+        anomalies = numpy.stack(list(threads.map(anomaly, depths))).astype("f4")
+    right = numpy.searchsorted(sampled, numpy.arange(grid_longitudes.size)).clip(1)
+    first, last = grid_longitudes[sampled[right - 1]], grid_longitudes[sampled[right]]
+    offset = _salinity_offset(grid_latitudes, grid_longitudes).astype("f4")
+    fields = anomalies, right, (grid_longitudes - first) / (last - first), offset
     return tuple(map(on_gpu, fields)) if is_on_gpu else fields
 
 
@@ -146,9 +164,10 @@ def potential_density(practical_salinity: xarray.DataArray, temperature: xarray.
     grid_dimensions = [Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
     depths, latitudes, longitudes = (practical_salinity[name].values.astype("f8") for name in grid_dimensions)
     is_salinity_on_gpu = is_on_gpu(practical_salinity)
-    salinity_anomalies, salinity_offset = _salinity_fields(
+    sampled_anomalies, right, weight, salinity_offset = _salinity_fields(
         tuple(depths.tolist()), latitudes.tobytes(), longitudes.tobytes(), is_salinity_on_gpu
     )
+    salinity_anomalies = sampled_anomalies[..., right - 1] * (1 - weight) + sampled_anomalies[..., right] * weight
     return xarray.apply_ufunc(
         _density_formula_on_gpu() if is_salinity_on_gpu else partial(_density_formula, numpy),
         practical_salinity,

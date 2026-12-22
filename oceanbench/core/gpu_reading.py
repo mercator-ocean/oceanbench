@@ -10,10 +10,13 @@ decompressed by the functions of this file instead, and the lazy datasets of the
 
 import asyncio
 import multiprocessing
+import sys
 from collections.abc import Callable, Iterator
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor, wait
 from contextlib import contextmanager
 from functools import lru_cache, partial, reduce
+from threading import Lock
+from types import ModuleType
 from unittest.mock import patch
 
 import numpy
@@ -31,6 +34,7 @@ _TOOLBOX_PROCESSES = 4
 _TOOLBOX_THREADS = 24
 # One store of the toolbox keeps ten connections at most.
 _TOOLBOX_STORES = 3
+_ONE_START_OF_THE_PROCESSES = Lock()
 _CONNECTIONS = {"timeout": "120s", "pool_max_idle_per_host": "256"}
 
 
@@ -62,12 +66,21 @@ def _read_with_toolbox(options: tuple, keys: list[str]) -> list[bytes | None]:
 
 @lru_cache(maxsize=1)
 def _toolbox_processes() -> ProcessPoolExecutor:
-    """The toolbox reads in Python code. In threads of this process it would slow everything else down."""
-    return ProcessPoolExecutor(_TOOLBOX_PROCESSES, mp_context=multiprocessing.get_context("spawn"))
+    """
+    The toolbox reads in Python code. In threads of this process it would slow everything else down.
+
+    New processes run the main script again, which would start a second evaluation. An empty script takes its place.
+    """
+    processes = ProcessPoolExecutor(_TOOLBOX_PROCESSES, mp_context=multiprocessing.get_context("spawn"))
+    with patch.dict(sys.modules, {"__main__": ModuleType("__main__")}):
+        wait([processes.submit(int) for _ in range(_TOOLBOX_PROCESSES)])
+    return processes
 
 
 def _read_from_copernicus(store: _CopernicusStore, keys: list[str]) -> list[bytes | None]:
-    return _toolbox_processes().submit(_read_with_toolbox, store.options, keys).result()
+    with _ONE_START_OF_THE_PROCESSES:
+        processes = _toolbox_processes()
+    return processes.submit(_read_with_toolbox, store.options, keys).result()
 
 
 @lru_cache(maxsize=512)

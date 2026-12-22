@@ -17,6 +17,8 @@ from typing import NamedTuple
 
 import numpy
 
+from oceanbench.core.arrays import gpu_memory
+
 _HEADER_BYTES = 16
 _SHUFFLED = 0x1
 _STORED = 0x2
@@ -24,7 +26,8 @@ _BIT_SHUFFLED = 0x4
 _NOT_SPLIT = 0x10
 _LZ4_FORMAT = 1
 _PINNED_STEP = 64 * 2**20
-_BYTES_DECODED_TOGETHER = 2 * 2**30
+_LARGEST_BATCH = 2 * 2**30
+_BATCH_SHARE_OF_MEMORY = 1 / 24
 _KERNEL_THREADS = 256
 
 _COPY_KERNEL = """
@@ -230,10 +233,15 @@ _WAITING_REQUESTS: deque[_Request] = deque()
 _ONE_DECODING_AT_A_TIME = Lock()
 
 
+@lru_cache(maxsize=1)
+def _bytes_decoded_together() -> int:
+    return min(_LARGEST_BATCH, int(gpu_memory() * _BATCH_SHARE_OF_MEMORY))
+
+
 def _next_requests_of_one_size() -> list[_Request]:
     requests = [_WAITING_REQUESTS.popleft()]
     chunk_bytes = requests[0].chunk_bytes
-    chunks_left = _BYTES_DECODED_TOGETHER // chunk_bytes - len(requests[0].chunks)
+    chunks_left = _bytes_decoded_together() // chunk_bytes - len(requests[0].chunks)
     while _WAITING_REQUESTS and _WAITING_REQUESTS[0].chunk_bytes == chunk_bytes and chunks_left > 0:
         requests.append(_WAITING_REQUESTS.popleft())
         chunks_left -= len(requests[-1].chunks)

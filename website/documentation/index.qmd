@@ -21,6 +21,7 @@ This documentation describes how to prepare and evaluate a challenger with the P
 - [Data catalog](data-catalog/index.qmd)
 - [1 degree track](one-degree-track/index.qmd)
 - [Run OceanBench offline](run-offline/index.qmd)
+- [Run OceanBench on a GPU](run-on-a-gpu/index.qmd)
 
 ## API reference
 

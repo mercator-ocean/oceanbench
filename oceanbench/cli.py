@@ -10,6 +10,7 @@ from concurrent.futures import ProcessPoolExecutor, as_completed
 from dataclasses import dataclass
 from urllib.request import Request, urlopen
 
+from oceanbench.core.arrays import check_gpu
 from oceanbench.core.local_stage import cleanup_local_stage_directory
 from oceanbench.core.regions import RegionLike, get_pre_defined_region_names, load_region_file
 from oceanbench.core.runtime_configuration import (
@@ -140,6 +141,7 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
             args.remote_retries if args.remote_retries is not None else environment_configuration.remote_retries
         ),
         class4_fast_interpolation=environment_configuration.class4_fast_interpolation,
+        gpu=args.gpu or environment_configuration.gpu,
     )
 
 
@@ -160,7 +162,9 @@ def _run_evaluate(args: argparse.Namespace) -> int:
     try:
         runtime_configuration = _runtime_configuration_from_args(args)
         region = _resolve_region_argument(args)
-    except ValueError as error:
+        if runtime_configuration.gpu:
+            check_gpu()
+    except (ValueError, RuntimeError) as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
@@ -168,7 +172,7 @@ def _run_evaluate(args: argparse.Namespace) -> int:
         challengers,
         args.output_bucket,
         args.output_prefix,
-        args.max_workers,
+        1 if runtime_configuration.gpu else args.max_workers,
         runtime_configuration,
         region,
     )
@@ -238,6 +242,11 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         help="Maximum number of worker processes to use for evaluation",
     )
     evaluate_parser.add_argument(
+        "--gpu",
+        action="store_true",
+        help="Read and compute the scores on an NVIDIA GPU, one challenger at a time",
+    )
+    evaluate_parser.add_argument(
         "--stage",
         action="append",
         choices=["challenger", "references", "observations", "all"],
@@ -265,7 +274,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
     )
     _add_stage_arguments(stage_parser)
     _add_region_arguments(stage_parser)
-    stage_parser.set_defaults(stage=[STAGE_ALL_KEY])
+    stage_parser.set_defaults(stage=[STAGE_ALL_KEY], gpu=False)
     return parser, evaluate_parser
 
 

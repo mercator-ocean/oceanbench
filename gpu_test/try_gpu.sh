@@ -28,14 +28,16 @@ run() { # run NAME CASE OPTIONS...
 
 nvidia-smi --query-gpu=name,memory.used,utilization.gpu --format=csv
 cd "$REPOSITORY" && python -m pytest -q -p no:cacheprovider tests/test_gpu_decoding.py tests/test_gpu_evaluation.py \
-    tests/test_seawater_density.py --tb=short --show-capture=no 2>&1 | tail -60
+    tests/test_gpu_reading.py tests/test_seawater_density.py --tb=short --show-capture=no 2>&1 | tail -60
 
-python "$TESTS/decode_cost.py" 2>&1 | tail -40
 run glonet-global-1 glonet-global-1
 run glo12-global-1 glo12-global-1
-run glo12-global-1-wide glo12-global-1 _TOOLBOX_PROCESSES=8 _DASK_THREADS=64
-run glo12-global-4 glo12-global-4
+run glo12-global-1-wide glo12-global-1 _TOOLBOX_PROCESSES=8
+run glo12-global-1-card-24 glo12-global-1 card=24
+run glo12-global-1-card-12 glo12-global-1 card=12
+run glo12-global-1-fine-grid glo12-global-1 fine-grid
 run glonet-global-4 glonet-global-4
+run glo12-global-4 glo12-global-4
 pip install --quiet py-spy
 PROFILER="py-spy record --gil --rate 200 --format raw --output lock.txt --"
 run glo12-global-1-profile glo12-global-1

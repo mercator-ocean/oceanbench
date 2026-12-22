@@ -21,6 +21,7 @@ class RuntimeConfiguration:
     stage_max_workers: int = DEFAULT_STAGE_MAX_WORKERS
     remote_retries: int = DEFAULT_REMOTE_HTTP_RETRIES
     class4_fast_interpolation: bool = False
+    gpu: bool = False
 
     def __post_init__(self):
         if self.stage_directory == "":
@@ -96,10 +97,6 @@ def mixed_layer_depth_store_url() -> str:
     return _environment_text(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_STORE).rstrip("/")
 
 
-def gpu_enabled() -> bool:
-    return _environment_boolean(OceanbenchEnvironmentVariable.OCEANBENCH_GPU, False)
-
-
 def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
     staged_components = tuple(
         component.strip()
@@ -121,6 +118,7 @@ def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
         class4_fast_interpolation=_environment_boolean(
             OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION, False
         ),
+        gpu=_environment_boolean(OceanbenchEnvironmentVariable.OCEANBENCH_GPU, False),
     )
 
 

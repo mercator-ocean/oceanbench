@@ -2,11 +2,11 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""python measured_evaluation.py CHALLENGER.py [plain-reading] [plain-order] [fine-grid] [NAME=NUMBER]...
+"""python measured_evaluation.py CHALLENGER.py [plain-reading] [fine-grid] [card=GB] [NAME=NUMBER]...
 
 The evaluation on the GPU, with a split of its time that adds up. plain-reading leaves the reading to xarray and Zarr.
-plain-order computes one metric after the other, as the evaluation without a GPU does. fine-grid is a 1/36 degree test.
-NAME=NUMBER changes a constant of the reading or of the evaluation, such as _TOOLBOX_PROCESSES=8.
+fine-grid is a 1/36 degree test. card=12 limits the memory to the one of a 12 GB card.
+NAME=NUMBER changes a constant of the reading, the decoding or the evaluation, such as _TOOLBOX_PROCESSES=8.
 """
 
 import resource
@@ -104,6 +104,7 @@ def counters():
         float(card[0]),
         cupy.get_default_memory_pool().used_bytes() / 1e9,
         memory,
+        (cupy.cuda.Device().mem_info[1] - cupy.cuda.Device().mem_info[0]) / 1e9,
     )
 
 
@@ -126,29 +127,29 @@ def print_samples(rows=16):
         )
 
 
-def metrics_one_after_the_other(challenger_dataset, region):
-    return evaluate.evaluate_metrics(gpu_evaluation.on_gpu(challenger_dataset), region, {}).tables
+def change_constant(name, number):
+    module = next(module for module in (gpu_reading, gpu_decoding, gpu_evaluation) if hasattr(module, name))
+    setattr(module, name, float(number) if "." in number else int(number))
 
 
 def main():
     challenger, *options = sys.argv[1:]
     if "plain-reading" in options:
         gpu_reading._is_field_decodable_on_gpu = lambda _array: False
-    if "plain-order" in options:
-        gpu_evaluation.metric_tables_on_gpu = metrics_one_after_the_other
     if "fine-grid" in options:
         use_fine_grid()
     for name, number in [option.split("=") for option in options if "=" in option]:
-        module = gpu_reading if hasattr(gpu_reading, name) else gpu_evaluation
-        assert hasattr(module, name)
-        setattr(module, name, int(number))
+        if name == "card":
+            cupy.get_default_memory_pool().set_limit(size=int(number) * 10**9)
+        else:
+            change_constant(name, number)
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)
     gpu_reading.decode_chunks = timed("queue", gpu_reading.decode_chunks)
     gpu_decoding._decoded_chunks = measured_decode(gpu_decoding._decoded_chunks)
     gpu_decoding._joined_in_pinned_memory = timed("pack", gpu_decoding._joined_in_pinned_memory)
     for name, kind in (
-        ("_scores_of_lead_day", "lead day"),
-        ("_in_latitude_bands", "score mixed"),
+        ("_scores_of_task", "quantity"),
+        ("compute_mixed_layer_depth", "score mixed"),
         ("_scores", "score"),
     ):
         setattr(gpu_evaluation, name, timed(kind, getattr(gpu_evaluation, name)))
@@ -157,7 +158,7 @@ def main():
     threading.Thread(target=sample, args=(stop,), daemon=True).start()
     first = counters()
     dask.local.execute_task = timed("task", dask.local.execute_task)
-    evaluate.evaluate_challenger(challenger)
+    evaluate.evaluate_challenger(challenger, gpu=True)
     last = counters()
     stop.set()
     began, ended = first[0], last[0]
@@ -167,7 +168,8 @@ def main():
     )
     print(f"peak host {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 / 1e9:.1f} GB,", end=" ")
     print(f"card {max(row[4] for row in SAMPLES):.1f} GB in use at most,", end=" ")
-    print(f"pool {cupy.get_default_memory_pool().total_bytes() / 1e9:.1f} GB")
+    print(f"pool {cupy.get_default_memory_pool().total_bytes() / 1e9:.1f} GB,", end=" ")
+    print(f"everything on the card {max(row[6] for row in SAMPLES):.1f} GB")
     for kind in sorted({interval[0] for interval in INTERVALS}):
         lengths = [end - begin for name, begin, end in INTERVALS if name == kind]
         bounds = [bound for name, *times in INTERVALS if name == kind for bound in times]

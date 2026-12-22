@@ -1,0 +1,37 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+---
+title: "Run OceanBench on a GPU"
+---
+
+An NVIDIA GPU makes the evaluation several times faster, mostly for 1/12 degree forecasts. The scores are the same up to rounding.
+
+## Install
+
+The driver of the card must support CUDA 12.
+
+```bash
+pip install "oceanbench[gpu]"
+```
+
+## Use
+
+On the command line:
+
+```bash
+oceanbench evaluate challenger.py --gpu
+```
+
+In Python:
+
+```python
+import oceanbench
+
+oceanbench.evaluate_challenger("challenger.py", gpu=True)
+```
+
+The environment variable `OCEANBENCH_GPU=1` does the same. Challengers are evaluated one after the other, each with the whole card.

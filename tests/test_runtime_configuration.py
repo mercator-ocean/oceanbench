@@ -4,7 +4,8 @@
 
 import pytest
 
-from oceanbench.cli import _build_parser, _runtime_configuration_from_args
+from oceanbench import cli
+from oceanbench.cli import _build_parser, _run_evaluate, _runtime_configuration_from_args
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.runtime_configuration import RuntimeConfiguration, runtime_configuration_from_environment
 
@@ -15,6 +16,7 @@ RUNTIME_ENVIRONMENT_VARIABLES = [
     OceanbenchEnvironmentVariable.OCEANBENCH_STAGE_MAX_WORKERS,
     OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES,
     OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION,
+    OceanbenchEnvironmentVariable.OCEANBENCH_GPU,
 ]
 
 
@@ -102,6 +104,25 @@ def test_evaluate_cli_uses_environment_runtime_configuration_by_default(monkeypa
 def _evaluate_runtime_configuration(arguments: list[str]):
     parser, _evaluate_parser = _build_parser()
     return _runtime_configuration_from_args(parser.parse_args(["evaluate", "challenger.py", *arguments]))
+
+
+def test_the_gpu_is_used_only_when_it_is_asked_for(monkeypatch):
+    _clear_runtime_environment(monkeypatch)
+    assert not _evaluate_runtime_configuration([]).gpu
+    assert _evaluate_runtime_configuration(["--gpu"]).gpu
+    monkeypatch.setenv(OceanbenchEnvironmentVariable.OCEANBENCH_GPU.value, "true")
+    assert _evaluate_runtime_configuration([]).gpu
+
+
+def test_the_command_says_that_there_is_no_gpu(monkeypatch, capsys):
+    def no_gpu():
+        raise RuntimeError("No NVIDIA GPU")
+
+    _clear_runtime_environment(monkeypatch)
+    monkeypatch.setattr(cli, "check_gpu", no_gpu)
+    parser, _evaluate_parser = _build_parser()
+    assert _run_evaluate(parser.parse_args(["evaluate", "challenger.py", "--gpu"])) == 1
+    assert capsys.readouterr().err == "Error: No NVIDIA GPU\n"
 
 
 def test_evaluate_cli_stage_directory_alone_stages_all(monkeypatch):

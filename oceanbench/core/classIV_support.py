@@ -11,7 +11,7 @@ import numpy
 import pandas
 import xarray
 
-from oceanbench.core.arrays import beside, is_on_gpu
+from oceanbench.core.arrays import beside, is_on_gpu, on_cpu
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import (
     DEPTH_BINS_DEFAULT,
@@ -389,15 +389,25 @@ def _linearly_interpolated_profiles_on_gpu(
     longitudes: numpy.ndarray,
 ) -> numpy.ndarray:
     latitude_key, longitude_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()
-    data = data.sortby([latitude_key, longitude_key]).transpose(..., latitude_key, longitude_key)
+    data = data.sortby([latitude_key, longitude_key])
     rows, row_weights = _cells_and_weights(data[latitude_key].values, latitudes)
     columns, column_weights = _cells_and_weights(data[longitude_key].values, longitudes)
-    values = data.compute().data
 
-    def interpolated_along_row(row):
-        return values[..., row, columns] * (1 - column_weights) + values[..., row, columns + 1] * column_weights
+    def interpolated(fields):
+        def along_row(row):
+            return fields[..., row, columns] * (1 - column_weights) + fields[..., row, columns + 1] * column_weights
 
-    return (interpolated_along_row(rows) * (1 - row_weights) + interpolated_along_row(rows + 1) * row_weights).get()
+        return on_cpu(along_row(rows) * (1 - row_weights) + along_row(rows + 1) * row_weights)
+
+    return xarray.apply_ufunc(
+        interpolated,
+        data,
+        input_core_dims=[[latitude_key, longitude_key]],
+        output_core_dims=[["observation"]],
+        dask="parallelized",
+        output_dtypes=["f8"],
+        dask_gufunc_kwargs={"output_sizes": {"observation": latitudes.size}, "allow_rechunk": True},
+    ).values
 
 
 def _linearly_interpolated_profiles(

@@ -6,7 +6,7 @@ import logging
 import os
 import sys
 from datetime import date
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from os import environ
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -20,13 +20,13 @@ import xarray
 from oceanbench import metrics
 from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
+from oceanbench.core.arrays import check_gpu
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.s3_client import s3_client
 from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
 from oceanbench.core.runtime_configuration import (
     RuntimeConfiguration,
-    gpu_enabled,
     runtime_configuration_from_environment,
     set_runtime_configuration,
 )
@@ -137,6 +137,7 @@ def evaluate_challenger(
     output_prefix: str | None = None,
     runtime_configuration: RuntimeConfiguration | None = None,
     region: RegionLike = None,
+    gpu: bool = False,
 ):
     """
     Compute all the benchmark scores for the given challenger dataset, by calling all functions of the `metrics` module.
@@ -159,6 +160,8 @@ def evaluate_challenger(
         Runtime settings applied to the evaluation, including staging and remote retry behavior.
     region : str, RegionSpec, or None, optional
         The OceanBench region to evaluate on. This can be an official region id such as ``global`` or ``ibi``, or a custom ``oceanbench.regions.RegionSpec`` value.
+    gpu : bool, optional
+        Read and compute the scores on an NVIDIA GPU. Can also be configured with environment variable ``OCEANBENCH_GPU``.
     """  # noqa
     resolved_challenger_python_code_uri_or_local_path = _parse_input_mandatory(
         challenger_python_code_uri_or_local_path,
@@ -173,7 +176,8 @@ def evaluate_challenger(
         output_prefix,
         OceanbenchEnvironmentVariable.OCEANBENCH_OUTPUT_PREFIX,
     )
-    resolved_runtime_configuration = runtime_configuration or runtime_configuration_from_environment()
+    chosen_runtime_configuration = runtime_configuration or runtime_configuration_from_environment()
+    resolved_runtime_configuration = replace(chosen_runtime_configuration, gpu=gpu or chosen_runtime_configuration.gpu)
     _evaluate_challenger(
         resolved_challenger_python_code_uri_or_local_path,
         resolved_output_bucket,
@@ -326,6 +330,7 @@ def _gpu_tables(
     from oceanbench.core.gpu_evaluation import metric_tables_on_gpu
     from oceanbench.core.gpu_reading import reading_on_gpu
 
+    check_gpu()
     ocean_mask()
     with reading_on_gpu():
         challenger_dataset = open_challenger_dataset(challenger_python_code, selection)
@@ -358,7 +363,7 @@ def _evaluate_challenger(
     timings: dict[str, float] = {}
     challenger_python_code = read_challenger_python_code(challenger_python_code_uri_or_local_path)
     selection = start_date_selection_from_environment()
-    evaluated_tables = _gpu_tables if gpu_enabled() else _cpu_tables
+    evaluated_tables = _gpu_tables if runtime_configuration.gpu else _cpu_tables
     challenger_dataset, tables = evaluated_tables(challenger_python_code, selection, region, timings)
     timings["total"] = perf_counter() - evaluation_start
 
