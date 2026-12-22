@@ -320,13 +320,14 @@ async function weekErrorsView(context) {
   const markOf = (name) => (name === a ? "a" : "b");
   const oneLabel = (index) => {
     const depthCount = places.depthCount?.[index] || 1;
-    const depth = depthCount > 1 ? `, average of ${depthCount} depths` : places.depth[index] ? `, ${places.depth[index].toFixed(1)} m deep` : "";
+    const depth = depthCount > 1 ? `average of ${depthCount} depths` : places.depth[index] ? `${places.depth[index].toFixed(1)} m deep` : "";
+    const time = Number.isFinite(places.time[index]) ? timeText(start, places.time[index]) : "";
     const rows = known.map((name) => {
       const error = places.errors[name]?.[index];
       return [markOf(name), label(name), Number.isFinite(error) ? forecastText(places.observation[index], error, variable) : "no value"];
     });
     return rowsOf([...rows, ["dot", "Observed", numberText(places.observation[index], variable)]],
-      `${sourceText(places, index)}${depth}, ${timeText(start, places.time[index])}${index < places.floatCount ? `. ${PROFILE_HINT}` : ""}`);
+      `${[sourceText(places, index), depth, time].filter(Boolean).join(", ")}${index < places.floatCount ? `. ${PROFILE_HINT}` : ""}`);
   };
   const averageLabel = (size, longitude, latitude) => {
     const { place, models: sums } = squares(size);

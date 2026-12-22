@@ -35,8 +35,8 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is no
 
 @pytest.fixture
 def run_in_node(tmp_path):
-    for file in ("data.js", "scales.js", "score-links.js", "statistics.js", "state.js", "variables.js"):
-        shutil.copy(VIEWER_DIRECTORY / file, tmp_path)
+    for file in VIEWER_DIRECTORY.glob("*.js"):
+        shutil.copy(file, tmp_path)
     (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
 
     def run(module: str, expression: str, given: dict):
@@ -178,6 +178,28 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
     assert (named["area"], unknown["area"]) == ("baltic", "whole-ocean")
     assert (repaired["a"], repaired["b"], repaired["area"]) == ("glo12", "glonet", "-15,30,5,45")
     assert repaired["start"] == "2024-01-03"
+
+
+def test_an_observation_without_a_source_is_a_place_of_its_own(run_in_node):
+    places, source = run_in_node(
+        "floats.js",
+        "[api.placesOf(given), (await import('./texts.js')).instrumentText(null, null)]",
+        {
+            "instrument": [None, "argo", "argo", "drifter"],
+            "platform": [None, "69", "69", "13"],
+            "time": [None, 3600, 3600, 0],
+            "depth": [None, 10, 20, 15],
+            "longitude": [1, 2, 2, 3],
+            "latitude": [1, 2, 2, 3],
+            "observation": [0.5, 10, 20, 0.1],
+            "errors": {"glonet": [0.1, 1, 2, 0.3]},
+        },
+    )
+
+    assert places["floatCount"] == 1
+    assert places["longitude"] == [2, 1, 3]
+    assert places["errors"]["glonet"] == [1.5, 0.1, 0.3]
+    assert source == "Source not known"
 
 
 def test_cells_of_a_box_hold_the_positions_inside_it(run_in_node):

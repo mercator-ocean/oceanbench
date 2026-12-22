@@ -27,7 +27,9 @@ export function forecastText(observed, error, { unit, digits }) {
   return `${forecast.toFixed(digits)} ${unit}, ${biasText(error, { unit, digits })}`;
 }
 
+/** What made an observation. A few observations of the files have no source. */
 export function instrumentText(instrument, platform) {
+  if (!instrument) return "Source not known";
   if (instrument.startsWith("argo")) return `Argo float ${platform}`;
   if (instrument.startsWith("drifter")) return `Drifter ${platform}`;
   const [satellite] = instrument.replace("sla ", "").split("_");

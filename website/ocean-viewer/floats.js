@@ -15,7 +15,7 @@ const [WIDTH, HEIGHT] = [270, 270];
 const BOX = { left: 40, right: 8, top: 22, bottom: 8 };
 const PROFILE_VARIABLES = ["temperature", "salinity"];
 
-const isFloat = (instrument) => instrument.startsWith("argo");
+const isFloat = (instrument) => Boolean(instrument?.startsWith("argo"));
 
 function average(values, rows) {
   const known = rows.map((row) => values[row]).filter(Number.isFinite);
