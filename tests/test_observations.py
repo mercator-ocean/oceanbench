@@ -117,7 +117,7 @@ def test_observations_stage_path_uses_overlap_safe_version() -> None:
         observations._observations_stage_path(
             pandas.to_datetime(["2024-12-25", "2024-01-03"]), "2024-01-03", "2025-01-03", 10
         ).name
-        == "observations-v6-20240103-20250103-10d-2starts-4fb144071950.zarr"
+        == "observations-v7-20240103-20250103-10d-2starts-4fb144071950.zarr"
     )
 
 
@@ -137,7 +137,7 @@ def test_observations_stage_of_an_earlier_version_is_not_reused(tmp_path, monkey
     earlier_source = _observation_source()
     earlier_source[temperature_key] = earlier_source[temperature_key] + 100.0
     with monkeypatch.context() as earlier_version:
-        earlier_version.setattr(observations, "OBSERVATIONS_STAGE_VERSION", "v5")
+        earlier_version.setattr(observations, "OBSERVATIONS_STAGE_VERSION", "v6")
         earlier_version.setattr(observations, "open_remote_multizarr", lambda *_args, **_kwargs: earlier_source)
         observations.observations(challenger_dataset)
     monkeypatch.setattr(observations, "open_remote_multizarr", lambda *_args, **_kwargs: _observation_source())
@@ -146,8 +146,8 @@ def test_observations_stage_of_an_earlier_version_is_not_reused(tmp_path, monkey
 
     assert selected[temperature_key].values.tolist() == [1.0, 2.0, 3.0]
     assert sorted(path.name.split("-")[1] for path in (tmp_path / "stage").glob("observations-*.zarr")) == [
-        "v5",
         "v6",
+        "v7",
     ]
 
 

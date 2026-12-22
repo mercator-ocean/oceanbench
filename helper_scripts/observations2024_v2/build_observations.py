@@ -12,7 +12,7 @@ flags and raw values preserved. The nine scored variables keep the names and
 dtypes read by oceanbench/core/references/observations.py; for a
 policy-failing row the scored columns are NaN.
 
-The default basis version is 2024-v3.0.0.
+The default basis version is 2024-v4.0.0.
 
 Environment variables:
   COPERNICUSMARINE_SERVICE_USERNAME, COPERNICUSMARINE_SERVICE_PASSWORD
@@ -24,6 +24,7 @@ from __future__ import annotations
 import argparse
 import concurrent.futures as cf
 import datetime as dt
+import functools
 import gc
 import hashlib
 import json
@@ -32,6 +33,8 @@ import os
 import shutil
 import sys
 import tempfile
+import urllib.request
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -47,7 +50,7 @@ logger = logging.getLogger("build_observations")
 # ============================================================
 
 POLICY: dict[str, Any] = {
-    "policy_version": "v2.1.0",
+    "policy_version": "v4.0.0",
     # QC flags accepted for a measurement to reach the scored columns.
     # OceanSITES reference table 2: 1 = good_data, 2 = probably_good_data.
     # Every row keeps its raw flag.
@@ -82,6 +85,16 @@ POLICY: dict[str, Any] = {
     # Duplicate obs_id within a day: keep the first row that passes policy,
     # else the first row seen.
     "dedup_strategy": "first_kept",
+    "drifter_temperature_under_sea_ice_max_degc": 2.0,
+    "sea_ice_concentration_min_percent": 80.0,
+    "sea_ice_datasets": [
+        "osisaf_obs-si_glo_phy_sic-north_my_amsr_icdr_P1D-m",
+        "osisaf_obs-si_glo_phy_sic-south_my_amsr_icdr_P1D-m",
+    ],
+    "reject_list": "reject_list.csv",
+    "drifter_temperature_woa23_max_standard_deviations": 5.0,
+    "woa23_standard_deviation_min_degc": 0.3,
+    "woa23_latitude_max_degrees_north": 66.0,
 }
 
 # ============================================================
@@ -125,8 +138,19 @@ SLA_SATELLITES = {
     "swon": "cmems_obs-sl_glo_phy-ssh_my_swon-l3-duacs_PT1S",
 }
 
-DEFAULT_TARGET = "s3://oceanbench-bucket/dev/observations2024-v3"
-DEFAULT_OBS_BASIS_VERSION = "2024-v3.0.0"
+WOA23_URL = "https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/temperature/netcdf"
+WOA23_MEAN = "t_an"
+WOA23_STANDARD_DEVIATION = "t_sd"
+WOA23_STANDARD_DEVIATION_WHERE_MISSING = "t_sdo"
+WOA23_FILES = {
+    WOA23_MEAN: "decav91C0/0.25/woa23_decav91C0_t{month:02d}_04.nc",
+    WOA23_STANDARD_DEVIATION: "decav/5.00/woa23_decav_t{month:02d}_5d.nc",
+    WOA23_STANDARD_DEVIATION_WHERE_MISSING: "decav91C0/1.00/woa23_decav91C0_t{month:02d}_01.nc",
+}
+DEFAULT_WOA23_DIR = str(Path(tempfile.gettempdir()) / "woa23")
+
+DEFAULT_TARGET = "s3://oceanbench-bucket/dev/observations2024-v4"
+DEFAULT_OBS_BASIS_VERSION = "2024-v4.0.0"
 DEFAULT_MIN_SATELLITES = 5
 RECENT_DAYS = 183  # about 6 months
 
@@ -147,6 +171,11 @@ OBS_TYPE_ARGO = 1
 OBS_TYPE_DRIFTER_SST = 2
 OBS_TYPE_DRIFTER_CURRENT = 3
 OBS_TYPE_SLA = 4
+
+DRIFTING_ICE_BUOY_SOURCE = "drifting ice buoy"
+
+SAMPLING_SCHEME = "VERTICAL_SAMPLING_SCHEME"
+PRIMARY_SAMPLING = "Primary sampling"
 
 OBS_TYPE_GROUP = {
     OBS_TYPE_ARGO: "ts",
@@ -442,6 +471,7 @@ def _base_frame(n: int, obs_type: int) -> dict[str, Any]:
         "sla_mission": np.full(n, "", dtype=object),
         "qc_reason": np.full(n, "", dtype=object),
         "obs_id": np.full(n, "", dtype=object),
+        "repeated_sampling": np.zeros(n, dtype=bool),
     }
 
 
@@ -526,6 +556,26 @@ def extract_currents(nc_path: Path) -> pd.DataFrame:
         ds.close()
 
 
+def _repeated_samplings(ds: xr.Dataset, platform_codes: np.ndarray, measured_profiles: np.ndarray) -> np.ndarray:
+    """Profiles other than the primary sampling of their dive, or than its first measured one without a primary."""
+    n_prof = len(platform_codes)
+    sampling_schemes = optional(ds, SAMPLING_SCHEME)
+    if sampling_schemes is None:
+        return np.zeros(n_prof, dtype=bool)
+    is_primary = [scheme.startswith(PRIMARY_SAMPLING) for scheme in char_to_str(sampling_schemes, n_prof)]
+    profiles = pd.DataFrame(
+        {
+            "platform_code": platform_codes,
+            "time_ns": to_datetime_ns(ds["JULD"].values),
+            "measured": measured_profiles,
+            "primary": is_primary,
+        }
+    )
+    preferred_first = profiles.sort_values(["measured", "primary"], ascending=False, kind="stable")
+    rank_in_dive = preferred_first.groupby(["platform_code", "time_ns"], dropna=False).cumcount()
+    return rank_in_dive.sort_index().to_numpy() > 0
+
+
 def _extract_profile_like(nc_path: Path, obs_type: int, with_salinity: bool) -> pd.DataFrame:
     """Shared reader for the (N_PROF, N_LEVELS) temperature and salinity files.
 
@@ -586,7 +636,9 @@ def _extract_profile_like(nc_path: Path, obs_type: int, with_salinity: bool) -> 
         platform = optional(ds, "PLATFORM_CODE")
         if platform is None:
             platform = optional(ds, "PLATFORM_NUMBER")
-        columns["platform_code"] = char_to_str(platform, n_prof)[pi]
+        platform_codes = char_to_str(platform, n_prof)
+        columns["platform_code"] = platform_codes[pi]
+        columns["repeated_sampling"] = _repeated_samplings(ds, platform_codes, selectable.any(axis=1))[pi]
 
         # WMO_INST_TYPE is present but blank in the Coriolis MERC files.
         source_text = char_to_str(optional(ds, "WMO_INST_TYPE"), n_prof)
@@ -898,6 +950,261 @@ def dedup(frame: pd.DataFrame, strategy: str) -> tuple[pd.DataFrame, int]:
 
 
 # ============================================================
+# QUALITY CHECKS AFTER DEDUP
+# ============================================================
+
+QUALITY_CHECK_REASONS = ["reject_list", "warm_under_sea_ice", "woa23_anomaly", "repeated_sampling"]
+
+
+def _checked_rows(frame: pd.DataFrame, obs_type: int, variable: str) -> np.ndarray:
+    return (
+        (frame["obs_type"].to_numpy() == obs_type)
+        & (frame["qc_keep"].to_numpy() == 1)
+        & np.isfinite(frame[variable].to_numpy(dtype=np.float64))
+    )
+
+
+def _climatology_months(time_ns: np.ndarray) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    times = pd.DatetimeIndex(time_ns.astype("datetime64[ns]"))
+    month_starts = pd.date_range(f"{times.year.min() - 1}-12-01", f"{times.year.max() + 1}-02-01", freq="MS")
+    month_middles = month_starts[:-1] + (month_starts[1:] - month_starts[:-1]) / 2
+    middle_ns = month_middles.asi8
+    upper = np.searchsorted(middle_ns, times.asi8, side="right")
+    lower = upper - 1
+    upper_weight = (times.asi8 - middle_ns[lower]) / (middle_ns[upper] - middle_ns[lower])
+    return month_middles.month.to_numpy()[lower], month_middles.month.to_numpy()[upper], upper_weight
+
+
+def _interpolate_between_months(values_of_month: Callable[[int], np.ndarray], time_ns: np.ndarray) -> np.ndarray:
+    lower_months, upper_months, upper_weight = _climatology_months(time_ns)
+    months = np.unique(np.concatenate([lower_months, upper_months]))
+    month_values = np.stack([values_of_month(int(month)) for month in months])
+    positions = np.arange(len(time_ns))
+    lower_values = month_values[np.searchsorted(months, lower_months), positions]
+    upper_values = month_values[np.searchsorted(months, upper_months), positions]
+    return lower_values + upper_weight * (upper_values - lower_values)
+
+
+def _nearest_cell_values(field: xr.DataArray, latitude: np.ndarray, longitude: np.ndarray) -> np.ndarray:
+    grid_latitude = field["latitude"].to_numpy()
+    grid_longitude = field["longitude"].to_numpy()
+    latitude_step = float(grid_latitude[1] - grid_latitude[0])
+    longitude_step = float(grid_longitude[1] - grid_longitude[0])
+    inside = (latitude >= grid_latitude.min() - abs(latitude_step) / 2) & (
+        latitude <= grid_latitude.max() + abs(latitude_step) / 2
+    )
+    rows = np.clip(np.round((latitude - grid_latitude[0]) / latitude_step), 0, len(grid_latitude) - 1)
+    columns = np.round((longitude - grid_longitude[0]) / longitude_step) % len(grid_longitude)
+    values = field.isel(
+        latitude=xr.DataArray(np.nan_to_num(rows).astype(int)),
+        longitude=xr.DataArray(np.nan_to_num(columns).astype(int)),
+    ).to_numpy()
+    return np.where(inside, values, np.nan)
+
+
+def _dataset_sea_ice_concentration(
+    dataset_id: str, date: dt.date, latitude: np.ndarray, longitude: np.ndarray
+) -> np.ndarray | None:
+    import copernicusmarine
+
+    try:
+        dataset = copernicusmarine.open_dataset(
+            dataset_id=dataset_id,
+            variables=["ice_conc"],
+            start_datetime=f"{date:%Y-%m-%d}T00:00:00",
+            end_datetime=f"{date:%Y-%m-%d}T23:59:59",
+        )
+    except copernicusmarine.CoordinatesOutOfDatasetBounds:
+        return None
+    with dataset:
+        same_day = pd.DatetimeIndex(dataset["time"].values).normalize() == pd.Timestamp(date)
+        if not same_day.any():
+            return None
+        return _nearest_cell_values(dataset["ice_conc"].isel(time=int(np.argmax(same_day))), latitude, longitude)
+
+
+def _sea_ice_concentration(
+    date: dt.date, latitude: np.ndarray, longitude: np.ndarray, dataset_ids: tuple[str, ...] | None = None
+) -> np.ndarray | None:
+    selected_dataset_ids = dataset_ids or tuple(POLICY["sea_ice_datasets"])
+    concentrations = [
+        _dataset_sea_ice_concentration(dataset_id, date, latitude, longitude) for dataset_id in selected_dataset_ids
+    ]
+    missing_dataset_ids = [
+        dataset_id for dataset_id, values in zip(selected_dataset_ids, concentrations) if values is None
+    ]
+    if missing_dataset_ids:
+        logger.warning("%s: no %s field, sea ice check skipped", date, " or ".join(missing_dataset_ids))
+        return None
+    return np.fmax.reduce(np.stack(concentrations))
+
+
+def _sea_ice_at_rows(frame: pd.DataFrame, rows: np.ndarray, date: dt.date, sea_ice: Any) -> np.ndarray | None:
+    concentration = np.full(len(frame), np.nan)
+    if not rows.any():
+        return concentration
+    values = sea_ice(
+        date,
+        frame[VAR_LAT].to_numpy(dtype=np.float64)[rows],
+        frame[VAR_LON].to_numpy(dtype=np.float64)[rows],
+    )
+    if values is None:
+        return None
+    concentration[rows] = values
+    return concentration
+
+
+def _download_file(url: str, path: Path) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    partial_path = path.with_name(f"{path.name}.{os.getpid()}.part")
+    request = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+    with urllib.request.urlopen(request) as response, partial_path.open("wb") as partial_file:
+        shutil.copyfileobj(response, partial_file)
+    partial_path.replace(path)
+
+
+@functools.lru_cache(maxsize=9)
+def _woa23_surface_field(directory: Path, field_name: str, month: int) -> xr.DataArray:
+    file_name = WOA23_FILES[field_name].format(month=month)
+    path = directory / file_name
+    if not path.exists():
+        _download_file(f"{WOA23_URL}/{file_name}", path)
+    with xr.open_dataset(path, decode_times=False) as dataset:
+        surface = dataset.isel(time=0, depth=0).rename(lat="latitude", lon="longitude")
+        field = surface[field_name].load()
+        return field.where(surface["t_dd"].load() >= 2) if field_name == WOA23_STANDARD_DEVIATION else field
+
+
+def _woa23_surface_temperature(
+    directory: Path, time_ns: np.ndarray, latitude: np.ndarray, longitude: np.ndarray
+) -> tuple[np.ndarray, np.ndarray]:
+    mean, standard_deviation, standard_deviation_where_missing = [
+        _interpolate_between_months(
+            lambda month: _nearest_cell_values(_woa23_surface_field(directory, field_name, month), latitude, longitude),
+            time_ns,
+        )
+        for field_name in WOA23_FILES
+    ]
+    return mean, np.where(np.isfinite(standard_deviation), standard_deviation, standard_deviation_where_missing)
+
+
+def _woa23_checked_rows(frame: pd.DataFrame, policy: dict[str, Any]) -> np.ndarray:
+    return (
+        _checked_rows(frame, OBS_TYPE_DRIFTER_SST, VAR_TEMP)
+        & (frame["platform_source"].to_numpy() != DRIFTING_ICE_BUOY_SOURCE)
+        & (frame[VAR_LAT].to_numpy(dtype=np.float64) <= float(policy["woa23_latitude_max_degrees_north"]))
+    )
+
+
+def _woa23_anomaly_at_rows(frame: pd.DataFrame, rows: np.ndarray, policy: dict[str, Any], woa23: Any) -> np.ndarray:
+    """Distance to the WOA23 surface mean in standard deviations, NaN where WOA23 has no value."""
+    anomaly = np.full(len(frame), np.nan)
+    if rows.any():
+        mean, standard_deviation = woa23(
+            frame["time_ns"].to_numpy()[rows],
+            frame[VAR_LAT].to_numpy(dtype=np.float64)[rows],
+            frame[VAR_LON].to_numpy(dtype=np.float64)[rows],
+        )
+        anomaly[rows] = np.abs(frame[VAR_TEMP].to_numpy(dtype=np.float64)[rows] - mean) / np.maximum(
+            standard_deviation, float(policy["woa23_standard_deviation_min_degc"])
+        )
+    return anomaly
+
+
+def _read_reject_list(path: Path | None = None) -> pd.DataFrame:
+    reject_list = pd.read_csv(
+        path or Path(__file__).with_name(POLICY["reject_list"]), dtype={"platform_code": str, "variable": str}
+    )
+    return reject_list.assign(
+        platform_code=reject_list["platform_code"].str.strip(),
+        first_day=pd.to_datetime(reject_list["first_day"]).dt.date,
+        last_day=pd.to_datetime(reject_list["last_day"]).dt.date,
+    )
+
+
+def _listed_rows(frame: pd.DataFrame, date: dt.date, reject_list: pd.DataFrame, variable: str) -> np.ndarray:
+    platforms = frame["platform_code"].astype(str).str.strip().to_numpy()
+    entries = reject_list[
+        (reject_list["variable"] == variable) & (reject_list["first_day"] <= date) & (reject_list["last_day"] >= date)
+    ]
+    return np.any(
+        [np.zeros(len(frame), dtype=bool)]
+        + [
+            _checked_rows(frame, int(entry.obs_type), variable) & (platforms == entry.platform_code)
+            for entry in entries.itertuples(index=False)
+        ],
+        axis=0,
+    )
+
+
+def apply_quality_checks(
+    frame: pd.DataFrame,
+    date: dt.date,
+    policy: dict[str, Any],
+    woa23: Any,
+    sea_ice: Any,
+    reject_list: pd.DataFrame,
+) -> tuple[pd.DataFrame, dict[str, int]]:
+    """Blank the drifter temperatures, listed values and repeated samplings that the source flags let through.
+
+    Only the caught variable is blanked: a row keeps qc_keep=1 while another
+    scored variable remains. A row without a qc_reason gets the first reason of
+    QUALITY_CHECK_REASONS that caught it.
+    """
+    temperature = frame[VAR_TEMP].to_numpy(dtype=np.float64)
+    drifters = _checked_rows(frame, OBS_TYPE_DRIFTER_SST, VAR_TEMP)
+    warm = drifters & (temperature > float(policy["drifter_temperature_under_sea_ice_max_degc"]))
+    concentration = _sea_ice_at_rows(frame, warm, date, sea_ice)
+    known_concentration = np.full(len(frame), np.nan) if concentration is None else concentration
+    woa23_checked = _woa23_checked_rows(frame, policy)
+    woa23_anomaly = _woa23_anomaly_at_rows(frame, woa23_checked, policy, woa23)
+
+    listed_temperature = _listed_rows(frame, date, reject_list, VAR_TEMP)
+    listed_salinity = _listed_rows(frame, date, reject_list, VAR_SAL)
+    under_sea_ice = warm & (known_concentration >= float(policy["sea_ice_concentration_min_percent"]))
+    far_from_woa23 = woa23_anomaly > float(policy["drifter_temperature_woa23_max_standard_deviations"])
+
+    repeated = frame["repeated_sampling"].to_numpy(dtype=bool)
+    repeated_temperature = repeated & _checked_rows(frame, OBS_TYPE_ARGO, VAR_TEMP)
+    repeated_salinity = repeated & _checked_rows(frame, OBS_TYPE_ARGO, VAR_SAL)
+
+    listed = listed_temperature | listed_salinity
+    blank_temperature = listed_temperature | under_sea_ice | far_from_woa23 | repeated_temperature
+    blank_salinity = listed_salinity | repeated_salinity
+    caught = blank_temperature | blank_salinity
+    first_reason = np.select([listed, under_sea_ice, far_from_woa23, caught], QUALITY_CHECK_REASONS, default="")
+    previous_reason = frame["qc_reason"].to_numpy(dtype=object)
+    checked = frame.assign(
+        **{
+            VAR_TEMP: frame[VAR_TEMP].mask(blank_temperature),
+            VAR_SAL: frame[VAR_SAL].mask(blank_salinity),
+            "qc_reason": np.where(caught & (previous_reason == ""), first_reason, previous_reason),
+        }
+    )
+    no_scored_value = ~np.isfinite(checked[SCORED_MEASUREMENTS].to_numpy(dtype=np.float64)).any(axis=1)
+    counts = {
+        "drifter_temperatures_checked": int(drifters.sum()),
+        "drifter_temperatures_above_sea_ice_limit": int(warm.sum()),
+        "drifter_temperatures_above_sea_ice_limit_on_sea_ice_grid": int(
+            (warm & np.isfinite(known_concentration)).sum()
+        ),
+        "sea_ice_unavailable": int(concentration is None),
+        "reject_list": int(listed_temperature.sum() + listed_salinity.sum()),
+        "warm_under_sea_ice": int((under_sea_ice & ~listed_temperature).sum()),
+        "woa23_temperatures_checked": int(woa23_checked.sum()),
+        "woa23_temperatures_without_climatology": int((woa23_checked & ~np.isfinite(woa23_anomaly)).sum()),
+        "woa23_anomaly": int((far_from_woa23 & ~listed_temperature & ~under_sea_ice).sum()),
+        "repeated_sampling": int(
+            (repeated_temperature & ~listed_temperature).sum() + (repeated_salinity & ~listed_salinity).sum()
+        ),
+    }
+    return (
+        checked.assign(qc_keep=np.where(caught & no_scored_value, 0, frame["qc_keep"].to_numpy()).astype(np.int8)),
+        counts,
+    )
+
+
+# ============================================================
 # DATASET ASSEMBLY AND WRITE
 # ============================================================
 
@@ -1120,6 +1427,15 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
         combined = _convert_to_potential_temperature(combined)
         combined["obs_id"] = build_obs_ids(combined)
         combined, n_duplicates = dedup(combined, POLICY["dedup_strategy"])
+        reject_list = _read_reject_list()
+        combined, quality_check_counts = apply_quality_checks(
+            combined,
+            date,
+            POLICY,
+            functools.partial(_woa23_surface_temperature, Path(args.woa23_dir)),
+            _sea_ice_concentration,
+            reject_list,
+        )
 
         counts_after = {
             name: int(((combined["obs_type"] == code) & (combined["qc_keep"] == 1)).sum())
@@ -1152,6 +1468,8 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
             "row_counts_before_policy": json.dumps(counts_before),
             "row_counts_after_policy": json.dumps(counts_after),
             "n_duplicates_removed": int(n_duplicates),
+            "quality_check_counts": json.dumps(quality_check_counts),
+            "reject_list": json.dumps(reject_list.astype(str).to_dict(orient="records")),
             "obs_type_enum": json.dumps({"argo_profile": 1, "drifter_sst": 2, "drifter_current": 3, "sla": 4}),
         }
 
@@ -1177,6 +1495,8 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
             "row_counts_before_policy": counts_before,
             "row_counts_after_policy": counts_after,
             "n_duplicates_removed": int(n_duplicates),
+            "quality_check_counts": quality_check_counts,
+            "reject_list": reject_list.astype(str).to_dict(orient="records"),
             "n_obs_total": n_obs,
             "n_obs_kept": int((combined["qc_keep"] == 1).sum()),
             "package_versions": package_versions(),
@@ -1226,6 +1546,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--target", default=DEFAULT_TARGET, help=f"output prefix, default {DEFAULT_TARGET}")
     parser.add_argument("--obs-basis-version", default=DEFAULT_OBS_BASIS_VERSION, dest="obs_basis_version")
     parser.add_argument("--archive-dir", default=None, dest="archive_dir", help="keep downloaded source .nc files here")
+    parser.add_argument(
+        "--woa23-dir", default=DEFAULT_WOA23_DIR, dest="woa23_dir", help="WOA23 files, downloaded when missing"
+    )
     parser.add_argument("--tmp-root", default=None, dest="tmp_root", help="parent directory for scratch space")
     parser.add_argument("--overwrite", action="store_true", help="rebuild days that already have a valid manifest")
     parser.add_argument("--allow-missing-sla", action="store_true", dest="allow_missing_sla")
