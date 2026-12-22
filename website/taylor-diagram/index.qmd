@@ -55,7 +55,7 @@ SPDX-License-Identifier: EUPL-1.2
     </div>
     <div id="taylor-tip" class="taylor-tip" hidden></div>
     <p class="taylor-left-out">
-      The 1° models are not shown, as they are on another grid. <span id="taylor-missing"></span>
+      Full resolution models only. The 1° versions have their own track. <span id="taylor-missing"></span>
     </p>
     <p class="taylor-hint">
       Click a dot or a name to select it. Scroll or pinch to zoom, drag to move, double-click to see the whole diagram
