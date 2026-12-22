@@ -4,10 +4,13 @@
 
 // Reads the public files: yearly sums (build_viewer_data.py), match-ups and maps.
 
-const YEARLY_ROOT = new URL("data/yearly/", import.meta.url).href;
-const MATCHUPS_ROOT = new URL("data/matchups/global/", import.meta.url).href;
-const MAPS_ROOT =
-  "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/rebuild-preview/viewer/data-0.7.0/";
+const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
+const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/yearly/`;
+const MATCHUPS_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/matchups/global/`;
+// The models whose new map files are complete. The others keep the present files.
+const NEW_MAPS = ["glonet", "glo12", "wenhai"];
+const mapsOf = (dataset) =>
+  `${BENCHMARK}${NEW_MAPS.includes(dataset) ? `viewer-v2/julien-test-viewer-next/176-1/${dataset}/merged/viewer/` : "rebuild-preview/viewer/data-0.7.0/"}`;
 
 const LAND = 65535;
 const PARQUET_FOOTER_BYTES = 60000;
@@ -72,7 +75,7 @@ export function loadLargestErrors(variable, layer, leadDay) {
 /** The map files of one model and variable for a start date and lead day. Tiles are loaded when they are drawn. */
 export function openField(dataset, variable, startDate, leadDay) {
   return once(`${dataset}/${variable}/${startDate}/${leadDay}`, async () => {
-    const manifest = await fetchJson(`${MAPS_ROOT}${dataset}.viewer-manifest.json`);
+    const manifest = await fetchJson(`${mapsOf(dataset)}${dataset}.viewer-manifest.json`);
     const { scale_factor: scale, add_offset: offset } = manifest.variables[variable];
     const start = manifest.start_dates.indexOf(startDate);
     const lead = manifest.lead_days.indexOf(leadDay);
@@ -80,7 +83,7 @@ export function openField(dataset, variable, startDate, leadDay) {
     const cellDegrees = 360 / manifest.levels[0].longitude_size;
     const levels = await Promise.all(
       manifest.levels.map(async ({ level, latitude_size: rows, longitude_size: columns }) => {
-        const folder = `${MAPS_ROOT}${dataset}.zarr/level/${level}/${variable}/`;
+        const folder = `${mapsOf(dataset)}${dataset}.zarr/level/${level}/${variable}/`;
         const { chunks, filters } = await fetchJson(`${folder}.zarray`);
         const [tileRows, tileColumns] = chunks.slice(2);
         const isDelta = Boolean(filters?.some((filter) => filter.id === "delta"));
