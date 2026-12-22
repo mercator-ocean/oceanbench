@@ -8,11 +8,12 @@ The lines of the log that may hold a secret are hidden first.
 """
 
 import argparse
+import os
 import re
 from pathlib import Path
 
+import boto3
 from edito_client import without_secrets
-from oceanbench.core.s3_client import s3_client
 
 _BUCKET = "oceanbench-bucket"
 _ALLOWED_PREFIX = r"dev/benchmark/julien-test-ensembles/[a-z0-9-]+"
@@ -27,7 +28,8 @@ def main() -> None:
     arguments = parser.parse_args()
     if not re.fullmatch(_ALLOWED_PREFIX, arguments.prefix):
         raise ValueError(f"The output prefix must look like {_ALLOWED_PREFIX}")
-    client = s3_client()
+    endpoint = os.environ["AWS_S3_ENDPOINT"]
+    client = boto3.client("s3", endpoint_url=endpoint if "://" in endpoint else f"https://{endpoint}")
     if client.list_objects_v2(Bucket=_BUCKET, Prefix=f"{arguments.prefix}/", MaxKeys=1).get("Contents"):
         raise FileExistsError(f"{arguments.prefix} already has files, choose another output prefix")
     if arguments.check_only:
