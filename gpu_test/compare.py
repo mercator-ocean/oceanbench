@@ -20,7 +20,9 @@ def rows_of(path: str) -> dict:
 
 def main() -> None:
     expected, found = rows_of(sys.argv[1]), rows_of(sys.argv[2])
-    print(f"{len(expected)} scores expected, {len(found)} found, {len(expected.keys() ^ found.keys())} only on one side")
+    print(
+        f"{len(expected)} scores expected, {len(found)} found, {len(expected.keys() ^ found.keys())} only on one side"
+    )
     groups = {}
     for key in expected.keys() & found.keys():
         for name, value in expected[key].items():

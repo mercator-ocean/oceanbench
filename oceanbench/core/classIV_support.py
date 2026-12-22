@@ -11,6 +11,7 @@ import numpy
 import pandas
 import xarray
 
+from oceanbench.core.arrays import beside, is_on_gpu
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import (
     DEPTH_BINS_DEFAULT,
@@ -281,7 +282,7 @@ def _convert_forecast_ssh_to_sla(
         load_mean_dynamic_topography(resolution),
         model_variable,
     )
-    return model_variable - mean_dynamic_topography - REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT
+    return model_variable - beside(mean_dynamic_topography, model_variable) - REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT
 
 
 def _mean_dynamic_topography_on_challenger_grid(
@@ -373,11 +374,39 @@ def _model_data_with_depth_dimension(model_data: xarray.DataArray) -> xarray.Dat
     return model_data.expand_dims({depth_key: [0.0]})
 
 
+def _cells_and_weights(grid: numpy.ndarray, positions: numpy.ndarray):
+    import cupy
+
+    grid, positions = cupy.asarray(grid, "f8"), cupy.asarray(positions, "f8")
+    cells = cupy.clip(cupy.searchsorted(grid, positions, side="right") - 1, 0, grid.size - 2)
+    weights = (positions - grid[cells]) / (grid[cells + 1] - grid[cells])
+    return cells, cupy.where((weights >= 0) & (weights <= 1), weights, cupy.nan)
+
+
+def _linearly_interpolated_profiles_on_gpu(
+    data: xarray.DataArray,
+    latitudes: numpy.ndarray,
+    longitudes: numpy.ndarray,
+) -> numpy.ndarray:
+    latitude_key, longitude_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()
+    data = data.sortby([latitude_key, longitude_key]).transpose(..., latitude_key, longitude_key)
+    rows, row_weights = _cells_and_weights(data[latitude_key].values, latitudes)
+    columns, column_weights = _cells_and_weights(data[longitude_key].values, longitudes)
+    values = data.compute().data
+
+    def interpolated_along_row(row):
+        return values[..., row, columns] * (1 - column_weights) + values[..., row, columns + 1] * column_weights
+
+    return (interpolated_along_row(rows) * (1 - row_weights) + interpolated_along_row(rows + 1) * row_weights).get()
+
+
 def _linearly_interpolated_profiles(
     data: xarray.DataArray,
     latitudes: numpy.ndarray,
     longitudes: numpy.ndarray,
 ) -> numpy.ndarray:
+    if is_on_gpu(data):
+        return _linearly_interpolated_profiles_on_gpu(data, latitudes, longitudes)
     is_sorted = all(
         data.indexes[coordinate_name].is_monotonic_increasing
         for coordinate_name in (Dimension.LATITUDE.key(), Dimension.LONGITUDE.key())

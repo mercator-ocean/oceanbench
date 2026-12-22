@@ -88,6 +88,10 @@ def mixed_layer_depth_reuse_enabled() -> bool:
     return _environment_boolean(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_REUSE, True)
 
 
+def gpu_enabled() -> bool:
+    return _environment_boolean(OceanbenchEnvironmentVariable.OCEANBENCH_GPU, False)
+
+
 def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
     staged_components = tuple(
         component.strip()

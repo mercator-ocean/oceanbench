@@ -6,6 +6,7 @@ import numpy
 import xarray
 import dask
 
+from oceanbench.core.arrays import beside
 from oceanbench.core.climate_forecast_standard_names import (
     rename_dataset_with_standard_names,
 )
@@ -49,6 +50,10 @@ def _compute_geostrophic_currents(dataset: xarray.Dataset) -> xarray.Dataset:
         numpy.deg2rad(numpy.gradient(longitude)) * EARTH_RADIUS_METERS * numpy.cos(latitude_radian[:, numpy.newaxis])
     )
     meridional_grid_spacing = numpy.deg2rad(numpy.gradient(latitude))[:, numpy.newaxis] * EARTH_RADIUS_METERS
+    safe_coriolis_parameter, zonal_grid_spacing, meridional_grid_spacing = (
+        beside(values, sea_surface_height)
+        for values in (safe_coriolis_parameter, zonal_grid_spacing, meridional_grid_spacing)
+    )
 
     if is_global_longitude_grid(longitude):
         eastern_neighbour = sea_surface_height.roll({Dimension.LONGITUDE.key(): -1})

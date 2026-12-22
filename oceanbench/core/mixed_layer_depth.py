@@ -6,6 +6,7 @@ import gsw
 import xarray
 import dask
 
+from oceanbench.core.arrays import beside, is_on_gpu
 from oceanbench.core.climate_forecast_standard_names import (
     StandardVariable,
     rename_dataset_with_standard_names,
@@ -14,6 +15,7 @@ from oceanbench.core.dataset_utils import (
     Dimension,
     Variable,
 )
+from oceanbench.core.seawater_density import potential_density as potential_density_on_gpu
 
 MAXIMUM_MIXED_LAYER_DEPTH = 600.0
 
@@ -59,8 +61,14 @@ def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
     depth = dataset[Dimension.DEPTH.key()]
     latitude = dataset[Dimension.LATITUDE.key()]
     longitude = dataset[Dimension.LONGITUDE.key()]
-    absolute_salinity = _compute_absolute_salinity(salinity, depth, longitude, latitude)
-    potential_density = _compute_potential_density(absolute_salinity, temperature)
+    potential_density = (
+        potential_density_on_gpu(salinity, temperature)
+        if is_on_gpu(salinity)
+        else _compute_potential_density(
+            _compute_absolute_salinity(salinity, depth, longitude, latitude),
+            temperature,
+        )
+    )
     surface_density = potential_density.isel({Dimension.DEPTH.key(): 0})
 
     delta_density = potential_density - surface_density
@@ -91,5 +99,5 @@ def _deepest_valid_depth_index(temperature: xarray.DataArray) -> xarray.DataArra
 
 
 def _depths_for_indices(depth: xarray.DataArray, indices: xarray.DataArray) -> xarray.DataArray:
-    dask_depth = xarray.DataArray(dask.array.asarray(depth.data), dims=depth.dims)
+    dask_depth = beside(xarray.DataArray(dask.array.asarray(depth.data), dims=depth.dims), indices)
     return dask_depth.isel({Dimension.DEPTH.key(): indices})

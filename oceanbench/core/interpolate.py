@@ -4,12 +4,13 @@
 
 import xarray
 import numpy
+from oceanbench.core.arrays import on_cpu
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names, StandardDimension
 from oceanbench.core.dataset_source import get_dataset_source, with_dataset_source
 
 
 def interpolate_1_degree(data: xarray.Dataset) -> xarray.Dataset:
-    data = rename_dataset_with_standard_names(data)
+    data = on_cpu(rename_dataset_with_standard_names(data))
 
     latitude_dimension = StandardDimension.LATITUDE.value
     longitude_dimension = StandardDimension.LONGITUDE.value

@@ -9,6 +9,7 @@ from datetime import date
 import pandas
 import xarray
 
+from oceanbench.core.arrays import beside
 from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
@@ -331,11 +332,11 @@ def _geostrophic_currents_rmsd_arguments(
 
 
 def _glorys_reanalysis_reference(challenger_dataset: xarray.Dataset) -> xarray.Dataset:
-    return glorys_reanalysis_dataset(challenger_dataset)
+    return beside(glorys_reanalysis_dataset(challenger_dataset), challenger_dataset)
 
 
 def _glo12_analysis_reference(challenger_dataset: xarray.Dataset) -> xarray.Dataset:
-    return glo12_analysis_dataset(challenger_dataset)
+    return beside(glo12_analysis_dataset(challenger_dataset), challenger_dataset)
 
 
 _GRIDDED_METRIC_ARGUMENTS_AND_REFERENCES = {

@@ -9,6 +9,7 @@ import numpy
 import xarray
 import pandas
 
+from oceanbench.core.arrays import beside
 from oceanbench.core.climate_forecast_standard_names import (
     rename_dataset_with_standard_names,
 )
@@ -41,7 +42,8 @@ def _assign_depth_dimension(dataset: xarray.Dataset) -> xarray.Dataset:
 
 
 def _spatial_area_weights(dataset: xarray.Dataset) -> xarray.DataArray:
-    return numpy.cos(numpy.deg2rad(dataset[Dimension.LATITUDE.key()]))
+    area_weights = numpy.cos(numpy.deg2rad(dataset[Dimension.LATITUDE.key()]))
+    return beside(area_weights, next(iter(dataset.data_vars.values())))
 
 
 def _nearest_reference_coordinate_indexes(
@@ -135,7 +137,7 @@ def _ocean_mask_on_challenger_grid(
         },
         method="nearest",
     )
-    return regridded_mask.assign_coords(
+    return beside(regridded_mask, challenger_dataset).assign_coords(
         {
             Dimension.DEPTH.key(): [DEPTH_LABELS[level] for level in DepthLevel],
             latitude_key: challenger_dataset[latitude_key],

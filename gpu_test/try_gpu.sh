@@ -8,32 +8,28 @@
 
 results="https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/julien-test-gpu"
 commit="$(git -C "$REPOSITORY" rev-parse --short=8 HEAD)"
-cd "$TESTS" || exit 1
+export OCEANBENCH_GPU=1
 
-run() { # run OUTPUT_NAME AHEAD OPTIONS MODEL=EXPECTED_SCORES...
-    local name="$1" ahead="$2" options="$3" output="$WORK/gpu-$1" files=()
+run() { # run NAME MODEL EXPECTED_SCORES OPTIONS...
+    local name="$1" model="$2" expected="$3"
     shift 3
     echo "== $name, $(date -u +%H:%M:%S)"
-    for pair in "$@"; do files+=("$REPOSITORY/challenger_datasets/${pair%%=*}.py"); done
-    python fast/evaluate.py "$output" --gpu --threads "$CPUS" --ahead "$ahead" $options "${files[@]}" || return 1
-    for pair in "$@"; do
-        local model="${pair%%=*}"
-        echo "-- $model"
-        python fast/compare.py "$results/${pair#*=}" "$output/$model.json" | awk 'NR == 1 || $NF + 0 > 1e-7'
-        cp "$output/$model.json" "$output/$name-$model.json"
-        python upload.py "$RUN/$commit" "$output/$name-$model.json"
-    done
+    mkdir -p "$WORK/$name" && cd "$WORK/$name" || return 1
+    python "$TESTS/measured_evaluation.py" "$REPOSITORY/challenger_datasets/$model.py" "$@" 2>&1 | grep -v INFO | tail -60
+    mv ./*.scores.json "$name.json" || return 1
+    [ "$expected" = none ] || python "$TESTS/compare.py" "$results/$expected" "$name.json" | awk 'NR == 1 || $NF + 0 > 1e-7'
+    python "$TESTS/upload.py" "$RUN/$commit" "$name.json"
 }
 
 nvidia-smi --query-gpu=name,memory.used,utilization.gpu --format=csv
+cd "$REPOSITORY" && python -m pytest -q -p no:cacheprovider tests/test_gpu_decoding.py tests/test_gpu_evaluation.py \
+    tests/test_seawater_density.py 2>&1 | tail -40
+python "$TESTS/reading_speed.py" 2>&1 | grep -v INFO
+export OCEANBENCH_START_DATES=2024-01-03
+run glonet-1 glonet profile-1/glonet-default-scores.json
+run glo12-1 glo12 profile-1/glo12-default-scores.json
+run glo12-1-plain-reading glo12 profile-1/glo12-default-scores.json plain-reading
+OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0 run glo12-1-plain-order glo12 profile-1/glo12-default-scores.json plain-order
 export OCEANBENCH_START_DATES=2024-01-03,2024-04-03,2024-07-03,2024-10-02
-run glo12-4 2 "" glo12=normal-1/glo12-4-starts.json
-echo "== 10 times glonet, 4 starts, $(date -u +%H:%M:%S)"
-files=()
-for _ in $(seq 10); do files+=("$REPOSITORY/challenger_datasets/glonet.py"); done
-python fast/evaluate.py "$WORK/gpu-members-4" --gpu --threads "$CPUS" --ahead 1 "${files[@]}"
-unset OCEANBENCH_START_DATES
-echo "== glonet, all starts, $(date -u +%H:%M:%S)"
-python fast/evaluate.py "$WORK/gpu-glonet-year" --gpu --threads "$CPUS" --ahead 4 "$REPOSITORY/challenger_datasets/glonet.py"
-python upload.py "$RUN/$commit" "$WORK/gpu-glonet-year/glonet.json"
+run glo12-4 glo12 normal-1/glo12-4-starts.json
 echo "== end, $(date -u +%H:%M:%S)"

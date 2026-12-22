@@ -20,10 +20,12 @@ from oceanbench import metrics
 from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
+from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.s3_client import s3_client
 from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
 from oceanbench.core.runtime_configuration import (
     RuntimeConfiguration,
+    gpu_enabled,
     runtime_configuration_from_environment,
     set_runtime_configuration,
 )
@@ -310,6 +312,32 @@ def _upload_scores_file(scores_file_name: str, output_bucket: str, output_name: 
     )
 
 
+def _gpu_tables(
+    challenger_python_code: str, selection: StartDateSelection, region: RegionSpec, timings: dict[str, float]
+) -> tuple[xarray.Dataset, dict[str, pandas.DataFrame]]:
+    from oceanbench.core.gpu_evaluation import metric_tables_on_gpu
+    from oceanbench.core.gpu_reading import reading_on_gpu
+
+    ocean_mask()
+    with reading_on_gpu():
+        challenger_dataset = open_challenger_dataset(challenger_python_code, selection)
+        tables = timed_step(timings, "metrics", lambda: metric_tables_on_gpu(challenger_dataset, region))
+    for name, table in tables.items():
+        _printed(name, (table, None))
+    return challenger_dataset, tables
+
+
+def _cpu_tables(
+    challenger_python_code: str, selection: StartDateSelection, region: RegionSpec, timings: dict[str, float]
+) -> tuple[xarray.Dataset, dict[str, pandas.DataFrame]]:
+    challenger_dataset = timed_step(
+        timings,
+        "open_challenger_dataset",
+        lambda: open_challenger_dataset(challenger_python_code, selection),
+    )
+    return challenger_dataset, evaluate_metrics(challenger_dataset, region, timings).tables
+
+
 def _evaluate_challenger(
     challenger_python_code_uri_or_local_path: str,
     output_bucket: str | None,
@@ -322,18 +350,14 @@ def _evaluate_challenger(
     timings: dict[str, float] = {}
     challenger_python_code = read_challenger_python_code(challenger_python_code_uri_or_local_path)
     selection = start_date_selection_from_environment()
-    challenger_dataset = timed_step(
-        timings,
-        "open_challenger_dataset",
-        lambda: open_challenger_dataset(challenger_python_code, selection),
-    )
-    results = evaluate_metrics(challenger_dataset, region, timings)
+    evaluated_tables = _gpu_tables if gpu_enabled() else _cpu_tables
+    challenger_dataset, tables = evaluated_tables(challenger_python_code, selection, region, timings)
     timings["total"] = perf_counter() - evaluation_start
 
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
     output_file_name = scores_file_name(challenger_name, region)
     document = scores_document(
-        challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings, selection
+        challenger_name, challenger_python_code, challenger_dataset, region, tables, timings, selection
     )
     output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
     if output_bucket:

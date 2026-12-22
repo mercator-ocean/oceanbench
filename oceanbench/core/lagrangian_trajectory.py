@@ -24,6 +24,7 @@ from parcels import (
 import xarray
 
 
+from oceanbench.core.arrays import is_on_gpu, on_cpu
 from oceanbench.core.climate_forecast_standard_names import (
     rename_dataset_with_standard_names,
 )
@@ -35,6 +36,7 @@ from oceanbench.core.lagrangian_support import (
     surface_current_dataset,
 )
 from oceanbench.core.lead_day_utils import lead_day_labels
+from oceanbench.core.particle_advection import particle_positions
 import logging
 
 logger = logging.getLogger("parcels.tools.loggers")
@@ -239,6 +241,8 @@ def _particle_positions_releasing_field_set(
     latitudes: numpy.ndarray,
     longitudes: numpy.ndarray,
 ) -> xarray.Dataset:
+    if is_on_gpu(dataset):
+        return particle_positions(on_cpu(dataset), latitudes, longitudes)
     positions = _get_all_particles_positions(dataset=dataset, latitudes=latitudes, longitudes=longitudes)
     gc.collect()
     return positions
@@ -407,7 +411,7 @@ def _surface_ocean_point_mask(
     variable_values = dataset[variable_name].isel({Dimension.LEAD_DAY_INDEX.key(): 0})
     if Dimension.FIRST_DAY_DATETIME.key() in variable_values.dims:
         variable_values = variable_values.isel({Dimension.FIRST_DAY_DATETIME.key(): 0})
-    return ~numpy.isnan(variable_values).squeeze()
+    return ~numpy.isnan(on_cpu(variable_values)).squeeze()
 
 
 def _surface_ocean_mask_on_grid(surface_ocean_mask: xarray.DataArray, dataset: xarray.Dataset) -> xarray.DataArray:
