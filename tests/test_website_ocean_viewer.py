@@ -159,7 +159,7 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         {"a": "glo12", "b": "glo12", "area": "-12,31,3,44", "cell": "9999", "start": "0024-01-01"},
         {"view": "date", "dateMap": "difference"},
         {"area": "baltic"},
-        {"area": "atlantis"},
+        {"area": "toString"},
         {"view": "year", "yearMap": "bias"},
         {"view": "errors", "area": "-60,30,-50,30,-55,40"},
     ]

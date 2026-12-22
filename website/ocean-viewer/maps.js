@@ -379,12 +379,11 @@ export function createMap({ element, handle, names, labels }, handlers) {
     refreshLabels();
   };
 
-  // The names are on both sides of the line. Near an edge both move aside, so that they can be read.
+  // The names are on both sides of the line. A name without room on its side is hidden, it would only stand on the other model.
   const setSwipe = (value) => {
     swipe = Math.max(0, Math.min(1, value));
-    const [room, ofFirst, ofSecond] = [element.clientWidth, ...[...titles].map(({ offsetWidth }) => offsetWidth + NAME_DISTANCE)];
-    const aside = Math.max(ofFirst - swipe * room, Math.min(0, (1 - swipe) * room - ofSecond));
-    titles.forEach((title) => { title.style.translate = `${aside}px`; });
+    const rooms = [swipe, 1 - swipe].map((share) => share * element.clientWidth - NAME_DISTANCE);
+    titles.forEach((title, index) => { title.style.visibility = title.offsetWidth > rooms[index] ? "hidden" : ""; });
     handle.style.left = `${100 * swipe}%`;
     handle.setAttribute("aria-valuenow", Math.round(100 * swipe));
     sides().forEach(({ from, to }, index) => Object.assign(empties[index].style, { left: `${100 * from}%`, width: `${100 * (to - from)}%` }));

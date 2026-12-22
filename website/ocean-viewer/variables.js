@@ -133,7 +133,8 @@ function drawnArea(numbers) {
  * "longitude,latitude,longitude,...", which are its `ring`, or a box as "west,south,east,north".
  */
 export function areaOf(text, catalog) {
-  const area = areasOf(catalog)[text] || drawnArea(text.split(",").map(Number));
+  const named = areasOf(catalog);
+  const area = Object.hasOwn(named, text) ? named[text] : drawnArea(text.split(",").map(Number));
   const cells = Array.from({ length: CELL_ROWS * CELL_COLUMNS }, (_, cell) => cell).filter((cell) => {
     const [west, south] = cellBox(cell);
     return isInArea(area, west + CELL_DEGREES / 2, south + CELL_DEGREES / 2);

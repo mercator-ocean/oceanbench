@@ -27,7 +27,7 @@ function translated({ view, yearMap = "closer", dateMap = "side", cell, ...other
 }
 
 function validArea(text, catalog) {
-  if (areasOf(catalog)[text]) return text;
+  if (Object.hasOwn(areasOf(catalog), text)) return text;
   const numbers = text.split(",").map((part) => (part.trim() ? Number(part) : NaN));
   const { length } = numbers;
   if (!numbers.every(Number.isFinite) || length < 4 || length % 2 || length > 2 * LARGEST_CORNERS) return "whole-ocean";

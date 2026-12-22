@@ -193,6 +193,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 
 /* The weeks and the days */
 #time { grid-area: 3 / 1 / auto / span 2; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 36px; padding: 9px 20px 8px; }
+:is(#weeks, #days) { container-type: inline-size; }
 #time p { display: flex; align-items: center; gap: 8px; min-height: 34px; white-space: nowrap; }
 #time p b { min-width: 12.6rem; }
 #time p span { overflow: hidden; color: var(--ob-muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
@@ -200,7 +201,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #time em { font-style: normal; }
 #all-year { margin-left: auto; }
 #ocean-viewer button[aria-pressed="true"]#all-year { border-color: var(--ob-accent); background: var(--ob-accent); color: var(--ob-accent-contrast); }
-#ocean-viewer #play { width: 84px; }
+#ocean-viewer #play { width: 5.3rem; }
 #time .track { position: relative; height: 40px; }
 #time .track svg { position: absolute; left: calc(var(--thumb) / 2); width: calc(100% - var(--thumb)); height: 100%; overflow: visible; }
 #time svg :is(path, line) { fill: none; stroke-width: 1.8; vector-effect: non-scaling-stroke; }
@@ -220,9 +221,10 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .ticks { position: relative; height: 1.1rem; color: var(--ob-muted); font-size: 0.75rem; }
 .ticks span { position: absolute; translate: -50%; }
 
-@media (max-width: 1240px) {
+/* These widths count in letters, so that large text gets the room too. */
+@container (max-width: 45rem) {
   #weeks p { flex-wrap: wrap; }
-  #weeks p span { flex-basis: 100%; order: 1; height: 1.5em; margin-top: -6px; }
+  #weeks p span { flex-basis: 100%; order: 1; min-height: 1.5em; margin-top: -6px; }
 }
 
 #help { max-width: 34rem; padding: 1rem 1.4rem; border: 0; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: inherit; box-shadow: var(--float); }
@@ -247,7 +249,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #card summary::after { content: ""; position: absolute; top: 13px; right: 14px; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 2px 2px 0; rotate: 45deg; }
   #legend { right: 8px; bottom: 8px; left: 8px; width: auto; padding: 6px 12px; }
   #observations { position: absolute; top: 5px; right: 12px; margin: 0; }
-  #swipe b { align-self: start; margin-top: 51px; }
+  #swipe b { align-self: start; max-width: calc(50vw - 40px); margin-top: 51px; white-space: normal; }
   #zoom { top: 84px; bottom: auto; left: 8px; }
   #zoom button[value] { display: none; }
   #status { top: 84px; right: 8px; bottom: auto; left: auto; max-width: calc(100% - 150px); translate: none; }
@@ -266,4 +268,8 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #days { order: -1; }
   #time p b { flex: 1 1 0; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
   #time .track { height: 28px; }
+}
+@container (max-width: 20rem) {
+  #ocean-viewer #time p :is(b, span) { overflow: visible; white-space: normal; }
+  #weeks p b { flex-basis: 100%; order: -1; }
 }
