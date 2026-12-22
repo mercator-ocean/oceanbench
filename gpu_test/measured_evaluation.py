@@ -2,10 +2,11 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""python measured_evaluation.py CHALLENGER.py [plain-reading] [plain-order]
+"""python measured_evaluation.py CHALLENGER.py [plain-reading] [plain-order] [fine-grid]
 
 The evaluation on the GPU, with a split of its time that adds up. plain-reading leaves the reading to xarray and Zarr.
-plain-order computes one metric after the other, as the evaluation without a GPU does."""
+plain-order computes one metric after the other, as the evaluation without a GPU does. fine-grid is a 1/36 degree test.
+"""
 
 import resource
 import subprocess
@@ -18,6 +19,7 @@ from pathlib import Path
 import cupy
 from dask.callbacks import Callback
 
+from fine_grid import use_fine_grid
 from oceanbench.core import evaluate, gpu_decoding, gpu_evaluation, gpu_reading
 
 INTERVALS = []
@@ -120,7 +122,8 @@ def print_samples(rows=16):
         inside = [row for row in SAMPLES if first[0] <= row[0] < last[0]]
         busy = sum(row[3] for row in inside) / len(inside)
         print(
-            f"{first[0] - SAMPLES[0][0]:8.0f} {(last[1] - first[1]) / seconds:6.1f} {(last[2] - first[2]) / seconds:5.0f}"
+            f"{first[0] - SAMPLES[0][0]:8.0f} {(last[1] - first[1]) / seconds:6.1f}"
+            f" {(last[2] - first[2]) / seconds:5.0f}"
             f" {busy:12.0f} {max(row[4] for row in inside):8.1f} {max(row[5] for row in inside):7.1f}"
         )
 
@@ -135,6 +138,8 @@ def main():
         gpu_reading.reading_on_gpu = nullcontext
     if "plain-order" in options:
         gpu_evaluation.metric_tables_on_gpu = metrics_one_after_the_other
+    if "fine-grid" in options:
+        use_fine_grid()
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)
     gpu_reading.decode_chunks = measured_decode(gpu_reading.decode_chunks)
     gpu_decoding._joined_in_pinned_memory = timed("pack", gpu_decoding._joined_in_pinned_memory)
@@ -149,7 +154,8 @@ def main():
     stop.set()
     began, ended = first[0], last[0]
     print(
-        f"TOTAL {ended - began:.1f} s, processor {last[1] - first[1]:.0f} s, received {(last[2] - first[2]) / 1e3:.1f} GB"
+        f"TOTAL {ended - began:.1f} s, processor {last[1] - first[1]:.0f} s,"
+        f" received {(last[2] - first[2]) / 1e3:.1f} GB"
     )
     print(f"peak host {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 / 1e9:.1f} GB,", end=" ")
     print(f"card pool {cupy.get_default_memory_pool().total_bytes() / 1e9:.1f} GB")

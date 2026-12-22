@@ -29,7 +29,8 @@ extern "C" __global__ void copy_streams(
     const long long* source_starts, const long long* target_starts, const long long* first_bytes, int stream_count)
 {
     long long step = gridDim.x * (long long)blockDim.x;
-    for (long long byte = blockIdx.x * (long long)blockDim.x + threadIdx.x; byte < first_bytes[stream_count]; byte += step)
+    long long first = blockIdx.x * (long long)blockDim.x + threadIdx.x;
+    for (long long byte = first; byte < first_bytes[stream_count]; byte += step)
     {
         int low = 0, high = stream_count;
         while (high - low > 1) {
