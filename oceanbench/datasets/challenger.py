@@ -817,7 +817,7 @@ def nextgen_base2_pack52v2(first_day_datetimes: list[datetime] | None = None) ->
 
 def nextgen_n1(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     """
-    Open the N1 next-gen dev challenger dataset (test branch only), 9 lead days per start. A network of the
+    Open the N1 next-gen dev challenger dataset (test branch only), 10 lead days per start. A network of the
     glow_nextgen_base2 architecture, trained 2013-2022 with cleaned float targets and real float arrival dates, fed
     from the as-issued 2024 observation pack.
 

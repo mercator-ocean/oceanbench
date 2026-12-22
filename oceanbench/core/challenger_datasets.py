@@ -219,7 +219,8 @@ def _hclimrep_dataset_path(start_datetime: datetime) -> str:
 # SST as input, run with the inputs of glow_nextgen_sstl_best. nextgen_base2_nolate is glow_nextgen_base2 less the Argo
 # profiles not yet on the Argo data centre at the start date. nextgen_base2_pack52v2 is the network of
 # glow_nextgen_base2 fed from the as-issued 2024 observation pack. nextgen_n1 is another network of the same
-# architecture, trained 2013-2022 with cleaned float targets and real float arrival dates, fed from the same pack.
+# architecture, trained 2013-2022 with cleaned float targets and real float arrival dates, fed from the same pack, with
+# 10 lead days per start.
 _GLOW_NEXTGEN_SSTL_DEV_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev"
 _GLOW_NEXTGEN_SSTL_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob2024"
 _GLOW_NEXTGEN_SSTL_FLOOR_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob2024-f"
@@ -229,18 +230,19 @@ _GLOW_NEXTGEN_SSTL_CEILING_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-sstl-ob20
 _GLOW_NEXTGEN_BASE2_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-base2-ob2024"
 _NEXTGEN_BASE2_NOLATE_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-base2-nolate-ob2024"
 _NEXTGEN_BASE2_PACK52V2_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-base2-pack52v2-ob2024"
-_NEXTGEN_N1_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-n1-ob2024"
+_NEXTGEN_N1_URL = f"{_GLOW_NEXTGEN_SSTL_DEV_URL}/julien-n1-ob2024-d10"
 _GLOW_NEXTGEN_SSTL_LEAD_DAYS_COUNT = 9
 
 
 def _glow_nextgen_sstl_variant(
     forecast_zarr_path_from_start_datetime: Callable[[datetime], str],
     first_day_datetimes: list[datetime] | None,
+    lead_days_count: int = _GLOW_NEXTGEN_SSTL_LEAD_DAYS_COUNT,
 ) -> xarray.Dataset:
     return _open_multizarr_forecasts_as_challenger_dataset(
         forecast_zarr_path_from_start_datetime,
         first_day_datetimes=first_day_datetimes,
-        lead_days_count=_GLOW_NEXTGEN_SSTL_LEAD_DAYS_COUNT,
+        lead_days_count=lead_days_count,
     ).rename({"lat": "latitude", "lon": "longitude"})
 
 
@@ -317,7 +319,7 @@ def _nextgen_base2_pack52v2_dataset_path(start_datetime: datetime) -> str:
 
 
 def nextgen_n1(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return _glow_nextgen_sstl_variant(_nextgen_n1_dataset_path, first_day_datetimes)
+    return _glow_nextgen_sstl_variant(_nextgen_n1_dataset_path, first_day_datetimes, LEAD_DAYS_COUNT)
 
 
 def _nextgen_n1_dataset_path(start_datetime: datetime) -> str:

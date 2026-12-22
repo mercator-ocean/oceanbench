@@ -195,7 +195,7 @@ _NEXTGEN_N1 = {
     "label": "N1 (dev)",
     "note": (
         "Dev challenger on a test branch. N1: trained 2013-2022, cleaned float targets, real float arrival dates, same"
-        " architecture as Base 2. Fed from the as-issued 2024 observation pack. Lead days 1 to 9 only."
+        " architecture as Base 2. Fed from the as-issued 2024 observation pack. Lead days 1 to 10."
     ),
 }
 
