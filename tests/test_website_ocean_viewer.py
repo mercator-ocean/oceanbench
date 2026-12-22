@@ -180,6 +180,22 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
     assert repaired["start"] == "2024-01-03"
 
 
+def test_a_difference_agrees_with_the_two_numbers_above_it(run_in_node):
+    forecasts, difference, without_the_average = run_in_node(
+        "texts.js",
+        """[
+            given.errors.map((error) => api.forecastAt(given.observed, error, given)),
+            api.differenceOf(given.errors.map((error) => api.forecastAt(given.observed, error, given)), 0, given),
+            api.differenceOf([0.512, 0.301], 0.105, { digits: 3 }),
+        ]""",
+        {"observed": 22.504, "errors": [0.816, 0.446], "digits": 2},
+    )
+
+    assert forecasts == [23.32, 22.95]
+    assert difference == 0.37
+    assert without_the_average == 0.106
+
+
 def test_an_observation_without_a_source_is_a_place_of_its_own(run_in_node):
     places, source = run_in_node(
         "floats.js",

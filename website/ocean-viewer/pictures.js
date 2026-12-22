@@ -10,7 +10,7 @@ import { differenceField, drawnField, fieldValue, loadCoarsest, loadMatchups, lo
 import { placesOf, profileOf } from "./floats.js";
 import { CLOSER_LIMIT, FEW_DOTS, LAND_COLORS, MODEL_COLORS, UNCERTAIN, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, columnSums, compareModels, total } from "./statistics.js";
-import { biasText, forecastText, instrumentText, numberText, observationsText, timeText } from "./texts.js";
+import { biasText, differenceOf, forecastAt, forecastText, instrumentText, numberText, observationsText, timeText } from "./texts.js";
 import { REFERENCE_MAPS, cellNumber, isInArea } from "./variables.js";
 
 const WORLD = [-180, -90, 180, 90];
@@ -239,18 +239,18 @@ async function mapsView(context) {
       const isFloat = index >= 0 && index < matchups.floatCount;
       if (isFloat && isPinned) return profileOnce(context, matchups, index);
       const place = index < 0 ? [longitude, latitude] : [matchups.longitude[index], matchups.latitude[index]];
-      const values = difference ? difference.valuesAt(degrees, ...place) : [first, second].map((field) => (field ? fieldValue(field, degrees, ...place) : NaN));
-      const rows = [a, b].map((name, side) => {
-        const value = values[side] ?? NaN;
-        const error = index < 0 ? NaN : matchups.errors[name]?.[index] ?? NaN;
-        const observedHere = index >= 0 && !isSeaLevel;
-        const text = Number.isNaN(error) ? numberText(value, variable)
-          : observedHere ? forecastText(matchups.observation[index], error, variable) : `${numberText(value, variable)}, ${biasText(error, variable)}`;
-        return [name === a ? "a" : "b", label(name), text, value];
-      });
-      if (index < 0 && rows.every(([, , , value]) => Number.isNaN(value))) return "";
-      const gap = difference ? values[0] - values[1] - difference.removed : NaN;
-      const gapRow = isDifference ? [["", "Difference", numberText(gap, variable)]] : [];
+      const onMap = difference ? difference.valuesAt(degrees, ...place) : [first, second].map((field) => (field ? fieldValue(field, degrees, ...place) : NaN));
+      const errors = [a, b].map((name) => (index < 0 ? NaN : matchups.errors[name]?.[index] ?? NaN));
+      // All numbers come from the observation when there is one. Sea level has no common zero with it, so its numbers come from the map.
+      const isObserved = index >= 0 && !isSeaLevel;
+      const values = [a, b].map((name, side) => (isObserved && matchups.errors[name] ? forecastAt(matchups.observation[index], errors[side], variable) : onMap[side] ?? NaN));
+      const rows = [a, b].map((name, side) => [name === a ? "a" : "b", label(name), [
+        numberText(values[side], variable),
+        Number.isNaN(errors[side]) ? "" : biasText(errors[side], variable),
+        isObserved && !matchups.errors[name] ? "on the map" : "",
+      ].filter(Boolean).join(", ")]);
+      if (index < 0 && values.every(Number.isNaN)) return "";
+      const gapRow = isDifference ? [["", "Difference", numberText(differenceOf(values, difference?.removed, variable), variable)]] : [];
       const observation = index < 0 ? [] : [["dot", "Observed", isSeaLevel ? sourceText(matchups, index) : numberText(matchups.observation[index], variable)]];
       return rowsOf([...rows, ...gapRow, ...observation], [
         index >= 0 && !isSeaLevel ? sourceText(matchups, index) : "",

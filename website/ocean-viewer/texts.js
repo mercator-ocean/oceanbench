@@ -17,15 +17,19 @@ export const fewText = (count) => (count < MINIMUM_OBSERVATIONS ? `Only ${observ
 export const numberText = (value, { digits, unit }) => (Number.isFinite(value) ? `${value.toFixed(digits)}\u00a0${unit}` : "no value");
 
 export function biasText(value, { unit, digits }) {
-  const rounded = Math.abs(value).toFixed(digits);
-  return `${rounded} ${unit}${Number(rounded) ? ` too ${value > 0 ? "high" : "low"}` : ""}`;
+  const size = Math.abs(value).toFixed(digits);
+  return `${size} ${unit}${Number(size) ? ` too ${value > 0 ? "high" : "low"}` : ""}`;
 }
 
-/** The forecast at an observation with its error. The rounded numbers shown agree to the last digit. */
-export function forecastText(observed, error, { unit, digits }) {
-  const forecast = Number(observed.toFixed(digits)) + Number(error.toFixed(digits));
-  return `${forecast.toFixed(digits)} ${unit}, ${biasText(error, { unit, digits })}`;
-}
+const rounded = (value, { digits }) => Number(value.toFixed(digits));
+
+/** The forecast at an observation. The rounded numbers shown agree to the last digit. */
+export const forecastAt = (observed, error, variable) => rounded(rounded(observed, variable) + rounded(error, variable), variable);
+
+export const forecastText = (observed, error, variable) => `${numberText(forecastAt(observed, error, variable), variable)}, ${biasText(error, variable)}`;
+
+/** The first value minus the second one and without `removed`, from the rounded numbers that are shown. */
+export const differenceOf = ([first, second], removed = 0, variable = {}) => rounded(rounded(first, variable) - rounded(second, variable) - rounded(removed, variable), variable);
 
 /** What made an observation. A few observations of the files have no source. */
 export function instrumentText(instrument, platform) {
