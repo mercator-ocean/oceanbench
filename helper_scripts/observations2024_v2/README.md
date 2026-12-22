@@ -4,13 +4,13 @@ SPDX-FileCopyrightText: 2025 Mercator Ocean International <https://www.mercator-
 SPDX-License-Identifier: EUPL-1.2
 -->
 
-# observations2024-v2 builder
+# observations2024-v3 builder
 
 `build_observations.py` builds the Class IV observation store that
 `oceanbench/core/references/observations.py` reads, one zarr per UTC day:
 
 ```
-s3://oceanbench-bucket/public/observations2024-v2/<YYYYMMDD>.zarr
+s3://oceanbench-bucket/public/observations2024-v3/<YYYYMMDD>.zarr
 ```
 
 It is not part of the installed package.
@@ -26,6 +26,8 @@ The `POLICY` dictionary at the top of the script holds the choices:
 - the wind slippage estimate shipped with the drifter files is subtracted from
   the velocities wherever it is finite
 - undrogued drifters, `CURRENT_TEST` codes 11 and 211, are flagged out
+- the scored temperature is potential temperature, see
+  [Evaluation methods](https://oceanbench.edito.eu/evaluation-methods/#evaluation-methods-observations)
 - sea level anomalies are bounded at 2 metres in absolute value
 - rows falling outside the target UTC day are flagged
 - every source row is kept: a row that fails the policy carries `qc_keep=0`, its
@@ -39,7 +41,7 @@ The nine scored variable names and dtypes are those read by
 
 Each day store carries the basis version in the root attribute
 `obs_basis_version`, and the reader refuses any day store that does not declare
-the expected one. The default policy is `2024-v2.1.0`.
+the expected one. The default basis version is `2024-v3.0.0`.
 
 ## Running it
 
