@@ -41,7 +41,7 @@ def _launch_body(name: str, start_dates: list[str], output_prefix: str) -> dict:
             },
             "target": {
                 "type": "My process should execute on EDITO Cloud",
-                "edito": {"requests": size, "limits": size, "backoffLimit": 1},
+                "edito": {"requests": size, "limits": size, "backoffLimit": 0},
             },
             "processInputs": [{"name": key, "value": value} for key, value in inputs.items()],
             "s3": {
