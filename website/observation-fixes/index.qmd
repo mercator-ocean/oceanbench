@@ -8,6 +8,7 @@ SPDX-License-Identifier: EUPL-1.2
 title: "Cleaning the observations used for scoring"
 pagetitle: "OceanBench observation cleaning"
 resources:
+  - removed_map.png
   - woa23_distance.png
   - woa23_example_fault.png
   - woa23_example_kuroshio.png
@@ -22,6 +23,9 @@ resources:
   width: 100%;
   height: auto;
   display: block;
+}
+.observation-fixes-map img {
+  max-width: 620px;
 }
 .observation-fixes-examples {
   display: flex;
@@ -44,12 +48,14 @@ They apply after the quality flags of the Copernicus in situ files.
 
 | Rule | Why | Values blanked in 2024 |
 |---|---|---:|
-| One profile per Argo dive | On 35 days the files hold several profiles of the same dive | 3,205,932 |
-| Eight instruments on a list | Each has a documented problem | 6,665 |
-| Drifters above 2 °C where sea ice covers at least 80 % | Water under ice stays near freezing. The atlas limit below would miss 250 of these values | 1,144 |
+| One profile per Argo dive | On 35 days the files repeat the same dive (1.7 % of the float values of the year) | 3,206,095 |
+| Eight instruments on a [list](#details) | Each has a documented problem | 6,502 |
 | Drifters more than 5 standard deviations from the [World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas), south of 66° N | 5 % of those compared are within 1 °C of the satellite temperature | 1,024 |
+| Drifters above 2 °C where sea ice covers at least 80 % | Covers the Arctic, where the atlas limit is not applied and would miss 250 of these. Water under ice stays near freezing | 1,144 |
 
 Argo floats have no atlas limit in this proposal.
+
+<figure class="observation-fixes-figure observation-fixes-map"><img src="removed_map.png" alt="World map and Arctic map of the values removed in 2024: the list along a few tracks, the atlas mostly in the tropics and subtropics, the ice rule in the Arctic Ocean"><figcaption>Values removed in 2024, without the repeated Argo profiles.</figcaption></figure>
 
 ## Distance from the atlas
 
@@ -62,9 +68,9 @@ Argo floats have no atlas limit in this proposal.
 
 ## Effect on scores
 
-Change of the global RMSD, lowest to highest over 14 published models and 10 lead days, against the Copernicus flags alone:
+Lowest to highest over 14 published models and 10 lead days, against the Copernicus flags alone:
 
-| | Proposal |
+| | Change of the RMSD |
 |---|---:|
 | Temperature, surface | -18.7 to -8.8 % |
 | Temperature, 0 to 5 m | -33.6 to -9.9 % |
@@ -73,7 +79,7 @@ Change of the global RMSD, lowest to highest over 14 published models and 10 lea
 | Salinity, 5 to 100 m | -2.0 to +2.3 % |
 | Salinity, 100 to 600 m | -0.8 to +0.4 % |
 
-**Ranking.** The order changes in 24 of 90 tables for the 7 full resolution models, and in 28 of 90 at 1 degree with the climatology.
+**Ranking.** The order changes in 24 of 90 tables for GLO12, GLO12 persistence, GLONET, HClimRep, LangYa, WenHai and XiHe, and in 28 of 90 for their 1° versions with a climatology.
 
 ## Questions
 
@@ -81,21 +87,21 @@ Change of the global RMSD, lowest to highest over 14 published models and 10 lea
 2. Which atlas limit, if any, should apply to drifters?
 3. Which atlas limit, if any, should apply to Argo floats?
 
-::: {.callout-note collapse="true"}
+::: {#details .callout-note collapse="true"}
 ## Details
 
-- **Files.** The raw value and the reason stay in the file. No rule uses a model, and all models are scored on the same values. The model inputs given by the loader are not cleaned.
-- **Potential temperature.** Temperatures are converted to potential temperature, as in the models ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
-- **Argo dives.** The 35 days are the 31 of January and 4 in February. The profile kept is the one named primary in the file, or else the first one with values.
-- **Ranking.** Models that change order are at most 1.1 % apart before the change at full resolution, and 5.6 % at 1 degree. First place changes in 1 table and in 10.
-- **Limit of 3 on drifters and floats.** It would change the RMSD by a further -5.3 to +0.1 % in temperature and -8.4 to -1.5 % in salinity. A limit removes the values furthest from the average, so a lower RMSD does not show that they are wrong.
-- **Not final (22 December 2026).** The files with all four rules are still being built. Days not built yet are counted from the version without the dive rule, which changes nothing on those days.
+| Instrument | Period | Reason |
+|---|---|---|
+| Drifter 6202639 | 1 January to 30 April 2024 | Stuck at 15.52 °C, 6 °C below its neighbours |
+| Drifter 6202637 | All of 2024 | About 4 °C colder than the satellite and its neighbours |
+| Drifter 4402618 | 1 August to 11 November 2024 | 8 to 18 °C below its neighbours, good before and after |
+| Drifter 6202621 | All of 2024 | Jumps of up to 30 °C from one day to the next |
+| Drifter 4602625 | 16 January to 13 September 2024 | Mostly near 0 °C in the tropics |
+| Drifter 4701548 | 6 December 2024 to 3 January 2025 | 4 to 13 °C under sea ice near the North Pole |
+| Float 6902866 | 1 to 9 February 2024 | Salinity stuck at 25.000 at every depth, about 35 around it |
+| Float 3902150 | 7 January to 24 November 2024 | Salinity up to 2.7 below the atlas, rejected by the Argo experts |
 
-Known limits:
-
+- **Not final (22 December 2026).** The files with all four rules are still being built.
 - North of 66° N, drifters are only checked by the ice rule and the list.
 - Drifters with a moderate error can stay below 5. Drifter 6202637, on the list, is about 4 °C colder than the satellite from January to November and never passes 5.
-- About a third of the float values beyond 5 have no delayed-mode flag yet.
-- Positions are only checked by the Copernicus flags. 219 drifters have at least one jump of over 20 km at more than 3 m/s.
-- In salinity from 5 to 100 m, the Baltic and the Black Sea hold about 1 % of the values and up to 33 % of a model's squared error.
 :::
