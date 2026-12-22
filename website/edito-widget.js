@@ -20,8 +20,7 @@ function loadIntercomWidget() {
 
 function installIntercomWidget() {
   if (typeof window.Intercom === "function") {
-    window.Intercom("reattach_activator");
-    window.Intercom("update", window.intercomSettings);
+    window.Intercom("boot", window.intercomSettings);
     return;
   }
   const intercom = (...args) => intercom.c(args);
@@ -32,4 +31,27 @@ function installIntercomWidget() {
   else window.addEventListener("load", loadIntercomWidget);
 }
 
-installIntercomWidget();
+const INTERCOM_COOKIE_PREFIX = "intercom-";
+
+function intercomCookieNames() {
+  return document.cookie
+    .split(";")
+    .map((cookie) => cookie.split("=")[0].trim())
+    .filter((name) => name.startsWith(INTERCOM_COOKIE_PREFIX));
+}
+
+function cookieDomains() {
+  const labels = window.location.hostname.split(".");
+  return labels.slice(0, -1).map((_, index) => labels.slice(index).join("."));
+}
+
+function deleteCookie(name) {
+  const expired = `${name}=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/`;
+  document.cookie = expired;
+  cookieDomains().forEach((domain) => (document.cookie = `${expired}; domain=${domain}`));
+}
+
+function uninstallIntercomWidget() {
+  if (typeof window.Intercom === "function") window.Intercom("shutdown");
+  intercomCookieNames().forEach(deleteCookie);
+}

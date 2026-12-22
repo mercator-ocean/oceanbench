@@ -28,6 +28,7 @@ project:
     - external-links.js
     - news/posts/your-scores-on-the-website/BestModelEver.global.scores.json
     - edito-widget.js
+    - cookie-consent.js
 website:
   title: "OceanBench"
   description: "OceanBench is a benchmarking tool to evaluate ocean forecasting systems against reference ocean datasets and observations."
@@ -91,6 +92,7 @@ website:
       <img class="only-light edito-banner" src="/assets/edito-digital-twin-ocean-banner-light.png" alt="EDITO, the European Digital Twin Ocean" />
       <img class="only-dark edito-banner" src="/assets/edito-digital-twin-ocean-banner-dark.png" alt="EDITO, the European Digital Twin Ocean" />
     </a>
+    <p><a href="#" data-cookie-settings>Cookie settings</a></p>
 quartodoc:
   package: oceanbench
   source_dir: ..
@@ -158,3 +160,4 @@ format:
     include-after-body:
       - text: <script src="/external-links.js"></script>
       - text: <script src="/edito-widget.js"></script>
+      - text: <script src="/cookie-consent.js"></script>

@@ -1755,3 +1755,25 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 #your-scores-status[data-level="error"] {
   color: var(--bs-danger, #b02a37);
 }
+
+#cookie-consent-banner {
+  position: fixed;
+  bottom: 1rem;
+  left: 1rem;
+  right: 1rem;
+  max-width: 40rem;
+  margin: 0 auto;
+  padding: 1rem;
+  z-index: 2147483647;
+  background: var(--bs-body-bg);
+  color: var(--bs-body-color);
+  border: 1px solid var(--bs-border-color);
+  border-radius: 0.5rem;
+  box-shadow: 0 0.5rem 1rem rgba(0, 0, 0, 0.15);
+}
+
+.cookie-consent-actions {
+  display: flex;
+  gap: 0.5rem;
+  justify-content: flex-end;
+}
