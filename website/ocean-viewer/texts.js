@@ -83,17 +83,20 @@ export function variableText({ state: { view, layer }, variable: { label, mapDep
   return depth === "surface" ? `Surface ${label.toLowerCase()}` : `${label}, ${depthText(depth)}`;
 }
 
+/** The name of an area without its explanation. */
+export const shortLabel = ({ label }) => label.split(",")[0];
+
 /** The title of the page for those who do not see the map. */
 export function titleOf(context) {
   const { state, area } = context;
   const when = needsMaps(state.view) ? dayText(state.start, state.lead) : `day ${state.lead}, ${periodText(context)}`;
-  return `${variableText(context)}, ${area.label.split(",")[0]}, ${when}`;
+  return `${variableText(context)}, ${shortLabel(area)}, ${when}`;
 }
 
 /** The place of an area as a sentence needs it. */
 export function placeText({ label }) {
   if (["Whole ocean", "Drawn area"].includes(label)) return `the ${label.toLowerCase()}`;
-  return label === "South Africa" ? label : `the ${label.split(",")[0]}`;
+  return label === "South Africa" ? label : `the ${shortLabel({ label })}`;
 }
 
 /** What makes the forecasts of a model, from the method in the table of the models. */
@@ -105,6 +108,13 @@ export function modelText(name, { state: { lead }, variable, models, methods }, 
   const error = scores?.models.find((model) => model.name === name)?.error;
   const known = Number.isFinite(error) ? `off by ${numberText(error, variable)}` : scores && "nothing measured here";
   return [methodText(methods[name]), models.includes(name) ? known : `no forecast for day ${lead}`].filter(Boolean).join(", ");
+}
+
+/** Where the number under a model comes from: the area and how many observations. On a phone a circle stands for the word. */
+export function basisOf(name, { area, models }, scores) {
+  if (!scores?.observations || !models.includes(name)) return "";
+  const [count, word] = observationsText(scores.observations).split(" ");
+  return `${shortLabel(area)}, <b>${count}</b><span> ${word}</span>`;
 }
 
 /** What "certain" means everywhere on the page. */

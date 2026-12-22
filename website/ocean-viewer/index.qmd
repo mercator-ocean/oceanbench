@@ -36,8 +36,8 @@ SPDX-License-Identifier: EUPL-1.2
       <label class="choice"><b></b><select name="what" aria-label="Variable and depth"></select></label>
       <details class="menu" id="area"><summary></summary><nav aria-label="Area"></nav></details>
     </div>
-    <label class="model a"><b class="choice"></b><small></small><select name="a" aria-label="Model A"></select></label>
-    <label class="model b"><b class="choice"></b><small></small><select name="b" aria-label="Model B"></select></label>
+    <label class="model a"><b class="choice"></b><small></small><small class="basis"></small><select name="a" aria-label="Model A"></select></label>
+    <label class="model b"><b class="choice"></b><small></small><small class="basis"></small><select name="b" aria-label="Model B"></select></label>
     <fieldset class="switch box" id="views"><legend>View</legend>
       <label><input type="radio" name="view" value="forecasts"><span>Forecasts</span></label>
       <label><input type="radio" name="view" value="difference"><span>Difference</span></label>

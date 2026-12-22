@@ -364,6 +364,18 @@ def test_the_line_under_a_model_says_what_it_is_and_how_far_off(run_in_node):
     ]
 
 
+def test_the_number_of_a_model_comes_with_its_area_and_its_observations(run_in_node):
+    context = {"area": {"label": "Indian Ocean, north of 45 S"}, "models": ["one"]}
+
+    lines = run_in_node(
+        "texts.js",
+        "given.cases.map(([name, scores]) => api.basisOf(name, given.context, scores))",
+        {"context": context, "cases": [["one", {"observations": 1}], ["two", {"observations": 1}], ["one", None]]},
+    )
+
+    assert lines == ["Indian Ocean, <b>1</b><span> observation</span>", "", ""]
+
+
 def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
     addresses = [
         {},

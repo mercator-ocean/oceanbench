@@ -13,7 +13,7 @@ import { LAND_COLORS } from "./scales.js";
 import { askedIn, isAlone, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
-import { areaOffer, helpOf, modelText, refusalOf, sentenceOf, titleOf, variableText, worldOffer } from "./texts.js";
+import { areaOffer, basisOf, helpOf, modelText, refusalOf, sentenceOf, shortLabel, titleOf, variableText, worldOffer } from "./texts.js";
 import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, hasYear, isInArea, partInside } from "./variables.js";
 
 const COLORS = {
@@ -257,12 +257,13 @@ function showNumbers(context, { series, exact, scores, sentence, offer, fill, er
   else setNote("numbers", "");
 }
 
-// Name, kind and error of both models at the line.
+// Name, kind and error of both models at the line, with the area and the observations of the error.
 function showModels(context, scores) {
   ["a", "b"].forEach((side) => {
-    const [name, text] = root.querySelector(`.model.${side}`).children;
+    const [name, text, basis] = root.querySelector(`.model.${side}`).children;
     name.textContent = labelOf(context.state[side]);
     text.textContent = modelText(context.state[side], context, scores);
+    basis.innerHTML = basisOf(context.state[side], context, scores);
   });
 }
 
@@ -299,7 +300,6 @@ function openDrawer(isOpen) {
 }
 
 // The first words name an area, the map shows the rest.
-const shortLabel = ({ label }) => label.split(",")[0];
 
 // The rest is dimmed, but not when the colours fit it.
 function showArea() {
