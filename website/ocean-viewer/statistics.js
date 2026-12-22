@@ -21,6 +21,9 @@ export function columnSums(table, columnCount, cells) {
   return sums;
 }
 
+/** Sum of some cells for each start date of a period. `period` is the first and the last start date, both included. */
+export const periodSums = (table, startCount, cells, [first, last]) => columnSums(table, startCount, cells).slice(first, last + 1);
+
 /** The error of each model over the observations of one week in an area, where every model has a value. */
 export function errorsInside({ longitude, latitude, errors }, isWanted) {
   const known = Object.entries(errors).filter(([, values]) => values);
@@ -80,6 +83,27 @@ export function rankModels(squaredErrors, counts) {
 }
 
 /**
+ * Errors, ranking and winner over any period of whole weeks. `squaredErrors` holds the sums per start date of each model, `counts`
+ * the observations per start date, and `period` the first and the last start date, both included.
+ * `weeks` counts the start dates with observations. `winner` is null when both best models are too close to call, and when there
+ * is too little for a test. `reason` then tells what is missing: "observations" or "weeks".
+ */
+export function scoresOf(squaredErrors, counts, [first, last] = [0, counts.length - 1]) {
+  const inPeriod = (values) => values.slice(first, last + 1);
+  const periodCounts = inPeriod(counts);
+  const observations = total(periodCounts);
+  const squared = Object.fromEntries(Object.entries(squaredErrors).map(([name, values]) => [name, inPeriod(values)]));
+  const models = observations ? rankModels(squared, periodCounts) : [];
+  const isTested = models.slice(1).every(({ isCertain }) => isCertain !== null);
+  const tooFewWeeks = isTested ? "" : "weeks";
+  return {
+    observations, models, weeks: periodCounts.filter((count) => count > 0).length,
+    reason: observations < MINIMUM_OBSERVATIONS ? "observations" : tooFewWeeks,
+    winner: models[1]?.isCertain ? models[0].name : null,
+  };
+}
+
+/**
  * The part of each area in the squared-error difference of two models over all areas. `sums` is
  * `[{ name, count, first, second }]`, with the sums of squared errors. The shares add up to 1.
  * `cancels` tells that the areas pull in both directions, so that little is left of the difference.
@@ -103,11 +127,12 @@ function closerBy(first, second) {
 /**
  * For each cell, how much smaller the smaller error is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second) and
  * whether the difference is certain. `blocks` counts the blocks with observations, `isLongEnough` tells whether
- * they are enough for a test. Null where there are too few observations.
+ * they are enough for a test. Null where there are too few observations. `period` is the first and the last start date, both
+ * included, the whole year by default.
  */
-export function compareModels(squaredFirst, squaredSecond, count, startCount) {
+export function compareModels(squaredFirst, squaredSecond, count, startCount, period = [0, startCount - 1]) {
   const compared = Array.from({ length: count.length / startCount }, (_, cell) => {
-    const [first, second, counts] = [squaredFirst, squaredSecond, count].map((table) => columnSums(table, startCount, [cell]));
+    const [first, second, counts] = [squaredFirst, squaredSecond, count].map((table) => periodSums(table, startCount, [cell], period));
     if (total(counts) < MINIMUM_OBSERVATIONS) return null;
     const { mean, blocks, standardError } = blockMean(blockSums(first.map((value, start) => value - second[start])), blockSums(counts));
     const isLongEnough = blocks >= MINIMUM_BLOCKS;

@@ -10,7 +10,7 @@ import { download, drawerOf } from "./drawer.js";
 import { createMap } from "./maps.js";
 import { comparedSquares, viewOf } from "./pictures.js";
 import { LAND_COLORS } from "./scales.js";
-import { needsMaps, readAddress, validState, writeAddress } from "./state.js";
+import { needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { depthText, helpOf, sentenceOf, titleOf } from "./texts.js";
@@ -48,7 +48,7 @@ const labelOf = (name) => REFERENCE_MAPS[name] || catalog.models.find((model) =>
 const modelsAt = (lead) => catalog.models.filter(({ last_lead_day: last = 10 }) => lead <= last).map(({ name }) => name);
 
 const contextOf = (ofState) => ({
-  state: ofState, catalog, variable: VARIABLES[ofState.variable], label: labelOf, theme: theme(),
+  state: ofState, catalog, period: periodOf(ofState, catalog), variable: VARIABLES[ofState.variable], label: labelOf, theme: theme(),
   area: areaOf(ofState.area, catalog), models: modelsAt(Number(ofState.lead)), degreesPerPixel: map.degreesPerPixel,
 });
 

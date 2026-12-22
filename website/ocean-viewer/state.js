@@ -73,6 +73,11 @@ export function validState(wanted, catalog) {
   };
 }
 
+/** The first and the last start date of the numbers, as places in the list of start dates. */
+export function periodOf({ time, start }, { start_dates: starts }) {
+  return time === "year" ? [0, starts.length - 1] : [starts.indexOf(start), starts.indexOf(start)];
+}
+
 export function readAddress() {
   return Object.fromEntries(new URLSearchParams(window.location.hash.slice(1)));
 }

@@ -153,6 +153,71 @@ def test_the_gap_to_the_first_model_has_the_test_of_the_map_cells(run_in_node):
         assert model["isCertain"] == (expected[model["name"]][1] < 0.05)
 
 
+def test_a_period_gives_the_scores_of_its_start_dates_alone(run_in_node):
+    generator = numpy.random.default_rng(5)
+    counts = numpy.full(START_COUNT, 30.0)
+    better = counts * generator.uniform(0.9, 1.1, START_COUNT)
+    worse = better + generator.uniform(10, 20, START_COUNT)
+    first, last = 8, 39
+    period, alone, year, short, single = run_in_node(
+        "statistics.js",
+        "[[given.first, given.last], undefined, undefined, [3, 14], [3, 3]].map((period, index) => {"
+        " const cut = (values) => (index === 1 ? values.slice(given.first, given.last + 1) : values);"
+        " return api.scoresOf({ worse: cut(given.worse), better: cut(given.better) }, cut(given.counts), period); })",
+        {
+            "worse": worse.tolist(),
+            "better": better.tolist(),
+            "counts": counts.tolist(),
+            "first": first,
+            "last": last,
+        },
+    )
+    chosen = slice(first, last + 1)
+
+    assert period == alone
+    assert (period["winner"], period["reason"], period["weeks"]) == ("better", "", 32)
+    assert [model["error"] for model in period["models"]] == pytest.approx(
+        [numpy.sqrt(values[chosen].sum() / counts[chosen].sum()) for values in (better, worse)]
+    )
+    assert (year["winner"], year["weeks"], year["observations"]) == ("better", START_COUNT, 30 * START_COUNT)
+    for scores, weeks in [(short, 12), (single, 1)]:
+        assert (scores["winner"], scores["reason"], scores["weeks"]) == (None, "weeks", weeks)
+        assert [model["name"] for model in scores["models"]] == ["better", "worse"]
+
+
+def test_the_cells_of_a_period_are_compared_on_its_start_dates_alone(run_in_node):
+    generator = numpy.random.default_rng(6)
+    count = numpy.full((CELL_COUNT, START_COUNT), 5.0)
+    first, second = (count * generator.gamma(4, scale, count.shape) for scale in (1.0, 1.3))
+    given = [table.ravel().tolist() for table in (first, second, count)]
+    cut = [table[:, 8:40].ravel().tolist() for table in (first, second, count)]
+    of_period, alone, short = run_in_node(
+        "statistics.js",
+        "[api.compareModels(...given.whole, given.starts, [8, 39]), api.compareModels(...given.cut, 32),"
+        " api.compareModels(...given.whole, given.starts, [8, 19])]",
+        {"whole": given, "cut": cut, "starts": START_COUNT},
+    )
+
+    assert of_period == alone
+    assert any(cell["certain"] for cell in of_period)
+    assert all(not cell["isLongEnough"] and not cell["certain"] and cell["difference"] for cell in short)
+
+
+@pytest.mark.parametrize(
+    "scores, text",
+    [
+        ({"reason": "observations", "observations": 7, "weeks": 5}, "Only 7 observations: too few to compare models."),
+        (
+            {"reason": "weeks", "observations": 70, "weeks": 12},
+            "Observations in only 12 weeks: too few to name a winner.",
+        ),
+        ({"reason": "", "observations": 700, "weeks": 52}, ""),
+    ],
+)
+def test_the_page_says_why_there_is_no_winner(run_in_node, scores, text):
+    assert run_in_node("texts.js", "api.fewText(given)", scores) == text
+
+
 def test_both_models_count_alike_when_they_are_swapped(run_in_node):
     generator = numpy.random.default_rng(4)
     count = numpy.full((CELL_COUNT, START_COUNT), 5.0)

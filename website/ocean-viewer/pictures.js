@@ -9,8 +9,8 @@
 import { differenceField, drawnField, fieldValue, loadCoarsest, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { CLOSER_LIMIT, FEW_DOTS, LAND_COLORS, MODEL_COLORS, UNCERTAIN, imageOf, pixelColor, scaleOf } from "./scales.js";
-import { MINIMUM_OBSERVATIONS, columnSums, compareModels, total } from "./statistics.js";
-import { biasText, differenceOf, forecastAt, forecastText, instrumentText, numberText, observationsText, timeText } from "./texts.js";
+import { MINIMUM_OBSERVATIONS, compareModels, periodSums, total } from "./statistics.js";
+import { biasText, differenceOf, forecastAt, forecastText, instrumentText, numberText, observationsText, periodText, timeText } from "./texts.js";
 import { REFERENCE_MAPS, cellNumber, isInArea } from "./variables.js";
 
 const WORLD = [-180, -90, 180, 90];
@@ -97,11 +97,11 @@ function drawnOnce(field, key, make) {
 }
 
 /** The comparison of the chosen models in each square, from the sums of the chosen lead day. */
-export const comparedSquares = ({ state: { a, b }, catalog }, { count, squared }) =>
-  madeOnce(squared[a], `closer/${b}`, () => compareModels(squared[a], squared[b], count, catalog.start_dates.length));
+export const comparedSquares = ({ state: { a, b }, catalog, period }, { count, squared }) =>
+  madeOnce(squared[a], `closer/${b}/${period}`, () => compareModels(squared[a], squared[b], count, catalog.start_dates.length, period));
 
 async function closerView(context) {
-  const { state, variable, catalog, models, label, theme } = context;
+  const { state, variable, catalog, models, label, theme, period } = context;
   const { layer, lead, a, b } = state;
   const scale = scaleOf("closer", variable, theme);
   const common = {
@@ -128,22 +128,32 @@ async function closerView(context) {
       const number = cellNumber(longitude, latitude);
       const cell = cells[number];
       if (!cell) return rowsOf([], FEW_TEXT);
-      const sum = (table) => total(columnSums(table, startCount, [number]));
+      const sum = (table) => total(periodSums(table, startCount, [number], period));
       const observations = sum(count);
       const row = (mark, name) => [mark, label(name), numberText(Math.sqrt(sum(squared[name]) / observations), variable)];
       const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : "Not certain";
-      return rowsOf([row("a", a), row("b", b)], `${verdict}. Error over the year, ${observationsText(observations)}.`);
+      return rowsOf([row("a", a), row("b", b)], `${verdict}. ${observationsText(observations)}, ${periodText(context)}.`);
     },
   };
 }
 
+// Gives the sum of a square over the period on the chosen lead day. The file of the whole year holds all lead days, so Play is fast there.
+async function sumsOfPeriod({ state: { layer, lead }, variable, catalog, period }, names) {
+  const startCount = catalog.start_dates.length;
+  const isWholeYear = period[0] === 0 && period[1] === startCount - 1;
+  const tables = await loadSums(variable.name, layer, isWholeYear ? "year" : lead, { squared: names, error: names });
+  const { lead_days: leadDays } = catalog.layers[variable.name][layer];
+  const at = isWholeYear
+    ? (table, cell) => table[cell * leadDays.length + leadDays.indexOf(lead)]
+    : (table, cell) => total(periodSums(table, startCount, [cell], period));
+  return { ...tables, at };
+}
+
 async function yearErrorsView(context) {
-  const { state, variable, catalog, models, label, theme } = context;
-  const { layer, lead, a, b } = state;
+  const { state, variable, models, label, theme } = context;
+  const { a, b } = state;
   const known = [a, b].filter((name) => models.includes(name));
-  const leadDays = catalog.layers[variable.name][layer].lead_days;
-  const { count, squared, error } = await loadSums(variable.name, layer, "year", { squared: known, error: known });
-  const at = (table, cell) => table[cell * leadDays.length + leadDays.indexOf(lead)];
+  const { count, squared, error, at } = await sumsOfPeriod(context, known);
   const isEmpty = (cell) => at(count, cell) < MINIMUM_OBSERVATIONS;
   const errorOf = (name, cell) => Math.sqrt(at(squared[name], cell) / at(count, cell));
   const biasOf = (name, cell) => at(error[name], cell) / at(count, cell);
@@ -162,7 +172,7 @@ async function yearErrorsView(context) {
       const cell = cellNumber(longitude, latitude);
       if (isEmpty(cell)) return rowsOf([], FEW_TEXT);
       const row = (name) => [name === a ? "a" : "b", label(name), isSize ? numberText(errorOf(name, cell), variable) : biasText(biasOf(name, cell), variable)];
-      return rowsOf(known.map(row), `Over the year, ${observationsText(at(count, cell))}.`);
+      return rowsOf(known.map(row), `${observationsText(at(count, cell))}, ${periodText(context)}.`);
     },
   };
 }

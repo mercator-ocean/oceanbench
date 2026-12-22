@@ -5,7 +5,7 @@
 // Numbers, dates and sentences as they are shown. `context` is the one of pictures.js.
 
 import { needsMaps } from "./state.js";
-import { columnSums, FALSE_CALL_SHARE, MINIMUM_OBSERVATIONS, rankModels, total } from "./statistics.js";
+import { columnSums, FALSE_CALL_SHARE, scoresOf } from "./statistics.js";
 
 const DAY_MILLISECONDS = 86400000;
 const SATELLITES = {
@@ -14,7 +14,18 @@ const SATELLITES = {
 
 const countText = (count) => Math.round(count).toLocaleString("en");
 export const observationsText = (count) => `${countText(count)} observation${count === 1 ? "" : "s"}`;
-export const fewText = (count) => (count < MINIMUM_OBSERVATIONS ? `Only ${observationsText(count)}: too few to compare models.` : `${observationsText(count)} in too few weeks to compare models.`);
+/** Why the scores of a period name no winner. */
+export function fewText({ reason, observations, weeks }) {
+  if (reason === "observations") return `Only ${observationsText(observations)}: too few to compare models.`;
+  return reason ? `Observations in only ${weeks} ${weeks > 1 ? "weeks" : "week"}: too few to name a winner.` : "";
+}
+
+/** The start dates of the numbers in words. */
+export function periodText({ catalog: { start_dates: starts }, period: [first, last] }) {
+  if (first === last) return `forecast from ${dateText(starts[first])}`;
+  if (last - first === starts.length - 1) return `all ${starts[0].slice(0, 4)}`;
+  return `forecasts from ${dateText(starts[first])} to ${dateText(starts[last])}`;
+}
 export const numberText = (value, { digits, unit }) => (Number.isFinite(value) ? `${value.toFixed(digits)}\u00a0${unit}` : "no value");
 
 export function biasText(value, { unit, digits }) {
@@ -86,26 +97,24 @@ function squaresText(squares) {
 }
 
 /**
- * The errors of both models over the year in the chosen area as one sentence. `sums` are those of the chosen lead day, for each
+ * The errors of both models over the period in the chosen area as one sentence. `sums` are those of the chosen lead day, for each
  * start date, and `squares` the comparison of both models in each square.
  */
-export function sentenceOf({ state, variable, catalog, area, models, label }, { count, squared }, squares) {
+export function sentenceOf({ state, variable, catalog, area, models, label, period }, { count, squared }, squares) {
   const { a, b, lead } = state;
   const known = [a, b].filter((name) => models.includes(name));
   const place = `the ${["Whole ocean", "Drawn area"].includes(area.label) ? area.label.toLowerCase() : area.label.split(",")[0]}`;
   const where = `on day ${lead} in ${place}`;
   if (!known.length) return "";
   if (!area.cells.length) return "This area holds no middle of a 5 degree square, so it has no numbers for the year.";
-  const counts = columnSums(count, catalog.start_dates.length, area.cells);
-  if (!total(counts)) return `No observation ${where}.`;
-  const sumsOf = (name) => columnSums(squared[name], catalog.start_dates.length, area.cells);
-  const ranking = rankModels(Object.fromEntries(known.map((name) => [name, sumsOf(name)])), counts);
-  const errors = known.map((name) => `${label(name)} ${numberText(ranking.find((model) => model.name === name).error, variable)}`).join(", ");
+  const sumsOf = (table) => columnSums(table, catalog.start_dates.length, area.cells);
+  const scores = scoresOf(Object.fromEntries(known.map((name) => [name, sumsOf(squared[name])])), sumsOf(count), period);
+  if (!scores.observations) return `No observation ${where}.`;
+  const errors = known.map((name) => `${label(name)} ${numberText(scores.models.find((model) => model.name === name).error, variable)}`).join(", ");
   if (known.length < 2) return `Error ${where}: ${errors}.`;
-  const [first, second] = ranking;
-  if (second.isCertain === null) return `${fewText(total(counts))} Error ${where}: ${errors}.`;
-  const verdict = second.isCertain ? `${label(first.name)} is closer to observations` : `${known.map(label).join(" and ")} are too close to call`;
-  const inSquares = second.isCertain ? squaresText(area.cells.map((cell) => squares[cell])) : "";
+  if (scores.reason) return `${fewText(scores)} Error ${where}: ${errors}.`;
+  const verdict = scores.winner ? `${label(scores.winner)} is closer to observations` : `${known.map(label).join(" and ")} are too close to call`;
+  const inSquares = scores.winner ? squaresText(area.cells.map((cell) => squares[cell])) : "";
   return [`${verdict} ${where}.`, inSquares, `Error: ${errors}.`].filter(Boolean).join(" ");
 }
 

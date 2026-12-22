@@ -8,8 +8,8 @@
 import { chartTable, lineChart } from "./charts.js";
 import { loadSums } from "./data.js";
 import { addressOf } from "./state.js";
-import { MINIMUM_OBSERVATIONS, columnSums, rankModels, shareDifference, total } from "./statistics.js";
-import { CERTAIN_TEXT, dateText, depthText, fewText, observationsText, yearOf } from "./texts.js";
+import { MINIMUM_OBSERVATIONS, columnSums, periodSums, scoresOf, shareDifference, total } from "./statistics.js";
+import { CERTAIN_TEXT, depthText, fewText, observationsText, periodText, yearOf } from "./texts.js";
 import { areaOf } from "./variables.js";
 
 const DOWNLOAD_COLUMNS = ["section", "area", "variable", "layer", "lead_day", "start_date", "model", "quantity", "value", "low", "high", "observations", "unit"];
@@ -23,8 +23,6 @@ function keep(name, { state, variable, area, label }, rows) {
   downloadRows.set(name, rows.map((row) => ({ ...common, ...row, model: row.model && label(row.model) })));
 }
 
-const periodText = ({ state, catalog }) => (state.time === "year" ? `all ${yearOf(catalog)}` : `forecast from ${dateText(state.start)}`);
-
 // The published scores are on all observations. They are shown when they differ at the digits shown.
 function publishedText({ state, variable, catalog, models, label }, ranking) {
   if (state.time !== "year" || state.area !== "whole-ocean") return "";
@@ -34,33 +32,27 @@ function publishedText({ state, variable, catalog, models, label }, ranking) {
   return changed.length ? `Published score, with observations that another model lacks: ${changed.map(({ name }) => `${label(name)} ${scoreOf(name)}`).join(", ")}.` : "";
 }
 
-// Sum of some cells for each start date shown: those of the year, or the chosen one.
-function periodSums({ state, catalog }, sums, cells) {
-  const byStart = columnSums(sums, catalog.start_dates.length, cells);
-  const chosen = catalog.start_dates.indexOf(state.start);
-  return state.time === "year" ? byStart : byStart.slice(chosen, chosen + 1);
-}
-
 // `exact` holds the numbers of a drawn shape in one week, which the sums of whole squares do not have.
 function rankingOf(context, { count, squared }, exact) {
   if (exact) {
-    const ranking = Object.entries(exact.errors).map(([name, error]) => ({ name, error }));
-    return { observations: exact.count, ranking: ranking.sort((first, second) => first.error - second.error) };
+    const models = Object.entries(exact.errors).map(([name, error]) => ({ name, error }));
+    const reason = exact.count < MINIMUM_OBSERVATIONS ? "observations" : "weeks";
+    return { observations: exact.count, weeks: 1, reason, models: models.sort((first, second) => first.error - second.error) };
   }
-  const { area, models } = context;
-  const counts = periodSums(context, count, area.cells);
-  const sums = Object.fromEntries(models.map((name) => [name, periodSums(context, squared[name], area.cells)]));
-  return { observations: total(counts), ranking: total(counts) ? rankModels(sums, counts) : [] };
+  const { area, models, catalog, period } = context;
+  const sumsOf = (table) => columnSums(table, catalog.start_dates.length, area.cells);
+  return scoresOf(Object.fromEntries(models.map((name) => [name, sumsOf(squared[name])])), sumsOf(count), period);
 }
 
 function rankingPart(context, sums, exact) {
   const { state, variable, catalog, models, label } = context;
-  const { observations, ranking } = rankingOf(context, sums, exact);
+  const scores = rankingOf(context, sums, exact);
+  const { observations, reason, models: ranking } = scores;
   if (!observations) return "<p>There is no observation in this area.</p>";
   const number = (value) => value.toFixed(variable.digits);
   const largest = Math.max(...ranking.map(({ error }) => error));
-  // One week has too few blocks for the test, so there only the number of observations counts.
-  const isFew = observations < MINIMUM_OBSERVATIONS || (state.time === "year" && ranking.some(({ isCertain }) => isCertain === null));
+  // One week is never enough for the test, so there only the number of observations counts.
+  const isFew = reason === "observations" || (state.time === "year" && reason === "weeks");
   const rows = ranking.map(({ name, error, range: limits, isCertain }, index) => {
     const isUncertain = index > 0 && isCertain === false;
     const bar = isFew ? "" : `<span class="bar ${markOf(name, state)} ${isUncertain ? "uncertain" : ""}" style="width:${(100 * error) / largest}%"></span>${isUncertain ? "<small>not certain</small>" : ""}`;
@@ -69,7 +61,7 @@ function rankingPart(context, sums, exact) {
   });
   const stopped = catalog.models.filter(({ name }) => !models.includes(name)).map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`);
   const notes = [
-    isFew ? fewText(observations) : "", `Click a model to compare it with ${label(state.a)}.`,
+    isFew ? fewText(scores) : "", `Click a model to compare it with ${label(state.a)}.`,
     ranking.some(({ range: limits }) => limits) ? "Small numbers: 95 % range." : "",
     ranking.slice(1).some(({ isCertain }) => isCertain === false) ? CERTAIN_TEXT : "",
     ...stopped, publishedText(context, ranking),
@@ -83,11 +75,11 @@ function rankingPart(context, sums, exact) {
 
 // The part of each area in the difference between both models, always over the whole ocean.
 function areasPart(context, { count, squared }) {
-  const { state, catalog, label, variable, models } = context;
+  const { state, catalog, label, variable, models, period } = context;
   const { a, b } = state;
   if (![a, b].every((name) => models.includes(name))) return "<p>Choose two forecasts that reach this day.</p>";
   const sumsOf = (cells) => {
-    const [observations, first, second] = [count, squared[a], squared[b]].map((sums) => total(periodSums(context, sums, cells)));
+    const [observations, first, second] = [count, squared[a], squared[b]].map((sums) => total(periodSums(sums, catalog.start_dates.length, cells, period)));
     return { count: observations, first, second };
   };
   const parts = Object.entries(catalog.areas).map(([name, { label: text }]) => ({ name, text, cells: areaOf(name, catalog).cells }));
