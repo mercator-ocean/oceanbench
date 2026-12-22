@@ -229,7 +229,7 @@ async function mapsView(context) {
     const drawn = field && drawnOnce(field, `${theme}/${scale.minimum}/${scale.maximum}`, () => drawnField(field, scale.colorOf, pixelColor(LAND_COLORS[theme])));
     return {
       name, message: field ? "" : message, coversLand: true, images: drawn?.images, points: pointsOf(colorOf),
-      load: (degrees, box, onTile, isCoarse) => Promise.all([drawn?.load(degrees, box, onTile, isCoarse), isCoarse || loadObservations()]),
+      load: (degrees, box, onTile, isCoarse) => Promise.all([drawn?.load(degrees, box, onTile, isCoarse), loadObservations()]),
     };
   };
   const forecastColor = (name) => (index, degrees) => (matchups.errors[name] && (fields[name] || !isSeaLevel) ? scale.colorOf(observed(name, index, degrees)) : 0);

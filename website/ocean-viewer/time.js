@@ -59,18 +59,25 @@ export function createTime({ weeks, days }, starts, onChoose) {
   const chosenWeek = () => starts.indexOf(shown.state.start);
   const showHint = (index) => {
     // The errors of a drawn area are known for the chosen week only.
+    const day = dateText(starts[Math.max(0, index)], 0, { day: "numeric", month: "short" });
     const isKnown = series.some(({ errors }) => errors.length) || (exact && index === chosenWeek());
-    const week = index < 0 || index === chosenWeek() ? "Error" : `${dateText(starts[index], 0, { day: "numeric", month: "short" })}, error`;
+    const week = index < 0 || index === chosenWeek() ? "Error" : `${day}, error`;
     const errors = series.map(({ name, mark, label, errors: ofWeeks }) => {
       const text = numberText((index === chosenWeek() && exact ? exact.errors : ofWeeks)[index === chosenWeek() && exact ? name : index], shown.variable);
       // A phone has room for the unit once.
       return `<i class="mark ${mark}"></i>${label} ${mark === "a" && series.length > 1 ? text.replace(/\u00a0.+/, "<em>$&</em>") : text}`;
     });
     const count = index === chosenWeek() && exact ? `<em> (${observationsText(exact.count)})</em>` : "";
-    hint.innerHTML = index < 0 || !errors.length || !isKnown ? "" : `${week}<em> on day ${shown.state.lead}</em>: ${errors.join(", ")}${count}`;
+    const unknown = index < 0 || index === chosenWeek() ? "" : day;
+    hint.innerHTML = index < 0 || !errors.length || !isKnown ? unknown : `${week}<em> on day ${shown.state.lead}</em>: ${errors.join(", ")}${count}`;
   };
   const showChart = () => { svg.innerHTML = chartOf(series, isYear() ? -1 : chosenWeek()); showHint(isYear() ? -1 : chosenWeek()); };
-  const chooseWeek = (index, isDragged) => onChoose({ time: "week", start: starts[Math.max(0, Math.min(starts.length - 1, index))] }, isDragged);
+  // The thumb follows the finger. The words above it change with the map.
+  const chooseWeek = (index, isDragged) => {
+    weekSlider.value = index;
+    if (isDragged) showHint(Number(weekSlider.value));
+    return onChoose({ time: "week", start: starts[weekSlider.value] }, isDragged);
+  };
 
   const stop = () => { playing = 0; play.textContent = "Play"; };
   const start = async () => {
@@ -96,7 +103,7 @@ export function createTime({ weeks, days }, starts, onChoose) {
   });
   weekSlider.addEventListener("pointerleave", () => { weeks.classList.remove("pointed"); showHint(isYear() ? -1 : chosenWeek()); });
   weeks.querySelectorAll("button[value]").forEach((button) => {
-    if (button !== allYear) button.addEventListener("click", () => chooseWeek(chosenWeek() + (isYear() ? 0 : Number(button.value))));
+    if (button !== allYear) button.addEventListener("click", () => chooseWeek(Number(weekSlider.value) + (isYear() ? 0 : Number(button.value))));
   });
   allYear.addEventListener("click", () => onChoose({ time: "year" }));
   daySlider.addEventListener("input", () => onChoose({ lead: daySlider.value }, true));

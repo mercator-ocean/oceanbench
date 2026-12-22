@@ -66,9 +66,8 @@ body.quarto-dark .switch :checked + span { background: #4b5663; }
 /* The map and what floats on it */
 #stage { grid-area: 2 / 1; position: relative; overflow: hidden; background: var(--map); }
 #stage .map { position: absolute; inset: 0; }
-#ocean-viewer .picture { position: absolute; inset: 0; width: 100%; height: 100%; transition: opacity 0.12s; }
+#ocean-viewer .picture { position: absolute; inset: 0; width: 100%; height: 100%; }
 .picture canvas { display: block; width: 100%; height: 100%; }
-#ocean-viewer .waiting .picture { opacity: 0.35; transition-delay: 0.1s; }
 #card, #legend, #zoom, #status, #swipe { position: absolute; z-index: 10; }
 #card, #legend, #status { border-radius: 10px; background: color-mix(in srgb, var(--ob-surface-raised) 95%, transparent); box-shadow: var(--float); }
 
@@ -154,8 +153,6 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #drawer h2 { margin: 0; padding: 0; border: 0; font-size: 1.05rem; }
 #drawer h3 { margin: 22px 0 6px; font-size: 0.95rem; }
 #ocean-viewer #drawer header button { min-width: 34px; padding: 0; border: 0; font-size: 1.3rem; }
-:is(#drawer .body, #sentence, #weeks p span) { transition: opacity 0.12s; }
-#ocean-viewer:has(#drawer.waiting) :is(#drawer .body, #sentence, #weeks p span) { opacity: 0.35; transition-delay: 0.1s; }
 #drawer table { width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 #drawer :is(th, td) { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--ob-border); }
 #drawer th { color: var(--ob-muted); font-weight: 400; vertical-align: bottom; }
@@ -243,9 +240,8 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   .menu nav { columns: 2; column-gap: 0; }
   #card { top: 8px; left: 8px; width: auto; max-width: none; right: 8px; padding: 7px 12px; }
   #sentence { min-height: 3em; }
-  #card h1 { overflow: hidden; padding-right: 20px; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+  #card h1 { padding-right: 20px; font-size: 1rem; }
   #card[open] { z-index: 12; }
-  #card[open] h1 { white-space: normal; }
   #card summary::after { content: ""; position: absolute; top: 13px; right: 14px; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 2px 2px 0; rotate: 45deg; }
   #legend { right: 8px; bottom: 8px; left: 8px; width: auto; padding: 6px 12px; }
   #observations { position: absolute; top: 5px; right: 12px; margin: 0; }

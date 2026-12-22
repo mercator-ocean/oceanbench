@@ -240,7 +240,8 @@ function lineOf(coordinates, color, width) {
  * pixels to leave free around a box, `onCorners(corners, isFull)` while a shape is drawn, and `onShape(corners)` when it is closed.
  */
 export function createMap({ element, handle, names, labels }, handlers) {
-  const view = new View({ projection: "EPSG:4326", center: [0, 0], extent: WORLD, showFullExtent: true, resolution: 0.5, maxZoom: 9 });
+  const newView = () => new View({ projection: "EPSG:4326", center: [0, 0], extent: WORLD, showFullExtent: true, resolution: 0.5, maxZoom: 9 });
+  const view = newView();
   let pictures = [];
   let swipe = 0.5;
   let isSwipeMoved = false;
@@ -339,14 +340,14 @@ export function createMap({ element, handle, names, labels }, handlers) {
   // The map draws once for each picture, also when it moves at the same time.
   const drawn = () => { pictureLayer.layer.changed(); refreshLabels(); };
 
-  // Reads the files of the pictures for the part of the world on the screen, "coarse" for a first sight of them, "ahead" for later.
-  const load = async (wanted, purpose = "") => {
+  // Reads the files of the pictures for a place, or for the part of the world on the screen, "coarse" for a first sight of them, "ahead" for later.
+  const load = async (wanted, purpose = "", { resolution, box } = { resolution: view.getResolution(), box: visibleBox() }) => {
     const [isAhead, isCoarse] = [purpose === "ahead", purpose === "coarse"];
     if (!isAhead) { waiting += 1; handlers.onWait(true); }
     try {
       // A coarse map of the forecasts comes before the coast.
       await Promise.all([wanted.some(({ coversLand }) => !isCoarse || !coversLand) && loadLand(),
-        ...wanted.map((picture) => picture.load?.(view.getResolution(), visibleBox(), isAhead ? () => {} : drawn, isCoarse))]);
+        ...wanted.map((picture) => picture.load?.(resolution, box, isAhead ? () => {} : drawn, isCoarse))]);
     } finally {
       if (!isAhead) { waiting -= 1; if (!waiting) handlers.onWait(false); }
     }
@@ -430,11 +431,29 @@ export function createMap({ element, handle, names, labels }, handlers) {
     }
   };
   const positionText = () => [...view.getCenter(), view.getZoom()].map((value) => value.toFixed(2)).join(",");
+  const aim = (ofView, box) => ofView.fit(box, { size: map.getSize(), maxZoom: 7, padding: box[2] - box[0] === 360 ? [0, 0, 0, 0] : handlers.margins() });
+  const goTo = (ofView, position) => {
+    const [longitude, latitude, zoom] = position.split(",").map(Number);
+    ofView.setCenter([longitude, latitude]);
+    ofView.setZoom(zoom);
+  };
+  const isPosition = (target) => typeof target === "string";
   // The box is fitted again when the size changes, until the reader moves the map.
   const zoomTo = (box) => {
-    view.fit(box, { size: map.getSize(), maxZoom: 7, padding: box[2] - box[0] === 360 ? [0, 0, 0, 0] : handlers.margins() });
+    aim(view, box);
     fitted = { box, position: positionText() };
     if (!isSwipeMoved) setSwipe(0.5 + ((box[0] + box[2]) / 2 - view.getCenter()[0]) / view.getResolution() / map.getSize()[0]);
+  };
+  const moveTo = (target) => {
+    if (!isPosition(target)) { zoomTo(target); return; }
+    fitted = null;
+    goTo(view, target);
+  };
+  const placeOf = (target) => {
+    const there = newView();
+    there.setViewportSize(map.getSize());
+    (isPosition(target) ? goTo : aim)(there, target);
+    return { resolution: there.getResolution(), box: there.calculateExtent(map.getSize()) };
   };
   const zoomBy = (step) => { view.cancelAnimations(); view.animate({ zoom: view.getZoom() + step, duration: ZOOM_MILLISECONDS }); };
 
@@ -517,13 +536,10 @@ export function createMap({ element, handle, names, labels }, handlers) {
     pointArea: (name) => { if (name !== pointedArea) { pointedArea = name; drawMarks(); } },
     closeLabel,
     degreesPerPixel: () => view.getResolution(),
-    goTo: (position) => {
-      const [longitude, latitude, zoom] = position.split(",").map(Number);
-      fitted = null;
-      view.setCenter([longitude, latitude]);
-      view.setZoom(zoom);
-    },
-    zoomTo,
+    /** Moves to a position, "longitude,latitude,zoom", or to a box. */
+    moveTo,
+    /** The resolution and the box of the map at a position or a box, to load its pictures before it moves there. */
+    placeOf,
     zoomBy,
     /** Reads the coast for a map that is zoomed in. */
     loadCoast: async () => {
