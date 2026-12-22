@@ -58,6 +58,8 @@ export function createTime({ weeks, days }, starts, onChoose) {
   const isYear = () => shown.state.time === "year";
   const chosenWeek = () => starts.indexOf(shown.state.start);
   const showHint = (index) => {
+    // The errors of a drawn area are known for the chosen week only.
+    const isKnown = series.some(({ errors }) => errors.length) || (exact && index === chosenWeek());
     const week = index < 0 || index === chosenWeek() ? "Error" : `${dateText(starts[index], 0, { day: "numeric", month: "short" })}, error`;
     const errors = series.map(({ name, mark, label, errors: ofWeeks }) => {
       const text = numberText((index === chosenWeek() && exact ? exact.errors : ofWeeks)[index === chosenWeek() && exact ? name : index], shown.variable);
@@ -65,7 +67,7 @@ export function createTime({ weeks, days }, starts, onChoose) {
       return `<i class="mark ${mark}"></i>${label} ${mark === "a" && series.length > 1 ? text.replace(/\u00a0.+/, "<em>$&</em>") : text}`;
     });
     const count = index === chosenWeek() && exact ? `<em> (${observationsText(exact.count)})</em>` : "";
-    hint.innerHTML = index < 0 || !errors.length ? "" : `${week}<em> on day ${shown.state.lead}</em>: ${errors.join(", ")}${count}`;
+    hint.innerHTML = index < 0 || !errors.length || !isKnown ? "" : `${week}<em> on day ${shown.state.lead}</em>: ${errors.join(", ")}${count}`;
   };
   const showChart = () => { svg.innerHTML = chartOf(series, isYear() ? -1 : chosenWeek()); showHint(isYear() ? -1 : chosenWeek()); };
   const chooseWeek = (index, isDragged) => onChoose({ time: "week", start: starts[Math.max(0, Math.min(starts.length - 1, index))] }, isDragged);
@@ -120,8 +122,8 @@ export function createTime({ weeks, days }, starts, onChoose) {
       showChart();
     },
     /**
-     * The errors of the weeks, `[{ name, mark, label, errors }]`. For a drawn area they come from whole squares, then `ofChosen`,
-     * `{ count, errors: { name: error } }`, holds those of the chosen week inside its exact shape.
+     * The errors of the weeks, `[{ name, mark, label, errors }]`. A drawn area has none, but `ofChosen`,
+     * `{ count, errors: { name: error } }`, holds those of the chosen week inside its shape.
      */
     showErrors: (next, ofChosen = null) => { [series, exact] = [next, ofChosen]; showChart(); },
   };

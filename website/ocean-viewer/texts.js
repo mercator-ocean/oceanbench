@@ -106,7 +106,6 @@ export function sentenceOf({ state, variable, catalog, area, models, label, peri
   const place = `the ${["Whole ocean", "Drawn area"].includes(area.label) ? area.label.toLowerCase() : area.label.split(",")[0]}`;
   const where = `on day ${lead} in ${place}`;
   if (!known.length) return "";
-  if (!area.cells.length) return "This area holds no middle of a 5 degree square, so it has no numbers for the year.";
   const sumsOf = (table) => columnSums(table, catalog.start_dates.length, area.cells);
   const scores = scoresOf(Object.fromEntries(known.map((name) => [name, sumsOf(squared[name])])), sumsOf(count), period);
   if (!scores.observations) return `No observation ${where}.`;
@@ -116,6 +115,12 @@ export function sentenceOf({ state, variable, catalog, area, models, label, peri
   const verdict = scores.winner ? `${label(scores.winner)} is closer to observations` : `${known.map(label).join(" and ")} are too close to call`;
   const inSquares = scores.winner ? squaresText(area.cells.map((cell) => squares[cell])) : "";
   return [`${verdict} ${where}.`, inSquares, `Error: ${errors}.`].filter(Boolean).join(" ");
+}
+
+/** What an area cannot show yet: `text` says it, `choice` names the `changes` that show the nearest thing. Null when nothing lacks. */
+export function areaOffer({ state, area }) {
+  if (!area.outlines || state.time !== "year") return null;
+  return { text: "A drawn area has numbers for one week, not yet for the whole year.", choice: "Show one week", changes: { time: "week", view: "errors" } };
 }
 
 /** What the view shows, behind the "?" of the card. */
@@ -138,7 +143,7 @@ export function helpOf({ state, variable, catalog, area }) {
     ${state.time === "year" ? `<p>${CERTAIN_TEXT}</p>` : ""}
     ${state.time === "week" ? "<p>One week says little about which model is best.</p>" : ""}
     ${["temperature", "salinity"].includes(state.variable) && state.time === "week" ? "<p>A diamond is an Argo float. Click it to see its profile.</p>" : ""}
-    ${area.ring ? `<p>For the year, a drawn area is made of the 5 degree squares whose middle is inside.${state.time === "week" ? " The line above the weeks uses its exact shape, the chart these squares." : ""}</p>` : ""}
+    ${area.outlines ? "<p>The numbers of a drawn area use the observations inside its shape, for one week.</p>" : ""}
     <p>The error (RMSE) is the typical distance between forecast and observation. Smaller is better. Observations are satellites for sea level, drifters and Argo floats for the rest.
     All models are compared on the same observations.</p>
     <p>Observations: version ${catalog.source.version}. <a href="../evaluation-methods/">How the scores are made</a></p>`;

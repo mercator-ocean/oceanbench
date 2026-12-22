@@ -301,8 +301,11 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         {"area": "toString"},
         {"view": "year", "yearMap": "bias"},
         {"view": "errors", "area": "-60,30,-50,30,-55,40"},
+        {"area": "171,95,-172.5,4"},
+        {"area": "180,0,-170,5"},
+        {"area": "10,0,10,5"},
     ]
-    opening, below_the_surface, repaired, removed, named, unknown, sign, drawn = run_in_node(
+    opening, below_the_surface, repaired, removed, named, unknown, sign, drawn, across, edge, empty = run_in_node(
         "state.js",
         "given.addresses.map((address) => api.validState(address, given.catalog))",
         {"addresses": addresses, "catalog": CATALOG},
@@ -315,7 +318,8 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
     assert [sign[key] for key in ("view", "time", "errors")] == ["errors", "year", "sign"]
     assert drawn["area"] == "-60,30,-50,30,-55,40"
     assert (named["area"], unknown["area"]) == ("baltic", "whole-ocean")
-    assert (repaired["a"], repaired["b"], repaired["area"]) == ("glo12", "glonet", "-15,30,5,45")
+    assert (repaired["a"], repaired["b"], repaired["area"]) == ("glo12", "glonet", "-12,31,3,44")
+    assert [across["area"], edge["area"], empty["area"]] == ["171,4,-172.5,90", "-180,0,-170,5", "whole-ocean"]
     assert repaired["start"] == "2024-01-03"
 
 
@@ -394,28 +398,54 @@ def test_cells_of_a_box_hold_the_positions_inside_it(run_in_node):
 
 
 def test_a_drawn_area_holds_what_is_inside_its_corners(run_in_node):
-    cells, inside = run_in_node(
+    cells, outlines, inside = run_in_node(
         "variables.js",
-        "((area) => [area.cells.map(api.cellBox), given.positions.map(([x, y]) => api.isInArea(area, x, y))])"
+        "((area) => [area.cells, area.outlines, given.positions.map(([x, y]) => api.isInArea(area, x, y))])"
         "(api.areaOf(given.area, given.catalog))",
         {"area": "-60,30,-50,30,-60,40", "positions": [[-59, 31], [-51, 39], [-61, 31]], "catalog": CATALOG},
     )
 
-    assert cells == [[-60, 30, -55, 35]]
+    assert (cells, outlines) == ([], [[[-60, 30], [-50, 30], [-60, 40]]])
     assert inside == [True, False, False]
 
 
-def test_a_box_can_cross_the_date_line(run_in_node):
-    crossing, limits, turned = run_in_node(
+def test_a_box_between_the_cell_edges_keeps_its_shape(run_in_node):
+    cells, outlines, inside = run_in_node(
         "variables.js",
-        "[api.areaOf(given.area, given.catalog).cells.map(api.cellBox), "
-        "api.snappedBox([171, 1, -172, 4]), api.snappedBox([0, 9, 5, 1])]",
+        "((area) => [area.cells, area.outlines, given.positions.map(([x, y]) => api.isInArea(area, x, y))])"
+        "(api.areaOf(given.area, given.catalog))",
+        {"area": "171,1,-172,4", "positions": [[172, 2], [-173, 2], [170.5, 2], [172, 4.5]], "catalog": CATALOG},
+    )
+
+    assert cells == []
+    assert outlines == [
+        [[171, 1], [180, 1], [180, 4], [171, 4]],
+        [[-180, 1], [-172, 1], [-172, 4], [-180, 4]],
+    ]
+    assert inside == [True, True, False, False]
+
+
+def test_only_a_shape_between_the_cells_lacks_the_numbers_of_the_year(run_in_node):
+    offers = run_in_node(
+        "texts.js",
+        "given.map((one) => api.areaOffer(one)?.changes || null)",
+        [
+            {"state": {"time": time}, "area": area}
+            for time, area in [("year", {"outlines": [[]]}), ("week", {"outlines": [[]]}), ("year", {"cells": [1]})]
+        ],
+    )
+
+    assert offers == [{"time": "week", "view": "errors"}, None, None]
+
+
+def test_a_box_can_cross_the_date_line(run_in_node):
+    crossing = run_in_node(
+        "variables.js",
+        "api.areaOf(given.area, given.catalog).cells.map(api.cellBox)",
         {"area": "170,0,-175,5", "catalog": CATALOG},
     )
 
     assert crossing == [[-180, 0, -175, 5], [170, 0, 175, 5], [175, 0, 180, 5]]
-    assert limits == [170, 0, -170, 5]
-    assert turned == [0, 0, 5, 10]
 
 
 def test_the_areas_of_the_page_share_the_whole_ocean(run_in_node):

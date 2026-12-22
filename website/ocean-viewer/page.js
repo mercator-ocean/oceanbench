@@ -13,8 +13,8 @@ import { LAND_COLORS } from "./scales.js";
 import { needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
-import { depthText, helpOf, sentenceOf, titleOf } from "./texts.js";
-import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf, cellBox, isInArea } from "./variables.js";
+import { areaOffer, depthText, helpOf, sentenceOf, titleOf } from "./texts.js";
+import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf, isInArea } from "./variables.js";
 
 const COLORS = {
   light: { land: LAND_COLORS.light, coast: "#5d6567", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
@@ -55,11 +55,25 @@ const contextOf = (ofState) => ({
 // One line over the map: what happens, or what went wrong with a way to try again.
 const notes = { map: "", numbers: "", view: "" };
 const retries = {};
+let offered = null;
+function showNotes() {
+  const button = status.querySelector("button");
+  const canRetry = Object.values(retries).some(Boolean);
+  status.querySelector("span").textContent = [...new Set([...Object.values(notes), offered?.text])].filter(Boolean).join(" ");
+  button.hidden = !canRetry && !offered;
+  button.textContent = canRetry || !offered ? "Try again" : offered.choice;
+}
+
 function setNote(part, text, again = null) {
   notes[part] = text;
   retries[part] = again;
-  status.querySelector("span").textContent = [...new Set(Object.values(notes))].filter(Boolean).join(" ");
-  status.querySelector("button").hidden = !Object.values(retries).some(Boolean);
+  showNotes();
+}
+
+// What the page cannot show, with a button for the nearest thing that it can.
+function setOffer(offer) {
+  offered = offer;
+  showNotes();
 }
 
 function fail(part, error, again) {
@@ -121,9 +135,9 @@ function showLegend({ scale, canShowObservations = true }) {
     <span class="ends">${scale.ends.map((end) => `<span>${end}</span>`).join("")}</span>${patches.length ? `<span class="patches">${patches.join("")}</span>` : ""}`;
 }
 
-// The numbers of the chosen week inside a drawn shape. They need the observations, the sums only know whole squares.
+// The numbers of the chosen week inside a drawn area, from the observations.
 async function shapeErrors({ variable, area, models }) {
-  if (!area.ring || state.time !== "week") return null;
+  if (!area.outlines || state.time !== "week") return null;
   const matchups = await loadMatchups(models, variable.name, state.layer, state.start, state.lead);
   return matchups && errorsInside(matchups, (...position) => isInArea(area, ...position));
 }
@@ -138,10 +152,10 @@ async function showNumbers() {
   await onScreen;
   if (mine !== numbersTurn) return;
   try {
-    const sums = names.length ? await loadSums(context.variable.name, state.layer, Number(state.lead), { squared: names }) : null;
+    const sums = names.length && !context.area.outlines ? await loadSums(context.variable.name, state.layer, Number(state.lead), { squared: names }) : null;
     const exact = await shapeErrors(context);
     if (mine !== numbersTurn) return;
-    const errors = sums ? weekErrors(sums, names, catalog.start_dates.length, context.area.cells) : [];
+    const errors = sums ? weekErrors(sums, names, catalog.start_dates.length, context.area.cells) : names.map(() => []);
     time.showErrors(names.map((name, index) => ({ name, mark: name === state.a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact);
     byId("sentence").textContent = sums && state.time === "year" ? sentenceOf(context, sums, names.length > 1 ? comparedSquares(context, sums) : []) : "";
     if (!drawer.hidden) {
@@ -178,17 +192,14 @@ function openDrawer(isOpen) {
 const shortArea = (name) => { const area = areaOf(name, catalog); return { name, ...area, label: area.label.split(",")[0] }; };
 
 function showArea() {
-  const { cells, ring, label, corner } = shortArea(state.area);
-  const isNamed = state.area in areasOf(catalog);
+  const { cells, outlines, isDrawn, label, corner } = shortArea(state.area);
   if (state.area === "whole-ocean") { map.showArea({ cells: [], label: "" }); return; }
-  // The numbers of the year come from whole squares, so these are shown.
-  map.showArea({ cells, ring: state.time === "year" && cells.length ? null : ring, label: isNamed ? label : "", corner, veil: needsMaps(state.view) ? "" : COLORS[theme()].veil });
+  map.showArea({ cells, outlines, label: isDrawn ? "" : label, corner, veil: needsMaps(state.view) ? "" : COLORS[theme()].veil });
 }
 
 function moveMap() {
   if (state.position) { map.goTo(state.position); return; }
-  const area = areaOf(state.area, catalog);
-  const boxes = [...area.boxes, ...(area.ring && state.time === "year" ? area.cells.map(cellBox) : [])];
+  const { boxes } = areaOf(state.area, catalog);
   const edge = (index, choose) => choose(...boxes.map((box) => box[index]));
   const box = [edge(0, Math.min), edge(1, Math.min), edge(2, Math.max), edge(3, Math.max)];
   map.zoomTo(box[2] - box[0] === 360 ? WORLD : box);
@@ -225,6 +236,7 @@ function showControls() {
   byId("map-title").textContent = titleOf(context);
   byId("sentence").hidden = state.time !== "year";
   byId("help").innerHTML = helpOf(context);
+  setOffer(areaOffer(context));
   time.show(context);
 }
 
@@ -334,6 +346,7 @@ function connect() {
   byId("world").addEventListener("click", () => chooseArea("whole-ocean"));
   status.querySelector("button").addEventListener("click", () => {
     const again = Object.values(retries).filter(Boolean);
+    if (!again.length && offered) { change(offered.changes); return; }
     ["map", "numbers"].forEach((part) => setNote(part, ""));
     again.forEach((load) => load());
   });

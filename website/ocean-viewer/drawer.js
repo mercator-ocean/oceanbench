@@ -9,7 +9,7 @@ import { chartTable, lineChart } from "./charts.js";
 import { loadSums } from "./data.js";
 import { addressOf } from "./state.js";
 import { MINIMUM_OBSERVATIONS, columnSums, periodSums, scoresOf, shareDifference, total } from "./statistics.js";
-import { CERTAIN_TEXT, depthText, fewText, observationsText, periodText, yearOf } from "./texts.js";
+import { CERTAIN_TEXT, areaOffer, depthText, fewText, observationsText, periodText, yearOf } from "./texts.js";
 import { areaOf } from "./variables.js";
 
 const DOWNLOAD_COLUMNS = ["section", "area", "variable", "layer", "lead_day", "start_date", "model", "quantity", "value", "low", "high", "observations", "unit"];
@@ -19,7 +19,7 @@ const markOf = (name, { a, b }) => ({ [a]: "a", [b]: "b" })[name] || "other";
 const named = (name, { state, label }) => `<i class="mark ${markOf(name, state)}"></i>${label(name)}`;
 
 function keep(name, { state, variable, area, label }, rows) {
-  const common = { section: name, area: area.ring ? state.area : area.label, variable: variable.label, layer: state.layer, lead_day: state.lead, unit: variable.unit };
+  const common = { section: name, area: area.isDrawn ? state.area : area.label, variable: variable.label, layer: state.layer, lead_day: state.lead, unit: variable.unit };
   downloadRows.set(name, rows.map((row) => ({ ...common, ...row, model: row.model && label(row.model) })));
 }
 
@@ -32,7 +32,7 @@ function publishedText({ state, variable, catalog, models, label }, ranking) {
   return changed.length ? `Published score, with observations that another model lacks: ${changed.map(({ name }) => `${label(name)} ${scoreOf(name)}`).join(", ")}.` : "";
 }
 
-// `exact` holds the numbers of a drawn shape in one week, which the sums of whole squares do not have.
+// `exact` holds the numbers of a drawn area in one week, on the observations inside its shape.
 function rankingOf(context, { count, squared }, exact) {
   if (exact) {
     const models = Object.entries(exact.errors).map(([name, error]) => ({ name, error }));
@@ -45,7 +45,8 @@ function rankingOf(context, { count, squared }, exact) {
 }
 
 function rankingPart(context, sums, exact) {
-  const { state, variable, catalog, models, label } = context;
+  const { state, variable, catalog, models, label, area } = context;
+  if (area.outlines && !exact) return `<p>${areaOffer(context)?.text || "There is no observation in this area."}</p>`;
   const scores = rankingOf(context, sums, exact);
   const { observations, reason, models: ranking } = scores;
   if (!observations) return "<p>There is no observation in this area.</p>";
@@ -131,18 +132,17 @@ function leadDaysChart(context, { count, squared }) {
 export async function drawerOf(context, exact) {
   const { state, variable, catalog, models, area } = context;
   const load = (part, names) => loadSums(variable.name, state.layer, part, { squared: names });
-  const [ofDay, ofYear] = await Promise.all([load(Number(state.lead), models), load("year", catalog.models.map(({ name }) => name))]);
+  const [ofDay, ofYear] = await Promise.all([load(Number(state.lead), models), area.outlines ? null : load("year", catalog.models.map(({ name }) => name))]);
   return (element) => {
     downloadRows.clear();
-    const chart = leadDaysChart(context, ofYear);
+    const chart = ofYear && leadDaysChart(context, ofYear);
     element.innerHTML = `<p>${variable.label}${variable.mapDepth ? `, ${depthText(state.layer)}` : ""}, day ${state.lead}, ${periodText(context)}</p>
-      <section id="ranking"><h3>${area.ring ? "Drawn area" : area.label.split(",")[0]}, all models</h3>${rankingPart(context, ofDay, exact)}</section>
+      <section id="ranking"><h3>${area.label.split(",")[0]}, all models</h3>${rankingPart(context, ofDay, exact)}</section>
       <section id="lead-days"><h3>Error by forecast day, all ${yearOf(catalog)} (${variable.unit})</h3>
-        ${area.ring ? '<p class="note">On the 5 degree squares whose middle is in the drawn area.</p>' : ""}
-        <details><summary>As a table</summary><div>${chartTable(chart)}</div></details></section>
+        ${chart ? `<details><summary>As a table</summary><div>${chartTable(chart)}</div></details>` : "<p>Not here yet for a drawn area.</p>"}</section>
       <section id="where"><h3>Areas, ${periodText(context)}</h3>${areasPart(context, ofDay)}</section>
       <button type="button" value="download">Download these numbers</button>`;
-    element.querySelector("details").before(lineChart(chart));
+    if (chart) element.querySelector("details").before(lineChart(chart));
   };
 }
 

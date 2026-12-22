@@ -16,7 +16,7 @@ import {
   Feature, Fill, GeoJSON, Layer, Map as OceanMap, MultiLineString, Stroke, Style, VectorLayer, VectorSource, View,
   defaultInteractions,
 } from "./vendor/openlayers.js";
-import { LARGEST_CORNERS, cellBox } from "./variables.js";
+import { LARGEST_CORNERS, cellBox, cornersOf } from "./variables.js";
 
 const WORLD = [-180, -90, 180, 90];
 const LARGEST_GRID = 4e6;
@@ -167,7 +167,7 @@ function drawVeil(context, { west, north, degrees }, { color, rings }) {
   };
   context.fillStyle = color;
   context.beginPath();
-  [ringOf(WORLD), ...rings].forEach((ring) => { context.moveTo(...[(ring[0][0] - west) / degrees, (north - ring[0][1]) / degrees].map(Math.round)); trace(ring); });
+  [cornersOf(WORLD), ...rings].forEach((ring) => { context.moveTo(...[(ring[0][0] - west) / degrees, (north - ring[0][1]) / degrees].map(Math.round)); trace(ring); });
   context.fill("evenodd");
 }
 
@@ -211,7 +211,6 @@ function createPictureLayer(sides, veil) {
   return { layer, draw: oncePerPicture(draw) };
 }
 
-const ringOf = ([west, south, east, north]) => [[west, south], [east, south], [east, north], [west, north]];
 
 // The edges of the cells whose neighbour is not one of them.
 function outline(cells) {
@@ -361,11 +360,11 @@ export function createMap({ element, handle, names, labels }, handlers) {
   // The lines of the shape that is drawn, up to the pointer, with a small square on each corner.
   const drawnLines = () => {
     const reach = 4 * view.getResolution();
-    const squares = corners.map(([x, y]) => { const ring = ringOf([x - reach, y - reach, x + reach, y + reach]); return [...ring, ring[0]]; });
+    const squares = corners.map(([x, y]) => { const ring = cornersOf([x - reach, y - reach, x + reach, y + reach]); return [...ring, ring[0]]; });
     return [[...corners, ...(places[0] ? [places[0]] : [])], ...squares].filter((line) => line.length > 1);
   };
   const drawMarks = () => {
-    const ofArea = area.ring ? [[...area.ring, area.ring[0]]] : outline(area.cells);
+    const ofArea = area.outlines ? area.outlines.map((ring) => [...ring, ring[0]]) : outline(area.cells);
     const shapes = offered.length ? offered.map((one) => [outline(one.cells), one.name === pointedArea ? 3.5 : 1.2]) : [[corners ? drawnLines() : ofArea, 1.4]];
     marks.getSource().clear();
     marks.getSource().addFeatures(shapes.flatMap(([shape, width]) => [lineOf(shape, inks.halo, width + 1.4), lineOf(shape, inks.ink, width)]));
@@ -500,11 +499,11 @@ export function createMap({ element, handle, names, labels }, handlers) {
       loadSoon();
     },
     /**
-     * The chosen area, `{ cells, ring, label, corner, veil }`: the outline of its `cells`, or of its `ring` when it has one,
+     * The chosen area, `{ cells, outlines, label, corner, veil }`: the outline of its `cells`, or its own `outlines`,
      * its name in the `corner`, and the colour of the `veil` over the rest of the world, if any.
      */
     showArea: ({ veil, ...next }) => {
-      const rings = next.ring ? [next.ring] : next.cells.map((cell) => ringOf(cellBox(cell)));
+      const rings = next.outlines || next.cells.map((cell) => cornersOf(cellBox(cell)));
       area = { ...next, veil: veil && { color: veil, rings } };
       drawMarks();
       drawn();

@@ -92,18 +92,6 @@ export function cellBox(cell) {
   return [west, south, west + CELL_DEGREES, south + CELL_DEGREES];
 }
 
-/** The box on the cell edges that holds the box of an older address. West is larger than east across the date line. */
-export function snappedBox([west, south, east, north]) {
-  const inside = (value, limit) => Math.max(-limit, Math.min(limit, value));
-  const lower = (value, limit) => Math.min(Math.floor(inside(value, limit) / CELL_DEGREES) * CELL_DEGREES, limit - CELL_DEGREES);
-  const upper = (value, limit) => Math.max(Math.ceil(inside(value, limit) / CELL_DEGREES) * CELL_DEGREES, -limit + CELL_DEGREES);
-  const bottom = lower(Math.min(south, north), 90);
-  const top = Math.max(upper(Math.max(south, north), 90), bottom + CELL_DEGREES);
-  if (west > east) return [west >= 180 ? -180 : lower(west, 180), bottom, east <= -180 ? 180 : upper(east, 180), top];
-  const left = lower(west, 180);
-  return [left, bottom, Math.max(upper(east, 180), left + CELL_DEGREES), top];
-}
-
 function isInside([west, south, east, north], longitude, latitude) {
   return longitude >= west && longitude < east && latitude >= south && latitude <= north;
 }
@@ -117,29 +105,34 @@ export function isInArea({ ring, boxes }, longitude, latitude) {
   }).length % 2 === 1;
 }
 
+export const cornersOf = ([west, south, east, north]) => [[west, south], [east, south], [east, north], [west, north]];
+
 function drawnArea(numbers) {
   const label = "Drawn area";
   if (numbers.length === 4) {
     const [west, south, east, north] = numbers;
-    return { label, boxes: west < east ? [numbers] : [[west, south, 180, north], [-180, south, east, north]] };
+    const boxes = west < east ? [numbers] : [[west, south, 180, north], [-180, south, east, north]];
+    return numbers.every((number) => number % CELL_DEGREES === 0) ? { label, boxes } : { label, boxes, outlines: boxes.map(cornersOf) };
   }
   const ring = Array.from({ length: numbers.length / 2 }, (_, index) => numbers.slice(2 * index, 2 * index + 2));
   const [longitudes, latitudes] = [0, 1].map((axis) => ring.map((corner) => corner[axis]));
-  return { label, ring, boxes: [[Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]] };
+  return { label, ring, outlines: [ring], boxes: [[Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]] };
 }
 
 /**
  * Boxes, cells, label, middle and upper right corner of the area of an address: a name, the corners of a drawn area as
- * "longitude,latitude,longitude,...", which are its `ring`, or a box as "west,south,east,north".
+ * "longitude,latitude,longitude,...", which are its `ring`, or a box as "west,south,east,north". An area whose edges cross
+ * cells has no `cells` but the `outlines` of its shape: its numbers come from the observations inside, not from sums of cells.
  */
 export function areaOf(text, catalog) {
   const named = areasOf(catalog);
-  const area = Object.hasOwn(named, text) ? named[text] : drawnArea(text.split(",").map(Number));
-  const cells = Array.from({ length: CELL_ROWS * CELL_COLUMNS }, (_, cell) => cell).filter((cell) => {
+  const isDrawn = !Object.hasOwn(named, text);
+  const area = isDrawn ? drawnArea(text.split(",").map(Number)) : named[text];
+  const cells = area.outlines ? [] : Array.from({ length: CELL_ROWS * CELL_COLUMNS }, (_, cell) => cell).filter((cell) => {
     const [west, south] = cellBox(cell);
     return isInArea(area, west + CELL_DEGREES / 2, south + CELL_DEGREES / 2);
   });
   const [widest] = [...area.boxes].sort((first, second) => (second[2] - second[0]) - (first[2] - first[0]));
   const middle = [(widest[0] + widest[2]) / 2, (widest[1] + widest[3]) / 2];
-  return { ...area, cells, middle, corner: [widest[2], widest[3]] };
+  return { ...area, isDrawn, cells, middle, corner: [widest[2], widest[3]] };
 }

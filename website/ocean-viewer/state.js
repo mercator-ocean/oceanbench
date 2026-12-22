@@ -4,7 +4,7 @@
 
 // The whole state of the page is in its address, so that a view can be shared.
 
-import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areasOf, cellBox, snappedBox } from "./variables.js";
+import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areasOf, cellBox } from "./variables.js";
 
 /** What a visitor sees first, on the last week of the year: no week is picked for a model. */
 const OPENING = {
@@ -26,14 +26,20 @@ function translated({ view, yearMap = "closer", dateMap = "side", cell, ...other
   return { ...others, ...area, ...(view ? { view } : {}) };
 }
 
+// A box may cross the date line: its west side is then larger than its east side.
+function validBox([west, south, east, north]) {
+  if (west === east || south === north) return "whole-ocean";
+  const isAcross = west > east;
+  return [isAcross && west === 180 ? -180 : west, Math.min(south, north), isAcross && east === -180 ? 180 : east, Math.max(south, north)].join(",");
+}
+
 function validArea(text, catalog) {
   if (Object.hasOwn(areasOf(catalog), text)) return text;
   const numbers = text.split(",").map((part) => (part.trim() ? Number(part) : NaN));
   const { length } = numbers;
   if (!numbers.every(Number.isFinite) || length < 4 || length % 2 || length > 2 * LARGEST_CORNERS) return "whole-ocean";
-  // A box may cross the date line: its west side is then larger than its east side.
-  if (length === 4) return snappedBox(numbers).join(",");
-  return numbers.map((value, index) => Math.max(index % 2 ? -90 : -180, Math.min(index % 2 ? 90 : 180, value))).join(",");
+  const inside = numbers.map((value, index) => Math.max(index % 2 ? -90 : -180, Math.min(index % 2 ? 90 : 180, value)));
+  return length === 4 ? validBox(inside) : inside.join(",");
 }
 
 // The number of `values` nearest to `wanted`, or the fallback when there is no number to compare.
