@@ -131,7 +131,7 @@ def _salinity_anomaly(depth: float, latitudes: numpy.ndarray, longitudes: numpy.
     return difference / (35.0 * _REFERENCE_SALINITY_RATIO) - 1
 
 
-@lru_cache(maxsize=3)
+@lru_cache(maxsize=16)
 def _salinity_fields(depths: tuple, latitudes: bytes, longitudes: bytes, is_on_gpu: bool) -> tuple:
     """The salinity anomalies of all the depths and the salinity offset of one grid."""
     grid = numpy.frombuffer(latitudes), numpy.frombuffer(longitudes)
