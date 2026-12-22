@@ -56,8 +56,8 @@ def measured_chunk_reader(chunk_reader):
     return reader_of
 
 
-def measured_decode(decode_chunks):
-    run = timed("decode", decode_chunks)
+def measured_decode(decoded_chunks):
+    run = timed("decode", decoded_chunks)
 
     def decode(chunks, chunk_bytes):
         BYTES["decoded"] += len(chunks) * chunk_bytes
@@ -79,7 +79,7 @@ def split_of(began, ended):
     for moment, kind, step in events:
         reading = active["wait"] > 0
         decoding = active["decode"] > 0
-        computing = active["score"] > 0 or active["task"] > active["wait"] + active["decode"]
+        computing = active["score"] > 0 or active["task"] > active["wait"] + active["queue"]
         works = " + ".join(name for name, on in [("compute", computing), ("decode", decoding)] if on)
         name = (works or "no work") + (", reading" if reading else ", nothing read")
         split[name] = split.get(name, 0.0) + max(0.0, min(moment, ended) - max(previous, began))
@@ -143,7 +143,8 @@ def main():
         assert hasattr(module, name)
         setattr(module, name, int(number))
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)
-    gpu_reading.decode_chunks = measured_decode(gpu_reading.decode_chunks)
+    gpu_reading.decode_chunks = timed("queue", gpu_reading.decode_chunks)
+    gpu_decoding._decoded_chunks = measured_decode(gpu_decoding._decoded_chunks)
     gpu_decoding._joined_in_pinned_memory = timed("pack", gpu_decoding._joined_in_pinned_memory)
     for name, kind in (
         ("_scores_of_lead_day", "lead day"),

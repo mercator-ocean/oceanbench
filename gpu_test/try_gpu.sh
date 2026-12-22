@@ -30,13 +30,16 @@ cd "$REPOSITORY" && python -m pytest -q -p no:cacheprovider tests/test_gpu_decod
 
 python "$TESTS/decode_cost.py" 2>&1 | tail -40
 pip install --quiet py-spy
-export OCEANBENCH_START_DATES=2024-01-03
-profiler="py-spy record --gil --rate 200 --format raw --output lock.txt --"
-PROFILER="$profiler" run glonet-1-profile glonet profile-1/glonet-default-scores.json
+one_start=2024-01-03
+four_starts=2024-01-03,2024-04-03,2024-07-03,2024-10-02
+export OCEANBENCH_START_DATES=$one_start
 run glonet-1 glonet profile-1/glonet-default-scores.json
 run glo12-1 glo12 profile-1/glo12-default-scores.json
-PROFILER="$profiler" run glo12-1-profile glo12 profile-1/glo12-default-scores.json
-export OCEANBENCH_START_DATES=2024-01-03,2024-04-03,2024-07-03,2024-10-02
-run glonet-4 glonet normal-1/glonet-4-starts.json
+run glo12-1-wide glo12 profile-1/glo12-default-scores.json _TOOLBOX_PROCESSES=8 _DASK_THREADS=64
+export OCEANBENCH_START_DATES=$four_starts
 run glo12-4 glo12 normal-1/glo12-4-starts.json
+run glonet-4 glonet normal-1/glonet-4-starts.json
+export OCEANBENCH_START_DATES=$one_start
+PROFILER="py-spy record --gil --rate 200 --format raw --output lock.txt --"
+run glo12-1-profile glo12 profile-1/glo12-default-scores.json
 echo "== end, $(date -u +%H:%M:%S)"

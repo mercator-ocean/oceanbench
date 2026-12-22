@@ -9,8 +9,10 @@ the item, because the bytes were shuffled before. All the streams of all the chu
 shuffle is undone. No library reads Blosc on the GPU, nvCOMP decodes the LZ4 streams inside.
 """
 
+from collections import deque
+from concurrent.futures import Future
 from functools import lru_cache
-from threading import get_ident
+from threading import Lock
 from typing import NamedTuple
 
 import numpy
@@ -22,6 +24,7 @@ _BIT_SHUFFLED = 0x4
 _NOT_SPLIT = 0x10
 _LZ4_FORMAT = 1
 _PINNED_STEP = 64 * 2**20
+_BYTES_DECODED_TOGETHER = 2 * 2**30
 _KERNEL_THREADS = 256
 
 _COPY_KERNEL = """
@@ -163,8 +166,8 @@ def _copy_stored_streams(source, target, streams: Streams) -> None:
     )
 
 
-@lru_cache(maxsize=64)
-def _codec_of_thread(thread: int, command_queue: int):
+@lru_cache(maxsize=1)
+def _codec(command_queue: int):
     from nvidia import nvcomp
 
     return nvcomp.Codec(algorithm="LZ4", bitstream_kind=nvcomp.BitstreamKind.RAW, cuda_stream=command_queue)
@@ -179,7 +182,7 @@ def _decompress_streams(source, target, streams: Streams) -> None:
     command_queue = cupy.cuda.get_current_stream().ptr
     compressed = nvcomp.as_arrays(source, streams.source_starts.tolist(), streams.source_bytes.tolist(), command_queue)
     outputs = nvcomp.as_arrays(target, streams.target_starts.tolist(), streams.target_bytes.tolist(), command_queue)
-    _codec_of_thread(get_ident(), command_queue).decode(compressed, out=outputs)
+    _codec(command_queue).decode(compressed, out=outputs)
 
 
 def _joined_in_pinned_memory(chunks: list[bytes], starts: numpy.ndarray, total_bytes: int):
@@ -195,8 +198,7 @@ def _joined_in_pinned_memory(chunks: list[bytes], starts: numpy.ndarray, total_b
     return joined
 
 
-def decode_chunks(chunks: list[bytes], chunk_bytes: int):
-    """Decompress the chunks into one array of bytes on the GPU, one row for each chunk."""
+def _decoded_chunks(chunks: list[bytes], chunk_bytes: int):
     import cupy
 
     sizes = numpy.array([len(chunk) for chunk in chunks], dtype=numpy.int64)
@@ -216,3 +218,48 @@ def decode_chunks(chunks: list[bytes], chunk_bytes: int):
     for kind, positions in chunks_by_kind:
         decoded[cupy.asarray(positions)] = unshuffled_chunks(decoded[cupy.asarray(positions)], kind)
     return decoded
+
+
+class _Request(NamedTuple):
+    chunks: list[bytes]
+    chunk_bytes: int
+    decoded: Future
+
+
+_WAITING_REQUESTS: deque[_Request] = deque()
+_ONE_DECODING_AT_A_TIME = Lock()
+
+
+def _next_requests_of_one_size() -> list[_Request]:
+    requests = [_WAITING_REQUESTS.popleft()]
+    chunk_bytes = requests[0].chunk_bytes
+    chunks_left = _BYTES_DECODED_TOGETHER // chunk_bytes - len(requests[0].chunks)
+    while _WAITING_REQUESTS and _WAITING_REQUESTS[0].chunk_bytes == chunk_bytes and chunks_left > 0:
+        requests.append(_WAITING_REQUESTS.popleft())
+        chunks_left -= len(requests[-1].chunks)
+    return requests
+
+
+def _decode_requests(requests: list[_Request]) -> None:
+    try:
+        decoded = _decoded_chunks([chunk for request in requests for chunk in request.chunks], requests[0].chunk_bytes)
+        ends = numpy.cumsum([len(request.chunks) for request in requests]).tolist()
+        for request, end in zip(requests, ends):
+            request.decoded.set_result(decoded[end - len(request.chunks) : end])
+    except Exception as error:
+        for request in requests:
+            request.decoded.set_exception(error)
+
+
+def decode_chunks(chunks: list[bytes], chunk_bytes: int):
+    """
+    Decompress the chunks into one array of bytes on the GPU, one row for each chunk.
+
+    One thread decodes the chunks of all the threads that wait, because a large batch is several times faster.
+    """
+    request = _Request(chunks, chunk_bytes, Future())
+    _WAITING_REQUESTS.append(request)
+    with _ONE_DECODING_AT_A_TIME:
+        while not request.decoded.done():
+            _decode_requests(_next_requests_of_one_size())
+    return request.decoded.result()

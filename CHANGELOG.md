@@ -35,6 +35,7 @@ and the affected reports are re-published (never silently overwritten).
 
 - `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates. The scores file then lists them in `selected_start_dates` ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
 - The EDITO evaluation can split an evaluation by start dates and merge the parts into the scores file of one evaluation. This adds no public command ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
+- `OCEANBENCH_GPU=1` makes `oceanbench evaluate` read and compute the scores on an NVIDIA GPU. The default is unchanged.
 
 ### Fixed
 

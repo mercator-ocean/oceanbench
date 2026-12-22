@@ -39,7 +39,7 @@ def on_gpu(data: ArrayLike) -> ArrayLike:
     if is_on_gpu(data):
         return data
     if isinstance(data, xarray.Dataset):
-        return data.map(on_gpu, keep_attrs=True)
+        return data.assign({name: on_gpu(values) for name, values in data.data_vars.items()})
     return data.copy(data=_moved_to_gpu(data.data)) if isinstance(data, xarray.DataArray) else _moved_to_gpu(data)
 
 
@@ -47,7 +47,7 @@ def on_cpu(data: ArrayLike) -> ArrayLike:
     if not is_on_gpu(data):
         return data
     if isinstance(data, xarray.Dataset):
-        return data.map(on_cpu, keep_attrs=True)
+        return data.assign({name: on_cpu(values) for name, values in data.data_vars.items()})
     return data.copy(data=_moved_to_cpu(data.data)) if isinstance(data, xarray.DataArray) else _moved_to_cpu(data)
 
 

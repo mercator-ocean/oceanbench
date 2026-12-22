@@ -29,6 +29,13 @@ dependencies = [
     "jsonschema (>=4.18,<5.0)"
 ]
 
+[project.optional-dependencies]
+gpu = [
+    "cupy-cuda12x (>=14.0.0,<15.0.0)",
+    "nvidia-nvcomp-cu12 (>=6.1.0,<7.0.0)",
+    "obstore (>=0.12.0,<0.13.0)"
+]
+
 [project.scripts]
 oceanbench = "oceanbench.cli:main"
 

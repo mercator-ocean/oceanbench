@@ -5,12 +5,12 @@
 """
 All the score tables with the fields on the GPU.
 
-The metrics are the ones of the evaluation without a GPU, in another order: the fields of one lead day are read together
-and give all the gridded scores of this day, while the observations and the drift go on beside them.
+The metrics are the ones of the evaluation without a GPU, in another order: the fields of one lead day, or of the few
+lead days that are stored together, give all the gridded scores of these days, while the observations and the drift go on beside them.
 """
 
 from collections import ChainMap
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
@@ -70,6 +70,11 @@ def _fields_to_read(dataset: xarray.Dataset, mixed_layer_depths: list[float]) ->
     }
 
 
+def _lead_days_stored_together(datasets: Iterable[xarray.Dataset]) -> int:
+    chunks = (rmsd._chunks_by_dimension(array) for dataset in datasets for array in dataset.values())
+    return max(max(sizes[Dimension.LEAD_DAY_INDEX.key()]) for sizes in chunks)
+
+
 def _fields_of_lead_days(
     challenger_dataset: xarray.Dataset, region: RegionLike
 ) -> Iterator[dict[str, dict[str, xarray.Dataset]]]:
@@ -83,10 +88,11 @@ def _fields_of_lead_days(
             name: subset_dataset_to_region(reference_of(start_dataset), region)
             for name, reference_of in _REFERENCES.items()
         }
-        for lead_day in range(regional_dataset.sizes[lead_day_key]):
+        days_together = _lead_days_stored_together(datasets.values())
+        for lead_day in range(0, regional_dataset.sizes[lead_day_key], days_together):
+            lead_days = {lead_day_key: slice(lead_day, lead_day + days_together)}
             yield {
-                name: _fields_to_read(dataset.isel({lead_day_key: slice(lead_day, lead_day + 1)}), mixed_layer_depths)
-                for name, dataset in datasets.items()
+                name: _fields_to_read(dataset.isel(lead_days), mixed_layer_depths) for name, dataset in datasets.items()
             }
 
 
@@ -131,13 +137,14 @@ def _scores_of_lead_day(lazy_fields: dict[str, dict[str, xarray.Dataset]]) -> di
     )
 
 
-def _joined(datasets: list[xarray.Dataset], lead_days_count: int) -> xarray.Dataset:
+def _joined(datasets: list[xarray.Dataset], starts_count: int, lead_days_count: int) -> xarray.Dataset:
     first_day_key, lead_day_key = Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()
+    parts_count = len(datasets) // starts_count
     starts = [
-        xarray.concat(datasets[first : first + lead_days_count], lead_day_key).assign_coords(
+        xarray.concat(datasets[first : first + parts_count], lead_day_key).assign_coords(
             {lead_day_key: range(lead_days_count)}
         )
-        for first in range(0, len(datasets), lead_days_count)
+        for first in range(0, len(datasets), parts_count)
     ]
     return xarray.concat(starts, first_day_key)
 
@@ -145,11 +152,12 @@ def _joined(datasets: list[xarray.Dataset], lead_days_count: int) -> xarray.Data
 def _gridded_tables(challenger_dataset: xarray.Dataset, region: RegionLike) -> dict[str, pandas.DataFrame]:
     with ThreadPoolExecutor(_LEAD_DAYS_AT_ONCE) as lead_days:
         scores = list(lead_days.map(_scores_of_lead_day, _fields_of_lead_days(challenger_dataset, region)))
+    starts_count = challenger_dataset.sizes[Dimension.FIRST_DAY_DATETIME.key()]
     lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
 
     def table(name: str, variables: list[Variable]) -> pandas.DataFrame:
         rmsd_by_start, missing_fractions = (
-            _joined(datasets, lead_days_count)
+            _joined(datasets, starts_count, lead_days_count)
             for datasets in zip(*(lead_day_scores[name] for lead_day_scores in scores))
         )
         return rmsd._to_pretty_dataframe(

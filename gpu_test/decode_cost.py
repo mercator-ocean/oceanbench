@@ -15,7 +15,6 @@ from numcodecs.blosc import Blosc
 from oceanbench.core import gpu_decoding
 
 FIELDS = 384
-codec_of_thread = gpu_decoding._codec_of_thread
 
 
 def field_chunks(rows: int, columns: int, chunk_count: int) -> list[bytes]:
@@ -48,7 +47,5 @@ def measured(name: str, chunks: list[bytes], chunk_bytes: int, fields_together: 
 for grid, rows, columns, chunk_count in (("1/4 degree", 721, 1440, 1), ("1/12 degree", 512, 2048, 12)):
     chunks = field_chunks(rows, columns, chunk_count)
     print(grid, len(chunks[0]), "of", 4 * rows * columns, "bytes")
-    for name, codec in (("new codec", codec_of_thread.__wrapped__), ("codec of the thread", codec_of_thread)):
-        gpu_decoding._codec_of_thread = codec
-        for fields_together, threads in ((1, 1), (1, 8), (1, 32), (8, 1), (8, 4), (32, 2)):
-            measured(name, chunks, 4 * rows * columns, fields_together, threads)
+    for threads in (1, 8, 32, 64):
+        measured("queue", chunks, 4 * rows * columns, 1, threads)
