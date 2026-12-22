@@ -11,9 +11,8 @@ import { placesOf, profileOf } from "./floats.js";
 import { CLOSER_LIMIT, FEW_DOTS, LAND_COLORS, MODEL_COLORS, UNCERTAIN, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, compareModels, periodSums, total } from "./statistics.js";
 import { biasText, differenceOf, forecastAt, instrumentText, numberText, observationsText, periodText } from "./texts.js";
-import { REFERENCE_MAPS, cellNumber, isInArea } from "./variables.js";
+import { REFERENCE_MAPS, WORLD, cellNumber, isInArea } from "./variables.js";
 
-const WORLD = [-180, -90, 180, 90];
 const [CELL_ROWS, CELL_COLUMNS] = [36, 72];
 const [POINT_PIXELS, POINT_SPACING] = [11, 26];
 const NEAR_PIXELS = 11;

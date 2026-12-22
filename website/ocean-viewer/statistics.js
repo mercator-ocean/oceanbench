@@ -141,22 +141,16 @@ function closerBy(first, second) {
 
 /**
  * For each cell, how much smaller the smaller error is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second) and
- * whether the difference is certain. `blocks` counts the blocks with observations, `isLongEnough` tells whether
- * they are enough for a test. Null where there are too few observations. `period` is the first and the last start date, both
- * included, the whole year by default.
+ * whether the difference is certain. Null where there are too few observations. `period` is the first and the last start
+ * date, both included, the whole year by default.
  */
 export function compareModels(squaredFirst, squaredSecond, count, startCount, period = [0, startCount - 1]) {
   const compared = Array.from({ length: count.length / startCount }, (_, cell) => {
     const [first, second, counts] = [squaredFirst, squaredSecond, count].map((table) => periodSums(table, startCount, [cell], period));
     if (total(counts) < MINIMUM_OBSERVATIONS) return null;
     const { mean, blocks, standardError } = blockMean(blockSums(first.map((value, start) => value - second[start])), blockSums(counts));
-    const isLongEnough = blocks >= MINIMUM_BLOCKS;
-    const tested = isLongEnough && standardError > 0;
-    return {
-      blocks, isLongEnough,
-      difference: closerBy(total(first), total(second)),
-      probability: tested ? studentProbability(mean / standardError, blocks - 1) : NaN,
-    };
+    const isTested = blocks >= MINIMUM_BLOCKS && standardError > 0;
+    return { difference: closerBy(total(first), total(second)), probability: isTested ? studentProbability(mean / standardError, blocks - 1) : NaN };
   });
   const certain = benjaminiHochberg(compared.map((cell) => (cell ? cell.probability : NaN)), FALSE_CALL_SHARE);
   return compared.map((cell, number) => cell && { ...cell, certain: certain[number] });
@@ -170,36 +164,15 @@ export function benjaminiHochberg(probabilities, share) {
   return probabilities.map((value) => value <= limit);
 }
 
-// Logarithm of the gamma function (Lanczos).
-function logGamma(x) {
-  const terms = [76.18009172947146, -86.50532032941677, 24.01409824083091, -1.231739572450155, 1.208650973866179e-3, -5.395239384953e-6];
-  const sum = terms.reduce((partial, term, index) => partial + term / (x + index + 1), 1.000000000190015);
-  return -(x + 5.5) + (x + 0.5) * Math.log(x + 5.5) + Math.log((2.5066282746310005 * sum) / x);
-}
-
-/** Two-sided probability of Student's t, from the continued fraction of the incomplete beta function. */
+/** Two-sided probability of Student's t for a whole number of degrees of freedom, from its finite sum of cosines. */
 export function studentProbability(t, degrees) {
-  const x = degrees / (degrees + t * t);
-  const swap = x > (degrees / 2 + 1) / (degrees / 2 + 2.5);
-  const [a, b, z] = swap ? [0.5, degrees / 2, 1 - x] : [degrees / 2, 0.5, x];
-  if (z <= 0) return swap ? 1 : 0;
-  const guard = (value) => (Math.abs(value) < 1e-30 ? 1e-30 : value);
-  let c = 1;
-  let d = 1 / guard(1 - ((a + b) * z) / (a + 1));
-  let fraction = d;
-  for (let m = 1; m <= 200; m += 1) {
-    const even = (m * (b - m) * z) / ((a + 2 * m - 1) * (a + 2 * m));
-    d = 1 / guard(1 + even * d);
-    c = guard(1 + even / c);
-    fraction *= d * c;
-    const odd = (-(a + m) * (a + b + m) * z) / ((a + 2 * m) * (a + 2 * m + 1));
-    d = 1 / guard(1 + odd * d);
-    c = guard(1 + odd / c);
-    fraction *= d * c;
-    if (Math.abs(d * c - 1) < 1e-12) break;
-  }
-  const front = Math.exp(logGamma(a + b) - logGamma(a) - logGamma(b) + a * Math.log(z) + b * Math.log(1 - z));
-  return swap ? 1 - (front * fraction) / a : (front * fraction) / a;
+  const angle = Math.atan(Math.abs(t) / Math.sqrt(degrees));
+  const isOdd = degrees % 2 === 1;
+  const terms = Array.from({ length: Math.floor(degrees / 2) }, (_, index) => 2 * index + (isOdd ? 1 : 0));
+  const { sum } = terms.reduce(({ sum: partial, term }, power) => (
+    { sum: partial + term, term: (term * Math.cos(angle) ** 2 * (power + 1)) / (power + 2) }), { sum: 0, term: isOdd ? Math.cos(angle) : 1 });
+  const inside = Math.sin(angle) * sum;
+  return 1 - (isOdd ? (2 / Math.PI) * (angle + inside) : inside);
 }
 
 /** The t value passed with the probability of a false call. */

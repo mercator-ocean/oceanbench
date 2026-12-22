@@ -5,6 +5,7 @@
 // Reads the public files: yearly sums (build_viewer_data.py), match-ups and maps.
 
 import { imageOf } from "./scales.js";
+import { WORLD } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/yearly/`;
@@ -103,9 +104,8 @@ export function speedField([east, north]) {
   const levels = east.levels.map((level, index) => ({
     ...level,
     tiles: new Map(),
-    read: async (_, row, column) => {
-      const parts = [level, north.levels[index]];
-      const [first, second] = await Promise.all(parts.map((part) => requestTile(part, { row, column, number: row * part.columns + column })));
+    read: async (_, tile) => {
+      const [first, second] = await Promise.all([level, north.levels[index]].map((part) => requestTile(part, tile)));
       if (!first || !second) return null;
       return first.map((value, cell) => (value === LAND || second[cell] === LAND ? LAND
         : Math.min(LAND - 1, Math.round(Math.hypot(value * east.scale + east.offset, second[cell] * north.scale + north.offset) / scale))));
@@ -114,7 +114,7 @@ export function speedField([east, north]) {
   return { ...east, levels, scale, offset: 0 };
 }
 
-async function readTile(level, row, column) {
+async function readTile(level, { row, column }) {
   const response = await fetch(level.address(row, column));
   if (response.status === 403 || response.status === 404) return null;
   if (!response.ok) throw new Error(`${response.url} answered ${response.status}.`);
@@ -127,7 +127,7 @@ async function readTile(level, row, column) {
 // The coarsest level that is fine enough.
 const levelOf = (field, degreesPerPixel) => field.levels[Math.max(0, field.levels.filter((level) => level.degrees <= degreesPerPixel).length - 1)];
 
-// Numbers of the tiles of a level that touch a box.
+// The tiles of a level that touch a box.
 function tilesIn(field, level, [west, south, east, north]) {
   const [height, width] = [level.tileRows * level.degrees, level.tileColumns * level.degrees];
   const numbers = (first, last, count) => {
@@ -136,17 +136,21 @@ function tilesIn(field, level, [west, south, east, north]) {
   };
   const rows = numbers((south - field.south) / height, (north - field.south) / height, Math.ceil(level.rows / level.tileRows));
   const columns = numbers((west - field.west) / width, (east - field.west) / width, Math.ceil(level.columns / level.tileColumns));
-  return rows.flatMap((row) => columns.map((column) => ({ row, column, number: row * level.columns + column })));
+  return rows.flatMap((row) => columns.map((column) => {
+    const [left, bottom] = [field.west + column * width, field.south + row * height];
+    return { row, column, number: row * level.columns + column, box: [left, bottom, left + width, bottom + height] };
+  }));
 }
 
 // A tile is a promise while it is read, then its values, or null when the model has no such tile.
-function requestTile(level, { row, column, number }) {
-  if (!level.tiles.has(number)) {
-    const reading = (level.read || readTile)(level, row, column);
-    level.tiles.set(number, reading);
-    reading.then((values) => level.tiles.set(number, values), () => level.tiles.delete(number));
+function requestTile(level, tile) {
+  const { tiles } = level;
+  if (!tiles.has(tile.number)) {
+    const reading = (level.read || readTile)(level, tile);
+    tiles.set(tile.number, reading);
+    reading.then((values) => tiles.set(tile.number, values), () => tiles.delete(tile.number));
   }
-  return level.tiles.get(number);
+  return tiles.get(tile.number);
 }
 
 // Value of one level at a position: NaN on land, undefined while its tile is not there.
@@ -205,12 +209,11 @@ export async function differenceField(first, second, limit, isCentered) {
   const [grid, other] = first.levels[0].degrees >= second.levels[0].degrees ? [first, second] : [second, first];
   const sign = grid === first ? 1 : -1;
   const [scale, offset] = [(2 * limit) / (LAND - 1), -limit];
-  const differences = async (level, row, column) => {
+  const differences = async (level, tile) => {
     const fine = levelOf(other, level.degrees * 1.01);
-    const [west, south] = [grid.west + column * level.tileColumns * level.degrees, grid.south + row * level.tileRows * level.degrees];
-    const box = [west, south, west + level.tileColumns * level.degrees, south + level.tileRows * level.degrees];
-    const values = await requestTile(level, { row, column, number: row * level.columns + column });
-    await Promise.all(tilesIn(other, fine, box).map((tile) => requestTile(fine, tile)));
+    const [west, south] = tile.box;
+    const values = await requestTile(level, tile);
+    await Promise.all(tilesIn(other, fine, tile.box).map((part) => requestTile(fine, part)));
     const result = new Float32Array(values ? values.length : 0).fill(NaN);
     for (let cell = 0; cell < result.length; cell += 1) {
       if (values[cell] === LAND) continue;
@@ -221,12 +224,12 @@ export async function differenceField(first, second, limit, isCentered) {
     return result;
   };
   const average = async () => {
-    const level = grid.levels[grid.levels.length - 1];
+    const level = grid.levels.at(-1);
     let [sum, weights] = [0, 0];
-    await Promise.all(tilesIn(grid, level, [-180, -90, 180, 90]).map(async ({ row, column }) => {
-      (await differences(level, row, column)).forEach((value, cell) => {
+    await Promise.all(tilesIn(grid, level, WORLD).map(async (tile) => {
+      (await differences(level, tile)).forEach((value, cell) => {
         if (Number.isNaN(value)) return;
-        const latitude = grid.south + (row * level.tileRows + Math.floor(cell / level.tileColumns) + 0.5) * level.degrees;
+        const latitude = tile.box[1] + (Math.floor(cell / level.tileColumns) + 0.5) * level.degrees;
         const weight = Math.cos((latitude * Math.PI) / 180);
         sum += weight * value;
         weights += weight;
@@ -235,8 +238,8 @@ export async function differenceField(first, second, limit, isCentered) {
     return weights ? sum / weights : 0;
   };
   const removed = isCentered ? await average() : 0;
-  const read = (level) => async (_, row, column) => {
-    const values = await differences(level, row, column);
+  const read = (level) => async (_, tile) => {
+    const values = await differences(level, tile);
     const steps = new Uint16Array(values.length).fill(LAND);
     for (let cell = 0; cell < values.length; cell += 1) {
       if (!Number.isNaN(values[cell])) steps[cell] = Math.max(0, Math.min(LAND - 1, Math.round((values[cell] - removed - offset) / scale)));
@@ -288,11 +291,8 @@ export function drawnField(field, colorOf, landColor) {
       const wanted = levelOf(field, degreesPerPixel);
       const isComplete = tilesIn(field, wanted, box).every(({ number }) => images.get(wanted).has(number));
       const levels = isComplete ? [wanted] : [...field.levels].reverse();
-      return levels.flatMap((level) => tilesIn(field, level, box).filter(({ number }) => images.get(level).has(number)).map(({ row, column, number }) => {
-        const [height, width] = [level.tileRows * level.degrees, level.tileColumns * level.degrees];
-        const [west, south] = [field.west + column * width, field.south + row * height];
-        return { image: images.get(level).get(number), box: [west, south, west + width, south + height] };
-      }));
+      return levels.flatMap((level) => tilesIn(field, level, box).filter(({ number }) => images.get(level).has(number))
+        .map(({ number, box: tileBox }) => ({ image: images.get(level).get(number), box: tileBox })));
     },
   };
 }

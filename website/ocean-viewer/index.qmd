@@ -26,7 +26,6 @@ SPDX-License-Identifier: EUPL-1.2
   <form id="stage" autocomplete="off" aria-label="Map">
     <h1 id="map-title">Ocean viewer</h1>
     <div class="map" tabindex="0" role="application" aria-label="Map">
-      <div id="names"></div>
       <div class="tip pinned" hidden><i></i><div aria-live="polite"></div></div>
       <div class="tip" hidden><i></i><div aria-live="polite"></div></div>
     </div>

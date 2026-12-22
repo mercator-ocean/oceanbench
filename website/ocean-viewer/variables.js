@@ -65,6 +65,8 @@ export const REFERENCE_MAPS = {
   glorys_twelfth_degree: "GLORYS (reanalysis, a model)",
 };
 
+export const WORLD = [-180, -90, 180, 90];
+
 /** Whether the yearly files have numbers of a variable. */
 export const hasYear = ({ name }) => !Array.isArray(name);
 
@@ -79,13 +81,7 @@ const PLACES = {
 };
 
 /** The areas a reader can choose. Those of the catalog share the whole ocean between them. */
-export const areasOf = (catalog) => ({ "whole-ocean": { label: "Whole ocean", boxes: [[-180, -90, 180, 90]] }, ...catalog.areas, ...PLACES });
-
-/** The area or place at a position, "" without any. Places come first because they are smaller. */
-export function areaAt(longitude, latitude, catalog) {
-  const areas = { ...PLACES, ...catalog.areas };
-  return Object.keys(areas).find((name) => areas[name].boxes.some((box) => isInside(box, longitude, latitude))) || "";
-}
+export const areasOf = (catalog) => ({ "whole-ocean": { label: "Whole ocean", boxes: [WORLD] }, ...catalog.areas, ...PLACES });
 
 /** The most corners of a drawn area. */
 export const LARGEST_CORNERS = 30;
@@ -134,7 +130,7 @@ function drawnArea(numbers) {
 }
 
 /**
- * Boxes, cells, label and middle of the area of an address: a name, the corners of a drawn area as
+ * Boxes, cells and label of the area of an address: a name, the corners of a drawn area as
  * "longitude,latitude,longitude,...", which are its `ring`, or a box as "west,south,east,north". An area whose edges cross
  * cells has no `cells` but the `outlines` of its shape: its numbers come from the observations inside, not from sums of cells.
  */
@@ -146,7 +142,5 @@ export function areaOf(text, catalog) {
     const [west, south] = cellBox(cell);
     return isInArea(area, west + CELL_DEGREES / 2, south + CELL_DEGREES / 2);
   });
-  const [widest] = [...area.boxes].sort((first, second) => (second[2] - second[0]) - (first[2] - first[0]));
-  const middle = [(widest[0] + widest[2]) / 2, (widest[1] + widest[3]) / 2];
-  return { ...area, isDrawn, cells, middle };
+  return { ...area, isDrawn, cells };
 }

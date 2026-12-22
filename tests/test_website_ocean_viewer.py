@@ -200,7 +200,7 @@ def test_the_cells_of_a_period_are_compared_on_its_start_dates_alone(run_in_node
 
     assert of_period == alone
     assert any(cell["certain"] for cell in of_period)
-    assert all(not cell["isLongEnough"] and not cell["certain"] and cell["difference"] for cell in short)
+    assert all(cell["probability"] is None and not cell["certain"] and cell["difference"] for cell in short)
 
 
 @pytest.mark.parametrize(
@@ -519,7 +519,7 @@ def test_the_speed_map_keeps_the_land_and_the_values_of_each_cell(run_in_node):
             const tilesOf = (values) => new Map([[0, Uint16Array.from(values)]]);
             const fieldOf = (values) => ({ scale: 0.1, offset: -1, levels: [{ columns: 3, tiles: tilesOf(values) }] });
             const speed = api.speedField(given.map(fieldOf));
-            const steps = await speed.levels[0].read(null, 0, 0);
+            const steps = await speed.levels[0].read(null, { row: 0, column: 0, number: 0 });
             return [...steps].map((step) => (step === 65535 ? null : step * speed.scale + speed.offset));
         })()""",
         [[13, 65535, 4], [14, 3, 2]],

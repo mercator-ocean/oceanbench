@@ -14,7 +14,7 @@ import { askedIn, needsMaps, periodOf, readAddress, validState, writeAddress } f
 import { areaScores, errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { areaOffer, helpOf, modelText, refusalOf, sentenceOf, titleOf, variableText, worldOffer } from "./texts.js";
-import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf, hasYear, isInArea } from "./variables.js";
+import { REFERENCE_MAPS, VARIABLES, WORLD, areaOf, areasOf, hasYear, isInArea } from "./variables.js";
 
 const COLORS = {
   light: { land: LAND_COLORS.light, coast: "#5d6567", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
@@ -25,7 +25,6 @@ const SHARP_MILLISECONDS = 150;
 const LATE_MILLISECONDS = 1000;
 const KEY_PIXELS = 10;
 const CELL_DEGREES = 5;
-const WORLD = [-180, -90, 180, 90];
 const LATE_TEXT = "Loading. The page still shows the choice before this one.";
 const NO_NUMBERS = { series: [], exact: null, scores: null, sentence: "", offer: null, fill: (body) => { body.textContent = "The numbers could not be loaded."; } };
 
@@ -269,7 +268,7 @@ function openDrawer(isOpen) {
 }
 
 // The first words name an area, the map shows the rest.
-const shortArea = (name) => { const area = areaOf(name, catalog); return { name, ...area, label: area.label.split(",")[0] }; };
+const shortLabel = ({ label }) => label.split(",")[0];
 
 function showArea() {
   const { cells, outlines } = areaOf(state.area, catalog);
@@ -310,7 +309,7 @@ function showChoice({ view, a, b, variable, layer, area }) {
   const what = variableText({ state: { view, layer }, variable: VARIABLES[variable] });
   const shortWhat = what.replace(/^Surface (.)/, (_, letter) => letter.toUpperCase());
   byId("place").querySelector("b").innerHTML = `<span>${what}</span><span>${shortWhat}</span>`;
-  areaMenu.querySelector("summary").textContent = shortArea(area).label;
+  areaMenu.querySelector("summary").textContent = shortLabel(areaOf(area, catalog));
   areaMenu.querySelectorAll("nav button").forEach((button) => button.setAttribute("aria-pressed", button.value === area));
 }
 
@@ -370,26 +369,15 @@ function showCorners(corners, isFull) {
   byId("drawing").querySelector("p").textContent = isFull ? "This is the last corner an area can have." : next;
 }
 
-function pointArea(name) {
-  map.pointArea(name);
-  areaMenu.querySelectorAll("nav button").forEach((button) => button.classList.toggle("pointed", button.value === name));
-}
-
 function connectAreas() {
-  const names = Object.keys(areasOf(catalog));
+  const areas = Object.entries(areasOf(catalog));
   const nav = areaMenu.querySelector("nav");
-  nav.innerHTML = names.map((name) => `<button type="button" value="${name}" title="${areasOf(catalog)[name].label}">${shortArea(name).label}</button>`).join("") + "<button type=\"button\">Draw an area</button>";
+  nav.innerHTML = areas.map(([name, area]) => `<button type="button" value="${name}" title="${area.label}">${shortLabel(area)}</button>`).join("") + "<button type=\"button\">Draw an area</button>";
   nav.addEventListener("click", ({ target }) => { if (target.value) chooseArea(target.value); else if (target.matches("button")) drawArea(true); });
   byId("drawing").addEventListener("click", ({ target: { value } }) => {
     if (value === "close") map.closeShape();
     if (value === "undo") map.undoCorner();
     if (value === "cancel") drawArea(false);
-  });
-  ["pointerover", "focusin"].forEach((type) => nav.addEventListener(type, ({ target }) => { if (target.value) pointArea(target.value); }));
-  areaMenu.addEventListener("toggle", () => {
-    map.offerAreas(areaMenu.open ? names.slice(1).map(shortArea) : []);
-    if (areaMenu.open) map.moveTo(WORLD);
-    else if (!target) map.moveTo(cameraOf(state));
   });
 }
 
@@ -430,10 +418,9 @@ function connect() {
     if (time.close()) return;
     if (menu) { menu.open = false; menu.querySelector("summary").focus(); } else if (!byId("drawing").hidden) drawArea(false); else if (drawer.contains(document.activeElement)) openDrawer(false); else map.closeLabel();
   });
-  // While the areas are offered on the map, a click there chooses one.
   document.addEventListener("pointerdown", ({ target }) => {
     if (!more.contains(target)) more.open = false;
-    if (areaMenu.open && !target.closest("#area, .map")) areaMenu.open = false;
+    if (!areaMenu.contains(target)) areaMenu.open = false;
   });
   // On a phone the drawer covers the page, so a touch beside it closes it.
   document.addEventListener("click", ({ target }) => { if (!drawer.hidden && isNarrow() && target.closest("#stage, header") && !drawer.contains(target)) openDrawer(false); }, true);
@@ -465,20 +452,14 @@ async function begin() {
   methods = JSON.parse(byId("model-methods").textContent);
   state = validState(readAddress(), catalog);
   map = createMap({
-    element: stage.querySelector(".map"), handle: byId("swipe"), names: byId("names"), labels: [...stage.querySelectorAll(".tip")].reverse(),
+    element: stage.querySelector(".map"), handle: byId("swipe"), labels: [...stage.querySelectorAll(".tip")].reverse(),
     boxes: [...stage.querySelectorAll(".model")], neighbours: [byId("place"), byId("views"), more],
   }, {
     onLabel: (...asked) => shownView?.label(...asked) || "",
     onPin: (longitude, latitude) => shownView?.nearest?.(longitude, latitude) || [longitude, latitude],
-    onArea: (longitude, latitude, isChosen) => {
-      const name = areaAt(longitude, latitude, catalog);
-      if (!isChosen) pointArea(name);
-      else if (name) chooseArea(name);
-    },
     onCorners: showCorners,
     onShape: (corners) => { drawArea(false); chooseArea(corners.flat().join(",")); },
     onMove: (position) => {
-      if (areaMenu.open) return;
       state = { ...state, position };
       if (!target) wanted = { ...wanted, position };
       writeAddress(state, false);
