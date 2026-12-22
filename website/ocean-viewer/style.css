@@ -18,12 +18,12 @@ body #ocean-viewer { padding: 0; }
   --series-other: #a4abb1;
   --series: var(--series-other);
   --map: #dbe4ea;
-  --thumb: 16px;
-  --float: 0 1px 6px rgb(0 30 50 / 22%);
+  --float: 0 1px 5px rgb(0 30 50 / 28%);
+  container-type: inline-size;
   display: grid;
-  grid-template: auto minmax(280px, 1fr) auto / minmax(0, 1fr) auto;
+  grid-template: minmax(min-content, 1fr) / minmax(0, 1fr) auto;
   height: 100%;
-  font-size: 0.9rem;
+  font-size: 0.94rem;
 }
 body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --series-other: #6d7884; --map: #232a32; }
 #ocean-viewer .a { --series: var(--series-a); }
@@ -31,93 +31,92 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 
 #ocean-viewer p { margin: 0; }
 #ocean-viewer [hidden] { display: none; }
-#ocean-viewer :is(a, button, input, select, summary, .map):focus-visible, #swipe:focus-visible span { outline: 3px solid var(--ob-accent); outline-offset: 1px; }
-#ocean-viewer :is(button, select, summary) { min-height: 34px; padding: 0 0.7rem; border: 1px solid var(--ob-border); border-radius: var(--ob-radius-sm); background: var(--ob-surface-raised); color: inherit; font: inherit; cursor: pointer; }
+#ocean-viewer :is(a, button, input, summary, .map, .chart):focus-visible, #ocean-viewer label:has(select:focus-visible), #swipe:focus-visible span { outline: 3px solid var(--ob-accent); outline-offset: 1px; }
+#ocean-viewer button { min-height: 34px; padding: 0 0.7rem; border: 1px solid var(--ob-border); border-radius: var(--ob-radius-sm); background: var(--ob-surface-raised); color: inherit; font: inherit; cursor: pointer; }
 #ocean-viewer button:hover { border-color: var(--ob-accent); }
+#ocean-viewer button[aria-pressed="true"]#all-year { border-color: var(--ob-accent); background: var(--ob-accent); color: var(--ob-accent-contrast); }
 #ocean-viewer .mark { display: inline-block; width: 0.7rem; height: 0.7rem; padding: 0; border-radius: 50%; background: none; }
 #ocean-viewer .mark:is(.a, .b, .other) { background: var(--series); }
 #ocean-viewer .mark.dot { border: 2px solid currentcolor; }
 
-/* The row on top */
-#controls:not(:has(option)), #legend:not(:has(#scale > *)) { visibility: hidden; }
-#controls { grid-area: 1 / 1 / auto / span 2; position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 9px 20px; }
-#controls .model { position: relative; }
-#controls .model .mark { position: absolute; left: 11px; top: 50%; translate: 0 -50%; pointer-events: none; }
-#controls .model select { padding-left: 29px; }
-#controls :is(select, .menu) { max-width: 100%; margin: 0; field-sizing: content; }
-#controls label { margin: 0; }
-#ocean-viewer .menu summary { position: relative; overflow: hidden; padding-right: 1.7rem; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; list-style: none; }
-.menu summary::after { content: ""; position: absolute; top: 11px; right: 0.8rem; width: 6px; height: 6px; border: solid currentcolor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
-.menu > div { position: absolute; z-index: 30; top: calc(100% + 8px); left: 20px; width: 14rem; max-height: 72dvh; overflow: auto; padding: 4px; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); box-shadow: var(--float); }
-#ocean-viewer .menu nav button { display: block; width: 100%; min-height: 30px; border: 0; background: none; text-align: left; }
-#ocean-viewer .menu nav button:is(.pointed, :hover) { background: color-mix(in srgb, var(--ob-accent) 14%, transparent); }
-#ocean-viewer .menu nav button[aria-pressed="true"] { font-weight: 700; }
-
-.switch { display: flex; min-width: 0; margin: 0; padding: 3px; border: 0; border-radius: var(--ob-radius-sm); background: color-mix(in srgb, var(--ob-muted) 16%, transparent); }
-.switch legend { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
-.switch label { flex: auto; position: relative; }
-.switch input { position: absolute; opacity: 0; inset: 0; }
-.switch span { display: block; padding: 4px 13px; border-radius: 6px; text-align: center; white-space: nowrap; cursor: pointer; }
-.switch :checked + span { background: var(--ob-surface-raised); box-shadow: 0 1px 3px rgb(0 30 50 / 25%); font-weight: 600; }
-body.quarto-dark .switch :checked + span { background: #4b5663; }
-.switch :focus-visible + span { outline: 3px solid var(--ob-accent); }
-#views { margin-left: auto; }
-
-/* The map and what floats on it */
-#stage { grid-area: 2 / 1; position: relative; overflow: hidden; background: var(--map); }
-#stage .map { position: absolute; inset: 0; }
-#ocean-viewer .picture { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* The map fills the page. The boxes on it are in a grid, whose gaps let the pointer through. */
+#stage { position: relative; display: grid; grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(3, auto) / auto 1fr auto auto; gap: 8px; min-width: 0; padding: 16px; overflow: hidden; background: var(--map); }
+#stage .map, #ocean-viewer .picture { position: absolute; inset: 0; width: 100%; height: 100%; }
 .picture canvas { display: block; width: 100%; height: 100%; }
-#card, #legend, #zoom, #status, #swipe { position: absolute; z-index: 10; }
-#card, #legend, #status { border-radius: 10px; background: color-mix(in srgb, var(--ob-surface-raised) 95%, transparent); box-shadow: var(--float); }
+#stage > :is(.box, #scale) { align-self: start; position: relative; z-index: 11; min-width: 0; }
+/* The year curve opens over the other boxes, so that they stay where they are. */
+#stage > #weeks { grid-area: 1 / 1 / -3 / -1; align-self: end; z-index: 12; }
+.box { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+#map-title, .switch legend { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
-#card { top: 14px; left: 20px; width: 310px; max-width: calc(100% - 40px); padding: 10px 14px; }
-#ocean-viewer #card summary { display: block; min-height: 0; padding: 0; border: 0; background: none; list-style: none; }
-#card h1 { margin: 0; font-size: 1.05rem; line-height: 1.3; }
-#card p { margin-top: 6px; color: var(--ob-muted); }
-#sentence { min-height: 4.5em; }
-#ocean-viewer #card p button { min-height: 28px; margin-right: 8px; padding: 0 0.6rem; }
+/* A choice is a text over a menu of the browser, so its box is as wide as the chosen words. */
+#ocean-viewer label { position: relative; margin: 0; cursor: pointer; }
+label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 1rem; cursor: pointer; }
+:is(b.choice, label.choice b, button.choice, #area summary)::after { content: "▾"; margin-left: 6px; font-size: 0.8em; opacity: 0.75; }
+#ocean-viewer .menu { margin: 0; }
+#ocean-viewer .menu summary { margin: 0; color: inherit; font-weight: 700; list-style: none; cursor: pointer; }
+.menu > nav { position: absolute; z-index: 30; top: calc(100% + 8px); max-height: 72dvh; overflow: auto; padding: 4px; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+#ocean-viewer .menu nav > * { display: block; width: 100%; min-height: 32px; padding: 4px 0.7rem; border: 0; border-radius: 4px; background: none; font-weight: 400; text-align: left; }
+#ocean-viewer .menu nav > :is(.pointed, :hover) { background: color-mix(in srgb, var(--ob-accent) 14%, transparent); }
+#ocean-viewer .menu nav [aria-pressed="true"] { font-weight: 700; }
+#place { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+#place label span:nth-child(even) { display: none; }
+#area nav { left: 0; width: 14rem; }
+#more { grid-area: 1 / 4; padding: 0; }
+#more summary { min-width: 44px; line-height: 40px; text-align: center; }
+#more nav { right: 0; width: max-content; }
 
-#drawing { position: absolute; z-index: 12; top: 14px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 16px); padding: 10px 14px; border-radius: 10px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+.switch { display: flex; flex-wrap: wrap; min-width: 0; margin: 0; padding: 4px; }
+.switch label { flex: auto; }
+.switch input { position: absolute; opacity: 0; inset: 0; }
+.switch span { display: block; padding: 5px 11px; border-radius: 4px; text-align: center; }
+.switch :checked + span { background: var(--bs-body-color); color: var(--ob-surface-raised); }
+.switch :focus-visible + span { outline: 3px solid var(--ob-accent); }
+#views { grid-area: 1 / 3; }
+
+#stage:not([data-view]) > * { visibility: hidden; }
+
+/* The two models, beside the line. They go below the other boxes when they would touch them. */
+#ocean-viewer .model { position: absolute; z-index: 10; top: 16px; left: 0; width: max-content; max-width: 45%; padding: 7px 14px; border-radius: 6px; background: #1f6fd0; color: #fff; line-height: 1.3; box-shadow: var(--float); }
+#ocean-viewer .model.b { background: #c9500f; }
+#ocean-viewer .model.low { grid-row: 2; top: 0; }
+.model.a { text-align: right; }
+.model b { display: block; font-size: 1.05rem; }
+.model small { display: block; font-size: 0.82rem; }
+#swipe { position: absolute; z-index: 9; top: 0; bottom: 0; width: 44px; margin-left: -22px; outline: none; pointer-events: none; touch-action: none; }
+#swipe::before { content: ""; position: absolute; left: 16px; width: 12px; height: 100%; background: linear-gradient(to right, transparent 4px, rgb(0 0 0 / 30%) 4px 5px, #fff 5px 7px, rgb(0 0 0 / 30%) 7px 8px, transparent 8px); pointer-events: auto; cursor: ew-resize; }
+#swipe span { position: absolute; top: calc(44% - 22px); width: 44px; height: 44px; border-radius: 50%; background: #fff; box-shadow: var(--float); pointer-events: auto; cursor: ew-resize; user-select: none; }
+#swipe span::before { content: "‹ ›"; display: block; color: #1c2430; font-size: 18px; font-weight: 700; line-height: 41px; text-align: center; }
+
+#sentence { grid-area: 2 / 1 / auto / span 2; justify-self: start; max-width: 24rem; }
+#stage:has(.low) #sentence { margin-top: 4.5rem; }
+#ocean-viewer #sentence button { display: block; margin: 6px 0 2px; }
+#drawing { grid-area: 2 / 1 / auto / -1; justify-self: center; }
 #ocean-viewer #drawing button { margin: 8px 8px 0 0; }
-#stage:has(#drawing:not([hidden])) :is(#card, #swipe, #legend) { visibility: hidden; }
+#stage:has(#drawing:not([hidden]), #area[open]) :is(.model, #swipe, #scale, #sentence) { visibility: hidden !important; }
 
-#legend { right: 20px; bottom: 16px; width: 290px; padding: 10px 14px; font-size: 0.82rem; }
-#scale { display: grid; gap: 4px; }
-#scale .ramp { height: 10px; border-radius: 3px; }
-#scale .ends { display: flex; justify-content: space-between; gap: 1rem; line-height: 1.3; }
-#scale .ends span:last-child { text-align: right; }
-#scale .patches { display: flex; flex-wrap: wrap; gap: 2px 14px; }
-#scale .patch { display: inline-block; width: 0.8rem; height: 0.8rem; margin-right: 5px; border: 1px solid var(--ob-border); vertical-align: -1px; background: var(--map); }
+#scale { grid-area: 4 / 1 / auto / -1; justify-self: end; display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 4px 18px; padding: 4px 0; font-size: 0.82rem; }
+#scale .ramp { display: inline-block; width: 120px; height: 8px; margin: 0 8px; border-radius: 4px; }
+#scale .ring { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 2px solid currentcolor; border-radius: 50%; vertical-align: -2px; }
+#scale .patch { display: inline-block; width: 0.8rem; height: 0.8rem; margin-right: 6px; border: 1px solid var(--ob-border); vertical-align: -1px; background: var(--map); }
 #scale .patch.few { width: 1.1rem; background-image: radial-gradient(#8b9298 1px, transparent 1.4px); background-size: 5px 5px; }
-#legend .switch, #observations { margin-top: 8px; }
-#observations { display: block; cursor: pointer; }
-
-#zoom { left: 20px; bottom: 16px; display: flex; gap: 6px; }
-#ocean-viewer #zoom button { min-width: 38px; min-height: 38px; box-shadow: var(--float); }
-#status { bottom: 16px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 640px); padding: 9px 16px; font-weight: 600; }
-#status:not(:has(span:not(:empty))) { display: none; }
+[data-view="forecasts"] #scale { color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 6px #000; pointer-events: none; }
+#stage:not([data-view="forecasts"]) #scale { padding: 7px 14px; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+#scale:empty { visibility: hidden; }
+#status { grid-area: 5 / 1 / auto / -1; justify-self: center; font-weight: 600; }
+#stage #status:has(span:empty) { position: absolute; clip-path: inset(50%); }
 #status button { margin-left: 10px; }
 #stage::after { content: ""; position: absolute; z-index: 20; top: 0; left: 0; width: 30%; height: 3px; background: var(--ob-accent); opacity: 0; }
 #stage:is(.waiting, .loading)::after { opacity: 1; animation: waiting 1.1s linear 0.25s infinite backwards; }
 @keyframes waiting { 0% { translate: -100%; } 100% { translate: 340%; } }
 
-#swipe { outline: none; top: 0; bottom: 0; display: grid; grid-template-columns: 1fr 34px 1fr; align-items: center; width: 330px; margin-left: -165px; pointer-events: none; touch-action: none; }
-#swipe::before { content: ""; position: absolute; left: calc(50% - 1px); width: 2px; height: 100%; background: #fff; box-shadow: 0 0 3px rgb(0 0 0 / 60%); }
-#swipe > * { position: relative; pointer-events: auto; cursor: ew-resize; user-select: none; }
-#swipe span { height: 34px; border: 2px solid #fff; border-radius: 50%; background: #1f2529; box-shadow: var(--float); }
-#swipe span::before { content: "‹ ›"; display: block; color: #fff; font-weight: 700; line-height: 27px; text-align: center; }
-#swipe b { justify-self: start; margin: 64px 6px 0; padding: 2px 9px; border: 2px solid #fff; border-radius: 6px; background: var(--series-b); color: #fff; font-size: 0.82rem; line-height: 1.3; white-space: nowrap; box-shadow: var(--float); }
-#swipe b:first-child { justify-self: end; background: var(--series-a); }
-
 .map .empty:empty { display: none; }
 .map .empty:not(:empty) { position: absolute; z-index: 4; top: 0; bottom: 0; display: grid; place-items: center; padding: 0 24px; overflow: hidden; font-size: 1rem; font-weight: 600; text-align: center; text-shadow: 0 0 5px var(--map), 0 0 5px var(--map); pointer-events: none; }
-
 #names b { position: absolute; z-index: 5; top: 0; left: 0; padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, var(--ob-surface-raised) 88%, transparent); font-size: 0.8rem; white-space: nowrap; pointer-events: none; }
 #names .pointed { z-index: 6; background: var(--ob-accent); color: var(--ob-accent-contrast); }
 
 #stage .tip { position: absolute; z-index: 15; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
-#stage .tip > div { position: absolute; width: max-content; max-width: 19rem; padding: 6px 10px; border-radius: 8px; background: #1f2529; color: #fff; font-size: 0.82rem; box-shadow: var(--float); }
+#stage .tip > div { position: absolute; width: max-content; max-width: 19rem; padding: 6px 10px; border-radius: 6px; background: #1f2529; color: #fff; font-size: 0.82rem; box-shadow: var(--float); }
 body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #stage .tip:is(.pinned, .marked) > i { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #1f2529; }
 #stage .tip table { border-spacing: 0; }
@@ -130,7 +129,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #stage .tip > div:has(.profile) { max-width: none; padding: 10px 12px; background: var(--ob-surface-raised); color: var(--bs-body-color); cursor: default; pointer-events: auto; }
 .profile { width: 270px; }
 #ocean-viewer .profile .close { float: right; min-width: 32px; min-height: 32px; margin: -4px -6px 0 0; padding: 0; border: 0; font-size: 1.2rem; }
-.profile .switch { margin: 8px 0 4px; }
+.profile .switch { margin: 8px 0 4px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--ob-muted) 16%, transparent); }
 .profile :disabled + span { opacity: 0.45; }
 #stage .profile .depth { height: 1.5em; opacity: 1; font-weight: 600; }
 .profile .plot { height: 270px; touch-action: none; }
@@ -143,16 +142,27 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #stage .profile table { width: 100%; }
 #stage .profile td { text-align: right; }
 
-/* While an area is chosen, the map leaves room for the list. */
-#ocean-viewer:has(#area[open]) #stage { margin-left: calc(14rem + 32px); }
-#ocean-viewer:has(#area[open]) :is(#card, #legend, #swipe, #zoom) { visibility: hidden; }
+/* The bar of the day, and the curve of the year above it */
+#time { grid-area: 6 / 1 / auto / -1; display: flex; align-items: center; gap: 18px; min-height: 56px; padding: 6px 18px; }
+#ocean-viewer #time button { min-height: 40px; border: 0; background: none; }
+#ocean-viewer #play { padding: 0; }
+#play svg { display: block; width: 18px; height: 18px; fill: currentcolor; }
+#ocean-viewer #date { padding: 0; text-align: left; }
+#date .valid { display: none; font-weight: 700; }
+#day { min-width: 8.6em; }
+#time input { flex: 1; min-width: 60px; height: 28px; accent-color: var(--ob-accent); cursor: pointer; }
+:is(#weeks, #drawer) header { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+:is(#weeks, #drawer) h2 { margin: 0; padding: 0; border: 0; font-size: 1.05rem; }
+#weeks h2 { margin-right: auto; font-size: 0.94rem; }
+#ocean-viewer header button[value="close"] { min-width: 34px; padding: 0; border: 0; font-size: 1.3rem; }
+#weeks .chart { cursor: pointer; touch-action: none; }
+#weeks p { min-height: 1.5em; color: var(--ob-muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+#weeks p .mark { margin: 0 4px 0 8px; vertical-align: -1px; }
 
 /* All numbers, beside the map */
-#drawer { grid-area: 2 / 2; width: 430px; overflow: auto; padding: 0 18px 18px; border-left: 1px solid var(--ob-border); background: var(--ob-surface-raised); }
-#drawer header { position: sticky; z-index: 2; top: 0; display: flex; justify-content: space-between; align-items: center; margin: 0 -18px; padding: 8px 10px 6px 18px; background: var(--ob-surface-raised); }
-#drawer h2 { margin: 0; padding: 0; border: 0; font-size: 1.05rem; }
+#drawer { position: relative; width: 430px; overflow: auto; padding: 0 18px 18px; border-left: 1px solid var(--ob-border); background: var(--ob-surface-raised); }
+#drawer header { position: sticky; z-index: 2; top: 0; margin: 0 -18px; padding: 8px 10px 6px 18px; background: var(--ob-surface-raised); }
 #drawer h3 { margin: 22px 0 6px; font-size: 0.95rem; }
-#ocean-viewer #drawer header button { min-width: 34px; padding: 0; border: 0; font-size: 1.3rem; }
 #drawer table { width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 #drawer :is(th, td) { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--ob-border); }
 #drawer th { color: var(--ob-muted); font-weight: 400; vertical-align: bottom; }
@@ -169,7 +179,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .share i { position: absolute; left: 50%; height: 100%; background: var(--series); }
 .share .a { right: 50%; left: auto; }
 #ocean-viewer #drawer .note { margin-top: 6px; color: var(--ob-muted); font-size: 0.82rem; }
-#ocean-viewer #drawer details summary { display: inline-block; min-height: 0; padding: 0; border: 0; background: none; color: var(--ob-muted); font-size: 0.82rem; text-decoration: underline; }
+#ocean-viewer #drawer details summary { display: inline-block; color: var(--ob-muted); font-size: 0.82rem; text-decoration: underline; list-style: none; cursor: pointer; }
 #drawer details > div { overflow-x: auto; }
 #drawer .body > button { margin-top: 18px; }
 .chart { position: relative; }
@@ -182,90 +192,52 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .chart text:is(.a, .b) { fill: currentcolor; font-weight: 600; }
 .chart .leader { stroke: var(--ob-muted); stroke-width: 0.6; stroke-dasharray: 2 2; }
 .chart .chosen { stroke: var(--ob-accent); stroke-width: 5; opacity: 0.25; }
+.chart .weeks { fill: var(--ob-accent); opacity: 0.22; }
 .chart .grid { stroke: var(--ob-border); stroke-width: 0.6; }
 .chart .cursor { stroke: var(--ob-muted); }
-.chart .tip { position: absolute; z-index: 3; top: 100%; padding: 6px 10px; border-radius: 8px; background: #1f2529; color: #fff; font-size: 0.8rem; pointer-events: none; }
+.chart .tip { position: absolute; z-index: 3; top: 100%; padding: 6px 10px; border-radius: 6px; background: #1f2529; color: #fff; font-size: 0.8rem; pointer-events: none; }
 .chart .tip span { display: flex; align-items: center; white-space: nowrap; }
 .chart .tip span b { margin-left: auto; padding-left: 12px; }
-
-/* The weeks and the days */
-#time { grid-area: 3 / 1 / auto / span 2; display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 36px; padding: 9px 20px 8px; }
-:is(#weeks, #days) { container-type: inline-size; }
-#time p { display: flex; align-items: center; gap: 8px; min-height: 34px; white-space: nowrap; }
-#time p b { min-width: 12.6rem; }
-#time p span { overflow: hidden; color: var(--ob-muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
-#time p span .mark { margin: 0 4px; vertical-align: -1px; }
-#time em { font-style: normal; }
-#all-year { margin-left: auto; }
-#ocean-viewer button[aria-pressed="true"]#all-year { border-color: var(--ob-accent); background: var(--ob-accent); color: var(--ob-accent-contrast); }
-#ocean-viewer #play { width: 5.3rem; }
-#time .track { position: relative; height: 40px; }
-#time .track svg { position: absolute; left: calc(var(--thumb) / 2); width: calc(100% - var(--thumb)); height: 100%; overflow: visible; }
-#time svg :is(path, line) { fill: none; stroke-width: 1.8; vector-effect: non-scaling-stroke; }
-#time svg path { stroke: var(--series); }
-#time svg line { stroke: currentcolor; stroke-width: 2; opacity: 0.55; }
-#time input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; appearance: none; background: none; cursor: pointer; }
-#time input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ob-muted) 28%, transparent); }
-#time input::-moz-range-track { height: 6px; border-radius: 3px; background: color-mix(in srgb, var(--ob-muted) 28%, transparent); }
-#time input::-webkit-slider-thumb { appearance: none; width: var(--thumb); height: 20px; margin-top: -7px; border: 0; border-radius: 6px; background: var(--ob-accent); }
-#time input::-moz-range-thumb { width: var(--thumb); height: 20px; border: 0; border-radius: 6px; background: var(--ob-accent); }
-#weeks input { touch-action: none; }
-#weeks input::-webkit-slider-runnable-track { height: 100%; background: none; }
-#weeks input::-moz-range-track { background: none; }
-#weeks input::-webkit-slider-thumb { height: 100%; margin: 0; border-radius: 4px; background: color-mix(in srgb, var(--ob-accent) 28%, transparent); }
-#weeks input::-moz-range-thumb { height: 100%; border-radius: 4px; background: color-mix(in srgb, var(--ob-accent) 28%, transparent); }
-#weeks.year input { opacity: 0; }
-.ticks { position: relative; height: 1.1rem; color: var(--ob-muted); font-size: 0.75rem; }
-.ticks span { position: absolute; translate: -50%; }
-
-/* These widths count in letters, so that large text gets the room too. */
-@container (max-width: 45rem) {
-  #weeks p { flex-wrap: wrap; }
-  #weeks p span { flex-basis: 100%; order: 1; min-height: 1.5em; margin-top: -6px; }
-}
 
 #help { max-width: 34rem; padding: 1rem 1.4rem; border: 0; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: inherit; box-shadow: var(--float); }
 #ocean-viewer #help p { margin: 0.4rem 0; }
 
-@media (max-width: 760px) {
-  #controls { gap: 6px; padding: 6px 8px; }
-  #controls > :not(fieldset) { flex: 1 1 40%; min-width: 0; }
-  #controls select { width: 100%; }
-  #controls [name=what] { flex-basis: 52%; padding: 0 0 0 4px; }
-  #views { flex: 1 1 100%; }
-  .switch span { padding: 4px 6px; }
-  .menu > div { top: 100%; right: 8px; left: 8px; width: auto; height: 250px; }
-  #ocean-viewer:has(#area[open]) #stage { margin: 258px 0 0; }
-  #ocean-viewer:has(#area[open]) #names b:not(.pointed) { display: none; }
-  .menu nav { columns: 2; column-gap: 0; }
-  #card { top: 8px; left: 8px; width: auto; max-width: none; right: 8px; padding: 7px 12px; }
-  #sentence { min-height: 3em; }
-  #card h1 { padding-right: 20px; font-size: 1rem; }
-  #card[open] { z-index: 12; }
-  #card summary::after { content: ""; position: absolute; top: 13px; right: 14px; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 2px 2px 0; rotate: 45deg; }
-  #legend { right: 8px; bottom: 8px; left: 8px; width: auto; padding: 6px 12px; }
-  #observations { position: absolute; top: 5px; right: 12px; margin: 0; }
-  #swipe b { align-self: start; max-width: calc(50vw - 40px); margin-top: 51px; white-space: normal; }
-  #zoom { top: 84px; bottom: auto; left: 8px; }
-  #zoom button[value] { display: none; }
-  #status { top: 84px; right: 8px; bottom: auto; left: auto; max-width: calc(100% - 150px); translate: none; }
+/* A phone on its side. */
+@media (max-height: 27rem) and (orientation: landscape) {
+  #ocean-viewer #stage { --open: 3rem; padding: 8px; }
+  #ocean-viewer #sentence { grid-row: 2 / span 3; max-width: 14rem; margin: 0 !important; }
+  #scale { max-width: calc(100cqi - 16rem); }
+}
+
+/* The widths count in letters, so that large text gets this layout too. The same limit is in page.js. */
+@container (max-width: 46rem) {
+  #stage { grid-template: auto auto minmax(5.6rem, 1fr) repeat(5, auto) / auto 1fr auto; padding: 8px; }
+  #place { grid-column: 1 / span 2; justify-self: start; padding: 8px 12px; }
+  #place label span:nth-child(odd) { display: none; }
+  #place label span:nth-child(even) { display: inline; }
+  #area nav { width: calc(100cqi - 16px); columns: 2; column-gap: 0; }
+  #more { grid-column: 3; }
+  #ocean-viewer .model { grid-row: 2; top: 0; max-width: calc(50% - 18px); padding: 6px 12px; }
+  .model b { font-size: 1rem; }
+  #scale { grid-row: 4; justify-self: start; justify-content: start; gap: 4px 22px; padding: 4px 8px; }
+  #scale .ramp { width: 84px; }
+  #sentence { grid-area: 5 / 1 / auto / -1; justify-self: stretch; max-width: none; }
+  #stage:has(.low) #sentence { margin-top: 0; }
+  #views { grid-area: 6 / 1 / auto / -1; }
+  #status { grid-row: 7; }
+  #weeks { padding: 8px 12px; }
+  #time { grid-row: 8; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; padding: 4px 14px; }
+  #play { grid-row: 1 / span 2; }
+  #ocean-viewer #time #date { min-height: 28px; }
+  #date .valid { display: inline; }
+  #date .start, #day { display: none; }
+  #names b:not(.pointed) { display: none; }
   .profile { display: grid; grid-template-columns: 200px 130px; column-gap: 12px; width: 342px; }
   .profile > :is(b, small, .switch) { grid-column: 1 / -1; }
-  .profile .plot { grid-row: 4 / span 2; }
+  .profile .plot { grid-row: 4 / span 2; height: 200px; }
   #stage .profile .depth { grid-column: 2; }
   #ocean-viewer .profile .close { position: absolute; top: 10px; right: 12px; }
-  .profile .plot { height: 200px; }
   #stage .profile :is(tbody, tr, td) { display: block; text-align: left; }
   #stage .profile td { min-height: 1.5em; padding-left: 18px; }
   #drawer { position: fixed; z-index: 40; inset: 18dvh 0 0; width: auto; border: 0; border-radius: 14px 14px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 35%); }
-  #time { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 4px 8px; }
-  #time em { display: none; }
-  #time p span { font-size: 0.78rem; }
-  #days { order: -1; }
-  #time p b { flex: 1 1 0; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
-  #time .track { height: 28px; }
-}
-@container (max-width: 20rem) {
-  #ocean-viewer #time p :is(b, span) { overflow: visible; white-space: normal; }
-  #weeks p b { flex-basis: 100%; order: -1; }
 }

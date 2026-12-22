@@ -104,6 +104,21 @@ export function scoresOf(squaredErrors, counts, [first, last] = [0, counts.lengt
 }
 
 /**
+ * The scores of some models in an area over a period, null without numbers. `exact` has the errors at the observations inside a
+ * drawn area or of one week, `sums` the squared errors of the cells.
+ */
+export function areaScores({ area, catalog, period }, names, sums, exact) {
+  if (exact) {
+    const models = names.filter((name) => exact.count && Number.isFinite(exact.errors[name])).map((name) => ({ name, error: exact.errors[name] }));
+    const reason = exact.count < MINIMUM_OBSERVATIONS ? "observations" : "weeks";
+    return { observations: exact.count, weeks: 1, reason, winner: null, models: models.sort((first, second) => first.error - second.error) };
+  }
+  if (!sums || area.outlines) return null;
+  const sumsOf = (table) => columnSums(table, catalog.start_dates.length, area.cells);
+  return scoresOf(Object.fromEntries(names.map((name) => [name, sumsOf(sums.squared[name])])), sumsOf(sums.count), period);
+}
+
+/**
  * The part of each area in the squared-error difference of two models over all areas. `sums` is
  * `[{ name, count, first, second }]`, with the sums of squared errors. The shares add up to 1.
  * `cancels` tells that the areas pull in both directions, so that little is left of the difference.

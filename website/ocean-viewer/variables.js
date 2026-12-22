@@ -15,7 +15,7 @@ const DRIFTER_LAYERS = { "15m": "15m (drifters)" };
 
 // The layers have the names of the score table. `name` is the name in the data files, `mapName` the one in the map files.
 // Maps exist for `mapLayer` only, `mapDepth` is the depth of the forecast maps.
-// `error`, `bias`, `gap` and `field` are the ends of the colour scales, `gap` serves single errors.
+// `gap` and `field` are the ends of the colour scales of a difference and of a forecast.
 // `lessMore` says what a lower and a higher value are. A variable with a pair of names is computed from both components.
 // It is not in the score table, so it has no yearly numbers. With `hasOwnZero` each model has its own zero.
 export const VARIABLES = {
@@ -23,20 +23,20 @@ export const VARIABLES = {
     label: "Sea level", unit: "m", digits: 3,
     name: "sea_surface_height_above_geoid", mapName: "sea_surface_height_above_geoid", mapLayer: "surface",
     layers: { surface: "Surface (satellites)" }, hasOwnZero: true,
-    error: 0.15, bias: 0.08, gap: 0.2, field: [-1.5, 1.5], fieldColors: "height", lessMore: ["lower", "higher"],
+    gap: 0.2, field: [-1.5, 1.5], fieldColors: "height", lessMore: ["lower", "higher"],
   },
   temperature: {
     label: "Temperature", unit: "°C", digits: 2,
     name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface", mapDepth: "surface",
     // The first metre is a layer of its own for temperature only.
     layers: { surface: "Surface (0 to 1 m, drifters and floats)", ...FLOAT_LAYERS, "0-5m": "0-5m (only 1 to 5 m, floats)" },
-    error: 1.5, bias: 1, gap: 2, field: [-2, 32], fieldColors: "warmth", lessMore: ["colder", "warmer"],
+    gap: 2, field: [-2, 32], fieldColors: "warmth", lessMore: ["colder", "warmer"],
   },
   salinity: {
     label: "Salinity", unit: "psu", digits: 3,
     name: "sea_water_salinity", mapName: "sea_water_salinity", mapLayer: "0-5m", mapDepth: "surface",
     layers: FLOAT_LAYERS,
-    error: 0.4, bias: 0.2, gap: 0.5, field: [31, 38], fieldColors: "salt", lessMore: ["fresher", "saltier"],
+    gap: 0.5, field: [31, 38], fieldColors: "salt", lessMore: ["fresher", "saltier"],
   },
   "current-speed": {
     label: "Current speed", unit: "m/s", digits: 3,
@@ -49,13 +49,13 @@ export const VARIABLES = {
     label: "Eastward current", unit: "m/s", digits: 3,
     name: "eastward_sea_water_velocity", mapName: "eastward_sea_water_velocity_15m", mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
-    error: 0.3, bias: 0.15, gap: 0.5, field: [-1, 1], fieldColors: "signed", lessMore: ["more to the west", "more to the east"],
+    gap: 0.5, field: [-1, 1], fieldColors: "signed", lessMore: ["more to the west", "more to the east"],
   },
   "northward-current": {
     label: "Northward current", unit: "m/s", digits: 3,
     name: "northward_sea_water_velocity", mapName: "northward_sea_water_velocity_15m", mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
-    error: 0.3, bias: 0.15, gap: 0.5, field: [-1, 1], fieldColors: "signed", lessMore: ["more to the south", "more to the north"],
+    gap: 0.5, field: [-1, 1], fieldColors: "signed", lessMore: ["more to the south", "more to the north"],
   },
 };
 
@@ -75,7 +75,7 @@ export const layersOf = (catalog, { name }) => catalog.layers[[name].flat()[0]];
 const PLACES = {
   "gulf-stream": { label: "Gulf Stream", boxes: [[-80, 30, -45, 45]] },
   kuroshio: { label: "Kuroshio", boxes: [[130, 25, 165, 40]] },
-  agulhas: { label: "Agulhas", boxes: [[10, -45, 45, -30]] },
+  agulhas: { label: "South Africa", boxes: [[10, -45, 45, -30]], narrowBox: [20, -45, 34, -30] },
 };
 
 /** The areas a reader can choose. Those of the catalog share the whole ocean between them. */
@@ -134,7 +134,7 @@ function drawnArea(numbers) {
 }
 
 /**
- * Boxes, cells, label, middle and upper right corner of the area of an address: a name, the corners of a drawn area as
+ * Boxes, cells, label and middle of the area of an address: a name, the corners of a drawn area as
  * "longitude,latitude,longitude,...", which are its `ring`, or a box as "west,south,east,north". An area whose edges cross
  * cells has no `cells` but the `outlines` of its shape: its numbers come from the observations inside, not from sums of cells.
  */
@@ -148,5 +148,5 @@ export function areaOf(text, catalog) {
   });
   const [widest] = [...area.boxes].sort((first, second) => (second[2] - second[0]) - (first[2] - first[0]));
   const middle = [(widest[0] + widest[2]) / 2, (widest[1] + widest[3]) / 2];
-  return { ...area, isDrawn, cells, middle, corner: [widest[2], widest[3]] };
+  return { ...area, isDrawn, cells, middle };
 }

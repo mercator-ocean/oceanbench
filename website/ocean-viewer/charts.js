@@ -6,6 +6,13 @@ const [WIDTH, HEIGHT] = [420, 210];
 const BOX = { left: 48, right: 104, top: 12, bottom: 38 };
 const NAME_HEIGHT = 13;
 
+/** The line through the values, with gaps where one is missing. `x` and `y` give the pixels of an index and a value. */
+export const linePath = (values, x, y) => values.reduce((drawn, value, index) => (Number.isFinite(value)
+  ? `${drawn}${Number.isFinite(values[index - 1]) ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}` : drawn), "");
+
+/** The digits that the levels of an axis need. */
+export const tickDigits = ([first, second]) => Math.max(0, -Math.floor(Math.log10(second - first) + 1e-9));
+
 /** Round numbers that cover the values. */
 export function ticks(minimum, maximum) {
   const rough = (maximum - minimum) / 4;
@@ -46,10 +53,6 @@ export function lineChart({ series, horizontal, horizontalTitle, unit, digits, l
   const step = (WIDTH - BOX.left - BOX.right) / Math.max(1, horizontal.length - 1);
   const x = (index) => BOX.left + index * step;
   const y = (value) => HEIGHT - BOX.bottom - ((value - lowest) / (highest - lowest)) * (HEIGHT - BOX.top - BOX.bottom);
-  const tickDigits = Math.max(0, -Math.floor(Math.log10(levels[1] - levels[0]) + 1e-9));
-  const path = (values) => values.reduce(
-    (drawn, value, index) => (Number.isFinite(value) ? `${drawn}${Number.isFinite(values[index - 1]) ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}` : drawn), "",
-  );
   // A value without neighbours has no line, so it gets a dot.
   const dots = ({ kind, values }) => values.map((value, index) => (
     Number.isFinite(value) && !Number.isFinite(values[index - 1]) && !Number.isFinite(values[index + 1])
@@ -67,11 +70,11 @@ export function lineChart({ series, horizontal, horizontalTitle, unit, digits, l
   element.innerHTML = `
     <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" class="clickable" aria-hidden="true">
       ${levels.map((level) => `<line class="grid" x1="${BOX.left}" x2="${WIDTH - BOX.right}" y1="${y(level)}" y2="${y(level)}"/>
-        <text x="${BOX.left - 6}" y="${y(level) + 4}" text-anchor="end">${level.toFixed(tickDigits)}</text>`).join("")}
+        <text x="${BOX.left - 6}" y="${y(level) + 4}" text-anchor="end">${level.toFixed(tickDigits(levels))}</text>`).join("")}
       ${horizontal.map((label, index) => `<text x="${x(index)}" y="${HEIGHT - BOX.bottom + 16}" text-anchor="middle">${label}</text>`).join("")}
       <text x="${(WIDTH - BOX.right + BOX.left) / 2}" y="${HEIGHT - 4}" text-anchor="middle">${horizontalTitle}</text>
       ${chosen < 0 ? "" : `<line class="chosen" x1="${x(chosen)}" x2="${x(chosen)}" y1="${BOX.top}" y2="${HEIGHT - BOX.bottom}"/>`}${names}
-      ${drawnLast.map(({ kind, values }) => `<path class="${kind}" d="${path(values)}"/>`).join("")}${drawnLast.map(dots).join("")}
+      ${drawnLast.map(({ kind, values }) => `<path class="${kind}" d="${linePath(values, x, y)}"/>`).join("")}${drawnLast.map(dots).join("")}
       <line class="cursor" y1="${BOX.top}" y2="${HEIGHT - BOX.bottom}" hidden/>
     </svg>
     <div class="tip" hidden></div>`;

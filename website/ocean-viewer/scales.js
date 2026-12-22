@@ -14,7 +14,6 @@ const STOPS = {
     // Both sides have the same lightness, so no model looks better by its colour.
     closerFirst: ["#1c639b", "#8dc3e7"],
     closerSecond: ["#eeaa73", "#9d3d01"],
-    amount: ["#e2f1f0", "#8fc9c6", "#3f9896", "#0c6467", "#063b40"],
     lowHigh: ["#134b8a", "#5b95cc", "#efefef", "#e0776a", "#97181f"],
     belowAbove: ["#54278f", "#9e86c4", "#ffffff", "#7fb97f", "#12632f"],
     height: ["#22285c", "#3b5fa0", "#5f9fc4", "#a9d3d6", "#f2f3dc"],
@@ -24,7 +23,6 @@ const STOPS = {
   dark: {
     closerFirst: ["#98d5ff", "#4191d0"],
     closerSecond: ["#cd6e26", "#febd7c"],
-    amount: ["#1f4346", "#2b6d70", "#409d9d", "#74cdc9", "#cdf7f2"],
     lowHigh: ["#9ccbff", "#4b86c4", "#383838", "#c65f55", "#ffb1a6"],
     belowAbove: ["#dcc0ff", "#8a63b8", "#4a4c50", "#4c9a5c", "#aef0b4"],
   },
@@ -84,20 +82,17 @@ function scale(minimum, maximum, parts) {
 }
 
 /**
- * Scale of one kind of map: closer, error, bias, points (differences too) or field, which goes from `ends[0]` to `ends[1]`.
+ * Scale of one kind of map: closer, difference or field, which goes from `ends[0]` to `ends[1]`.
  * Only the models are blue and orange.
  */
 export function scaleOf(kind, variable, theme, ends = variable.field) {
   const stops = { ...STOPS.light, ...STOPS[theme] };
-  const signed = (limit, colors) => scale(-limit, limit, [colors]);
   const scales = {
     closer: () => ({
       ...scale(-CLOSER_LIMIT, CLOSER_LIMIT, [stops.closerFirst, stops.closerSecond]),
       gradient: `linear-gradient(to right, ${stops.closerFirst.join(", ")} 50%, ${stops.closerSecond[0]} 50%, ${stops.closerSecond[1]})`,
     }),
-    error: () => scale(0, variable.error, [stops.amount]),
-    bias: () => signed(variable.bias, stops.belowAbove),
-    points: () => signed(variable.gap, stops.belowAbove),
+    difference: () => scale(-variable.gap, variable.gap, [stops.belowAbove]),
     field: () => scale(...ends, [variable.fieldColors === "signed" ? stops.lowHigh : stops[variable.fieldColors]]),
   };
   return scales[kind]();

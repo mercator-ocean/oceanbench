@@ -10,17 +10,13 @@ import { differenceField, drawnField, fieldValue, loadCoarsest, loadMatchups, lo
 import { placesOf, profileOf } from "./floats.js";
 import { CLOSER_LIMIT, FEW_DOTS, LAND_COLORS, MODEL_COLORS, UNCERTAIN, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, compareModels, periodSums, total } from "./statistics.js";
-import { biasText, differenceOf, forecastAt, forecastText, instrumentText, numberText, observationsText, periodText, timeText } from "./texts.js";
+import { biasText, differenceOf, forecastAt, instrumentText, numberText, observationsText, periodText } from "./texts.js";
 import { REFERENCE_MAPS, cellNumber, isInArea } from "./variables.js";
 
 const WORLD = [-180, -90, 180, 90];
 const [CELL_ROWS, CELL_COLUMNS] = [36, 72];
-const [SMALLEST_POINT, RINGED_POINT, LARGEST_POINT] = [6, 9, 14];
-const FEW_OBSERVATIONS = 5000;
-const REGION_DEGREES = 0.12;
-const NEAR_PIXELS = 9;
-const SQUARE_PIXELS = 4;
-const SMALLEST_SQUARE = 0.25;
+const [POINT_PIXELS, POINT_SPACING] = [11, 26];
+const NEAR_PIXELS = 11;
 const RING = pixelColor("#1f2529");
 const SMALLEST_DIFFERENCES = 10;
 // A cell is drawn with this many pixels a side, so that dots have room in it, one for each square of `DOT_STEP` pixels.
@@ -31,8 +27,6 @@ const [LOWEST_SHARE, HIGHEST_SHARE, SMALLEST_SAMPLE] = [0.02, 0.98, 10];
 const FEW = ["", "few observations"];
 const FEW_TEXT = `Fewer than ${MINIMUM_OBSERVATIONS} observations here`;
 
-const orMore = (words, { maximum }, { unit }) => words.map((text) => `${text}<br>${maximum} ${unit} or more`);
-const lowHighEnds = (...scale) => orMore(["Too low", "Too high"], ...scale);
 const shortLabel = (label, name) => label(name).split(" (")[0];
 
 // The content of a label: `[mark, name, value]` rows and a note below. A row without a mark keeps its place.
@@ -106,7 +100,7 @@ async function closerView(context) {
   const scale = scaleOf("closer", variable, theme);
   const common = {
     scale: {
-      name: `Smaller error, strongest colour from ${CLOSER_LIMIT * 100} %`, gradient: scale.gradient,
+      name: `Strongest colour: error ${CLOSER_LIMIT * 100} % smaller`, gradient: scale.gradient,
       ends: [label(a), label(b)], patches: [[UNCERTAIN[theme], "not certain"], FEW],
     },
   };
@@ -133,46 +127,6 @@ async function closerView(context) {
       const row = (mark, name) => [mark, label(name), numberText(Math.sqrt(sum(squared[name]) / observations), variable)];
       const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : "Not certain";
       return rowsOf([row("a", a), row("b", b)], `${verdict}. ${observationsText(observations)}, ${periodText(context)}.`);
-    },
-  };
-}
-
-// Gives the sum of a square over the period on the chosen lead day. The file of the whole year holds all lead days, so Play is fast there.
-async function sumsOfPeriod({ state: { layer, lead }, variable, catalog, period }, names) {
-  const startCount = catalog.start_dates.length;
-  const isWholeYear = period[0] === 0 && period[1] === startCount - 1;
-  const tables = await loadSums(variable.name, layer, isWholeYear ? "year" : lead, { squared: names, error: names });
-  const { lead_days: leadDays } = catalog.layers[variable.name][layer];
-  const at = isWholeYear
-    ? (table, cell) => table[cell * leadDays.length + leadDays.indexOf(lead)]
-    : (table, cell) => total(periodSums(table, startCount, [cell], period));
-  return { ...tables, at };
-}
-
-async function yearErrorsView(context) {
-  const { state, variable, models, label, theme } = context;
-  const { a, b } = state;
-  const known = [a, b].filter((name) => models.includes(name));
-  const { count, squared, error, at } = await sumsOfPeriod(context, known);
-  const isEmpty = (cell) => at(count, cell) < MINIMUM_OBSERVATIONS;
-  const errorOf = (name, cell) => Math.sqrt(at(squared[name], cell) / at(count, cell));
-  const biasOf = (name, cell) => at(error[name], cell) / at(count, cell);
-  const isSize = state.errors === "size";
-  const scale = scaleOf(isSize ? "error" : "bias", variable, theme);
-  const valueOf = isSize ? errorOf : biasOf;
-  return {
-    pictures: [a, b].map((name) => (known.includes(name)
-      ? cellPicture(label(name), (cell) => (isEmpty(cell) ? 0 : scale.colorOf(valueOf(name, cell))))
-      : { name: label(name), message: stoppedText(context, [name]) })),
-    scale: {
-      name: isSize ? "Error (RMSE)" : "Average of forecast minus observation", gradient: scale.gradient, patches: [FEW],
-      ends: isSize ? ["0", `${scale.maximum} ${variable.unit} or more`] : lowHighEnds(scale, variable),
-    },
-    label: (longitude, latitude) => {
-      const cell = cellNumber(longitude, latitude);
-      if (isEmpty(cell)) return rowsOf([], FEW_TEXT);
-      const row = (name) => [name === a ? "a" : "b", label(name), isSize ? numberText(errorOf(name, cell), variable) : biasText(biasOf(name, cell), variable)];
-      return rowsOf(known.map(row), `${observationsText(at(count, cell))}, ${periodText(context)}.`);
     },
   };
 }
@@ -207,10 +161,10 @@ async function mapsView(context) {
     ...[a, b].map((name) => (isShown(name) ? openField(name, variable.mapName, start, lead) : null)), isDifference ? null : fieldEnds(context)]);
   const fields = { [a]: first, [b]: second };
   // Sea level has no common zero: each model and the satellites have their own.
-  const isSeaLevel = variable.name.startsWith("sea_surface");
+  const isSeaLevel = Boolean(variable.hasOwnZero);
   const difference = isDifference && first && second
     ? await madeOnce(first, second, () => differenceField(first, second, SMALLEST_DIFFERENCES * variable.gap, isSeaLevel)) : null;
-  const scale = scaleOf(isDifference ? "points" : "field", variable, theme, ends || undefined);
+  const scale = scaleOf(isDifference ? "difference" : "field", variable, theme, ends || undefined);
   const compared = [a, b].filter((name) => models.includes(name));
   const wantsObservations = state.observations === "on" && compared.length === (isDifference ? 2 : compared.length || 1);
   let matchups = null;
@@ -223,7 +177,7 @@ async function mapsView(context) {
   const [closerA, closerB] = MODEL_COLORS[theme].map(pixelColor);
   const closerColor = (index) => (Math.abs(matchups.errors[a][index]) < Math.abs(matchups.errors[b][index]) ? closerA : closerB);
   const pointsOf = (colorOf) => (degrees) => (matchups ? {
-    longitude: matchups.longitude, latitude: matchups.latitude, width: 8, spacing: 24, ring: RING, diamonds: matchups.floatCount, colorOf: (index) => colorOf(index, degrees),
+    longitude: matchups.longitude, latitude: matchups.latitude, width: POINT_PIXELS, spacing: POINT_SPACING, ring: RING, diamonds: matchups.floatCount, colorOf: (index) => colorOf(index, degrees),
   } : null);
   const pictureOf = (name, field, colorOf, message) => {
     const drawn = field && drawnOnce(field, `${theme}/${scale.minimum}/${scale.maximum}`, () => drawnField(field, scale.colorOf, pixelColor(LAND_COLORS[theme])));
@@ -234,16 +188,14 @@ async function mapsView(context) {
   };
   const forecastColor = (name) => (index, degrees) => (matchups.errors[name] && (fields[name] || !isSeaLevel) ? scale.colorOf(observed(name, index, degrees)) : 0);
   const missingText = (name) => (fields[name] ? "" : stoppedText(context, [name]) || `No map of ${label(name)} for this date.`);
-  const [shortA, shortB] = [a, b].map((name) => shortLabel(label, name));
   const closerPatches = wantsObservations ? [a, b].map((name, index) => [MODEL_COLORS[theme][index], `${label(name)} closer`]) : [];
   return {
-    canShowObservations: compared.length === 2 || (!isDifference && compared.length === 1),
     pictures: isDifference ? [pictureOf("", difference, closerColor, [a, b].map(missingText).join(" ").trim())]
       : [a, b].map((name) => pictureOf(shortLabel(label, name), fields[name], forecastColor(name), missingText(name))),
     scale: {
-      name: isDifference ? `${shortA} minus ${shortB}` : variable.label, gradient: scale.gradient,
-      ends: isDifference ? orMore(variable.lessMore.map((word) => `${shortA} ${word}`), scale, variable)
-        : [scale.minimum, scale.maximum].map((end) => `${end} ${variable.unit}`),
+      gradient: scale.gradient,
+      ends: isDifference ? variable.lessMore.map((word, index) => `${index ? "" : `${shortLabel(label, a)} `}${scale.maximum} ${variable.unit} ${word}`)
+        : [scale.minimum, `${scale.maximum} ${variable.unit}`],
       patches: isDifference ? closerPatches : [],
     },
     nearest: (...position) => matchups && positionOf(matchups, nearestTo(matchups, ...position, degreesPerPixel())),
@@ -265,8 +217,8 @@ async function mapsView(context) {
       ].filter(Boolean).join(", ")]);
       if (index < 0 && values.every(Number.isNaN)) return "";
       const gapRow = isDifference ? [["", "Difference", numberText(differenceOf(values, difference?.removed, variable), variable)]] : [];
-      const observation = index < 0 ? [] : [["dot", "Observed", isSeaLevel ? sourceText(matchups, index) : numberText(matchups.observation[index], variable)]];
-      return rowsOf([...rows, ...gapRow, ...observation], [
+      const observation = index < 0 ? [] : [["dot", "Measured at sea", isSeaLevel ? sourceText(matchups, index) : numberText(matchups.observation[index], variable)]];
+      return rowsOf([...observation, ...rows, ...gapRow], [
         index >= 0 && !isSeaLevel ? sourceText(matchups, index) : "",
         isFloat ? PROFILE_HINT : "",
         difference?.removed ? `Without the average difference of ${numberText(Math.abs(difference.removed), variable)}` : "",
@@ -275,103 +227,5 @@ async function mapsView(context) {
   };
 }
 
-// Sums of the errors in squares of the world, kept for each size in degrees.
-function squareSums({ longitude, latitude, errors }, size) {
-  const [rows, columns] = [180 / size, 360 / size];
-  const place = (east, north) => Math.min(rows - 1, Math.floor((north + 90) / size)) * columns + Math.min(columns - 1, Math.floor((east + 180) / size));
-  const models = Object.fromEntries(Object.entries(errors).filter(([, values]) => values).map(([name, values]) => {
-    const [sums, counts] = [new Float32Array(rows * columns), new Uint16Array(rows * columns)];
-    for (let index = 0; index < values.length; index += 1) {
-      if (Number.isNaN(values[index])) continue;
-      const square = place(longitude[index], latitude[index]);
-      sums[square] += values[index];
-      counts[square] += 1;
-    }
-    return [name, { sums, counts }];
-  }));
-  return { rows, columns, place, models };
-}
-
-// The size of the squares divides the world. It is 0 when the single observations have room.
-function squareSize(degreesPerPixel, observationCount) {
-  if (degreesPerPixel < (observationCount < FEW_OBSERVATIONS ? REGION_DEGREES : SMALLEST_SQUARE / (2 * SQUARE_PIXELS))) return 0;
-  return [2.5, 2, 1, 0.5, SMALLEST_SQUARE].findLast((size) => size >= SQUARE_PIXELS * degreesPerPixel) || 2.5;
-}
-
-async function weekErrorsView(context) {
-  const { state, variable, models, label, theme, degreesPerPixel } = context;
-  const { start, lead, a, b, layer } = state;
-  const known = [a, b].filter((name) => models.includes(name));
-  const matchups = known.length ? await loadMatchups(known, variable.name, layer, start, lead) : null;
-  const scale = scaleOf("points", variable, theme);
-  const places = placesOnce(matchups);
-  const placeCount = places?.latitude.length;
-  // Floats are few and far apart. They stay single points on a map of the world, above the squares of the others.
-  const sizeAt = (degrees) => (places.floatCount === placeCount ? 0 : squareSize(degrees, placeCount));
-  const squares = (size) => madeOnce(matchups.latitude, `${known}/${size}`, () => squareSums(matchups, size));
-  const pictureOf = (name) => {
-    if (!matchups?.errors[name]) {
-      return { name: label(name), coversLand: true, message: stoppedText(context, [name]) || "No observation for this week, day and depth." };
-    }
-    const imageAt = (size) => madeOnce(matchups.errors[name], `${theme}/${size}`, () => {
-      const { rows, columns, models: { [name]: { sums, counts } } } = squares(size);
-      return imageOf(rows, columns, (square) => (counts[square] ? scale.colorOf(sums[square] / counts[square]) : 0));
-    });
-    return {
-      name: label(name), coversLand: true,
-      images: (degrees) => (sizeAt(degrees) ? [{ image: imageAt(sizeAt(degrees)), box: WORLD }] : []),
-      points: (degrees) => {
-        const hasSquares = sizeAt(degrees) > 0;
-        if (hasSquares && !places.floatCount) return null;
-        const width = Math.max(placeCount < FEW_OBSERVATIONS ? RINGED_POINT : SMALLEST_POINT, Math.min(LARGEST_POINT, (0.6 * SMALLEST_SQUARE) / degrees));
-        return {
-          longitude: places.longitude, latitude: places.latitude, width, spacing: 0, ring: RING, diamonds: places.floatCount,
-          colorOf: (index) => (hasSquares && index >= places.floatCount ? 0 : scale.colorOf(places.errors[name][index])),
-        };
-      },
-    };
-  };
-  const markOf = (name) => (name === a ? "a" : "b");
-  const oneLabel = (index) => {
-    const depthCount = places.depthCount?.[index] || 1;
-    const depth = depthCount > 1 ? `average of ${depthCount} depths` : places.depth[index] ? `${places.depth[index].toFixed(1)} m deep` : "";
-    const time = Number.isFinite(places.time[index]) ? timeText(start, places.time[index]) : "";
-    const rows = known.map((name) => {
-      const error = places.errors[name]?.[index];
-      return [markOf(name), label(name), Number.isFinite(error) ? forecastText(places.observation[index], error, variable) : "no value"];
-    });
-    return rowsOf([...rows, ["dot", "Observed", numberText(places.observation[index], variable)]],
-      `${[sourceText(places, index), depth, time].filter(Boolean).join(", ")}${index < places.floatCount ? `. ${PROFILE_HINT}` : ""}`);
-  };
-  const averageLabel = (size, longitude, latitude) => {
-    const { place, models: sums } = squares(size);
-    const square = place(longitude, latitude);
-    const count = Math.max(...Object.values(sums).map(({ counts }) => counts[square]));
-    const rows = Object.entries(sums).map(([name, { sums: errors, counts }]) => [markOf(name), label(name), biasText(errors[square] / counts[square], variable)]);
-    return count ? rowsOf(rows, count > 1 ? `Average of ${observationsText(count)}` : "One observation") : "";
-  };
-  const indexAt = (longitude, latitude) => {
-    const degrees = degreesPerPixel();
-    return places ? nearestTo(places, longitude, latitude, degrees, sizeAt(degrees) ? places.floatCount : placeCount) : -1;
-  };
-  return {
-    pictures: [a, b].map(pictureOf),
-    scale: { name: "Forecast minus observation", gradient: scale.gradient, ends: lowHighEnds(scale, variable) },
-    nearest: (...position) => positionOf(places, indexAt(...position)),
-    label: (longitude, latitude, isPinned) => {
-      if (!matchups) return "";
-      const index = indexAt(longitude, latitude);
-      if (index >= 0) return isPinned && index < places.floatCount ? profileOnce(context, places, index) : oneLabel(index);
-      const size = sizeAt(degreesPerPixel());
-      return size ? averageLabel(size, longitude, latitude) : "";
-    },
-  };
-}
-
 /** The view of the state. */
-export function viewOf(context) {
-  const { view, time } = context.state;
-  if (view === "closer") return closerView(context);
-  if (view === "errors") return time === "year" ? yearErrorsView(context) : weekErrorsView(context);
-  return mapsView(context);
-}
+export const viewOf = (context) => (context.state.view === "closer" ? closerView(context) : mapsView(context));

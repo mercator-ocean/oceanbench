@@ -299,7 +299,8 @@ export function drawnField(field, colorOf, landColor) {
 
 async function openParquet(address) {
   const { asyncBufferFromUrl, parquetMetadataAsync } = await import("./vendor/hyparquet.js");
-  const file = await asyncBufferFromUrl({ url: address });
+  // A browser can keep a cut answer of a page that was left too early, and give it to the next page.
+  const file = await asyncBufferFromUrl({ url: address, requestInit: { cache: "no-store" } });
   const metadata = await parquetMetadataAsync(file, { initialFetchSize: PARQUET_FOOTER_BYTES });
   const description = JSON.parse(metadata.key_value_metadata.find(({ key }) => key === "oceanbench").value);
   return { file, metadata, description };

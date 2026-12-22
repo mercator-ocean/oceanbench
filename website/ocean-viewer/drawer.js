@@ -8,9 +8,9 @@
 import { chartTable, lineChart } from "./charts.js";
 import { loadSums } from "./data.js";
 import { addressOf } from "./state.js";
-import { MINIMUM_OBSERVATIONS, columnSums, periodSums, scoresOf, shareDifference, total } from "./statistics.js";
-import { CERTAIN_TEXT, areaOffer, depthText, fewText, observationsText, periodText, yearOf } from "./texts.js";
-import { areaOf } from "./variables.js";
+import { areaScores, columnSums, periodSums, shareDifference, total } from "./statistics.js";
+import { CERTAIN_TEXT, NO_YEAR_TEXT, areaOffer, depthText, fewText, observationsText, periodText, yearOf } from "./texts.js";
+import { areaOf, hasYear, layersOf } from "./variables.js";
 
 const DOWNLOAD_COLUMNS = ["section", "area", "variable", "layer", "lead_day", "start_date", "model", "quantity", "value", "low", "high", "observations", "unit"];
 const downloadRows = new Map();
@@ -24,36 +24,24 @@ function keep(name, { state, variable, area, label }, rows) {
 }
 
 // The published scores are on all observations. They are shown when they differ at the digits shown.
-function publishedText({ state, variable, catalog, models, label }, ranking) {
-  if (state.time !== "year" || state.area !== "whole-ocean") return "";
-  const { lead_days: leadDays, published } = catalog.layers[variable.name][state.layer];
+function publishedText({ state, variable, catalog, models, label, period: [first, last] }, ranking) {
+  if (last - first < catalog.start_dates.length - 1 || state.area !== "whole-ocean") return "";
+  const { lead_days: leadDays, published } = layersOf(catalog, variable)[state.layer];
   const scoreOf = (name) => published[name][leadDays.indexOf(state.lead)].error.toFixed(variable.digits);
   const changed = ranking.filter(({ name, error }) => models.includes(name) && scoreOf(name) !== error.toFixed(variable.digits));
   return changed.length ? `Published score, with observations that another model lacks: ${changed.map(({ name }) => `${label(name)} ${scoreOf(name)}`).join(", ")}.` : "";
 }
 
-// `exact` holds the numbers of a drawn area in one week, on the observations inside its shape.
-function rankingOf(context, { count, squared }, exact) {
-  if (exact) {
-    const models = Object.entries(exact.errors).map(([name, error]) => ({ name, error }));
-    const reason = exact.count < MINIMUM_OBSERVATIONS ? "observations" : "weeks";
-    return { observations: exact.count, weeks: 1, reason, models: models.sort((first, second) => first.error - second.error) };
-  }
-  const { area, models, catalog, period } = context;
-  const sumsOf = (table) => columnSums(table, catalog.start_dates.length, area.cells);
-  return scoresOf(Object.fromEntries(models.map((name) => [name, sumsOf(squared[name])])), sumsOf(count), period);
-}
-
 function rankingPart(context, sums, exact) {
-  const { state, variable, catalog, models, label, area } = context;
-  if (area.outlines && !exact) return `<p>${areaOffer(context)?.text || "There is no observation in this area."}</p>`;
-  const scores = rankingOf(context, sums, exact);
-  const { observations, reason, models: ranking } = scores;
+  const { state, variable, catalog, models, label, period: [firstWeek, lastWeek] } = context;
+  const scores = areaScores(context, models, sums, exact);
+  if (!scores && areaOffer(context)) return `<p>${areaOffer(context).text}</p>`;
+  const { observations, reason, models: ranking } = scores || {};
   if (!observations) return "<p>There is no observation in this area.</p>";
   const number = (value) => value.toFixed(variable.digits);
   const largest = Math.max(...ranking.map(({ error }) => error));
   // One week is never enough for the test, so there only the number of observations counts.
-  const isFew = reason === "observations" || (state.time === "year" && reason === "weeks");
+  const isFew = reason === "observations" || (firstWeek < lastWeek && reason === "weeks");
   const rows = ranking.map(({ name, error, range: limits, isCertain }, index) => {
     const isUncertain = index > 0 && isCertain === false;
     const bar = isFew ? "" : `<span class="bar ${markOf(name, state)} ${isUncertain ? "uncertain" : ""}" style="width:${(100 * error) / largest}%"></span>${isUncertain ? "<small>not certain</small>" : ""}`;
@@ -68,7 +56,7 @@ function rankingPart(context, sums, exact) {
     ...stopped, publishedText(context, ranking),
   ];
   keep("ranking", context, ranking.map(({ name, error, range: limits }) => ({
-    model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations, start_date: state.time === "year" ? "" : state.start,
+    model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations, start_date: [...new Set([firstWeek, lastWeek])].map((week) => catalog.start_dates[week]).join(" to "),
   })));
   return `<table><thead><tr><th>Model</th><th colspan="2">Error (RMSE), ${variable.unit}, ${observationsText(observations)}</th></tr></thead><tbody>${rows.join("")}</tbody></table>
     ${notes.filter(Boolean).map((note) => `<p class="note">${note}</p>`).join("")}`;
@@ -113,7 +101,7 @@ function areasPart(context, { count, squared }) {
 // Error of every model for each forecast day, over the year.
 function leadDaysChart(context, { count, squared }) {
   const { state, variable, catalog, area, label } = context;
-  const { lead_days: leadDays } = catalog.layers[variable.name][state.layer];
+  const { lead_days: leadDays } = layersOf(catalog, variable)[state.layer];
   const sums = (values) => columnSums(values, leadDays.length, area.cells);
   const counts = sums(count);
   const series = catalog.models.map(({ name }) => ({
@@ -128,10 +116,13 @@ function leadDaysChart(context, { count, squared }) {
   };
 }
 
-/** Reads the files of the drawer and returns the function that shows its numbers in `element`. */
+/**
+ * Reads the files of the drawer and returns the function that shows its numbers in `element`. `exact` holds the errors of all
+ * models at the observations inside a drawn area.
+ */
 export async function drawerOf(context, exact) {
   const { state, variable, catalog, models, area } = context;
-  const load = (part, names) => loadSums(variable.name, state.layer, part, { squared: names });
+  const load = (part, names) => (hasYear(variable) ? loadSums(variable.name, state.layer, part, { squared: names }) : null);
   const [ofDay, ofYear] = await Promise.all([load(Number(state.lead), models), area.outlines ? null : load("year", catalog.models.map(({ name }) => name))]);
   return (element) => {
     downloadRows.clear();
@@ -139,8 +130,8 @@ export async function drawerOf(context, exact) {
     element.innerHTML = `<p>${variable.label}${variable.mapDepth ? `, ${depthText(state.layer)}` : ""}, day ${state.lead}, ${periodText(context)}</p>
       <section id="ranking"><h3>${area.label.split(",")[0]}, all models</h3>${rankingPart(context, ofDay, exact)}</section>
       <section id="lead-days"><h3>Error by forecast day, all ${yearOf(catalog)} (${variable.unit})</h3>
-        ${chart ? `<details><summary>As a table</summary><div>${chartTable(chart)}</div></details>` : "<p>Not here yet for a drawn area.</p>"}</section>
-      <section id="where"><h3>Areas, ${periodText(context)}</h3>${areasPart(context, ofDay)}</section>
+        ${chart ? `<details><summary>As a table</summary><div>${chartTable(chart)}</div></details>` : `<p>${ofDay ? "Not here yet for a drawn area." : NO_YEAR_TEXT}</p>`}</section>
+      <section id="where"><h3>Areas, ${periodText(context)}</h3>${ofDay ? areasPart(context, ofDay) : `<p>${NO_YEAR_TEXT}</p>`}</section>
       <button type="button" value="download">Download these numbers</button>`;
     if (chart) element.querySelector("details").before(lineChart(chart));
   };

@@ -11,16 +11,15 @@ import { createMap } from "./maps.js";
 import { comparedSquares, viewOf } from "./pictures.js";
 import { LAND_COLORS } from "./scales.js";
 import { askedIn, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
-import { errorsInside } from "./statistics.js";
+import { areaScores, errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
-import { areaOffer, depthText, helpOf, refusalOf, sentenceOf, titleOf } from "./texts.js";
-import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf, isInArea } from "./variables.js";
+import { areaOffer, helpOf, modelText, refusalOf, sentenceOf, titleOf, variableText, worldOffer } from "./texts.js";
+import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf, hasYear, isInArea } from "./variables.js";
 
 const COLORS = {
   light: { land: LAND_COLORS.light, coast: "#5d6567", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
   dark: { land: LAND_COLORS.dark, coast: "#aab4bd", ink: "#ffffff", halo: "#1c2128", veil: "#1c2128b0" },
 };
-const DRAG_MILLISECONDS = 80;
 const REST_MILLISECONDS = 200;
 const SHARP_MILLISECONDS = 150;
 const LATE_MILLISECONDS = 1000;
@@ -28,18 +27,20 @@ const KEY_PIXELS = 10;
 const CELL_DEGREES = 5;
 const WORLD = [-180, -90, 180, 90];
 const LATE_TEXT = "Loading. The page still shows the choice before this one.";
-const NO_NUMBERS = { series: [], exact: null, sentence: "", fill: (body) => { body.textContent = "The numbers could not be loaded."; } };
+const NO_NUMBERS = { series: [], exact: null, scores: null, sentence: "", offer: null, fill: (body) => { body.textContent = "The numbers could not be loaded."; } };
 
 const root = document.getElementById("ocean-viewer");
 const byId = (id) => document.getElementById(id);
 const stage = byId("stage");
 const status = byId("status");
 const areaMenu = byId("area");
-const controls = byId("controls");
+const more = byId("more");
 const drawer = byId("drawer");
-const isNarrow = window.matchMedia("(max-width: 760px)");
+// Whether the page has the layout of a phone, with the limit of style.css in letters.
+const isNarrow = () => root.clientWidth <= 46 * parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 let catalog;
+let methods;
 // What the page shows and what it loads. Both are the same when nothing is on its way.
 let state;
 let wanted;
@@ -57,7 +58,7 @@ const modelsAt = (lead) => catalog.models.filter(({ last_lead_day: last = 10 }) 
 
 const contextOf = (ofState) => ({
   state: ofState, catalog, period: periodOf(ofState, catalog), variable: VARIABLES[ofState.variable], label: labelOf, theme: theme(),
-  area: areaOf(ofState.area, catalog), models: modelsAt(Number(ofState.lead)), degreesPerPixel: map.degreesPerPixel,
+  area: areaOf(ofState.area, catalog), models: modelsAt(Number(ofState.lead)), methods, degreesPerPixel: map.degreesPerPixel,
 });
 
 // One line over the map: what happens, or what went wrong with a way to try again.
@@ -141,7 +142,7 @@ async function load(isDragged = false, isNewStep = true) {
     shownTurn = mine;
     shownView = view;
     map.show(view.pictures, COLORS[context.theme]);
-    showLegend(view);
+    showScale(view);
     if (ready) showNumbers(context, ready);
     setWaiting(false);
     saveAddress(isDragged, isNewStep);
@@ -180,41 +181,59 @@ async function loadAhead(isWanted) {
   }
 }
 
-function showLegend({ scale, canShowObservations = true }) {
-  root.querySelector("[name=observations]").disabled = !canShowObservations;
-  const patches = (scale.patches || []).map(([color, text]) => `<span><i class="patch ${color ? "" : "few"}" style="${color ? `background: ${color}` : ""}"></i>${text}</span>`);
-  byId("scale").innerHTML = `<b>${scale.name}</b><i class="ramp" style="background: ${scale.gradient}"></i>
-    <span class="ends">${scale.ends.map((end) => `<span>${end}</span>`).join("")}</span>${patches.length ? `<span class="patches">${patches.join("")}</span>` : ""}`;
+// The colours of the map in one line, and what its marks are.
+function showScale({ scale: { name = "", gradient, ends: [low, high], patches = [] } }) {
+  const isMeasured = needsMaps(state.view) && state.observations === "on";
+  const marks = [...patches.map(([color, text]) => [`patch ${color ? "" : "few"}`, color, text]), ...(isMeasured ? [["ring", "", "measured at sea"]] : [])];
+  byId("scale").innerHTML = `${name ? `<b>${name}</b>` : ""}<span>${low}<i class="ramp" style="background: ${gradient}"></i>${high}</span>
+    ${marks.map(([kind, color, text]) => `<span><i class="${kind}" style="${color ? `background: ${color}` : ""}"></i>${text}</span>`).join("")}`;
 }
 
-// The numbers of the chosen week inside a drawn area, from the observations.
-async function shapeErrors({ state: { time: period, layer, start, lead }, variable, area, models }) {
-  if (!area.outlines || period !== "week") return null;
-  const matchups = await loadMatchups(models, variable.name, layer, start, lead);
+// The numbers that the sums of cells do not have, from the observations of one week: those of a drawn area and of the speed of a current.
+async function exactErrors({ period: [first, last], state: { layer, lead }, variable, area, models }) {
+  if (first !== last || (hasYear(variable) && !area.outlines)) return null;
+  const matchups = await loadMatchups(models, variable.name, layer, catalog.start_dates[first], lead);
   return matchups && errorsInside(matchups, (...position) => isInArea(area, ...position));
 }
 
 async function numbersOf(context) {
-  const { state: { a, b, layer, lead, time: period }, variable, models, area } = context;
+  const { state: { a, b, view, layer, lead }, variable, models, area } = context;
   const names = [a, b].filter((name) => models.includes(name));
-  const sums = names.length && !area.outlines ? await loadSums(variable.name, layer, Number(lead), { squared: names }) : null;
-  const exact = await shapeErrors(context);
+  const sums = names.length && hasYear(variable) && !area.outlines ? await loadSums(variable.name, layer, Number(lead), { squared: names }) : null;
+  const exact = await exactErrors(context);
   const errors = sums ? weekErrors(sums, names, catalog.start_dates.length, area.cells) : names.map(() => []);
+  const scores = areaScores(context, names, sums, exact);
+  const squares = sums && names.length > 1 && !needsMaps(view) ? comparedSquares(context, sums) : [];
   return {
-    series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact,
-    sentence: sums && period === "year" ? sentenceOf(context, sums, names.length > 1 ? comparedSquares(context, sums) : []) : "",
+    series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact, scores,
+    sentence: needsMaps(view) ? "" : sentenceOf(context, scores, squares),
+    offer: squares.length && scores.reason !== "weeks" ? worldOffer(context, squares) : null,
     fill: drawer.hidden ? null : await drawerOf(context, exact),
   };
 }
 
-function showNumbers(context, { series, exact, sentence, fill, error }) {
+let sentenceOffer = null;
+function showNumbers(context, { series, exact, scores, sentence, offer, fill, error }) {
   time.showErrors(series, exact);
-  byId("sentence").textContent = sentence;
+  showModels(context, scores);
+  const [text, button] = byId("sentence").children;
+  [text.textContent, button.textContent, sentenceOffer] = [sentence, offer?.choice || "", offer];
+  byId("sentence").hidden = !sentence;
+  button.hidden = !offer;
   drawer.classList.remove("waiting");
   if (!drawer.hidden && fill) fillDrawer(fill);
   else if (!drawer.hidden) showDrawer();
   if (error) fail("numbers", error, load);
   else setNote("numbers", "");
+}
+
+// Name, kind and error of both models at the line.
+function showModels(context, scores) {
+  ["a", "b"].forEach((side) => {
+    const [name, text] = root.querySelector(`.model.${side}`).children;
+    name.textContent = labelOf(context.state[side]);
+    text.textContent = modelText(context.state[side], context, scores);
+  });
 }
 
 // Fills a drawer that was closed when the state was loaded.
@@ -223,7 +242,7 @@ async function showDrawer() {
   const isShown = () => mine === shownTurn && !drawer.hidden;
   drawer.classList.add("waiting");
   try {
-    const show = await drawerOf(context, await shapeErrors(context));
+    const show = await drawerOf(context, await exactErrors(context));
     if (isShown()) fillDrawer(show);
   } catch (error) {
     if (!isShown()) return;
@@ -249,18 +268,19 @@ function openDrawer(isOpen) {
   if (shownView) showDrawer();
 }
 
-// The first words name an area, its outline shows the rest.
+// The first words name an area, the map shows the rest.
 const shortArea = (name) => { const area = areaOf(name, catalog); return { name, ...area, label: area.label.split(",")[0] }; };
 
 function showArea() {
-  const { cells, outlines, isDrawn, label, corner } = shortArea(state.area);
-  if (state.area === "whole-ocean") { map.showArea({ cells: [], label: "" }); return; }
-  map.showArea({ cells, outlines, label: isDrawn ? "" : label, corner, veil: needsMaps(state.view) ? "" : COLORS[theme()].veil });
+  const { cells, outlines } = areaOf(state.area, catalog);
+  if (state.area === "whole-ocean") map.showArea({ cells: [] });
+  else map.showArea({ cells, outlines, veil: needsMaps(state.view) ? "" : COLORS[theme()].veil });
 }
 
 function cameraOf({ position, area }) {
   if (position) return position;
-  const { boxes } = areaOf(area, catalog);
+  const { boxes, narrowBox } = areaOf(area, catalog);
+  if (narrowBox && isNarrow()) return narrowBox;
   const edge = (index, choose) => choose(...boxes.map((box) => box[index]));
   const box = [edge(0, Math.min), edge(1, Math.min), edge(2, Math.max), edge(3, Math.max)];
   return box[2] - box[0] === 360 ? WORLD : box;
@@ -268,25 +288,28 @@ function cameraOf({ position, area }) {
 
 const optionsOf = (choices) => choices.map(([value, text]) => `<option value="${value}">${text}</option>`).join("");
 
-function whatOptions() {
-  return Object.entries(VARIABLES).map(([name, { label, layers }]) => {
-    const depths = Object.keys(layers);
-    if (depths.length === 1) return optionsOf([[`${name}/${depths[0]}`, label]]);
-    return `<optgroup label="${label}">${optionsOf(depths.map((depth) => [`${name}/${depth}`, `${label}, ${depthText(depth)}`]))}</optgroup>`;
-  }).join("");
+// Each depth of the observations is a choice. That of the forecast maps has the name of the map in the views with maps.
+const whatOptions = (view) => optionsOf(Object.entries(VARIABLES).flatMap(([name, variable]) => Object.keys(variable.layers).map((layer) => [
+  `${name}/${layer}`, variableText({ state: { view: layer === variable.mapLayer ? view : "closer", layer }, variable }),
+])));
+
+function setOptions(select, options, value) {
+  if (select.innerHTML !== options) select.innerHTML = options;
+  select.value = value;
 }
 
 // The menus answer at once. The rest of the page follows when the choice is loaded.
 function showChoice({ view, a, b, variable, layer, area }) {
   const forecasts = catalog.models.map(({ name }) => [name, labelOf(name)]);
   const models = optionsOf(needsMaps(view) ? [...forecasts, ...Object.entries(REFERENCE_MAPS)] : forecasts);
-  Object.entries({ a, b }).forEach(([side, name]) => {
-    const select = controls.elements[side];
-    if (select.innerHTML !== models) select.innerHTML = models;
-    select.value = name;
-  });
-  controls.elements.what.value = `${variable}/${layer}`;
-  controls.elements.view.value = view;
+  const { elements } = stage;
+  setOptions(elements.a, models, a);
+  setOptions(elements.b, models, b);
+  setOptions(elements.what, whatOptions(view), `${variable}/${layer}`);
+  elements.view.value = view;
+  const what = variableText({ state: { view, layer }, variable: VARIABLES[variable] });
+  const shortWhat = what.replace(/^Surface (.)/, (_, letter) => letter.toUpperCase());
+  byId("place").querySelector("b").innerHTML = `<span>${what}</span><span>${shortWhat}</span>`;
   areaMenu.querySelector("summary").textContent = shortArea(area).label;
   areaMenu.querySelectorAll("nav button").forEach((button) => button.setAttribute("aria-pressed", button.value === area));
 }
@@ -296,12 +319,11 @@ function showState(context, aim) {
   state = { ...context.state, position: aim ? context.state.position : state.position };
   [wanted, target] = [state, null];
   showChoice(state);
-  root.querySelector(`[name=errors][value=${state.errors}]`).checked = true;
-  root.querySelector("[name=observations]").checked = state.observations === "on";
-  byId("errors-choice").hidden = !(state.view === "errors" && state.time === "year");
-  byId("observations").hidden = !needsMaps(state.view);
+  stage.dataset.view = state.view;
+  stage.elements.observations.checked = state.observations === "on";
+  stage.elements.observations.disabled = !needsMaps(state.view);
   byId("map-title").textContent = titleOf(context);
-  byId("sentence").hidden = state.time !== "year";
+  if (!shownView) showModels(context, null);
   byId("help").innerHTML = helpOf(context);
   setOffer(refusal || areaOffer(context));
   time.show(context);
@@ -309,11 +331,8 @@ function showState(context, aim) {
   if (aim) map.moveTo(aim);
 }
 
-let dragTimer = 0;
-
 /**
  * Applies a choice. When the view cannot show it, the page stays as it is, says why and offers what can be shown.
- * While the weeks are dragged, their files wait until the slider rests.
  * Returns a promise that ends when the choice is on the screen.
  */
 function change(changes, isDragged = false, isPlayed = false) {
@@ -324,12 +343,7 @@ function change(changes, isDragged = false, isPlayed = false) {
   wanted = validState({ ...wanted, ...changes }, catalog);
   if ("area" in changes) target = cameraOf(wanted);
   showChoice(wanted);
-  clearTimeout(dragTimer);
-  if (!isDragged || "lead" in changes) return load(isDragged);
-  turn += 1;
-  setWaiting(true);
-  dragTimer = setTimeout(load, DRAG_MILLISECONDS, true);
-  return Promise.resolve();
+  return load(isDragged);
 }
 
 // Choosing the model of the other side swaps the two.
@@ -380,8 +394,7 @@ function connectAreas() {
 }
 
 function connect() {
-  const { a, b, what } = controls.elements;
-  what.innerHTML = whatOptions();
+  const { a, b, what, observations } = stage.elements;
   a.addEventListener("change", () => chooseModel("a", a.value));
   b.addEventListener("change", () => chooseModel("b", b.value));
   what.addEventListener("change", () => {
@@ -389,10 +402,8 @@ function connect() {
     change({ variable, layer });
   });
   byId("views").addEventListener("change", ({ target }) => change({ view: target.value }));
-  byId("errors-choice").addEventListener("change", ({ target }) => change({ errors: target.value }));
-  root.querySelector("[name=observations]").addEventListener("change", ({ target }) => change({ observations: target.checked ? "on" : "" }));
-  byId("zoom").addEventListener("click", ({ target }) => { if (target.value) map.zoomBy(Number(target.value)); });
-  byId("world").addEventListener("click", () => chooseArea("whole-ocean"));
+  observations.addEventListener("change", () => change({ observations: observations.checked ? "on" : "off" }));
+  byId("sentence").querySelector("button").addEventListener("click", () => change(sentenceOffer.changes));
   status.querySelector("button").addEventListener("click", () => {
     const again = Object.values(retries).filter(Boolean);
     if (!again.length && offered) { change(offered.changes); return; }
@@ -404,21 +415,28 @@ function connect() {
     target.textContent = "Copied";
     setTimeout(() => { target.textContent = "Copy link"; }, 1500);
   });
-  byId("all-numbers").addEventListener("click", () => openDrawer(drawer.hidden));
+  byId("all-numbers").addEventListener("click", () => { more.open = false; openDrawer(drawer.hidden); });
+  more.querySelector("[popovertarget]").addEventListener("click", () => { more.open = false; });
   drawer.addEventListener("click", ({ target }) => {
     const value = target.closest("button")?.value;
     if (value === "close") openDrawer(false);
     else if (value === "download") download();
     else if (value) chooseModel("b", value);
   });
-  controls.addEventListener("submit", (event) => event.preventDefault());
+  stage.addEventListener("submit", (event) => event.preventDefault());
   document.addEventListener("keydown", ({ key }) => {
     if (key !== "Escape") return;
-    if (areaMenu.open) { areaMenu.open = false; areaMenu.querySelector("summary").focus(); } else if (!byId("drawing").hidden) drawArea(false); else if (drawer.contains(document.activeElement)) openDrawer(false); else map.closeLabel();
+    const menu = [areaMenu, more].find(({ open }) => open);
+    if (time.close()) return;
+    if (menu) { menu.open = false; menu.querySelector("summary").focus(); } else if (!byId("drawing").hidden) drawArea(false); else if (drawer.contains(document.activeElement)) openDrawer(false); else map.closeLabel();
   });
-  document.addEventListener("pointerdown", ({ target }) => { if (areaMenu.open && !areaMenu.contains(target) && !stage.contains(target)) areaMenu.open = false; });
+  // While the areas are offered on the map, a click there chooses one.
+  document.addEventListener("pointerdown", ({ target }) => {
+    if (!more.contains(target)) more.open = false;
+    if (areaMenu.open && !target.closest("#area, .map")) areaMenu.open = false;
+  });
   // On a phone the drawer covers the page, so a touch beside it closes it.
-  document.addEventListener("click", ({ target }) => { if (isNarrow.matches && !drawer.hidden && target.closest("#controls, #stage, #time, header") && !drawer.contains(target)) openDrawer(false); }, true);
+  document.addEventListener("click", ({ target }) => { if (!drawer.hidden && isNarrow() && target.closest("#stage, header") && !drawer.contains(target)) openDrawer(false); }, true);
   window.addEventListener("hashchange", followAddress);
   new MutationObserver(() => load(false, false)).observe(document.body, { attributeFilter: ["class"] });
   connectAreas();
@@ -433,7 +451,8 @@ function followAddress() {
   return load(false, false);
 }
 
-const cardMargins = () => (isNarrow.matches ? [84, 8, 90, 8] : [16, 16, 16, 16]);
+// What the boxes over the map cover.
+const margins = () => (isNarrow() ? [120, 8, 200, 8] : [80, 16, 88, 16]);
 
 async function begin() {
   setNote("map", "");
@@ -443,8 +462,12 @@ async function begin() {
     fail("map", error, begin);
     return;
   }
+  methods = JSON.parse(byId("model-methods").textContent);
   state = validState(readAddress(), catalog);
-  map = createMap({ element: stage.querySelector(".map"), handle: byId("swipe"), names: byId("names"), labels: [...stage.querySelectorAll(".tip")].reverse() }, {
+  map = createMap({
+    element: stage.querySelector(".map"), handle: byId("swipe"), names: byId("names"), labels: [...stage.querySelectorAll(".tip")].reverse(),
+    boxes: [...stage.querySelectorAll(".model")], neighbours: [byId("place"), byId("views"), more],
+  }, {
     onLabel: (...asked) => shownView?.label(...asked) || "",
     onPin: (longitude, latitude) => shownView?.nearest?.(longitude, latitude) || [longitude, latitude],
     onArea: (longitude, latitude, isChosen) => {
@@ -462,14 +485,13 @@ async function begin() {
     },
     onWait: (isWaiting) => stage.classList.toggle("loading", isWaiting),
     onError: (error) => fail("map", error, load),
-    keyStep: (degreesPerPixel) => (state.time === "year" ? CELL_DEGREES : KEY_PIXELS * degreesPerPixel),
-    margins: cardMargins,
+    keyStep: (degreesPerPixel) => (needsMaps(state.view) ? KEY_PIXELS * degreesPerPixel : CELL_DEGREES),
+    margins,
   });
-  time = createTime({ weeks: byId("weeks"), days: byId("days") }, catalog.start_dates, change);
+  time = createTime({ bar: byId("time"), panel: byId("weeks") }, catalog.start_dates, change);
   connect();
   await followAddress();
   map.loadCoast().catch(console.warn);
 }
 
-byId("card").open = !isNarrow.matches;
 begin();

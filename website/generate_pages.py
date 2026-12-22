@@ -2,10 +2,12 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import json
 import os
 import shutil
 from pathlib import Path
 
+from helpers.challenger_metadata import CHALLENGERS
 from helpers.challengers_table import challengers_table
 from helpers.compatible_versions import compatible_versions
 from helpers.metric_definitions import METRIC_TITLES, SECTIONS
@@ -15,6 +17,7 @@ from helpers.version_bundles import version_bundles
 
 SCORES_DATA_FILE = Path("_scores-data.html")
 CHALLENGERS_TABLE_FILE = Path("challengers/_challengers-table.md")
+MODEL_METHODS_FILE = Path("ocean-viewer/_model-methods.html")
 STANDARD_NAME_DEFINITIONS_FILE = Path("cf_standard_name_definitions.json")
 CHANGELOG_FILE = Path("..") / "CHANGELOG.md"
 GET_STARTED_NOTEBOOK_SOURCE = Path("..") / "assets" / "evaluate_challenger_example.ipynb"
@@ -28,6 +31,11 @@ def _scores_data_block(embedded_scores: str, standard_name_definitions: str) -> 
         f'<script type="application/json" id="cf-standard-name-definitions">{standard_name_definitions}</script>\n'
         "```\n"
     )
+
+
+def _model_methods_block() -> str:
+    methods = {name: challenger["method"] for name, challenger in CHALLENGERS.items()}
+    return f'```{{=html}}\n<script type="application/json" id="model-methods">{json.dumps(methods)}</script>\n```\n'
 
 
 def _write_deferred_scores(deferred_scores: dict[str, str]) -> None:
@@ -52,6 +60,7 @@ def main() -> None:
         encoding="utf-8",
     )
     CHALLENGERS_TABLE_FILE.write_text(challengers_table(), encoding="utf-8")
+    MODEL_METHODS_FILE.write_text(_model_methods_block(), encoding="utf-8")
     _copy_get_started_notebook()
     print(f"Generated the scores pages data of {len(bundles)} versions.")
 
