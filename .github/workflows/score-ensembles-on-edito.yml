@@ -20,6 +20,11 @@ on:
         required: false
         default: ''
         type: string
+      delete:
+        description: 'Test jobs of this branch to delete, separated by spaces.'
+        required: false
+        default: ''
+        type: string
 permissions:
   contents: read
 jobs:
@@ -42,6 +47,7 @@ jobs:
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
           PARTS: ${{ inputs.parts }}
           PODS: ${{ inputs.pods }}
+          DELETE: ${{ inputs.delete }}
           BRANCH: ${{ github.ref_name }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
           RUN_NUMBER: ${{ github.run_number }}
@@ -52,6 +58,9 @@ jobs:
           elif [ -n "$PODS" ]; then
             read -r -a pods <<<"$PODS"
             python3 edito/process/launch_ensembles.py log "${pods[@]}"
+          elif [ -n "$DELETE" ]; then
+            read -r -a services <<<"$DELETE"
+            python3 edito/process/launch_ensembles.py delete "${services[@]}"
           else
             python3 edito/process/launch_ensembles.py state
           fi

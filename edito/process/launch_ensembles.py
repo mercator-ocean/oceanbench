@@ -7,11 +7,20 @@
 import argparse
 import json
 import os
+import re
 import sys
 import urllib.parse
 
 import pandas
-from edito_client import JOB_CPU, JOB_MEMORY, Edito, own_events, read_service_state, without_secrets
+from edito_client import (
+    JOB_CPU,
+    JOB_MEMORY,
+    Edito,
+    delete_service,
+    own_events,
+    read_service_state,
+    without_secrets,
+)
 
 _NAME = "julien-test-ensembles"
 _SHOWN_LOG_LINES = 12
@@ -96,6 +105,13 @@ def _show_log(edito: Edito, pod: str) -> None:
     print("\n".join(f"  {line[:200]}" for line in without_secrets(lines.splitlines()[-_SHOWN_LOG_LINES:])))
 
 
+def _delete(edito: Edito, services: list[str]) -> None:
+    if not all(re.fullmatch(rf"{_NAME}-(one-start|quarter-[1-4])-\d+", name) for name in services):
+        sys.exit("Only the test jobs of this branch can be deleted")
+    for name in services:
+        print(f"{name}: delete HTTP {delete_service(edito, name)}")
+
+
 def _show_state(edito: Edito) -> None:
     _show_room(edito)
     names = sorted(
@@ -112,7 +128,7 @@ def _show_state(edito: Edito) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["state", "launch", "log"])
+    parser.add_argument("action", choices=["state", "launch", "log", "delete"])
     parser.add_argument("names", nargs="*")
     parser.add_argument("--run-number", default="0")
     arguments = parser.parse_args()
@@ -122,6 +138,8 @@ def main() -> None:
     elif arguments.action == "log":
         for pod in arguments.names:
             _show_log(edito, pod)
+    elif arguments.action == "delete":
+        _delete(edito, arguments.names)
     else:
         _show_state(edito)
 
