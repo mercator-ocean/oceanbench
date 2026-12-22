@@ -39,6 +39,7 @@ from oceanbench.core.s3_client import s3_client
 
 _STORE_VERSION = 1
 _ALGORITHM_CODE_HASHES = {1: "913fae0b209e", 2: "a412b0452b0d"}
+_FORMER_HASHES_WITH_THE_SAME_VALUES = ("cc825511ad05",)
 _GUARD_FIELDS_RECORDED_BUT_NOT_COMPARED = ("dask_version",)
 VARIABLE = "mixed_layer_depth"
 
@@ -133,6 +134,8 @@ def fetch(entries: dict[str, str], local_directory: str, field_template: xarray.
                 return date, None, "missing"
             group = zarr.open_group(local, mode="r")
             attributes = dict(group[VARIABLE].attrs)
+            if attributes.get("mld_code_hash") in _FORMER_HASHES_WITH_THE_SAME_VALUES:
+                attributes["mld_code_hash"] = expected["mld_code_hash"]
             mismatched = [
                 name
                 for name, value in expected.items()
