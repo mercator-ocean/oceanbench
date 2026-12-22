@@ -11,6 +11,7 @@ import pytest
 
 import oceanbench.core.metrics as core_metrics
 from oceanbench.core import evaluate, sharding
+from oceanbench.core.references import glorys
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.scores import score_rows
 from oceanbench.core.start_date_selection import StartDateSelection, start_date_selection
@@ -37,7 +38,7 @@ def synthetic_references(monkeypatch, tmp_path):
     monkeypatch.chdir(tmp_path)
     monkeypatch.setattr(evaluate, "METRIC_FUNCTION_NAMES", _METRIC_FUNCTION_NAMES)
     monkeypatch.setattr(sharding, "METRIC_FUNCTION_NAMES", _METRIC_FUNCTION_NAMES)
-    monkeypatch.setattr(core_metrics, "glorys_reanalysis_dataset", synthetic_sharding.reference_dataset)
+    monkeypatch.setattr(glorys, "_glorys_reanalysis_dataset_1_4", synthetic_sharding.reference_dataset)
     monkeypatch.setattr(core_metrics, "observations_by_start", synthetic_sharding.observations_by_start)
     monkeypatch.setattr(core_metrics, "_CLASS4_VARIABLES", synthetic_class4.VARIABLES)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_sharding.ocean_mask)

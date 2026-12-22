@@ -330,36 +330,28 @@ def _geostrophic_currents_rmsd_arguments(
     )
 
 
-def _glorys_reanalysis_reference(challenger_dataset: xarray.Dataset) -> xarray.Dataset:
-    return glorys_reanalysis_dataset(challenger_dataset)
-
-
-def _glo12_analysis_reference(challenger_dataset: xarray.Dataset) -> xarray.Dataset:
-    return glo12_analysis_dataset(challenger_dataset)
-
-
 _GRIDDED_METRIC_ARGUMENTS_AND_REFERENCES = {
-    "rmsd_of_variables_compared_to_glorys_reanalysis": (_variables_rmsd_arguments, _glorys_reanalysis_reference),
+    "rmsd_of_variables_compared_to_glorys_reanalysis": (_variables_rmsd_arguments, glorys_reanalysis_dataset),
     "rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis": (
         _mixed_layer_depth_rmsd_arguments,
-        _glorys_reanalysis_reference,
+        glorys_reanalysis_dataset,
     ),
     "rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis": (
         _geostrophic_currents_rmsd_arguments,
-        _glorys_reanalysis_reference,
+        glorys_reanalysis_dataset,
     ),
-    "rmsd_of_variables_compared_to_glo12_analysis": (_variables_rmsd_arguments, _glo12_analysis_reference),
+    "rmsd_of_variables_compared_to_glo12_analysis": (_variables_rmsd_arguments, glo12_analysis_dataset),
     "rmsd_of_mixed_layer_depth_compared_to_glo12_analysis": (
         _mixed_layer_depth_rmsd_arguments,
-        _glo12_analysis_reference,
+        glo12_analysis_dataset,
     ),
     "rmsd_of_geostrophic_currents_compared_to_glo12_analysis": (
         _geostrophic_currents_rmsd_arguments,
-        _glo12_analysis_reference,
+        glo12_analysis_dataset,
     ),
 }
 
 _LAGRANGIAN_METRIC_REFERENCES = {
-    "deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis": _glorys_reanalysis_reference,
-    "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis": _glo12_analysis_reference,
+    "deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis": glorys_reanalysis_dataset,
+    "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis": glo12_analysis_dataset,
 }
