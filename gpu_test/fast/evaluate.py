@@ -13,6 +13,7 @@ OCEANBENCH_START_DATES, as in a normal evaluation. The same code runs with numpy
 import argparse
 import hashlib
 import json
+import pickle
 import resource
 import time
 from collections import deque
@@ -62,7 +63,7 @@ from oceanbench.core.metrics import _lagrangian_particle_count
 from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.references.observations import observations_by_start
 from oceanbench.core.resolution import get_dataset_resolution
-from oceanbench.core.rmsd import _ocean_mask_on_challenger_grid, _to_pretty_dataframe
+from oceanbench.core.rmsd import DEPTH_LABELS, _ocean_mask_on_challenger_grid, _to_pretty_dataframe
 from oceanbench.core.runtime_configuration import runtime_configuration_from_environment, set_runtime_configuration
 from oceanbench.core.scores import scores_document, write_scores_file
 
@@ -196,7 +197,7 @@ class Model:
                     self.observation_sums.append(self.at_observations[key].table(key))
             self.today = self.drift = self.at_observations = None
 
-    def tables(self) -> dict:
+    def tables(self, with_observations: bool = True) -> dict:
         tables = {}
         for name in REFERENCES:
             tables[f"rmsd_of_variables_compared_to_{name}"] = self._gridded_table(VARIABLES, self.variable_sums[name])
@@ -209,6 +210,8 @@ class Model:
             tables[f"deviation_of_lagrangian_trajectories_compared_to_{name}"] = lagrangian_score_table(
                 mean_weekly_lagrangian_deviations(self.distances[name]), self.leads
             )
+        if not with_observations:
+            return tables
         tables["rmsd_of_variables_compared_to_observations"] = class4_table_from_sums(
             pandas.concat(self.observation_sums, ignore_index=True), self.leads
         )
@@ -218,15 +221,20 @@ class Model:
         """`sums` is [start, lead, variable, depth, 3]. The sea surface height has one depth only."""
         scores, missing = {}, {}
         lead_key, depth_key = Dimension.LEAD_DAY_INDEX.key(), Dimension.DEPTH.key()
+        has_depths = sums.shape[3] > 1
         for place, variable in enumerate(variables):
-            by_depth = [rmsd_and_missing_fraction(sums[:, :, place, depth]) for depth in range(sums.shape[3])]
-            if sums.shape[3] == 1 or variable.key() == HEIGHT:
-                scores[variable.key()] = (lead_key, by_depth[0][0])
-                missing[variable.key()] = ((), by_depth[0][1])
+            if not has_depths or variable.key() == HEIGHT:
+                by_lead, missing_fraction = rmsd_and_missing_fraction(sums[:, :, place, 0])
+                scores[variable.key()] = (lead_key, by_lead)
+                missing[variable.key()] = ((), missing_fraction)
             else:
+                by_depth = [rmsd_and_missing_fraction(sums[:, :, place, depth]) for depth in range(sums.shape[3])]
                 scores[variable.key()] = ((lead_key, depth_key), numpy.stack([item[0] for item in by_depth], axis=1))
                 missing[variable.key()] = (depth_key, numpy.array([item[1] for item in by_depth]))
-        return _to_pretty_dataframe(xarray.Dataset(scores), variables, xarray.Dataset(missing))
+        depths = {depth_key: list(DEPTH_LABELS.values())} if has_depths else {}
+        return _to_pretty_dataframe(
+            xarray.Dataset(scores, coords=depths), variables, xarray.Dataset(missing, coords=depths)
+        )
 
 
 class Evaluation:
@@ -545,6 +553,12 @@ def main() -> None:
     evaluation._count("all starts", began_starts)
     began_tables = time.perf_counter()
     arguments.output.mkdir(parents=True, exist_ok=True)
+    for model in models:
+        sums = {
+            name: getattr(model, name)
+            for name in ("variable_sums", "mixed_layer_sums", "geostrophic_sums", "distances", "observation_sums")
+        }
+        (arguments.output / f"{model.name}-sums.pkl").write_bytes(pickle.dumps(sums))
     for model in models:
         timings = {"total": time.perf_counter() - began}
         document = scores_document(

@@ -16,7 +16,6 @@ set -uo pipefail
 tests="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repository="$(cd "$tests/.." && pwd)"
 export WORK="${WORK_DIR:-$HOME/tmp/oceanbench-gpu}" RUN="${RUN:?}"
-export TESTS="$tests" REPOSITORY="$repository"
 try="${TRY:-try_cpu.sh}"
 branch=julien-test-gpu
 
@@ -44,13 +43,16 @@ pip install --quiet $packages >>"$WORK/install.log" 2>&1 || { tail -20 "$WORK/in
 log "installed, $(nproc) processors seen, limit $(cat /sys/fs/cgroup/cpu.max 2>/dev/null)"
 df -h "$WORK" | tail -1
 
-export PYTHONPATH="$repository:$tests"
+# The first clone belongs to another account, so updates go to a clone of our own, which comes first in PYTHONPATH.
+git clone --quiet --depth 1 --branch "$branch" https://github.com/mercator-ocean/oceanbench.git "$WORK/code" || exit 1
+repository="$WORK/code"
+tests="$repository/gpu_test"
+export TESTS="$tests" REPOSITORY="$repository" PYTHONPATH="$repository:$tests"
 cd "$repository"
-git config --global --add safe.directory "$repository"
 last=""
 idle_since=$(date +%s)
 while [ ! -f "$tests/STOP" ]; do
-    git fetch --quiet origin "$branch" && git reset --quiet --hard FETCH_HEAD
+    git fetch --quiet --depth 1 origin "$branch" && git reset --quiet --hard FETCH_HEAD
     commit="$(git rev-parse --short=8 HEAD)"
     if [ "$commit" != "$last" ] && [ ! -f "$tests/STOP" ]; then
         last="$commit"
