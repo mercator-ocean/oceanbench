@@ -10,10 +10,10 @@ import { download, drawerOf } from "./drawer.js";
 import { createMap } from "./maps.js";
 import { comparedSquares, fieldEnds, viewOf } from "./pictures.js";
 import { LAND_COLORS } from "./scales.js";
-import { askedIn, isAlone, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
+import { followed, isAlone, isPair, needsMaps, periodOf, readAddress, stateOf, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
-import { areaOffer, basisOf, helpOf, modelText, refusalOf, sentenceOf, shortLabel, titleOf, variableText, worldOffer } from "./texts.js";
+import { areaOffer, basisOf, helpOf, modelText, sentenceOf, shortLabel, titleOf, variableText, worldOffer } from "./texts.js";
 import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, hasYear, isInArea, partInside } from "./variables.js";
 
 const COLORS = {
@@ -68,8 +68,8 @@ const contextOf = (ofState) => ({
 const notes = { late: "", map: "", numbers: "" };
 const retries = {};
 let offered = null;
-// The last choice that the view could not show.
-let refusal = null;
+// The variable and the depth that the view cannot show, for when another view comes.
+let kept = null;
 function showNotes() {
   const button = status.querySelector("button");
   const canRetry = Object.values(retries).some(Boolean);
@@ -315,9 +315,9 @@ function cameraOf(ofState) {
 
 const optionsOf = (choices) => choices.map(([value, text]) => `<option value="${value}">${text}</option>`).join("");
 
-// Each depth of the observations is a choice. That of the forecast maps has the name of the map in the views with maps.
-const whatOptions = (view) => optionsOf(Object.entries(VARIABLES).flatMap(([name, variable]) => Object.keys(variable.layers).map((layer) => [
-  `${name}/${layer}`, variableText({ state: { view: layer === variable.mapLayer ? view : "closer", layer }, variable }),
+// Each depth of the observations is a choice.
+const WHAT_OPTIONS = optionsOf(Object.entries(VARIABLES).flatMap(([name, variable]) => Object.keys(variable.layers).map((layer) => [
+  `${name}/${layer}`, variableText({ state: { layer }, variable }),
 ])));
 
 function setOptions(select, options, value) {
@@ -332,9 +332,9 @@ function showChoice({ view, a, b, variable, layer, area }) {
   const { elements } = stage;
   setOptions(elements.a, models, a);
   setOptions(elements.b, models, b);
-  setOptions(elements.what, whatOptions(view), `${variable}/${layer}`);
+  setOptions(elements.what, WHAT_OPTIONS, `${variable}/${layer}`);
   elements.view.value = view;
-  const what = variableText({ state: { view, layer }, variable: VARIABLES[variable] });
+  const what = variableText({ state: { layer }, variable: VARIABLES[variable] });
   const shortWhat = what.replace(/^Surface (.)/, (_, letter) => letter.toUpperCase());
   byId("place").querySelector("b").innerHTML = `<span>${what}</span><span>${shortWhat}</span>`;
   areaMenu.querySelector("summary").textContent = shortLabel(areaOf(area, catalog));
@@ -354,23 +354,20 @@ function showState(context, aim) {
   byId("map-title").textContent = titleOf(context);
   if (!shownView) showModels(context, null);
   byId("help").innerHTML = helpOf(context);
-  setOffer(refusal || areaOffer(context));
+  setOffer(areaOffer(context));
   time.show(context);
   if (aim) map.moveTo(aim);
 }
 
-/**
- * Applies a choice. When the view cannot show it, the page stays as it is, says why and offers what can be shown.
- * Returns a promise that ends when the choice is on the screen.
- */
+/** Applies a choice, in the view that can show it. Returns a promise that ends when the choice is on the screen. */
 function change(changes, isDragged = false, isPlayed = false) {
   if (!isPlayed) time.stop();
-  refusal = refusalOf(wanted, changes, catalog);
-  setOffer(refusal || areaOffer(contextOf(state)));
-  if (refusal) { showChoice(wanted); return Promise.resolve(); }
-  wanted = validState({ ...wanted, ...changes }, catalog);
+  const { view } = wanted;
+  const choice = followed(wanted, changes, kept);
+  kept = choice.kept;
+  wanted = validState({ ...wanted, ...choice.changes }, catalog);
   // Another view can have maps of another size, so the area is fitted again unless the reader has moved them.
-  if ("area" in changes || ("view" in changes && !wanted.position)) target = cameraOf(wanted);
+  if ("area" in changes || (wanted.view !== view && !wanted.position)) target = cameraOf(wanted);
   showChoice(wanted);
   return load(isDragged);
 }
@@ -463,8 +460,8 @@ function connect() {
 function followAddress() {
   time.stop();
   drawArea(false);
-  wanted = validState(readAddress(), catalog);
-  refusal = refusalOf(wanted, askedIn(readAddress(), catalog), catalog);
+  wanted = stateOf(readAddress(), catalog);
+  kept = null;
   target = cameraOf(wanted);
   return load(false, false);
 }

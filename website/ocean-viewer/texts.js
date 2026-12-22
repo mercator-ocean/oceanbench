@@ -4,7 +4,7 @@
 
 // Numbers, dates and sentences as they are shown. `context` is the one of pictures.js.
 
-import { canShow, needsMaps, periodOf } from "./state.js";
+import { needsMaps } from "./state.js";
 import { FALSE_CALL_SHARE } from "./statistics.js";
 import { REFERENCE_MAPS, VARIABLES } from "./variables.js";
 
@@ -76,9 +76,9 @@ export const yearOf = ({ start_dates: starts }) => starts[0].slice(0, 4);
 
 export const depthText = (layer) => layer.replace("-", " to ").replace("m", "\u00a0m");
 
-/** The variable with its depth, that of the forecast maps or that of the observations behind the errors. Sea level has none. */
-export function variableText({ state: { view, layer }, variable: { label, mapDepth } }) {
-  const depth = needsMaps(view) ? mapDepth : layer;
+/** The variable with its depth, by the name of the map for the observations that are compared with it. Sea level has none. */
+export function variableText({ state: { layer }, variable: { label, mapDepth, mapLayer } }) {
+  const depth = layer === mapLayer ? mapDepth : layer;
   if (!mapDepth) return label;
   return depth === "surface" ? `Surface ${label.toLowerCase()}` : `${label}, ${depthText(depth)}`;
 }
@@ -156,27 +156,6 @@ export const NO_YEAR_TEXT = "Current speed is not in the published scores. It ha
 export function areaOffer({ state, area, period: [first, last] }) {
   if (!area.outlines || first === last) return null;
   return { text: "A drawn area has numbers for one week, not yet for a longer period.", choice: "Show one week", changes: { from: state.start, to: state.start } };
-}
-
-/**
- * Why a choice cannot be shown with the rest of the state, and the `changes` that show it, named by `choice`.
- * Null when it can be shown. The page never changes the view, the depth or the period without asking.
- */
-export function refusalOf(state, changes, catalog) {
-  const next = { ...state, ...changes };
-  const { [next.variable]: { mapLayer, label } } = VARIABLES;
-  const can = canShow(next);
-  const offer = (text, choice, repair) => ({ text, choice, changes: { ...changes, ...repair } });
-  if (needsMaps(next.view) && ("from" in changes || "to" in changes)) {
-    return offer("The maps show one forecast, not a period.", `Who is closer, ${periodText({ catalog, period: periodOf({ ...next, view: "closer" }, catalog) })}`, { view: "closer" });
-  }
-  if (!can.variable) {
-    return "view" in changes ? offer(NO_YEAR_TEXT, "Show the eastward current", { variable: "eastward-current", layer: "15m" })
-      : offer(NO_YEAR_TEXT, "Show the forecasts", { view: "forecasts" });
-  }
-  if (can.layer) return null;
-  const text = `${label} has forecast maps at the surface only.`;
-  return "view" in changes ? offer(text, "Show the surface", { layer: mapLayer }) : offer(text, "Show who is closer", { view: "closer" });
 }
 
 /** What the view shows, as a help text. */

@@ -480,49 +480,52 @@ def test_a_period_keeps_its_order_and_the_whole_year_has_none(run_in_node):
     ]
 
 
-def test_a_view_never_changes_by_itself(run_in_node):
-    state = {
-        "view": "forecasts",
-        "variable": "temperature",
-        "layer": "surface",
-        "start": "2024-01-03",
-        "from": "",
-        "to": "",
-    }
+def test_the_points_are_small_on_the_world_and_all_come_back_close_up(run_in_node):
+    close, usual, world = run_in_node("scales.js", "[0.0125, 0.05, 0.6].map(api.pointsAt)", None)
+
+    assert close == {"width": 1, "spacing": 0.5}
+    assert usual == {"width": 1, "spacing": 1}
+    assert world["width"] < 0.5 and world["spacing"] > 1.5
+
+
+def test_a_choice_goes_to_the_view_that_can_show_it(run_in_node):
+    state = {"view": "forecasts", "variable": "temperature", "layer": "surface"}
     closer = {**state, "view": "closer"}
+    deep = {"variable": "temperature", "layer": "100-300m"}
+    speed = {"variable": "current-speed", "layer": "15m"}
     choices = [
         [state, {"lead": 3}],
         [state, {"from": "2024-01-03", "to": "2024-01-03"}],
-        [state, {"layer": "100-300m"}],
-        [closer, {"view": "difference"}],
-        [{**closer, "layer": "100-300m"}, {"view": "forecasts"}],
-        [closer, {"variable": "current-speed", "layer": "15m"}],
-        [{**state, "variable": "current-speed", "layer": "15m"}, {"view": "closer"}],
+        [state, deep],
+        [closer, speed],
         [closer, {"from": "2024-01-03", "to": "2024-01-03"}],
     ]
-    refusals = run_in_node(
-        "texts.js",
-        "given.choices.map(([state, changes]) => api.refusalOf(state, changes, given.catalog))",
-        {"choices": choices, "catalog": CATALOG},
+    views = run_in_node(
+        "state.js",
+        "given.map(([state, changes]) => api.followed(state, changes, null).changes.view)",
+        choices,
     )
 
-    assert [refusal and refusal["changes"] for refusal in refusals] == [
-        None,
-        {"from": "2024-01-03", "to": "2024-01-03", "view": "closer"},
-        {"layer": "100-300m", "view": "closer"},
-        None,
-        {"view": "forecasts", "layer": "surface"},
-        {"variable": "current-speed", "layer": "15m", "view": "forecasts"},
-        {"view": "closer", "variable": "eastward-current", "layer": "15m"},
-        None,
-    ]
-    assert [refusal["choice"] for refusal in refusals if refusal][1:] == [
-        "Show who is closer",
-        "Show the surface",
-        "Show the forecasts",
-        "Show the eastward current",
-    ]
-    assert refusals[1]["text"] == "The maps show one forecast, not a period."
+    assert views == ["forecasts", "closer", "closer", "forecasts", "closer"]
+
+
+def test_a_depth_without_a_map_comes_back_with_the_view_that_shows_it(run_in_node):
+    deep = {"variable": "temperature", "layer": "100-300m"}
+    speed = {"variable": "current-speed", "layer": "15m"}
+    shown, back, other = run_in_node(
+        "state.js",
+        """(() => {
+            const surface = { view: "forecasts", variable: "temperature", layer: "surface" };
+            const shown = api.followed({ ...given.deep, view: "closer" }, { view: "forecasts" }, null);
+            const then = (changes) => api.followed(surface, changes, shown.kept);
+            return [shown, then({ view: "closer" }), then(given.speed)];
+        })()""",
+        {"deep": deep, "speed": speed},
+    )
+
+    assert shown == {"changes": {**deep, "view": "forecasts"}, "kept": deep}
+    assert back == {"changes": {**deep, "view": "closer"}, "kept": None}
+    assert other == {"changes": {**speed, "view": "forecasts"}, "kept": None}
 
 
 def test_a_difference_agrees_with_the_two_numbers_above_it(run_in_node):

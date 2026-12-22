@@ -55,8 +55,8 @@ function nearest(wanted, values, fallback) {
   return values.reduce((best, value, index) => (Math.abs(value - wanted) < Math.abs(values[best] - wanted) ? index : best), 0);
 }
 
-/** The variable and the depth that an address asks for, also when its view cannot show them. */
-export function askedIn(address, catalog) {
+// The variable and the depth that an address asks for, also when its view cannot show them.
+function askedIn(address, catalog) {
   const { layer, variable = OPENING.variable } = translated(address);
   if (!Object.hasOwn(VARIABLES, variable)) return {};
   return { variable, ...(Object.keys(layersOf(catalog, VARIABLES[variable])).includes(layer) ? { layer } : {}) };
@@ -98,6 +98,28 @@ export function validState(wanted, catalog) {
     observations: chosen("observations"),
     position: position.length === 3 && position.every(Number.isFinite) ? state.position : "",
   };
+}
+
+/**
+ * The changes of a choice with the view that can show it. When the view itself is chosen, the variable and the depth follow it:
+ * `kept` remembers those that it cannot show, for the next view that can.
+ */
+export function followed(state, changes, kept) {
+  if (!("view" in changes)) {
+    const isPeriod = "from" in changes || "to" in changes;
+    const can = canShow({ ...state, ...changes });
+    const view = !can.layer || (isPeriod && needsMaps(state.view)) ? "closer" : state.view;
+    return { changes: { ...changes, view: can.variable ? view : "forecasts" }, kept: "variable" in changes ? null : kept };
+  }
+  const chosen = kept || { variable: state.variable, layer: state.layer };
+  const can = canShow({ ...state, ...chosen, ...changes });
+  return { changes: { ...chosen, ...changes }, kept: can.layer && can.variable ? null : chosen };
+}
+
+/** The state of an address. Its variable and its depth come first, then its view. */
+export function stateOf(address, catalog) {
+  const state = validState(address, catalog);
+  return validState({ ...state, ...followed(state, askedIn(address, catalog), null).changes }, catalog);
 }
 
 /** The first and the last start date of the numbers, as places in the list of start dates. */
