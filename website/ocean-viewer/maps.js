@@ -307,7 +307,7 @@ function createPane(element, view, marks, sides, drawLand, veil, choice) {
 const WORLD_PIXELS = 256;
 const STACKING_GAIN = 1.4;
 // Where the middle of the maps can be. They go on around the world.
-const ROOM = [-Infinity, -75, Infinity, 75];
+const ROOM = [-Infinity, -86, Infinity, 86];
 
 /**
  * Creates the maps in `element`, which holds the `handle` of the swipe, two `.map` elements, and two `labels`,
@@ -545,7 +545,9 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     if (isPair && isStacked()) {
       boxes.forEach((box, index) => {
         box.classList.add("low");
-        Object.assign(box.style, { visibility: "", transform: `translate(${BOX_GAP}px, ${index ? cornerOf(1)[1] + BOX_GAP - box.offsetTop : 0}px)` });
+        // The second box stays below the first one, which is high when the text is large.
+        const top = index ? Math.max(cornerOf(1)[1] - box.offsetTop, boxes[0].offsetHeight) + BOX_GAP : 0;
+        Object.assign(box.style, { visibility: "", transform: `translate(${BOX_GAP}px, ${top}px)` });
       });
       return;
     }

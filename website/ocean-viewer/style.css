@@ -95,7 +95,8 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #swipe span::before { content: "‹ ›"; display: block; color: #1c2430; font-size: 18px; font-weight: 700; line-height: 41px; text-align: center; }
 
 #sentence { grid-area: 2 / 1 / auto / span 2; justify-self: start; max-width: 24rem; }
-#stage:has(.low) #sentence { margin-top: 4.5rem; }
+#ocean-viewer #sentence { margin-top: 2.6rem; }
+#stage:has(.low) #sentence { margin-top: 5.2rem; }
 #ocean-viewer #sentence button { display: block; margin: 6px 0 2px; }
 #drawing, #choosing { grid-area: 2 / 1 / auto / -1; justify-self: center; }
 #ocean-viewer #drawing button { margin: 8px 8px 0 0; }
@@ -236,12 +237,13 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 /* A phone on its side. */
 @media (max-height: 27rem) and (orientation: landscape) {
   #ocean-viewer #stage { --open: 3rem; padding: 8px; }
-  #ocean-viewer #sentence { grid-row: 2 / span 3; max-width: 14rem; margin: 0 !important; }
+  #ocean-viewer #sentence { grid-row: 2 / span 3; max-width: 19.5rem; }
 }
 
 /* The widths count in letters, so that large text gets this layout too. The same limit is in page.js. */
 @container (max-width: 46rem) {
-  #stage { grid-template: auto auto minmax(5.6rem, 1fr) repeat(5, auto) / auto 1fr auto; padding: 8px; }
+  #stage:has(.stacked) { --open: 12rem; }
+  #stage { grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(5, auto) / auto 1fr auto; padding: 8px; }
   /* The maps end above the bars, so that both halves are as high. */
   #maps, #swipe { grid-row-end: 6; }
   #place { grid-column: 1 / span 2; justify-self: start; padding: 8px 12px; }
@@ -250,19 +252,20 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #choosing { grid-row: 6; }
   #more { grid-column: 3; }
   #ocean-viewer .model { grid-row: 2; top: 0; max-width: calc(50% - 18px); padding: 6px 12px; }
+  #stage:has(.stacked) .model { max-width: calc(100% - 32px); }
   #ocean-viewer .model.a { text-align: left; }
   .model b { font-size: 1rem; }
   .model .basis span { position: absolute; clip-path: inset(50%); }
   .model .basis b::before { content: ""; display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 4px; border: 1.5px solid; border-radius: 50%; }
   /* It has its own place below the maps, as high before the first map as after it. */
   /* The title may take two lines, and the maps keep their size. */
-  #scale { grid-row: 6; justify-self: stretch; min-height: 4.6rem; gap: 12px; padding: 4px 12px; }
-  #scale .colors { flex: 1; width: auto; }
+  #scale { grid-row: 6; justify-self: stretch; flex-wrap: wrap; min-height: 4.6rem; gap: 4px 12px; padding: 4px 12px; }
+  #scale .colors { flex: 1 1 8rem; width: auto; }
   .marks { column-gap: 10px; }
   .marks:not(:has(:nth-child(4))) { grid-template-rows: repeat(3, auto); }
   #stage:has(#weeks:not([hidden])) > #status { margin-top: 3.2rem; }
   #sentence { grid-area: 5 / 1 / auto / -1; justify-self: stretch; max-width: none; }
-  #stage:has(.low) #sentence { margin-top: 0; }
+  #ocean-viewer #stage #sentence { margin-top: 0; }
   #views { grid-area: 7 / 1 / auto / -1; }
   #weeks { padding: 8px 12px; }
   #time { grid-row: 8; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; padding: 4px 14px; }
