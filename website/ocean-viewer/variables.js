@@ -26,8 +26,8 @@ export const VARIABLES = {
   temperature: {
     label: "Temperature", unit: "°C", digits: 2,
     name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface",
-    layers: { surface: "Surface (drifters, floats)", ...FLOAT_LAYERS },
-    layersNote: "For temperature, the first metre is a layer of its own, Surface. So 0-5m holds 1 to 5 m only.",
+    // The first metre is a layer of its own for temperature only.
+    layers: { surface: "Surface (0 to 1 m, drifters and floats)", ...FLOAT_LAYERS, "0-5m": "0-5m (only 1 to 5 m, floats)" },
     error: 1.5, bias: 1, gap: 2, field: [-2, 32], fieldColors: "warmth",
   },
   salinity: {

@@ -139,8 +139,10 @@ function showPanel(context, isCurrent) {
   const show = async (files, fill) => { const loaded = await files; if (isCurrent()) fill(loaded); };
   const hasCell = state.view === "year" && state.cell !== "" && compared.length > 0;
   const hasDepths = layers.length > 1 && compared.length > 0;
+  // The table of areas says nothing about a drawn box, and one date is too little for it.
+  const hasDifference = state.view === "year" && compared.length === 2 && areasOf(catalog)[state.area] !== undefined;
   clearSections([
-    ...(hasCell ? [] : ["cell"]), ...(compared.length === 2 ? [] : ["difference"]), ...(hasDepths ? [] : ["depth-layers"]),
+    ...(hasCell ? [] : ["cell"]), ...(hasDifference ? [] : ["difference"]), ...(hasDepths ? [] : ["depth-layers"]),
     ...(compared.length ? [] : ["start-dates", "largest-errors"]),
   ]);
   showTitle(context);
@@ -148,7 +150,7 @@ function showPanel(context, isCurrent) {
   return Promise.all([
     show(load(lead, { squared: models }), (sums) => {
       showRanking(context, sums);
-      if (compared.length === 2) showDifference(context, sums);
+      if (hasDifference) showDifference(context, sums);
       if (compared.length) showStartDates(context, sums, compared);
     }),
     show(load("year", { squared: catalog.models.map(({ name }) => name) }), (sums) => showLeadDays(context, sums)),

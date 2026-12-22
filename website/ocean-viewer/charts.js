@@ -33,8 +33,19 @@ function nameHeights(wanted) {
   return wanted.map((_, index) => placed[order.indexOf(index)] - excess);
 }
 
+const valueText = (value, digits) => (Number.isFinite(value) ? value.toFixed(digits) : "none");
+
+/** The numbers of a line chart as a table. */
+export function chartTable({ series, horizontal, horizontalTitle, unit, digits, links }) {
+  const linked = (label, index) => (links ? `<a href="${links[index]}">${label}</a>` : label);
+  return table(
+    [horizontalTitle, ...series.map(({ label }) => `${label} (${unit})`)],
+    horizontal.map((label, index) => [linked(label, index), ...series.map(({ values }) => valueText(values[index], digits))]),
+  );
+}
+
 /**
- * Line chart with the name of each line, a tip that lists every series, and the same numbers as a table.
+ * Line chart with the name of each line and a tip that lists every series.
  * `series` is `[{ label, kind, values }]`, `horizontal` the names of the positions, `axis` the ones to write
  * below the chart, `links` their addresses and `chosen` the position of the reader's choice.
  */
@@ -68,8 +79,6 @@ export function lineChart({ series, horizontal, axis = horizontal, horizontalTit
       <text class="${kind}" x="${left}" y="${heights[index] + 4}">${label}</text>`;
   }).join("");
   const drawnLast = [...series].sort((first, second) => (first.kind === "other" ? 0 : 1) - (second.kind === "other" ? 0 : 1));
-  const shown = (value) => (Number.isFinite(value) ? value.toFixed(digits) : "none");
-  const linked = (label, index) => (links ? `<a href="${links[index]}">${label}</a>` : label);
 
   element.innerHTML = `
     <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
@@ -81,10 +90,7 @@ export function lineChart({ series, horizontal, axis = horizontal, horizontalTit
       ${drawnLast.map(({ kind, values }) => `<path class="${kind}" d="${path(values)}"/>`).join("")}${drawnLast.map(dots).join("")}
       <line class="cursor" y1="${BOX.top}" y2="${HEIGHT - BOX.bottom}" hidden/>
     </svg>
-    <div class="tip" hidden></div>
-    <details><summary>Show as a table</summary><div class="scroll">
-      ${table([horizontalTitle, ...series.map(({ label }) => `${label} (${unit})`)], horizontal.map((label, index) => [linked(label, index), ...series.map(({ values }) => shown(values[index]))]))}
-    </div></details>`;
+    <div class="tip" hidden></div>`;
 
   const [svg, tip, cursor] = ["svg", ".tip", ".cursor"].map((selector) => element.querySelector(selector));
   const nearest = (event) => {
@@ -96,7 +102,7 @@ export function lineChart({ series, horizontal, axis = horizontal, horizontalTit
   svg.addEventListener("pointermove", (event) => {
     const index = nearest(event);
     const values = series.filter((item) => Number.isFinite(item.values[index])).sort((first, second) => first.values[index] - second.values[index]);
-    tip.innerHTML = `<b>${horizontalTitle} ${horizontal[index]}</b>${values.map((item) => `<span><i class="mark ${item.kind}"></i>${item.label}<b>${shown(item.values[index])} ${unit}</b></span>`).join("")}${links ? "<em>Click to open this date.</em>" : ""}`;
+    tip.innerHTML = `<b>${horizontalTitle} ${horizontal[index]}</b>${values.map((item) => `<span><i class="mark ${item.kind}"></i>${item.label}<b>${valueText(item.values[index], digits)} ${unit}</b></span>`).join("")}${links ? "<em>Click to open this date.</em>" : ""}`;
     tip.hidden = false;
     tip.style.left = `${Math.min(55, Math.max(0, (x(index) / WIDTH) * 100 - 20))}%`;
     cursor.removeAttribute("hidden");

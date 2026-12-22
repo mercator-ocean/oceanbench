@@ -5,7 +5,7 @@
 // The numbers beside the map. Every function fills one section, and keeps its numbers for the download.
 // `context` is `{ state, variable, catalog, area, models, label }`, `models` those with the chosen lead day.
 
-import { legend, lineChart, table } from "./charts.js";
+import { chartTable, legend, lineChart, table } from "./charts.js";
 import { addressOf } from "./state.js";
 import { blockMean, blockSums, columnSums, largestErrors, rankModels, range, shareDifference, total } from "./statistics.js";
 import { areaOf, boxText, cellBox, latitudeText, longitudeText } from "./variables.js";
@@ -28,6 +28,14 @@ export function biasText(value, { unit, digits }) {
   return `${rounded} ${unit}${Number(rounded) ? ` too ${value > 0 ? "high" : "low"}` : ""}`;
 }
 
+// The sum of the rounded numbers, so that the forecast, observation and error shown agree to the last digit.
+const forecastNumber = (observed, error, digits) => (Number(observed.toFixed(digits)) + Number(error.toFixed(digits))).toFixed(digits);
+
+/** The forecast at an observation, with its error. */
+export function forecastText(observed, error, { unit, digits }) {
+  return `${forecastNumber(observed, error, digits)} ${unit}, ${biasText(error, { unit, digits })}`;
+}
+
 const markOf = (name, { a, b }) => ({ [a]: "a", [b]: "b" })[name] || "other";
 const named = (name, { state, label }) => `<i class="mark ${markOf(name, state)}"></i>${label(name)}`;
 
@@ -37,7 +45,17 @@ function keep(name, { state, variable, area, label }, rows) {
 }
 
 export function clearSections(names) {
-  names.forEach((name) => { section(name).innerHTML = ""; downloadRows.delete(name); });
+  names.forEach((name) => {
+    section(name).innerHTML = "";
+    if (section(`${name}-table`)) section(`${name}-table`).innerHTML = "";
+    downloadRows.delete(name);
+  });
+}
+
+// The chart takes the place of the empty div of its section. Its numbers go to the tables of "More".
+function drawChart(name, title, chart) {
+  section(name).querySelector("div").replaceWith(lineChart(chart));
+  section(`${name}-table`).innerHTML = `<h3>${title}, as a table</h3><div class="scroll">${chartTable(chart)}</div>`;
 }
 
 export function showTitle({ state, variable, catalog, area }) {
@@ -81,11 +99,8 @@ export function showRanking(context, { count, squared }) {
   const ranking = rankModels(Object.fromEntries(models.map((name) => [name, periodSums(context, squared[name], area.cells)])), counts);
   const number = (value) => value.toFixed(variable.digits);
   const isYear = state.view === "year";
-  const gapText = ({ gap, gapRange }, index) => {
-    if (!index) return "";
-    if (!gapRange) return `+${percent(gap)}`;
-    return `+${percent(gap)} ${gapRange[0] > 0 ? "" : "<em>not certain</em>"}`;
-  };
+  const isUncertain = ({ isCertain }, index) => index > 0 && isCertain === false;
+  const gapText = (model, index) => (index ? `+${percent(model.gap)} ${isUncertain(model, index) ? "<em>not certain</em>" : ""}` : "");
   const rows = ranking.map((model, index) => [
     index + 1, named(model.name, context), number(model.error),
     ...(isYear ? [model.range ? `${number(model.range[0])} to ${number(model.range[1])}` : "too few dates"] : []),
@@ -96,7 +111,8 @@ export function showRanking(context, { count, squared }) {
   section("ranking").innerHTML = `<h3>Ranking on forecast day ${state.lead}${isYear ? "" : ", this start date only"}</h3>
     ${table(["", "Model", `Error (${variable.unit})`, ...(isYear ? ["95 % range"] : []), "Behind the first"], rows)}
     <p>${observationsText(observations)}, the same for every model. ${commonSetText(context, { count: observations, errors })} ${stopped.join(" ")}
-    ${isYear ? "" : "One date says little about which model is best. There is no 95 % range for it."}</p>`;
+    ${isYear ? "" : "One date says little about which model is best. There is no 95 % range for it."}
+    ${ranking.some(isUncertain) ? `Not certain: the gap to ${label(ranking[0].name)} changes so much between periods of 4 weeks that it can be chance.` : ""}</p>`;
   keep("ranking", context, ranking.map(({ name, error, range: limits }) => ({
     model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations, start_date: isYear ? "" : state.start,
   })));
@@ -127,32 +143,31 @@ export function showDifference(context, { count, squared }) {
   const rows = [...areas, whole].map((part) => [
     linked(part), errorOf(part.first, part.count), errorOf(part.second, part.count), countText(part.count), `${part.share > 0 ? "+" : ""}${percent(part.share)}`,
   ]);
-  section("difference").innerHTML = `<h3>Where the difference comes from</h3>
-    <p>${label(better)} has the smaller error over the whole ocean. This table shows which areas make the difference with ${label(worse)}. Choose an area to see it.</p>
+  section("difference").innerHTML = `<h3>Where the difference comes from, whole ocean</h3>
+    <p>${label(better)} has the smaller error over the whole ocean. Plus: ${label(better)} is closer in that area. Minus: ${label(worse)} is closer.
+    The shares add up to 100 %, so the plus areas alone can be above. They are for squared errors, so large errors count most.</p>
     ${cancels ? "<p><b>Here the areas almost cancel out: each model is closer in some of them. The whole difference is small, so the shares of it are very large numbers.</b></p>" : ""}
-    ${table(["Area", named(a, context), named(b, context), "Observations", "Share"], rows)}
-    <p>The whole difference is 100 %. Plus: ${label(better)} is closer to the observations there. Minus: ${label(worse)} is closer there, which makes the whole difference smaller.
-    So the plus areas alone can be above 100 %. The shares are for squared errors, so large errors count most.</p>`;
+    ${table(["Area", named(a, context), named(b, context), "Observations", "Share"], rows)}`;
   keep("difference", context, [...areas, whole].flatMap(({ text, count: observations, first, second, share }) => [
     { area: text, model: a, quantity: "error", value: root(first, observations), observations },
     { area: text, model: b, quantity: "error", value: root(second, observations), observations },
     { area: text, quantity: `share of the squared error difference, ${label(a)} and ${label(b)}`, value: 100 * share, observations, unit: "%" },
-  ]).map((row) => ({ ...row, start_date: state.view === "year" ? "" : state.start })));
+  ]));
 }
 
-// The months below the chart, and a link to each start date. `lines` is `[{ name, byStart }]`.
+// Error by start date, with the months below the chart and a link to each start date. `lines` is `[{ name, byStart }]`.
 function startDatesChart({ state, variable, catalog, label }, lines, dateMap) {
   const { start_dates: starts } = catalog;
   const monthOf = (start) => new Date(start).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
   // Every second month has a name, because twelve names touch each other on a phone.
   const isNamed = (start, before) => new Date(start).getUTCMonth() % 2 === 0 && (!before || monthOf(start) !== monthOf(before));
-  return lineChart({
+  return {
     series: lines.map(({ name, byStart }) => ({ label: label(name), kind: markOf(name, state), values: byStart })),
     horizontal: starts, axis: starts.map((start, index) => (isNamed(start, starts[index - 1]) ? monthOf(start) : "")),
     horizontalTitle: "Start date", unit: variable.unit, digits: variable.digits,
     links: starts.map((start) => addressOf({ ...state, view: "date", dateMap, start, position: "" })),
     chosen: state.view === "date" ? starts.indexOf(state.start) : -1,
-  });
+  };
 }
 
 /** Error of both models in the area for each start date of the year. */
@@ -162,8 +177,8 @@ export function showStartDates(context, { count, squared }, compared) {
   const sums = (values) => columnSums(values, starts.length, area.cells);
   const counts = sums(count);
   const lines = compared.map((name) => ({ name, byStart: Array.from(sums(squared[name]), (value, index) => root(value, counts[index])) }));
-  section("start-dates").innerHTML = "<h3>Error by start date</h3><p>Choose a date on the chart to see its maps.</p><div></div>";
-  section("start-dates").querySelector("div").replaceWith(startDatesChart(context, lines, state.dateMap));
+  section("start-dates").innerHTML = "<h3>Error by start date</h3><p>Choose a date on the chart to see its maps. The dates are also in a table under More.</p><div></div>";
+  drawChart("start-dates", "Error by start date", startDatesChart(context, lines, state.dateMap));
   keep("start dates", context, lines.flatMap(({ name, byStart }) => byStart.flatMap((value, index) => (
     Number.isFinite(value) ? [{ model: name, start_date: starts[index], quantity: "error", value, observations: counts[index] }] : []))));
 }
@@ -180,9 +195,7 @@ export function showLeadDays(context, year) {
     values: Array.from(sums(year.squared[name]), (value, index) => (value > 0 ? root(value, counts[index]) : NaN)),
   }));
   section("lead-days").innerHTML = "<h3>Error by forecast day, whole year</h3><div></div>";
-  section("lead-days").querySelector("div").replaceWith(
-    lineChart({ series, horizontal: leadDays, horizontalTitle: "Forecast day", unit: variable.unit, digits: variable.digits }),
-  );
+  drawChart("lead-days", "Error by forecast day", { series, horizontal: leadDays, horizontalTitle: "Forecast day", unit: variable.unit, digits: variable.digits });
   keep("lead days", context, series.flatMap(({ name, values }) => values.flatMap((value, index) => (
     Number.isFinite(value) ? [{ model: name, lead_day: leadDays[index], quantity: "error", value, observations: counts[index] }] : []))));
 }
@@ -205,14 +218,14 @@ export function showDepthLayers(context, years) {
     ${legend(Object.fromEntries(layers[0].errors.map(({ name }) => [markOf(name, state), label(name)])))}
     ${table(["Depth", `Error (${variable.unit})`, "Observations"],
     layers.map(({ layer, errors, observations }) => [
-      `<a href="${addressOf({ ...state, layer })}">${variable.layers[layer]}</a>`, errors.map(bar).join(""), countText(observations)]))}
-    <p>${variable.layersNote || ""}</p>`;
+      `<a href="${addressOf({ ...state, layer })}">${variable.layers[layer]}</a>`, errors.map(bar).join(""), countText(observations)]))}`;
   keep("depth layers", context, layers.flatMap(({ layer, errors, observations }) => errors.map(({ name, error }) => (
     { model: name, layer, quantity: "error", value: error, observations }))));
 }
 
 /** One map cell: errors, average errors and the error of each start date. */
 export function showCell(context, { count, squared, error: summed }) {
+  clearSections(["cell"]);
   const { state, variable, catalog, label } = context;
   const { start_dates: starts } = catalog;
   const ofCell = (values) => columnSums(values, starts.length, [state.cell]);
@@ -234,9 +247,7 @@ export function showCell(context, { count, squared, error: summed }) {
     named(name, context), number(error), limits ? limits.map(number).join(" to ") : "too few dates", biasText(average, variable)]))}
     <p>${observationsText(observations)} on day ${state.lead}, from ${counts.filter((value) => value > 0).length} start dates. Error by start date:</p>
     <div></div>` : "<p>There is no observation in this cell.</p>"}`;
-  if (observations) {
-    section("cell").querySelector("div").replaceWith(startDatesChart(context, models, "points"));
-  }
+  if (observations) drawChart("cell", `Error by start date, map cell ${place}`, startDatesChart(context, models, "points"));
   keep("cell", { ...context, area: { label: place } }, observations ? models.flatMap(({ name, error, limits, average, byStart }) => [
     { model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations },
     { model: name, quantity: "average error", value: average, observations },
@@ -275,7 +286,7 @@ export function showLargestErrors(context, records, model, place, onRecord) {
   section("largest-errors").innerHTML = `<h3>Largest errors of ${label(model)}, ${isYear ? "whole year" : "this start date"}, ${place}</h3>${largest.length ? `
     <p>One line for each float, drifter or satellite track${isYear ? " and start date" : ""}. Choose a place to see it on the map${isYear ? " of that date" : ""}.</p>
     ${table([`Error (${variable.unit})`, "Observed", "Forecast", "Instrument", "Place and time"], largest.map((record) => [
-    `${record.error > 0 ? "+" : ""}${number(record.error)}`, number(record.observation), number(record.observation + record.error),
+    `${record.error > 0 ? "+" : ""}${number(record.error)}`, number(record.observation), forecastNumber(record.observation, record.error, variable.digits),
     `${instrumentText(record.instrument, record.platform)}${depthText(record)}`,
     `<button type="button">${latitudeText(record.latitude)}, ${longitudeText(record.longitude)}</button><br>${timeText(record.start, record.time)}`,
   ]))}` : "<p>There is no observation in this area.</p>"}`;
@@ -299,7 +310,8 @@ function download() {
 export function showSources({ catalog }) {
   section("sources").innerHTML = `<h3>Where the numbers come from</h3>
     <p>Each forecast is read at the place and time of real observations: satellites for sea level, drifters and Argo floats for the rest.
-    The error is the root mean square of forecast minus observation. The 95 % range compares blocks of 4 weeks.
+    The error is the root mean square of forecast minus observation. The 95 % range compares periods of 4 weeks.
+    Two models are compared on the same observations, so a difference can be certain although their ranges overlap.
     Observations: version ${catalog.source.version}. <a href="../evaluation-methods/">How the scores are made</a></p>
     <button type="button">Download CSV</button>`;
   section("sources").querySelector("button").addEventListener("click", download);

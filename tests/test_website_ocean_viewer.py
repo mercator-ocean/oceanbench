@@ -123,6 +123,35 @@ def test_models_are_ranked_from_the_smallest_error(run_in_node):
     assert ranked[1]["range"] == pytest.approx([2, 2])
 
 
+def test_the_gap_to_the_first_model_has_the_test_of_the_map_cells(run_in_node):
+    generator = numpy.random.default_rng(3)
+    count = numpy.full(START_COUNT, 20.0)
+    # The first model has nearly all of its error in two blocks, where the second is as bad.
+    bad_weeks = numpy.isin(numpy.arange(START_COUNT) // 4, [0, 1])
+    first = numpy.where(bad_weeks, 30.0, 1.0) * generator.uniform(0.9, 1.1, START_COUNT)
+    second = first + generator.uniform(10, 30, START_COUNT)
+    alike = first + generator.normal(0.5, 5, START_COUNT)
+
+    ranked = run_in_node(
+        "statistics.js",
+        "api.rankModels(given.squared, given.counts)",
+        {
+            "squared": {"first": first.tolist(), "second": second.tolist(), "alike": alike.tolist()},
+            "counts": count.tolist(),
+        },
+    )
+    expected = {
+        name: _expected_comparison(values, first, count) for name, values in [("second", second), ("alike", alike)]
+    }
+
+    assert [model["name"] for model in ranked] == ["first", "alike", "second"]
+    assert expected["second"][1] < 0.05 < expected["alike"][1]
+    for model in ranked[1:]:
+        gap, probability = expected[model["name"]]
+        assert model["gap"] == pytest.approx(gap)
+        assert model["isCertain"] == (probability < 0.05)
+
+
 def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
     addresses = [
         {},

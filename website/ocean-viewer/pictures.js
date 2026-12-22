@@ -7,7 +7,7 @@
 // and `map`, the functions `degreesPerPixel`, `redraw` and `fail`.
 
 import { fieldReader, loadMatchups, loadSums, openField } from "./data.js";
-import { biasText, instrumentText, observationsText, timeText } from "./panel.js";
+import { biasText, forecastText, instrumentText, observationsText, timeText } from "./panel.js";
 import { CLOSER_LIMIT, UNCERTAIN, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, columnSums, compareModels, total } from "./statistics.js";
 import { REFERENCE_MAPS, boxText, cellBox, cellNumber, latitudeText, longitudeText } from "./variables.js";
@@ -48,7 +48,8 @@ async function closerMap(context) {
   return {
     title: `${subjectOf(context)}: which model is closer to observations in ${yearOf(catalog)}`,
     explanation: `Blue cells: ${label(a)} has the smaller error. Orange cells: ${label(b)} has the smaller error. Cells without colour: no certain difference.
-      ${isTooShort ? "Here almost no cell is certain. One year of observations is too short to say more."
+      ${isTooShort ? `Here ${first + second} of ${inArea.length} cells are certain. In one cell alone, there are few instruments, or the difference changes too much
+        between periods of 4 weeks. The ranking takes all cells of the area together, so it can still be certain.`
     : `Number of cells: ${label(a)} closer ${first}, ${label(b)} closer ${second}, not certain ${inArea.length - first - second}.`}`,
     pictures: [{ colorAt: cellColors(colors), caption: "" }],
     scale: {
@@ -64,7 +65,9 @@ async function closerMap(context) {
       const sum = (table) => total(columnSums(table, startCount, [number]));
       const observations = sum(count);
       const error = (name) => `${label(name)} ${Math.sqrt(sum(squared[name]) / observations).toFixed(variable.digits)} ${variable.unit}`;
-      const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer.` : "The difference is not certain.";
+      const reason = cell.isLongEnough ? "the difference changes too much between periods of 4 weeks"
+        : `only ${cell.blocks} periods of 4 weeks have observations`;
+      const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer.` : `Not certain: ${reason}.`;
       return `${place} Error: ${error(a)}, ${error(b)}. ${verdict} ${observationsText(observations)}.`;
     },
   };
@@ -141,10 +144,15 @@ async function forecastMaps({ state, variable, models, label, theme, map }) {
     const read = readerOf(field, degrees);
     return (index) => scale.colorOf(read(matchups.longitude[index], matchups.latitude[index]) - matchups.errors[name][index]);
   };
-  const observationText = (index) => {
-    const errors = forecasts.filter((name) => Number.isFinite(matchups.errors[name]?.[index]))
-      .map((name) => `${label(name)} is ${biasText(matchups.errors[name][index], variable)}.`);
-    return `Observation here${isSeaLevel ? "" : `: ${number(matchups.observation[index])}`}, ${instrumentText(matchups.instrument[index], matchups.platform[index])}. ${errors.join(" ")}`;
+  // The forecasts are those at the observation, not at the pointer, so that forecast, observation and error agree.
+  const observationText = (index, degrees) => {
+    const texts = forecasts.filter((name) => Number.isFinite(matchups.errors[name]?.[index])).map((name) => {
+      const error = matchups.errors[name][index];
+      if (!isSeaLevel) return `${label(name)} ${forecastText(matchups.observation[index], error, variable)}.`;
+      const observed = readerOf(fields[shown.indexOf(name)], degrees)(matchups.longitude[index], matchups.latitude[index]) - error;
+      return Number.isNaN(observed) ? `${label(name)} ${biasText(error, variable)}.` : `${label(name)} ${forecastText(observed, error, variable)} (observed ${number(observed)}).`;
+    });
+    return `Nearest observation: ${isSeaLevel ? "" : `${number(matchups.observation[index])}, `}${instrumentText(matchups.instrument[index], matchups.platform[index])}. Forecast there: ${texts.join(" ")}`;
   };
   return {
     title: `${variable.label} on ${validDate(state)}, day ${lead} of the forecast`,
@@ -165,7 +173,7 @@ async function forecastMaps({ state, variable, models, label, theme, map }) {
       const values = fields.map((field) => readerOf(field, degrees)(longitude, latitude));
       const near = matchups ? nearestTo(matchups, longitude, latitude, degrees) : -1;
       const texts = values.every(Number.isNaN) ? ["No map value here."] : shown.map((name, index) => `${label(name)}: ${number(values[index])}.`);
-      return `${placeText(longitude, latitude)}. ${texts.join(" ")} ${near < 0 ? "" : observationText(near)}`;
+      return `${placeText(longitude, latitude)}. ${texts.join(" ")} ${near < 0 ? "" : observationText(near, degrees)}`;
     },
   };
 }
@@ -196,7 +204,7 @@ async function pointMaps(context) {
       const texts = shown.map((name) => {
         const error = matchups.errors[name][index];
         return Number.isNaN(error) ? `${label(name)}: no value.`
-          : `${label(name)}: ${(observed + error).toFixed(variable.digits)} ${variable.unit}, ${biasText(error, variable)}.`;
+          : `${label(name)}: ${forecastText(observed, error, variable)}.`;
       });
       const depth = matchups.depth[index] ? `, ${matchups.depth[index].toFixed(1)} m deep` : "";
       return `${placeText(matchups.longitude[index], matchups.latitude[index])}, ${timeText(start, matchups.time[index])}.

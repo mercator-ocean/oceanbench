@@ -69,8 +69,13 @@ SPDX-License-Identifier: EUPL-1.2
     <section id="start-dates"></section>
     <section id="largest-errors"></section>
     <section id="lead-days"></section>
-    <section id="depth-layers"></section>
-    <section id="sources"></section>
+    <details id="more"><summary>More <span>(errors by depth, charts as tables, download)</span></summary>
+      <section id="depth-layers"></section>
+      <section id="cell-table"></section>
+      <section id="start-dates-table"></section>
+      <section id="lead-days-table"></section>
+      <section id="sources"></section>
+    </details>
   </div>
 </div>
 ```

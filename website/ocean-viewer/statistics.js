@@ -46,7 +46,9 @@ export function range({ mean, blocks, standardError }) {
 
 /**
  * Models from the smallest to the largest error. `squaredErrors` holds the sums per start date of each
- * model, `counts` the number of observations per start date. `gap` is the difference to the first model.
+ * model, `counts` the number of observations per start date. `gap` is the difference to the first model, and
+ * `isCertain` its test, null with too few blocks. The test is the one of the map cells. A range of the ratio of both
+ * errors would not do: a few bad weeks of the first model make it so wide that no difference is ever certain.
  */
 export function rankModels(squaredErrors, counts) {
   const countBlocks = blockSums(counts);
@@ -58,8 +60,8 @@ export function rankModels(squaredErrors, counts) {
   });
   const ranked = models.sort((first, second) => first.error - second.error);
   return ranked.map((model) => {
-    const ratio = blockMean(model.blocks, ranked[0].blocks);
-    return { ...model, gap: root(ratio.mean) - 1, gapRange: range(ratio)?.map((value) => root(value) - 1) };
+    const limits = range(blockMean(model.blocks.map((value, block) => value - ranked[0].blocks[block]), countBlocks));
+    return { ...model, gap: model.error / ranked[0].error - 1, isCertain: limits && limits[0] > 0 };
   });
 }
 
@@ -80,15 +82,18 @@ export function shareDifference(sums) {
 
 /**
  * For each cell, the error of the first model compared with the second (-0.1 is 10 % smaller) and
- * whether the difference is certain. Null where there are too few observations.
+ * whether the difference is certain. `blocks` counts the blocks with observations, `isLongEnough` tells whether
+ * they are enough for a test. Null where there are too few observations.
  */
 export function compareModels(squaredFirst, squaredSecond, count, startCount) {
   const compared = Array.from({ length: count.length / startCount }, (_, cell) => {
     const [first, second, counts] = [squaredFirst, squaredSecond, count].map((table) => columnSums(table, startCount, [cell]));
     if (total(counts) < MINIMUM_OBSERVATIONS) return null;
     const { mean, blocks, standardError } = blockMean(blockSums(first.map((value, start) => value - second[start])), blockSums(counts));
-    const tested = blocks >= MINIMUM_BLOCKS && standardError > 0;
+    const isLongEnough = blocks >= MINIMUM_BLOCKS;
+    const tested = isLongEnough && standardError > 0;
     return {
+      blocks, isLongEnough,
       difference: Math.sqrt(total(first) / total(second)) - 1,
       probability: tested ? studentProbability(mean / standardError, blocks - 1) : NaN,
     };

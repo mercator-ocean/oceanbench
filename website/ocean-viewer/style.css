@@ -53,7 +53,7 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
   font-size: 0.9rem;
 }
 #controls :is(select, input) { max-width: 12rem; color: var(--ob-heading, var(--bs-body-color)); }
-#controls [name="layer"] { max-width: 14rem; }
+#controls [name="layer"] { max-width: 13rem; text-overflow: ellipsis; }
 #ocean-viewer button { cursor: pointer; }
 #ocean-viewer button[aria-pressed="true"] { border-color: var(--ob-accent); background: var(--ob-accent); color: var(--ob-accent-contrast); }
 #typed-box { position: relative; padding-bottom: 0.45rem; }
@@ -126,10 +126,15 @@ body.quarto-dark .patch i { background: #232a32; }
 #ocean-viewer #readout { min-height: 3rem; padding: 0.5rem 0.7rem; border-radius: var(--ob-radius-sm); background: var(--ob-surface); }
 
 /* Panel */
-#panel { grid-area: panel; min-width: 0; transition: opacity 0.15s; }
-#panel.loading { opacity: 0.55; }
+#panel { grid-area: panel; min-width: 0; }
+#panel > * { min-width: 0; transition: opacity 0.15s; }
+#panel.loading > * { opacity: 0.55; }
 #panel section { position: relative; margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid var(--ob-border); }
 #panel section:empty { display: none; }
+#more { margin-top: 0.9rem; padding-top: 0.8rem; border-top: 1px solid var(--ob-border); }
+#ocean-viewer #more > summary { font-size: 1rem; font-weight: 600; }
+#more > summary span { color: var(--ob-muted); font-size: 0.85rem; font-weight: 400; }
+#more > summary + section { border-top: 0; }
 #panel table { width: 100%; margin: 0.2rem 0; font-variant-numeric: tabular-nums; font-size: 0.85rem; }
 #panel :is(th, td) { padding: 0.22rem 0.5rem 0.22rem 0; border-bottom: 1px solid var(--ob-border); text-align: left; vertical-align: top; }
 #panel th { color: var(--ob-muted); font-weight: 400; }
@@ -188,12 +193,13 @@ body.quarto-dark .patch i { background: #232a32; }
   #ocean-viewer { grid-template-areas: "controls" "map" "panel"; grid-template-columns: minmax(0, 1fr); }
 }
 @media (max-width: 40rem) {
-  /* From top to bottom: view switch, title, map, the other controls, numbers. */
+  /* From top to bottom: view switch, title, map, ranking, the other controls, the other numbers. */
   #ocean-viewer { grid-template: none / minmax(0, 1fr) minmax(0, 1fr); padding: 0.6rem 0.7rem 2rem; }
-  #controls { display: contents; }
-  #controls > .switch, #map-side, #panel { grid-area: auto / 1 / auto / -1; }
-  #controls > :not(.switch), #map-explanation { order: 1; }
-  #panel { order: 2; }
+  #controls, #panel { display: contents; }
+  #controls > .switch, #map-side, #panel > * { grid-area: auto / 1 / auto / -1; }
+  #panel > :is(h2, p, #cell, #ranking), #map-explanation { order: 1; }
+  #controls > :not(.switch) { order: 2; }
+  #panel > :not(h2, p, #cell, #ranking) { order: 3; }
   #ocean-viewer #controls :is(select, .switch, button) { width: 100%; max-width: none; }
   .switch label { flex: 1; }
   .switch span { justify-content: center; width: 100%; padding: 0.2rem 0.4rem; }
