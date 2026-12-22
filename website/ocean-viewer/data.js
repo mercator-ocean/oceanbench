@@ -14,6 +14,7 @@ const MAP_RUNS = { xihe: "180-1", langya: "180-1", hclimrep: "180-1", glo12_pers
 const mapsOf = (dataset) => `${BENCHMARK}viewer-v2/julien-test-viewer-next/${MAP_RUNS[dataset] || "176-1"}/${dataset}/merged/viewer/`;
 
 const LAND = 65535;
+const LARGEST_SPEED = 10;
 const PARQUET_FOOTER_BYTES = 60000;
 const kept = new Map();
 
@@ -78,6 +79,7 @@ export const loadManifest = (dataset) => once(dataset, async () => {
 /** The map files of one model and variable for a start date and lead day. Tiles are loaded when they are drawn. */
 export function openField(dataset, variable, startDate, leadDay) {
   return once(`${dataset}/${variable}/${startDate}/${leadDay}`, async () => {
+    if (Array.isArray(variable)) return speedField(await Promise.all(variable.map((name) => openField(dataset, name, startDate, leadDay))));
     const manifest = await loadManifest(dataset);
     const { scale_factor: scale, add_offset: offset } = manifest.variables[variable];
     const start = manifest.start_dates.indexOf(startDate);
@@ -92,6 +94,24 @@ export function openField(dataset, variable, startDate, leadDay) {
     const { minimum_longitude: west, minimum_latitude: south } = manifest.bounds;
     return { west: west - cellDegrees / 2, south: south - cellDegrees / 2, levels, scale, offset };
   });
+}
+
+/** The speed of a current as a field, from the fields of its two components on one grid. */
+export function speedField([east, north]) {
+  if (!east || !north) return null;
+  const scale = LARGEST_SPEED / (LAND - 1);
+  const levels = east.levels.map((level, index) => ({
+    ...level,
+    tiles: new Map(),
+    read: async (_, row, column) => {
+      const parts = [level, north.levels[index]];
+      const [first, second] = await Promise.all(parts.map((part) => requestTile(part, { row, column, number: row * part.columns + column })));
+      if (!first || !second) return null;
+      return first.map((value, cell) => (value === LAND || second[cell] === LAND ? LAND
+        : Math.min(LAND - 1, Math.round(Math.hypot(value * east.scale + east.offset, second[cell] * north.scale + north.offset) / scale))));
+    },
+  }));
+  return { ...east, levels, scale, offset: 0 };
 }
 
 async function readTile(level, row, column) {
@@ -310,8 +330,21 @@ async function readPart(address, variable, leadDay, layer, columns) {
   return { rows, checksum, ...Object.fromEntries(Object.entries(values).map(inUnits)) };
 }
 
+/** Observed speeds and the errors of the forecast speeds, from the two components at the same observations. */
+export function speedMatchups([east, north]) {
+  if (!east || !north) return null;
+  if (east.rows !== north.rows || ["latitude", "longitude", "time"].some((name) => east[name].some((value, row) => value !== north[name][row]))) {
+    throw new Error("The two components of the current have different observations.");
+  }
+  const observation = east.observation.map((value, row) => Math.hypot(value, north.observation[row]));
+  const errorsOf = (model) => (!east.errors[model] || !north.errors[model] ? undefined : observation.map((observed, row) => (
+    Math.hypot(east.observation[row] + east.errors[model][row], north.observation[row] + north.errors[model][row]) - observed)));
+  return { ...east, observation, errors: Object.fromEntries(Object.keys(east.errors).map((model) => [model, errorsOf(model)])) };
+}
+
 /** Observations of one start date, lead day and layer, with the errors of each model, or null without any. */
 export async function loadMatchups(models, variable, layer, startDate, leadDay) {
+  if (Array.isArray(variable)) return speedMatchups(await Promise.all(variable.map((name) => loadMatchups(models, name, layer, startDate, leadDay))));
   const read = (folder, columns) => {
     const address = `${MATCHUPS_ROOT}${folder}/${startDate}/${variable}.parquet`;
     return once(`${address}/${leadDay}/${layer}`, () => readPart(address, variable, leadDay, layer, columns));

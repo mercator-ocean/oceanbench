@@ -404,6 +404,46 @@ def test_an_observation_without_a_source_is_a_place_of_its_own(run_in_node):
     assert source == "Source not known"
 
 
+def test_the_speed_of_a_current_comes_from_both_components(run_in_node):
+    observed = {"eastward": [0.3, -0.6], "northward": [0.4, 0.8]}
+    errors = {"eastward": [0.3, 0.6], "northward": [0.4, -0.8]}
+    components = [
+        {
+            "rows": 2,
+            "latitude": [1, 2],
+            "longitude": [3, 4],
+            "time": [5, 6],
+            "observation": observed[name],
+            "errors": {"glonet": errors[name], "glo12": None},
+        }
+        for name in ("eastward", "northward")
+    ]
+    speeds = run_in_node("data.js", "api.speedMatchups(given)", components)
+    numpy.testing.assert_allclose(speeds["observation"], [0.5, 1.0])
+    numpy.testing.assert_allclose(speeds["errors"]["glonet"], [0.5, -1.0])
+    assert "glo12" not in speeds["errors"]
+
+    moved = [components[0], {**components[1], "time": [5, 7]}]
+    with pytest.raises(subprocess.CalledProcessError):
+        run_in_node("data.js", "api.speedMatchups(given)", moved)
+
+
+def test_the_speed_map_keeps_the_land_and_the_values_of_each_cell(run_in_node):
+    speeds = run_in_node(
+        "data.js",
+        """await (async () => {
+            const tilesOf = (values) => new Map([[0, Uint16Array.from(values)]]);
+            const fieldOf = (values) => ({ scale: 0.1, offset: -1, levels: [{ columns: 3, tiles: tilesOf(values) }] });
+            const speed = api.speedField(given.map(fieldOf));
+            const steps = await speed.levels[0].read(null, 0, 0);
+            return [...steps].map((step) => (step === 65535 ? null : step * speed.scale + speed.offset));
+        })()""",
+        [[13, 65535, 4], [14, 3, 2]],
+    )
+    assert speeds[1] is None
+    numpy.testing.assert_allclose([speeds[0], speeds[2]], [0.5, 1.0], atol=1e-4)
+
+
 def test_a_title_has_the_depth_and_the_year_of_a_day_in_another_year(run_in_node):
     titles = run_in_node(
         "texts.js",

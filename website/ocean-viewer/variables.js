@@ -16,12 +16,13 @@ const DRIFTER_LAYERS = { "15m": "15m (drifters)" };
 // The layers have the names of the score table. `name` is the name in the data files, `mapName` the one in the map files.
 // Maps exist for `mapLayer` only, `mapDepth` is the depth of the forecast maps.
 // `error`, `bias`, `gap` and `field` are the ends of the colour scales, `gap` serves single errors.
-// `lessMore` says what a lower and a higher value are.
+// `lessMore` says what a lower and a higher value are. A variable with a pair of names is computed from both components.
+// It is not in the score table, so it has no yearly numbers. With `hasOwnZero` each model has its own zero.
 export const VARIABLES = {
   "sea-level": {
     label: "Sea level", unit: "m", digits: 3,
     name: "sea_surface_height_above_geoid", mapName: "sea_surface_height_above_geoid", mapLayer: "surface",
-    layers: { surface: "Surface (satellites)" },
+    layers: { surface: "Surface (satellites)" }, hasOwnZero: true,
     error: 0.15, bias: 0.08, gap: 0.2, field: [-1.5, 1.5], fieldColors: "height", lessMore: ["lower", "higher"],
   },
   temperature: {
@@ -36,6 +37,13 @@ export const VARIABLES = {
     name: "sea_water_salinity", mapName: "sea_water_salinity", mapLayer: "0-5m", mapDepth: "surface",
     layers: FLOAT_LAYERS,
     error: 0.4, bias: 0.2, gap: 0.5, field: [31, 38], fieldColors: "salt", lessMore: ["fresher", "saltier"],
+  },
+  "current-speed": {
+    label: "Current speed", unit: "m/s", digits: 3,
+    name: ["eastward_sea_water_velocity", "northward_sea_water_velocity"],
+    mapName: ["eastward_sea_water_velocity_15m", "northward_sea_water_velocity_15m"], mapLayer: "15m", mapDepth: "15m",
+    layers: DRIFTER_LAYERS,
+    gap: 0.5, field: [0, 1.5], fieldColors: "salt", lessMore: ["slower", "faster"],
   },
   "eastward-current": {
     label: "Eastward current", unit: "m/s", digits: 3,
@@ -56,6 +64,12 @@ export const REFERENCE_MAPS = {
   glo12_analysis: "GLO12 analysis (a model)",
   glorys_twelfth_degree: "GLORYS (reanalysis, a model)",
 };
+
+/** Whether the yearly files have numbers of a variable. */
+export const hasYear = ({ name }) => !Array.isArray(name);
+
+/** The depth layers with observations of a variable, from the catalog. */
+export const layersOf = (catalog, { name }) => catalog.layers[[name].flat()[0]];
 
 /** Well-known places inside the areas. They do not count in the sum of the areas. */
 const PLACES = {
