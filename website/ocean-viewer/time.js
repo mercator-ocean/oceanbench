@@ -7,7 +7,7 @@
 import { linePath, tickDigits, ticks } from "./charts.js";
 import { needsMaps, timeChanges } from "./state.js";
 import { columnSums } from "./statistics.js";
-import { dateText, dayText, numberText, observationsText, onlyOneText, periodText, placeText, yearOf } from "./texts.js";
+import { NO_YEAR_TEXT, dateText, dayText, numberText, observationsText, periodText, placeText, yearOf } from "./texts.js";
 
 const PLAY_MILLISECONDS = 900;
 const CLOSE_MILLISECONDS = 300;
@@ -90,7 +90,7 @@ export function createTime({ bar, panel }, starts, onChoose) {
     const errors = series.map(({ name, mark, label, errors: ofWeeks }) => [mark, label, isExact ? exact.errors[name] : ofWeeks[week]]);
     const when = capital(periodText({ catalog: shown.catalog, period: isPeriod ? [first, last] : [week, week] }));
     const texts = isPeriod ? [] : errors.filter(([, , error]) => Number.isFinite(error)).map(([mark, label, error]) => `<span><i class="mark ${mark}"></i>${label} ${numberText(error, shown.variable)}</span>`);
-    hint.innerHTML = [`<b>${when}</b>`, ...texts, isExact && !isPeriod ? observationsText(exact.count) : "", shown.hasPeriods ? "" : onlyOneText(shown)].join(" ");
+    hint.innerHTML = [`<b>${when}</b>`, ...texts, isExact && !isPeriod ? observationsText(exact.count) : "", shown.hasPeriods ? "" : NO_YEAR_TEXT].join(" ");
   };
   const draw = () => {
     if (!shown) return;
@@ -224,8 +224,8 @@ export function createTime({ bar, panel }, starts, onChoose) {
       draw();
     },
     /**
-     * The errors of the weeks, `[{ name, mark, label, errors }]`. A drawn area has none, but `ofChosen`,
-     * `{ count, errors: { name: error } }`, holds those of the chosen week inside its shape.
+     * The errors of the weeks, `[{ name, mark, label, errors }]`. The speed of a current has none, but
+     * `ofChosen`, `{ count, errors: { name: error } }`, holds those of the chosen week.
      */
     showErrors: (next, ofChosen = null) => { [series, exact] = [next, ofChosen]; draw(); },
   };

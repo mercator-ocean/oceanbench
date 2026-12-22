@@ -97,12 +97,12 @@ export function validState(wanted, catalog) {
   };
 }
 
-/** Whether a longer period has numbers. The speed of a current and a drawn area have them for one forecast only. */
-export const hasPeriods = ({ variable, area }, catalog) => hasYear(VARIABLES[variable]) && !areaOf(area, catalog).outlines;
+/** Whether a longer period has numbers. The speed of a current has them for one forecast only. */
+export const hasPeriods = ({ variable }) => hasYear(VARIABLES[variable]);
 
 /** The first and the last start date of the numbers, as places in the list of start dates. */
 export function periodOf(state, catalog) {
-  const [first, last] = hasPeriods(state, catalog) ? [state.from, state.to] : [state.start, state.start];
+  const [first, last] = hasPeriods(state) ? [state.from, state.to] : [state.start, state.start];
   return [first, last].map((date) => catalog.start_dates.indexOf(date));
 }
 

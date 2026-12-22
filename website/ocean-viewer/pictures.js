@@ -271,9 +271,7 @@ async function mapsView(context) {
 
 /** The view of the state. The errors of one forecast are at the observations, those of a period in cells. */
 export function viewOf(context) {
-  const { state: { view, from, to }, variable, catalog: { start_dates: starts } } = context;
-  // The squares have every period, also when the numbers of a drawn area have only one forecast.
-  const ofSquares = { ...context, period: [from, to].map((date) => starts.indexOf(date)) };
-  if (view === "closer") return closerView(ofSquares);
-  return view === "errors" && from !== to && hasYear(variable) ? cellErrorsView(ofSquares) : mapsView(context);
+  const { state: { view, from, to }, variable } = context;
+  if (view === "closer") return closerView(context);
+  return view === "errors" && from !== to && hasYear(variable) ? cellErrorsView(context) : mapsView(context);
 }

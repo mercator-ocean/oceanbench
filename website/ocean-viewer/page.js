@@ -5,7 +5,7 @@
 // Connects the controls, the address, the map, the time and the numbers.
 // Every choice goes through `change`. The page keeps what it shows until all files of the choice are there, then it changes at once.
 
-import { loadCatalog, loadMatchups, loadSums } from "./data.js";
+import { loadAreaSums, loadCatalog, loadMatchups } from "./data.js";
 import { download, drawerOf, rankingPart } from "./drawer.js";
 import { createMap } from "./maps.js";
 import { fieldEnds, viewOf } from "./pictures.js";
@@ -65,7 +65,7 @@ const modelsAt = (lead) => catalog.models.filter(({ last_lead_day: last = 10 }) 
 
 const contextOf = (ofState) => ({
   state: ofState, catalog, period: periodOf(ofState, catalog), variable: VARIABLES[ofState.variable], label: labelOf, theme: theme(),
-  area: areaOf(ofState.area, catalog), seen, models: modelsAt(Number(ofState.lead)), methods, degreesPerPixel: map.degreesPerPixel, hasPeriods: hasPeriods(ofState, catalog),
+  area: areaOf(ofState.area, catalog), seen, models: modelsAt(Number(ofState.lead)), methods, degreesPerPixel: map.degreesPerPixel, hasPeriods: hasPeriods(ofState),
 });
 
 // One line over the map: what happens, or what went wrong with a way to try again.
@@ -219,7 +219,7 @@ async function loadAhead(isWanted) {
   }
 }
 
-// The numbers that the sums of cells do not have, from the observations of one week: those of a drawn area and of the speed of a current.
+// The speed of a current has no sums. Its numbers come from the observations of one week.
 async function exactErrors({ hasPeriods: isSummed, period: [first], state: { layer, lead }, variable, area, models }) {
   if (isSummed) return null;
   const matchups = await loadMatchups(models, variable.name, layer, catalog.start_dates[first], lead);
@@ -227,11 +227,11 @@ async function exactErrors({ hasPeriods: isSummed, period: [first], state: { lay
 }
 
 async function numbersOf(context) {
-  const { state: { a, b, view, layer, lead }, variable, models, area } = context;
+  const { state: { a, b, view, lead }, models, area } = context;
   const names = [a, b].filter((name) => models.includes(name));
   const isRanked = view === "closer";
   const summed = isRanked ? models : names;
-  const sums = names.length && context.hasPeriods ? await loadSums(variable.name, layer, Number(lead), { squared: summed }) : null;
+  const sums = names.length && context.hasPeriods ? await loadAreaSums(context, Number(lead), summed) : null;
   const exact = await exactErrors(context);
   const errors = sums ? weekErrors(sums, names, catalog.start_dates.length, area.cells) : names.map(() => []);
   const scores = areaScores(context, names, sums, exact);

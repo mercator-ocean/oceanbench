@@ -5,6 +5,8 @@
 // Errors, their 95 % ranges and the test behind the "closer to observations" map.
 // The errors of neighbouring weeks look alike, so the ranges compare blocks of 4 start dates.
 
+import { cellBox } from "./variables.js";
+
 const STARTS_PER_BLOCK = 4;
 const MINIMUM_BLOCKS = 6;
 /** The weeks with observations that the test needs. */
@@ -36,6 +38,29 @@ export function errorsInside({ longitude, latitude, errors }, isWanted) {
     known.forEach(([, values], model) => { squared[model] += values[index] ** 2; });
   }
   return { count, errors: Object.fromEntries(known.map(([name], model) => [name, Math.sqrt(squared[model] / count)])) };
+}
+
+/**
+ * The sums of cells as from `loadSums`, but in the cells of `cutCells` only from the positions that `isWanted`. Each block has the
+ * positions of one cell, from its south-west corner, and the typical errors there, in `steps`.
+ */
+export function sumsInside({ count, squared }, columnCount, cutCells, blocks, steps, isWanted) {
+  const withoutCut = (table) => {
+    const copy = Float64Array.from(table);
+    cutCells.forEach((cell) => copy.fill(0, cell * columnCount, (cell + 1) * columnCount));
+    return copy;
+  };
+  const inside = { count: withoutCut(count), squared: Object.fromEntries(Object.entries(squared).map(([name, table]) => [name, withoutCut(table)])) };
+  for (const { cell, latitude, longitude, count: counts, errors, columnOf } of blocks) {
+    const [west, south] = cellBox(cell);
+    for (let index = 0; index < counts.length; index += 1) {
+      if (!isWanted(west + longitude[index] * steps.position, south + latitude[index] * steps.position)) continue;
+      const place = cell * columnCount + columnOf(index);
+      inside.count[place] += counts[index];
+      for (const name of Object.keys(errors)) inside.squared[name][place] += counts[index] * (errors[name][index] * steps.error) ** 2;
+    }
+  }
+  return inside;
 }
 
 export const total = (values) => values.reduce((sum, value) => sum + value, 0);
@@ -105,8 +130,8 @@ export function scoresOf(squaredErrors, counts, [first, last] = [0, counts.lengt
 }
 
 /**
- * The scores of some models in an area over a period, null without numbers. `exact` has the errors at the observations inside a
- * drawn area or of one week, `sums` the squared errors of the cells.
+ * The scores of some models in an area over a period, null without numbers. `sums` has the squared errors of the cells, and `exact`
+ * the errors over the observations of one week when there are no sums.
  */
 export function areaScores({ area, catalog, period }, names, sums, exact) {
   if (exact) {
@@ -114,7 +139,7 @@ export function areaScores({ area, catalog, period }, names, sums, exact) {
     const reason = exact.count < MINIMUM_OBSERVATIONS ? "observations" : "weeks";
     return { observations: exact.count, weeks: 1, reason, winner: null, models: models.sort((first, second) => first.error - second.error) };
   }
-  if (!sums || area.outlines) return null;
+  if (!sums) return null;
   const sumsOf = (table) => columnSums(table, catalog.start_dates.length, area.cells);
   return scoresOf(Object.fromEntries(names.map((name) => [name, sumsOf(sums.squared[name])])), sumsOf(sums.count), period);
 }

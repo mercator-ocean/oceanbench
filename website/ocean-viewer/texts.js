@@ -141,10 +141,8 @@ export function exactText(name, context, scores, sources = "") {
 /** What "certain" means everywhere on the page. */
 export const CERTAIN_TEXT = `Certain means that at most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance, tested on blocks of 4 weeks.`;
 
-const NO_YEAR_TEXT = "Current speed is not in the published scores. It has numbers for one forecast only.";
-
 /** Why there are no numbers over a longer period. */
-export const onlyOneText = ({ area }) => (area.outlines ? "A drawn area has numbers for one forecast only." : NO_YEAR_TEXT);
+export const NO_YEAR_TEXT = "Current speed is not in the published scores. It has numbers for one forecast only.";
 
 /** Why a view cannot show the choice, empty when it can. */
 export function missingText({ view, variable, layer, a, b }) {
@@ -161,7 +159,7 @@ export const measuredText = ({ measuredBy: [[mark]] }) => (mark === "track" ? "b
 export function noteOf(context) {
   const { state: { view, from, to, start }, catalog } = context;
   const { start_dates: starts } = catalog;
-  if (!context.hasPeriods) return from !== to || view === "closer" ? { text: onlyOneText(context) } : null;
+  if (!context.hasPeriods) return from !== to || view === "closer" ? { text: NO_YEAR_TEXT } : null;
   if (needsMaps(view)) return from === to ? null : { text: `The maps show the forecast from ${dateText(start, 0, SHORT)}.` };
   if (view !== "closer" || from !== to) return null;
   return { text: fewText({ reason: "weeks", weeks: 1 }), choice: `All ${yearOf(catalog)}`, changes: { from: starts[0], to: starts.at(-1) } };

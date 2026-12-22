@@ -17,12 +17,11 @@ import numpy
 import pyarrow.parquet
 
 from helpers.challenger_metadata import challenger_label
+from helpers.matchup_files import Part, open_matchups, read_errors, read_indexes
 from helpers.ocean_areas import AREAS, CELL_COUNT, CELL_DEGREES, cell_numbers
 
 KEPT_MANTISSA_BITS = 7
 FLOAT32_MANTISSA_BITS = 23
-
-Part = tuple[int, str]
 
 
 def rounded(values: numpy.ndarray) -> numpy.ndarray:
@@ -40,12 +39,16 @@ def packed(values: numpy.ndarray) -> bytes:
 
 def sums_of_start(matchups: str, models: list[str], start: str, variable: str) -> dict[Part, dict]:
     """Sums per cell of one start date and variable, for each lead day and layer."""
-    observations_file, observation_parts, steps = _open(Path(matchups) / "observations" / start / f"{variable}.parquet")
-    error_files = {model: _open(Path(matchups) / "errors" / model / start / f"{variable}.parquet") for model in models}
+    observations_file, observation_parts, steps = open_matchups(
+        Path(matchups) / "observations" / start / f"{variable}.parquet"
+    )
+    error_files = {
+        model: open_matchups(Path(matchups) / "errors" / model / start / f"{variable}.parquet") for model in models
+    }
     sums = {}
     for part, (row_group, checksum) in observation_parts.items():
         errors = {
-            model: _errors(file, parts[part], checksum, error_steps["error"])
+            model: read_errors(file, parts[part], checksum, error_steps["error"])
             for model, (file, parts, error_steps) in error_files.items()
             if part in parts
         }
@@ -57,10 +60,7 @@ def sums_of_start(matchups: str, models: list[str], start: str, variable: str) -
 
 def build_yearly_errors(matchups: str, output: Path, executor: Executor) -> None:
     """Write the catalog and the sums of all models found in a match-ups folder."""
-    index = json.loads((Path(matchups) / "observations" / "index.json").read_text())
-    models = {
-        path.parent.name: json.loads(path.read_text()) for path in sorted(Path(matchups).glob("errors/*/index.json"))
-    }
+    index, models = read_indexes(matchups)
     starts = index["start_dates"]
     layers = {}
     for variable in index["variables"]:
@@ -91,28 +91,9 @@ def build_yearly_errors(matchups: str, output: Path, executor: Executor) -> None
     (output / "catalog.json").write_text(json.dumps(catalog, separators=(",", ":")) + "\n")
 
 
-def _open(path: Path) -> tuple[pyarrow.parquet.ParquetFile, dict[Part, tuple[int, str]], dict[str, float]]:
-    file = pyarrow.parquet.ParquetFile(path)
-    description = json.loads(file.schema_arrow.metadata[b"oceanbench"])
-    parts = {
-        (part["lead_day"], part["layer"]): (row_group, part["checksum"])
-        for row_group, part in enumerate(description["parts"])
-    }
-    return file, parts, description["steps"]
-
-
 def _observed_cells(file: pyarrow.parquet.ParquetFile, row_group: int, steps: dict[str, float]) -> numpy.ndarray:
     positions = file.read_row_group(row_group, columns=["latitude", "longitude"])
     return cell_numbers(*(positions[name].to_numpy() * steps[name] for name in ("latitude", "longitude")))
-
-
-def _errors(
-    file: pyarrow.parquet.ParquetFile, part: tuple[int, str], observations_checksum: str, step: float
-) -> numpy.ndarray:
-    row_group, checksum = part
-    if checksum != observations_checksum:
-        raise ValueError("The errors were not computed with these observations.")
-    return file.read_row_group(row_group)["error"].to_numpy().astype(float) * step
 
 
 def _part_sums(cells: numpy.ndarray, errors: dict[str, numpy.ndarray], in_all_models: numpy.ndarray) -> dict:

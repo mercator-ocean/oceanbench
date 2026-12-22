@@ -175,6 +175,16 @@ export function areaAt(areas, [longitude, latitude], reach) {
   return small.map(({ area }) => area).find(isExact) || near || areas.find(isExact) || null;
 }
 
+// Whether the line between two positions goes through the inside of a box.
+function goesThrough([x, y], [nextX, nextY], [west, south, east, north]) {
+  const [across, along] = [nextX - x, nextY - y];
+  const sides = [[-across, x - west], [across, east - x], [-along, y - south], [along, north - y]];
+  if (sides.some(([step, room]) => step === 0 && room <= 0)) return false;
+  const enter = Math.max(0, ...sides.filter(([step]) => step < 0).map(([step, room]) => room / step));
+  const leave = Math.min(1, ...sides.filter(([step]) => step > 0).map(([step, room]) => room / step));
+  return enter < leave;
+}
+
 function drawnArea(numbers) {
   const label = "Drawn area";
   if (numbers.length === 4) {
@@ -189,16 +199,20 @@ function drawnArea(numbers) {
 
 /**
  * Boxes, cells and label of the area of an address: a name, the corners of a drawn area as
- * "longitude,latitude,longitude,...", which are its `ring`, or a box as "west,south,east,north". An area whose edges cross
- * cells has no `cells` but the `outlines` of its shape: its numbers come from the observations inside, not from sums of cells.
+ * "longitude,latitude,longitude,...", which are its `ring`, or a box as "west,south,east,north". An area whose edges do not
+ * follow the cells has the `outlines` of its shape, and `cutCells`, the ones of its `cells` that are only partly inside.
  */
 export function areaOf(text, catalog) {
   const named = areasOf(catalog);
   const isDrawn = !Object.hasOwn(named, text);
   const area = isDrawn ? drawnArea(text.split(",").map(Number)) : named[text];
-  const cells = area.outlines ? [] : Array.from({ length: CELL_ROWS * CELL_COLUMNS }, (_, cell) => cell).filter((cell) => {
+  const isNear = ([west, south, east, north]) => area.boxes.some((box) => west < box[2] && east > box[0] && south < box[3] && north > box[1]);
+  const near = Array.from({ length: CELL_ROWS * CELL_COLUMNS }, (_, cell) => cell).filter((cell) => isNear(cellBox(cell)));
+  const cutCells = near.filter((cell) => area.outlines?.some((ring) => (
+    ring.some((corner, index) => goesThrough(corner, ring[(index + 1) % ring.length], cellBox(cell))))));
+  const cells = near.filter((cell) => {
     const [west, south] = cellBox(cell);
-    return isInArea(area, west + CELL_DEGREES / 2, south + CELL_DEGREES / 2);
+    return cutCells.includes(cell) || isInArea(area, west + CELL_DEGREES / 2, south + CELL_DEGREES / 2);
   });
-  return { ...area, isDrawn, cells };
+  return { ...area, isDrawn, cells, cutCells };
 }

@@ -5,9 +5,16 @@
 // Reads the public files: yearly sums (build_viewer_data.py), match-ups and maps.
 
 import { imageOf } from "./scales.js";
+import { sumsInside } from "./statistics.js";
+import { isInArea, layersOf } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/yearly/`;
+const POSITIONS_ROOT = `${BENCHMARK}viewer-v2/site-positions-2024-v2.1.0/`;
+// As in position_errors.py.
+const [POSITION_STEP, ERROR_STEP, POSITION_COLUMNS] = [0.0001, 0.001, 4];
+// The bytes of cells that are this close in a file are read together.
+const SMALL_GAP_BYTES = 30000;
 // The values of a box come from at least this many cells across, and from no more than this many positions.
 const [FEWEST_CELLS, MOST_SAMPLES] = [20, 120];
 const MATCHUPS_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/matchups/global/`;
@@ -30,8 +37,8 @@ function once(key, read) {
   return kept.get(key);
 }
 
-async function fetchFile(address) {
-  const response = await fetch(address);
+async function fetchFile(address, options) {
+  const response = await fetch(address, options);
   if (!response.ok) throw new Error(`${address} answered ${response.status}.`);
   return response;
 }
@@ -44,30 +51,83 @@ async function decompressed(response, format) {
 
 export const loadCatalog = () => fetchJson(`${YEARLY_ROOT}catalog.json`);
 
-/**
- * One table of the yearly files, for example `squared.glonet`, as [cell][start date], or as [cell][lead day]
- * when `part` is "year".
- */
-function loadTable(variable, layer, part, table) {
-  const address = `${YEARLY_ROOT}${variable}/${layer}/${part}/${table}.bin`;
-  return once(address, async () => {
-    const bytes = new Uint8Array(await decompressed(await fetchFile(address), "gzip"));
-    // The file holds the first byte of every number, then the second byte of every number, and so on.
-    const values = new Float32Array(bytes.length / 4);
-    const target = new Uint8Array(values.buffer);
-    for (let index = 0; index < bytes.length; index += 1) {
-      target[(index % values.length) * 4 + Math.floor(index / values.length)] = bytes[index];
-    }
-    return values;
-  });
-}
+const loadFloats = (address) => once(address, async () => {
+  const bytes = new Uint8Array(await decompressed(await fetchFile(address), "gzip"));
+  // The file holds the first byte of every number, then the second byte of every number, and so on.
+  const values = new Float32Array(bytes.length / 4);
+  const target = new Uint8Array(values.buffer);
+  for (let index = 0; index < bytes.length; index += 1) {
+    target[(index % values.length) * 4 + Math.floor(index / values.length)] = bytes[index];
+  }
+  return values;
+});
 
-/** Tables of some models: `{ count, squared: { model: table }, error: { model: table } }`. */
+/**
+ * Tables of some models: `{ count, squared: { model: table }, error: { model: table } }`, as [cell][start date], or as
+ * [cell][lead day] when `part` is "year".
+ */
 export async function loadSums(variable, layer, part, { squared = [], error = [] }) {
-  const read = (table) => loadTable(variable, layer, part, table);
+  const read = (table) => loadFloats(`${YEARLY_ROOT}${variable}/${layer}/${part}/${table}.bin`);
   const readAll = async (kind, models) => Object.fromEntries(await Promise.all(models.map(async (name) => [name, await read(`${kind}.${name}`)])));
   const [count, squaredTables, errorTables] = await Promise.all([read("count"), readAll("squared", squared), readAll("error", error)]);
   return { count, squared: squaredTables, error: errorTables };
+}
+
+async function columnsOf(block, count) {
+  const bytes = new Uint8Array(await decompressed(new Response(block), "gzip"));
+  const rows = bytes.length / count / 2;
+  // Each column has the low bytes of its numbers, then their high bytes.
+  return Array.from({ length: count }, (_, column) => Uint16Array.from({ length: rows }, (__, row) => bytes[2 * column * rows + row] + 256 * bytes[(2 * column + 1) * rows + row]));
+}
+
+// The columns of some cells in a file with one compressed block for each cell. `lengthOf` gives the bytes of a block.
+async function loadBlocks(address, lengthOf, cells, columnCount) {
+  const starts = [0];
+  for (let cell = 0; cell < cells.at(-1); cell += 1) starts.push(starts[cell] + lengthOf(cell));
+  const endOf = (cell) => starts[cell] + lengthOf(cell);
+  const isFirst = cells.map((cell, index) => index === 0 || starts[cell] - endOf(cells[index - 1]) > SMALL_GAP_BYTES);
+  const firsts = cells.filter((_, index) => isFirst[index]);
+  const groups = firsts.map((first, group) => cells.filter((cell) => cell >= first && !(cell >= firsts[group + 1])));
+  const blocks = await Promise.all(groups.map((group) => once(`${address}/${group}`, async () => {
+    const start = starts[group[0]];
+    const response = await fetchFile(address, { headers: { Range: `bytes=${start}-${endOf(group.at(-1)) - 1}` }, cache: "no-store" });
+    const bytes = await response.arrayBuffer();
+    return Promise.all(group.map((cell) => columnsOf(bytes.slice(starts[cell] - start, endOf(cell) - start), columnCount)));
+  })));
+  return blocks.flat();
+}
+
+// The errors at each position of a year in some cells, for one lead day. `allModels` are those with this lead day, in the order of the catalog.
+async function loadPositions(folder, models, allModels, cells) {
+  const lengths = await loadFloats(`${folder}lengths.bin`);
+  const width = allModels.length + 1;
+  const measured = cells.filter((cell) => lengths[cell * width] > 0);
+  if (!measured.length) return [];
+  const read = (table, place, columnCount) => loadBlocks(`${folder}${table}.bin`, (cell) => lengths[cell * width + place], measured, columnCount);
+  const [positions, ...errors] = await Promise.all([
+    read("positions", 0, POSITION_COLUMNS), ...models.map((model) => read(`error.${model}`, allModels.indexOf(model) + 1, 1)),
+  ]);
+  return measured.map((cell, index) => ({
+    cell, columns: positions[index], errors: Object.fromEntries(models.map((model, number) => [model, errors[number][index][0]])),
+  }));
+}
+
+/**
+ * The counts and squared errors of some models as from `loadSums`, for an area of any shape: a cell that its edge cuts has only
+ * the observations inside.
+ */
+export async function loadAreaSums({ catalog, variable, area, state: { layer } }, part, models) {
+  const sums = await loadSums(variable.name, layer, part, { squared: models });
+  if (!area.cutCells.length) return sums;
+  const leadDays = part === "year" ? layersOf(catalog, variable)[layer].lead_days : [part];
+  const blocks = await Promise.all(leadDays.map((lead) => {
+    const modelsOf = (names) => names.filter((name) => catalog.models.find((model) => model.name === name).last_lead_day >= lead);
+    return loadPositions(`${POSITIONS_ROOT}${variable.name}/${layer}/${lead}/`, modelsOf(models), modelsOf(catalog.models.map(({ name }) => name)), area.cutCells);
+  }));
+  const columnCount = part === "year" ? leadDays.length : catalog.start_dates.length;
+  return sumsInside(sums, columnCount, area.cutCells, blocks.flatMap((ofLead, number) => ofLead.map(({ cell, columns: [start, latitude, longitude, count], errors }) => ({
+    cell, latitude, longitude, count, errors, columnOf: (index) => (part === "year" ? number : start[index]),
+  }))), { position: POSITION_STEP, error: ERROR_STEP }, (longitude, latitude) => isInArea(area, longitude, latitude));
 }
 
 /** The description of the maps of one model, with the size of the tiles of each level, which is the same for all variables. */

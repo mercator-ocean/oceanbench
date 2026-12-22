@@ -6,10 +6,10 @@
 // the download. `context` is the one of pictures.js. A button with the name of a model chooses it as model B.
 
 import { chartTable, lineChart } from "./charts.js";
-import { loadSums } from "./data.js";
+import { loadAreaSums, loadSums } from "./data.js";
 import { addressOf } from "./state.js";
 import { areaScores, columnSums } from "./statistics.js";
-import { CERTAIN_TEXT, fewText, measuredText, observationsText, onlyOneText, periodText, shortLabel, variableText, yearOf } from "./texts.js";
+import { CERTAIN_TEXT, NO_YEAR_TEXT, fewText, measuredText, observationsText, periodText, shortLabel, variableText, yearOf } from "./texts.js";
 import { areaOf, hasYear, layersOf } from "./variables.js";
 
 const DOWNLOAD_COLUMNS = ["section", "area", "variable", "layer", "lead_day", "start_date", "model", "quantity", "value", "low", "high", "observations", "unit"];
@@ -112,22 +112,24 @@ function leadDaysChart(context, { count, squared }) {
 
 /**
  * Reads the files of the drawer and returns the function that shows its numbers in `element`. `exact` holds the errors of all
- * models at the observations inside a drawn area.
+ * models over one week when there are no sums.
  */
 export async function drawerOf(context, exact) {
   const { state, variable, catalog, models, area } = context;
-  const load = (part, names) => (hasYear(variable) ? loadSums(variable.name, state.layer, part, { squared: names }) : null);
-  const [ofDay, ofYear] = await Promise.all([load(Number(state.lead), models), area.outlines ? null : load("year", catalog.models.map(({ name }) => name))]);
+  const [ofDay, inArea, ofYear] = hasYear(variable) ? await Promise.all([
+    loadSums(variable.name, state.layer, Number(state.lead), { squared: models }), loadAreaSums(context, Number(state.lead), models),
+    loadAreaSums(context, "year", catalog.models.map(({ name }) => name)),
+  ]) : [];
   return (element) => {
     downloadRows.clear();
     const chart = ofYear && leadDaysChart(context, ofYear);
     element.innerHTML = `<h3>Average error, in ${variable.unit}</h3>
       <p class="note">Against measurements ${measuredText(variable)} (RMSE). Smaller is better.</p>
       <p>${variableText(context)}, day ${state.lead}, ${periodText(context)}</p>
-      <section id="ranking"><h4>${shortLabel(area)}</h4>${rankingPart(context, ofDay, exact)}</section>
-      <section id="where"><h4>By area</h4>${ofDay ? areasTable(context, ofDay) : `<p>${onlyOneText(context)}</p>`}</section>
+      <section id="ranking"><h4>${shortLabel(area)}</h4>${rankingPart(context, inArea, exact)}</section>
+      <section id="where"><h4>By area</h4>${ofDay ? areasTable(context, ofDay) : `<p>${NO_YEAR_TEXT}</p>`}</section>
       <section id="lead-days"><h4>By forecast day, all ${yearOf(catalog)}</h4>
-        ${chart ? `<details><summary>As a table</summary><div>${chartTable(chart)}</div></details>` : `<p>${onlyOneText(context)}</p>`}</section>
+        ${chart ? `<details><summary>As a table</summary><div>${chartTable(chart)}</div></details>` : `<p>${NO_YEAR_TEXT}</p>`}</section>
       <button type="button" value="download">Download these numbers</button>`;
     if (chart) element.querySelector("details").before(lineChart(chart));
   };

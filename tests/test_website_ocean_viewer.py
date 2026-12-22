@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.parse import parse_qsl
 
@@ -17,6 +18,9 @@ from scipy import stats
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "website"))
 
 from helpers.ocean_areas import AREAS  # noqa: E402
+from helpers.position_errors import build_position_errors  # noqa: E402
+from helpers.yearly_errors import build_yearly_errors  # noqa: E402
+from test_website_yearly_errors import VARIABLE, _matchups  # noqa: E402
 
 VIEWER_DIRECTORY = Path(__file__).resolve().parents[1] / "website" / "ocean-viewer"
 START_COUNT = 52
@@ -509,7 +513,7 @@ def test_an_address_always_has_a_period_in_its_order_with_the_forecast_inside(ru
         ["2024-01-03", "2024-01-17", 0, 2],
         ["2024-01-03", "2024-01-10", 0, 1],
         ["2024-01-10", "2024-01-10", 1, 1],
-        ["2024-01-03", "2024-01-17", 2, 2],
+        ["2024-01-03", "2024-01-17", 0, 2],
     ]
 
 
@@ -717,14 +721,17 @@ def test_cells_of_a_box_hold_the_positions_inside_it(run_in_node):
 
 
 def test_a_drawn_area_holds_what_is_inside_its_corners(run_in_node):
-    cells, outlines, inside = run_in_node(
+    cells, cut_cells, outlines, inside = run_in_node(
         "variables.js",
-        "((area) => [area.cells, area.outlines, given.positions.map(([x, y]) => api.isInArea(area, x, y))])"
+        "((area) => [area.cells.map(api.cellBox), area.cutCells.map(api.cellBox), area.outlines,"
+        " given.positions.map(([x, y]) => api.isInArea(area, x, y))])"
         "(api.areaOf(given.area, given.catalog))",
         {"area": "-60,30,-50,30,-60,40", "positions": [[-59, 31], [-51, 39], [-61, 31]], "catalog": CATALOG},
     )
 
-    assert (cells, outlines) == ([], [[[-60, 30], [-50, 30], [-60, 40]]])
+    assert cells == [[-60, 30, -55, 35], *cut_cells]
+    assert cut_cells == [[-55, 30, -50, 35], [-60, 35, -55, 40]]
+    assert outlines == [[[-60, 30], [-50, 30], [-60, 40]]]
     assert inside == [True, False, False]
 
 
@@ -736,7 +743,7 @@ def test_a_box_between_the_cell_edges_keeps_its_shape(run_in_node):
         {"area": "171,1,-172,4", "positions": [[172, 2], [-173, 2], [170.5, 2], [172, 4.5]], "catalog": CATALOG},
     )
 
-    assert cells == []
+    assert len(cells) == 4
     assert outlines == [
         [[171, 1], [180, 1], [180, 4], [171, 4]],
         [[-180, 1], [-172, 1], [-172, 4], [-180, 4]],
@@ -744,14 +751,56 @@ def test_a_box_between_the_cell_edges_keeps_its_shape(run_in_node):
     assert inside == [True, True, False, False]
 
 
-def test_only_a_shape_between_the_cells_lacks_the_numbers_of_the_year(run_in_node):
-    answers = run_in_node(
-        "state.js",
-        "given.areas.map((area) => api.hasPeriods({ variable: 'temperature', area }, given.catalog))",
-        {"areas": ["-12,31,3,44", "-10,30,5,45", "baltic"], "catalog": CATALOG},
+def test_only_the_cells_under_the_edge_of_a_shape_are_cut(run_in_node):
+    cells, cut_cells = run_in_node(
+        "variables.js",
+        "((area) => [area.cells, area.cutCells])(api.areaOf(given.area, given.catalog))",
+        {"area": "-9,1,-1,1,-1,15,-9,15", "catalog": CATALOG},
     )
 
-    assert answers == [False, True, True]
+    assert len(cells) == 6
+    assert cut_cells == cells
+    assert run_in_node("variables.js", "api.areaOf('0,0,20,0,20,20,0,20', given).cutCells", CATALOG) == []
+
+
+@pytest.mark.parametrize(
+    ("shape", "expected"),
+    [
+        ("11,51,14,51,14,54", [1, 1]),
+        ("11,51,14,51,11,53.5", [0, 0]),
+        ("11,53,14,54", [0, 0]),
+        ("10,50,15,55", [1, 1]),
+    ],
+)
+def test_a_drawn_area_has_the_errors_of_the_observations_inside(tmp_path, run_in_node, shape, expected):
+    matchups = _matchups(tmp_path / "matchups")
+    with ThreadPoolExecutor(1) as executor:
+        build_yearly_errors(matchups, tmp_path / "yearly", executor)
+        build_position_errors(matchups, tmp_path / "positions", executor)
+    catalog = json.loads((tmp_path / "yearly" / "catalog.json").read_text())
+    sums = run_in_node(
+        "data.js",
+        """await (async () => {
+          globalThis.fetch = async (address, { headers } = {}) => {
+            const [folder, ...file] = address.split("/viewer-v2/")[1].split("/");
+            const place = [...(folder.startsWith("site-positions") ? ["positions"] : []), ...file].join("/");
+            const [start, end] = headers?.Range.match(/[0-9]+/g).map(Number) || [0, Infinity];
+            return new Response(readFileSync(`${given.folder}/${place}`).subarray(start, end + 1));
+          };
+          const { areaOf } = await import("./variables.js");
+          const { columnSums } = await import("./statistics.js");
+          const area = areaOf(given.shape, given.catalog);
+          const variable = { name: given.variable };
+          const context = { catalog: given.catalog, variable, area, state: { layer: "0-5m" } };
+          const { count, squared } = await api.loadAreaSums(context, 1, ["glonet", "langya"]);
+          return [count, squared.glonet, squared.langya].map((table) => [...columnSums(table, 2, area.cells)]);
+        })()""",
+        {"folder": str(tmp_path), "shape": shape, "catalog": catalog, "variable": VARIABLE},
+    )
+
+    assert sums[0] == expected
+    assert sums[1] == pytest.approx([0.2**2 * count for count in expected], rel=0.01)
+    assert sums[2] == pytest.approx([0.4**2 * count for count in expected], rel=0.01)
 
 
 def test_a_box_can_cross_the_date_line(run_in_node):

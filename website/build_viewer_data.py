@@ -8,6 +8,7 @@ import argparse
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
+from helpers.position_errors import build_position_errors
 from helpers.yearly_errors import build_yearly_errors
 
 if __name__ == "__main__":
@@ -18,3 +19,4 @@ if __name__ == "__main__":
     arguments = parser.parse_args()
     with ProcessPoolExecutor(arguments.processes) as executor:
         build_yearly_errors(arguments.matchups, arguments.output, executor)
+        build_position_errors(arguments.matchups, arguments.output / "positions", executor)
