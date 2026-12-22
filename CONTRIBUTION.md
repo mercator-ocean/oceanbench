@@ -98,6 +98,24 @@ The `main` branch is automatically deployed to the OceanBench website.
 To deploy or update a branch on EDITO, run the "Update website" GitHub workflow on it, or `make deploy-website-on-edito` (creating a service needs `EDITO_ACCESS_TOKEN` or `EDITO_OFFLINE_TOKEN`).
 The website displays the scores files of each version stored on [EDITO](https://datalab.dive.edito.eu/my-files/oceanbench-bucket/public/evaluation-reports/), Versions 0.1.0 to 0.6.0 were published as report notebooks and were converted to scores files with `make convert-report-notebooks OUTPUT_DIRECTORY=<directory> CONVERT_ARGUMENTS=--upload`, which needs the S3 variables of the bucket.
 
+### Ocean viewer
+
+The page is in `website/ocean-viewer`. It is plain JavaScript without a build step, and `website/ocean-viewer/vendor` holds fixed copies of the libraries.
+It reads three kinds of files: the match-ups (observations and forecast errors, for one date), the forecast maps (for one date), and the yearly files.
+The yearly files are built from the match-ups, from the `website` directory:
+
+```sh
+python build_viewer_data.py <match-ups directory> <output directory> --processes 4
+```
+
+For each variable, depth layer, forecast day, 5 degree cell and start date, they hold the number of observations, the sum of the errors and the sum of the squared errors.
+Only the observations where every model has a value are kept, so models are always compared on the same observations.
+For each variable, depth layer and forecast day they also hold the largest errors of each model, one for each platform and start date.
+`catalog.json` holds the areas of the page and the version of the observations, copied from the match-ups. The page shows this version.
+The areas are in `website/helpers/ocean_areas.py`. Every ocean cell belongs to exactly one of them, so the shares of the areas add up to 100 %.
+`website/ocean-viewer/statistics.js` computes from these sums everything the page shows over one year.
+`website/ocean-viewer/score-links.js` gives the score table its links to the viewer. A score gets a link only when the viewer shows the same number.
+
 ## Development guidelines and conventions
 
 The development has no hard-defined code style, but we aims at following some principles, whoever/whatever produces the code:

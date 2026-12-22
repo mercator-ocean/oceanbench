@@ -295,6 +295,12 @@ body.quarto-dark .challengers-table-wrap {
   padding-right: 0.2rem;
 }
 
+.score-table a.viewer-link {
+  color: inherit;
+  text-decoration: underline dotted 1px;
+  text-underline-offset: 0.2em;
+}
+
 /* Sticky first column (model names) */
 .score-table .model-col {
   position: sticky;

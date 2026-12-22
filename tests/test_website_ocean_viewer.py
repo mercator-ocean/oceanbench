@@ -1,0 +1,323 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+import json
+import shutil
+import subprocess
+import sys
+from pathlib import Path
+from urllib.parse import parse_qsl
+
+import numpy
+import pytest
+from scipy import stats
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "website"))
+
+from helpers.ocean_areas import AREAS  # noqa: E402
+
+VIEWER_DIRECTORY = Path(__file__).resolve().parents[1] / "website" / "ocean-viewer"
+START_COUNT = 52
+CELL_COUNT = 40
+CATALOG = {
+    "start_dates": ["2024-01-03", "2024-01-10"],
+    "models": [{"name": "glonet", "last_lead_day": 10}, {"name": "glo12", "last_lead_day": 10}],
+    "layers": {
+        "sea_surface_height_above_geoid": {"surface": {"lead_days": [1, 5, 10]}},
+        "sea_water_potential_temperature": {"surface": {"lead_days": [1, 5]}, "100-300m": {"lead_days": [1, 5]}},
+    },
+    "areas": AREAS,
+}
+
+pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is not installed")
+
+
+@pytest.fixture
+def run_in_node(tmp_path):
+    for file in ("data.js", "score-links.js", "statistics.js", "state.js", "variables.js"):
+        shutil.copy(VIEWER_DIRECTORY / file, tmp_path)
+    (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
+
+    def run(module: str, expression: str, given: dict):
+        (tmp_path / "run.js").write_text(
+            f'import * as api from "./{module}";\n'
+            'import { readFileSync } from "node:fs";\n'
+            'const given = JSON.parse(readFileSync(0, "utf8"));\n'
+            f"process.stdout.write(JSON.stringify({expression}));\n",
+            encoding="utf-8",
+        )
+        completed = subprocess.run(
+            ["node", "run.js"], cwd=tmp_path, input=json.dumps(given), capture_output=True, text=True, check=True
+        )
+        return json.loads(completed.stdout)
+
+    return run
+
+
+def _expected_comparison(first: numpy.ndarray, second: numpy.ndarray, count: numpy.ndarray) -> tuple[float, float]:
+    difference = (first - second).reshape(-1, 4).sum(axis=1)
+    weights = count.reshape(-1, 4).sum(axis=1)
+    mean = difference.sum() / weights.sum()
+    residuals = difference - mean * weights
+    block_count = (weights > 0).sum()
+    standard_error = numpy.sqrt((residuals**2).sum() * block_count / (block_count - 1)) / weights.sum()
+    return (
+        numpy.sqrt(first.sum() / second.sum()) - 1,
+        2 * stats.t.sf(abs(mean / standard_error), block_count - 1),
+    )
+
+
+def test_student_values_match_scipy(run_in_node):
+    cases = [[t, degrees] for t in (0, 0.3, 1.5, 4, 30) for degrees in (1, 5, 12, 100)]
+    probabilities = run_in_node(
+        "statistics.js", "given.map(([t, degrees]) => api.studentProbability(t, degrees))", cases
+    )
+    limits = run_in_node("statistics.js", "given.map((degrees) => api.studentLimit(degrees))", [5, 12])
+
+    numpy.testing.assert_allclose(probabilities, [2 * stats.t.sf(*case) for case in cases], rtol=1e-8, atol=1e-14)
+    numpy.testing.assert_allclose(limits, stats.t.ppf(0.975, [5, 12]), rtol=1e-6)
+
+
+def test_false_calls_are_limited_like_scipy(run_in_node):
+    probabilities = numpy.random.default_rng(1).uniform(size=200) ** 3
+    certain = run_in_node("statistics.js", "api.benjaminiHochberg([...given, NaN], 0.1)", probabilities.tolist())
+
+    assert certain == [*(stats.false_discovery_control(probabilities) <= 0.1).tolist(), False]
+
+
+def test_cells_are_compared_with_blocks_of_four_start_dates(run_in_node):
+    generator = numpy.random.default_rng(2)
+    count = generator.integers(0, 6, (CELL_COUNT, START_COUNT)).astype(float)
+    count[0] = 0
+    first, second = (count * generator.gamma(4, scale, count.shape) for scale in (1.0, 1.2))
+    compared = run_in_node(
+        "statistics.js",
+        "api.compareModels(given.first, given.second, given.count, given.start_count)",
+        {
+            "first": first.ravel().tolist(),
+            "second": second.ravel().tolist(),
+            "count": count.ravel().tolist(),
+            "start_count": START_COUNT,
+        },
+    )
+
+    assert compared[0] is None
+    numpy.testing.assert_allclose(
+        [[cell["difference"], cell["probability"]] for cell in compared[1:]],
+        [_expected_comparison(first[cell], second[cell], count[cell]) for cell in range(1, CELL_COUNT)],
+        rtol=1e-8,
+    )
+
+
+def test_models_are_ranked_from_the_smallest_error(run_in_node):
+    counts = [2] * START_COUNT
+    ranked = run_in_node(
+        "statistics.js",
+        "api.rankModels(given.squared, given.counts)",
+        {"squared": {"worse": [8] * START_COUNT, "better": [2] * START_COUNT}, "counts": counts},
+    )
+
+    assert [(model["name"], model["error"]) for model in ranked] == [("better", 1), ("worse", 2)]
+    assert ranked[1]["gap"] == pytest.approx(1)
+    assert ranked[1]["range"] == pytest.approx([2, 2])
+
+
+def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
+    addresses = [
+        {},
+        {"variable": "temperature", "layer": "100-300m", "view": "date", "dateMap": "side", "lead": "10"},
+        {"a": "glo12", "b": "glo12", "area": "-12,31,3,44", "cell": "9999", "start": "0024-01-01"},
+        {"view": "date", "dateMap": "difference"},
+        {"area": "baltic"},
+        {"area": "atlantis"},
+    ]
+    opening, below_the_surface, repaired, removed, named, unknown = run_in_node(
+        "state.js",
+        "given.addresses.map((address) => api.validState(address, given.catalog))",
+        {"addresses": addresses, "catalog": CATALOG},
+    )
+
+    assert (opening["view"], opening["a"], opening["b"], opening["lead"]) == ("year", "glonet", "glo12", 5)
+    assert opening["dateMap"] == "side"
+    assert (below_the_surface["dateMap"], below_the_surface["lead"]) == ("points", 5)
+    assert removed["dateMap"] == "side"
+    assert (named["area"], unknown["area"]) == ("baltic", "whole-ocean")
+    assert (repaired["a"], repaired["b"], repaired["area"]) == ("glo12", "glonet", "-15,30,5,45")
+    assert (repaired["cell"], repaired["start"]) == ("", "2024-01-03")
+
+
+def test_cells_of_a_box_hold_the_positions_inside_it(run_in_node):
+    cells, number, box = run_in_node(
+        "variables.js",
+        "[api.areaOf(given.area, given.catalog).cells, api.cellNumber(-47, 22), api.cellBox(1610)]",
+        {"area": "-50,20,-40,25", "catalog": CATALOG},
+    )
+
+    assert cells == [1610, 1611]
+    assert number == 1610
+    assert box == [-50, 20, -45, 25]
+
+
+def test_a_box_can_cross_the_date_line(run_in_node):
+    crossing, limits, turned = run_in_node(
+        "variables.js",
+        "[api.areaOf(given.area, given.catalog).cells.map(api.cellBox), "
+        "api.snappedBox([171, 1, -172, 4]), api.snappedBox([0, 9, 5, 1])]",
+        {"area": "170,0,-175,5", "catalog": CATALOG},
+    )
+
+    assert crossing == [[-180, 0, -175, 5], [170, 0, 175, 5], [175, 0, 180, 5]]
+    assert limits == [170, 0, -170, 5]
+    assert turned == [0, 0, 5, 10]
+
+
+def test_the_areas_of_the_page_share_the_whole_ocean(run_in_node):
+    cells = run_in_node(
+        "variables.js",
+        "Object.fromEntries(Object.keys(api.areasOf(given)).map((name) => [name, api.areaOf(name, given).cells]))",
+        CATALOG,
+    )
+    parts = [cell for name in AREAS for cell in cells[name]]
+
+    assert list(cells) == ["whole-ocean", *AREAS]
+    assert cells["whole-ocean"] == list(range(36 * 72))
+    assert len(parts) == len(set(parts))
+    for name, area in AREAS.items():
+        expected = [cell for cell in range(36 * 72) if _is_in_boxes(cell, area["boxes"])]
+        assert cells[name] == expected
+
+
+def _is_in_boxes(cell: int, boxes: list) -> bool:
+    longitude, latitude = cell % 72 * 5 - 177.5, cell // 72 * 5 - 87.5
+    return any(west < longitude < east and south < latitude < north for west, south, east, north in boxes)
+
+
+def test_the_shares_of_the_areas_add_up_to_the_whole_difference(run_in_node):
+    sums = [
+        {"name": "large", "count": 10, "first": 9, "second": 3},
+        {"name": "empty", "count": 0, "first": 0, "second": 0},
+        {"name": "other", "count": 90, "first": 5, "second": 7},
+        {"name": "same", "count": 5, "first": 1, "second": 1},
+    ]
+    shared, balanced = run_in_node(
+        "statistics.js",
+        "[api.shareDifference(given), api.shareDifference(given.map((area) => "
+        "area.name === 'other' ? { ...area, second: 10.9 } : area))]",
+        sums,
+    )
+    shares = {area["name"]: area["share"] for area in shared["areas"]}
+
+    assert shares == pytest.approx({"large": 1.5, "same": 0, "other": -0.5})
+    assert [area["name"] for area in shared["areas"]] == ["large", "same", "other"]
+    assert (shared["cancels"], balanced["cancels"]) == (False, True)
+    assert sum(area["share"] for area in balanced["areas"]) == pytest.approx(1)
+
+
+def test_the_largest_errors_hold_a_platform_once_for_each_start_date(run_in_node):
+    records = [
+        {"platform": "float", "start": "2024-01-03", "error": 0.4},
+        {"platform": "broken", "start": "2024-01-03", "error": 8},
+        {"platform": "float", "start": "2024-01-03", "error": -3},
+        {"platform": "broken", "start": "2024-01-03", "error": -9},
+        {"platform": "broken", "start": "2024-01-10", "error": 7},
+        {"platform": "drifter", "start": "2024-01-03", "error": 0.5},
+    ]
+    largest = run_in_node("statistics.js", "api.largestErrors(given, 3)", records)
+
+    assert [(record["platform"], record["start"], record["error"]) for record in largest] == [
+        ("broken", "2024-01-03", -9),
+        ("broken", "2024-01-10", 7),
+        ("float", "2024-01-03", -3),
+    ]
+
+
+def test_the_layers_have_the_names_of_the_score_table(run_in_node):
+    variables = run_in_node("variables.js", "api.VARIABLES", {})
+    names = {layer: name for variable in variables.values() for layer, name in variable["layers"].items()}
+
+    assert {layer: name.split(" (")[0] for layer, name in names.items()} == {
+        "surface": "Surface",
+        "0-5m": "0-5m",
+        "5-100m": "5-100m",
+        "100-300m": "100-300m",
+        "300-600m": "300-600m",
+        "15m": "15m",
+    }
+
+
+SEA_LEVEL = "sea_surface_height_above_geoid"
+TEMPERATURE = "sea_water_potential_temperature"
+PUBLISHED_CATALOG = {
+    **CATALOG,
+    "region": "global",
+    "layers": {
+        SEA_LEVEL: {
+            "surface": {
+                "lead_days": [1, 5],
+                "published": {
+                    "glonet": [{"count": 9, "error": 0.05}, {"count": 9, "error": 0.07}],
+                    "glo12": [{"count": 9, "error": 0.06}, {"count": 9, "error": 0.08}],
+                    "langya": [{"count": 9, "error": 0.09}],
+                },
+            }
+        },
+        TEMPERATURE: {
+            "100-300m": {"lead_days": [1, 5], "published": {"glonet": [{"count": 9, "error": 0.9}] * 2}},
+            "surface": {"lead_days": [1, 5], "published": {}},
+        },
+    },
+}
+
+
+def _score(model: str, value: float, **changes) -> dict:
+    score = {"region": "global", "model": model, "standardName": SEA_LEVEL, "depth": "Surface", "leadDay": "1"}
+    return {**score, "value": value, **changes}
+
+
+def test_a_score_opens_the_view_that_shows_it(run_in_node):
+    scores = [
+        _score("glonet", 0.050000004),
+        _score("glo12", 0.08, leadDay="5"),
+        _score("glonet", 0.9, standardName=TEMPERATURE, depth="100-300m"),
+    ]
+    addresses = run_in_node(
+        "score-links.js",
+        "given.scores.map((score) => api.scoreAddress(given.catalog, score))",
+        {"scores": scores, "catalog": PUBLISHED_CATALOG},
+    )
+    pages, hashes = zip(*(address.split("#") for address in addresses))
+    states = [dict(parse_qsl(text)) for text in hashes]
+    shown = run_in_node(
+        "state.js",
+        "given.states.map((state) => api.addressOf(api.validState(state, given.catalog)).slice(1))",
+        {"states": states, "catalog": PUBLISHED_CATALOG},
+    )
+
+    assert set(pages) == {"ocean-viewer/"}
+    assert shown == list(hashes)
+    assert [(state["variable"], state["layer"], state["lead"], state["a"], state["b"]) for state in states] == [
+        ("sea-level", "surface", "1", "glonet", "glo12"),
+        ("sea-level", "surface", "5", "glo12", "glonet"),
+        ("temperature", "100-300m", "1", "glonet", "glo12"),
+    ]
+
+
+def test_a_score_that_the_viewer_does_not_have_gets_no_link(run_in_node):
+    scores = [
+        _score("glonet", 0.0501),
+        _score("glonet_1_degree", 0.05),
+        _score("glonet", 0.05, region="ibi"),
+        _score("glonet", 0.05, depth="15m"),
+        _score("glonet", 0.05, standardName="ocean_mixed_layer_thickness"),
+        _score("langya", 0.09, leadDay="5"),
+        _score("glonet", 0.07, leadDay="8"),
+    ]
+
+    addresses = run_in_node(
+        "score-links.js",
+        "given.scores.map((score) => api.scoreAddress(given.catalog, score))",
+        {"scores": scores, "catalog": PUBLISHED_CATALOG},
+    )
+
+    assert addresses == [""] * len(scores)

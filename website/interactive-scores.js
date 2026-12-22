@@ -70,6 +70,7 @@ let activeSection = "observations";
 let activeRegion = null;
 let activeVersion = null;
 let isScrollRefreshScheduled = false;
+let viewerAddress = () => "";
 
 let selectedBaseline = null;
 let defaultVersionValue = null;
@@ -389,7 +390,11 @@ function buildDataRows(
           ? cellTooltip(variable, unit, day, value, referenceValue, isBaseline, baseline)
           : "";
         const emptyClass = value === null ? " no-value-cell" : "";
-        rows += `<td class="score-value-cell${emptyClass}" style="${style}" title="${title}">${display}</td>`;
+        const address = metricKey === "rmsd_variables_observations" && activeVersion === defaultVersionValue && value !== null
+          ? viewerAddress({ region: activeRegion, model: name, standardName: getStandardName(score, depth, variable), depth, leadDay: day, value })
+          : "";
+        const content = address ? `<a class="viewer-link" href="${address}">${display}</a>` : display;
+        rows += `<td class="score-value-cell${emptyClass}" style="${style}" title="${title}">${content}</td>`;
       }
     }
     rows += "</tr>";
@@ -2201,6 +2206,7 @@ function attachTapTooltipClicks() {
       closeTapTooltip();
       return;
     }
+    if (event.target.closest(".viewer-link")) return;
     if (target.classList.contains("challenger-note-marker") || target.classList.contains("your-scores-marker")) {
       event.preventDefault();
     }
@@ -2208,6 +2214,16 @@ function attachTapTooltipClicks() {
     closeTapTooltip();
     if (!wasOpen) openTapTooltip(target);
   });
+}
+
+function addViewerLinks() {
+  import("./ocean-viewer/score-links.js")
+    .then((links) => links.loadScoreAddresses())
+    .then((address) => {
+      viewerAddress = address;
+      renderAllTables();
+    })
+    .catch((error) => console.error(error));
 }
 
 function init() {
@@ -2225,6 +2241,7 @@ function init() {
     .then(() => {
       applyActiveVersion();
       renderAllTables();
+      addViewerLinks();
       loadYourScoresFromLocation();
       if (initialSection) {
         navigateToSection(initialSection, { replaceHistory: true, updateHash: true });
