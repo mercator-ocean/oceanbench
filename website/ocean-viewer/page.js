@@ -8,7 +8,7 @@
 import { loadCatalog, loadMatchups, loadSums } from "./data.js";
 import { download, drawerOf } from "./drawer.js";
 import { createMap } from "./maps.js";
-import { comparedSquares, viewOf } from "./pictures.js";
+import { comparedSquares, fieldEnds, viewOf } from "./pictures.js";
 import { LAND_COLORS } from "./scales.js";
 import { askedIn, isAlone, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside } from "./statistics.js";
@@ -22,6 +22,8 @@ const COLORS = {
 };
 const REST_MILLISECONDS = 200;
 const SHARP_MILLISECONDS = 150;
+// The colours of the forecasts change when one of their ends is off by more than this share of their range.
+const COLOR_SLACK = 0.15;
 const LATE_MILLISECONDS = 1000;
 const KEY_PIXELS = 10;
 const CELL_DEGREES = 5;
@@ -48,6 +50,8 @@ let target = null;
 let map;
 let time;
 let shownView = null;
+// The part of the world that was on the screen when the colours of the forecasts were chosen.
+let seen = null;
 let turn = 0;
 let shownTurn = 0;
 
@@ -57,7 +61,7 @@ const modelsAt = (lead) => catalog.models.filter(({ last_lead_day: last = 10 }) 
 
 const contextOf = (ofState) => ({
   state: ofState, catalog, period: periodOf(ofState, catalog), variable: VARIABLES[ofState.variable], label: labelOf, theme: theme(),
-  area: areaOf(ofState.area, catalog), models: modelsAt(Number(ofState.lead)), methods, degreesPerPixel: map.degreesPerPixel,
+  area: areaOf(ofState.area, catalog), seen, models: modelsAt(Number(ofState.lead)), methods, degreesPerPixel: map.degreesPerPixel,
 });
 
 // One line over the map: what happens, or what went wrong with a way to try again.
@@ -122,16 +126,19 @@ function saveAddress(isDragged, isNewStep) {
 /**
  * Loads the wanted state, then shows all of it at once. Until then, and when it fails, the page stays as it is.
  * Only the first map of the page does not wait for its points and numbers. The promise ends when the state is on the screen.
+ * The colours fit the box `fitted`, or the place where the camera goes.
  */
-async function load(isDragged = false, isNewStep = true) {
+async function load(isDragged = false, isNewStep = true, fitted = seen) {
   turn += 1;
   const mine = turn;
   const isWanted = () => mine === turn;
-  const [context, aim, isFirst] = [contextOf(wanted), target, !shownView];
+  const [aim, isFirst] = [target, !shownView];
+  const place = map.placeOf(aim, isPair(wanted));
+  const context = { ...contextOf(wanted), seen: aim ? place.box : fitted };
   setWaiting(true);
   setNote("map", "");
   if (isFirst) showState(context, aim);
-  const pictures = picturesOf(context, map.placeOf(aim, isPair(context.state)), isWanted, isFirst);
+  const pictures = picturesOf(context, place, isWanted, isFirst);
   const numbers = (isFirst ? pictures.catch(() => {}) : Promise.resolve()).then(() => numbersOf(context)).catch((error) => ({ ...NO_NUMBERS, error }));
   try {
     const { view, sharp } = await pictures;
@@ -140,11 +147,13 @@ async function load(isDragged = false, isNewStep = true) {
     if (!isFirst) showState(context, aim);
     shownTurn = mine;
     shownView = view;
+    seen = context.seen;
     map.show(view.pictures, COLORS[context.theme], isPair(context.state));
     showScale(view);
     if (ready) showNumbers(context, ready);
     setWaiting(false);
     saveAddress(isDragged, isNewStep);
+    fitColorsSoon();
     sharp.then(() => loadAhead(isWanted)).catch((error) => { if (isWanted()) fail("map", error, load); });
   } catch (error) {
     if (!isWanted()) return;
@@ -155,6 +164,22 @@ async function load(isDragged = false, isNewStep = true) {
   drawer.classList.add("waiting");
   const ready = await numbers;
   if (isWanted()) showNumbers(context, ready);
+}
+
+// The colours follow the place on the screen when the map is at rest, but not while the days play, and only when they do not fit any more.
+async function fitColors() {
+  const isFree = () => state.view === "forecasts" && turn === shownTurn && !time.isPlaying() && map.isAtRest();
+  if (!isFree()) return;
+  const context = contextOf(state);
+  const { box } = map.placeOf(null, isPair(state));
+  const [[low, high], ends] = await Promise.all([seen, box].map((one) => fieldEnds({ ...context, seen: one })));
+  if (isFree() && [low, high].some((end, index) => Math.abs(ends[index] - end) > COLOR_SLACK * (high - low))) load(false, false, box);
+}
+
+let fitTimer = 0;
+function fitColorsSoon() {
+  clearTimeout(fitTimer);
+  fitTimer = setTimeout(() => fitColors().catch(console.warn), REST_MILLISECONDS);
 }
 
 function giveUp(error, context, aim) {
@@ -470,6 +495,7 @@ async function begin() {
       state = { ...state, position };
       if (!target) wanted = { ...wanted, position };
       writeAddress(state, false);
+      fitColorsSoon();
     },
     onWait: (isWaiting) => stage.classList.toggle("loading", isWaiting),
     onError: (error) => fail("map", error, load),

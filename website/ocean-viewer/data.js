@@ -9,6 +9,8 @@ import { WORLD } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/yearly/`;
+// The values of a box come from at least this many cells across, and from no more than this many positions.
+const [FEWEST_CELLS, MOST_SAMPLES] = [20, 120];
 const MATCHUPS_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/matchups/global/`;
 // The runs that made the maps. All others come from the first one.
 const MAP_RUNS = { xihe: "180-1", langya: "180-1", hclimrep: "180-1", glo12_persistence: "181-1" };
@@ -165,20 +167,15 @@ function valueIn(field, level, longitude, latitude) {
   return value === LAND ? NaN : value * field.scale + field.offset;
 }
 
-/** Loads the coarsest level of a field in boxes. */
-export const loadCoarsest = (field, boxes) => Promise.all(boxes.flatMap((box) => tilesIn(field, field.levels.at(-1), box)).map((tile) => requestTile(field.levels.at(-1), tile)));
-
-/** The values of a field in boxes, where `isWanted(longitude, latitude)`, from the coarsest level whatever the zoom. */
-export async function valuesInside(field, boxes, isWanted) {
-  const level = field.levels.at(-1);
-  await loadCoarsest(field, boxes);
-  const valuesOf = ([west, south, east, north]) => {
-    const [rows, columns] = [north - south, east - west].map((size) => Math.max(1, Math.round((2 * size) / level.degrees)));
-    return Array.from({ length: rows * columns }, (_, cell) => (
-      [west + (((cell % columns) + 0.5) * (east - west)) / columns, south + ((Math.floor(cell / columns) + 0.5) * (north - south)) / rows]))
-      .filter((position) => isWanted(...position)).map((position) => valueIn(field, level, ...position)).filter(Number.isFinite);
-  };
-  return boxes.flatMap(valuesOf);
+/** Values of a field that are spread evenly over a box, from a level that is coarse for it. */
+export async function valuesInside(field, box) {
+  const [west, south, east, north] = box.map((edge, side) => (side < 2 ? Math.max(edge, WORLD[side]) : Math.min(edge, WORLD[side])));
+  const level = levelOf(field, (east - west) / FEWEST_CELLS);
+  await Promise.all(tilesIn(field, level, box).map((tile) => requestTile(level, tile)));
+  const [rows, columns] = [north - south, east - west].map((size) => Math.ceil(Math.min(MOST_SAMPLES, (2 * size) / level.degrees)));
+  return Array.from({ length: rows * columns }, (_, cell) => valueIn(
+    field, level, west + (((cell % columns) + 0.5) * (east - west)) / columns, south + ((Math.floor(cell / columns) + 0.5) * (north - south)) / rows,
+  )).filter(Number.isFinite);
 }
 
 /** Value of a field at a position, NaN on land and while its tile is not there. */

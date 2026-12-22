@@ -567,6 +567,7 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
     undoCorner: () => setCorners(corners.slice(0, -1)),
     closeLabel,
     degreesPerPixel: () => view.getResolution(),
+    isAtRest: () => !view.getInteracting() && !view.getAnimating(),
     /** Moves to a position, "longitude,latitude,zoom", or to a box. */
     moveTo,
     /** The resolution and the box of the map, alone or in a pair, at a position, at a box or where it is, to load its pictures before they are shown. */

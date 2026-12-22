@@ -139,10 +139,11 @@ export function createTime({ bar, panel }, starts, onChoose) {
   allYear.addEventListener("click", () => onChoose({ from: "", to: "" }));
   slider.addEventListener("input", () => onChoose({ lead: slider.value }, true));
   slider.addEventListener("change", () => onChoose({ lead: slider.value }));
-  play.addEventListener("click", () => (playing ? stop() : start()));
+  play.addEventListener("click", () => (playing ? onChoose({}) : start()));
 
   return {
     stop,
+    isPlaying: () => playing > 0,
     /** Closes the panel of the year. Returns whether it was open. */
     close: () => { const isOpen = !panel.hidden; if (isOpen) open(false); return isOpen; },
     /** Shows the chosen weeks and the day at once. The curve keeps the errors it has. */

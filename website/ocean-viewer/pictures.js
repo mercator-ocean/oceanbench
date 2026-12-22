@@ -4,15 +4,16 @@
 
 // One function for each view. It returns `{ pictures, scale, label }`: `pictures` are those of maps.js, `scale` is the legend, and `label(longitude, latitude, isPinned)` is the content of the label at a
 // position. `nearest(longitude, latitude)` is the position of the observation there, if there is one.
-// `context` is `{ state, variable, catalog, area, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day.
+// `context` is `{ state, variable, catalog, area, seen, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day
+// and `seen` the box that the colours of the forecasts have to fit.
 
-import { differenceField, drawnField, fieldValue, loadCoarsest, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
+import { differenceField, drawnField, fieldValue, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { CLOSER_LIMIT, FEW_DOTS, LAND_COLORS, MODEL_COLORS, UNCERTAIN, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, compareModels, periodSums, total } from "./statistics.js";
 import { isAlone } from "./state.js";
 import { biasText, differenceOf, forecastAt, instrumentText, numberText, observationsText, periodText } from "./texts.js";
-import { REFERENCE_MAPS, WORLD, cellNumber, isInArea } from "./variables.js";
+import { REFERENCE_MAPS, WORLD, cellNumber } from "./variables.js";
 
 const [CELL_ROWS, CELL_COLUMNS] = [36, 72];
 const [POINT_PIXELS, POINT_SPACING] = [11, 26];
@@ -21,7 +22,7 @@ const RING = pixelColor("#1f2529");
 const SMALLEST_DIFFERENCES = 10;
 // A cell is drawn with this many pixels a side, so that dots have room in it, one for each square of `DOT_STEP` pixels.
 const [CELL_PIXELS, DOT_STEP] = [10, 5];
-// The forecasts of an area have colours for this share of its values, and for no fewer values than `SMALLEST_SAMPLE`.
+// The forecasts have colours for this share of the values on the screen, and for no fewer values than `SMALLEST_SAMPLE`.
 const [LOWEST_SHARE, HIGHEST_SHARE, SMALLEST_SAMPLE] = [0.02, 0.98, 10];
 
 const FEW = ["", "few observations"];
@@ -62,20 +63,22 @@ const stoppedText = ({ models, catalog, label }, names) => catalog.models
   .filter(({ name }) => names.includes(name) && !models.includes(name))
   .map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`).join(" ");
 
-// The ends of the colours of the forecasts in an area. They come from both models on the first day of the week, which every
-// model has, so that the colours stay the same on all days.
-async function fieldEnds({ state, variable, area }) {
-  if (state.area === "whole-ocean") return variable.field;
+/**
+ * The ends of the colours of the forecasts in the box `seen`. They come from both models on the first day of the week, which every
+ * model has, so that the colours stay the same on all days.
+ */
+export async function fieldEnds({ state, variable, seen }) {
   const fieldsOf = async (lead) => (await Promise.all([state.a, state.b].map((name) => openField(name, variable.mapName, state.start, lead)))).filter(Boolean);
   const [fields, chosen] = await Promise.all([1, state.lead].map(fieldsOf));
   if (!fields.length) return variable.field;
-  return madeOnce(fields[0], `ends/${state.b}/${state.area}`, async () => {
+  return madeOnce(fields[0], `ends/${state.b}/${seen}`, async () => {
     // The chosen day is asked for too, to be there as soon as its colours are known.
-    chosen.forEach((field) => loadCoarsest(field, area.boxes).catch(() => {}));
-    const values = (await Promise.all(fields.map((field) => valuesInside(field, area.boxes, (...position) => isInArea(area, ...position))))).flat();
+    chosen.forEach((field) => valuesInside(field, seen).catch(() => {}));
+    const values = (await Promise.all(fields.map((field) => valuesInside(field, seen)))).flat();
     const sorted = Float64Array.from(values).sort();
     const [low, high] = [LOWEST_SHARE, HIGHEST_SHARE].map((share) => sorted[Math.round(share * (sorted.length - 1))]);
-    if (sorted.length < SMALLEST_SAMPLE || low === high) return variable.field;
+    // Values far apart, as those of the ocean and of a fresh sea, would leave no colours for the ocean.
+    if (sorted.length < SMALLEST_SAMPLE || low === high || high - low > variable.field[1] - variable.field[0]) return variable.field;
     const limit = Math.max(Math.abs(low), Math.abs(high));
     const [from, to] = variable.fieldColors === "signed" ? [-limit, limit] : [low, high];
     const step = 10 ** Math.floor(Math.log10(to - from)) / 5;
