@@ -295,6 +295,12 @@ body.quarto-dark .challengers-table-wrap {
   padding-right: 0.2rem;
 }
 
+.score-table td.asked-cell {
+  outline: 3px solid var(--bs-body-color);
+  outline-offset: -3px;
+  scroll-margin-inline: 3rem;
+}
+
 .score-table a.viewer-link {
   color: inherit;
   text-decoration: underline dotted 1px;

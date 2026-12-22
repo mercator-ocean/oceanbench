@@ -268,7 +268,7 @@ def test_the_proof_says_whether_the_difference_is_certain_and_names_what_was_mea
     certain, unsure, short, nothing = run_in_node(
         "texts.js",
         "given.map((scores) => api.proofText({ label: (name) => name, period: [0, 51], area: { label: 'Whole ocean' },"
-        " catalog: { start_dates: Array.from({ length: 52 }, () => '2024-01-03') },"
+        " catalog: { layers: {}, start_dates: Array.from({ length: 52 }, () => '2024-01-03') },"
         " state: { a: 'two', b: 'one', lead: '3', layer: '15m', start: '2024-01-03' },"
         " variable: { digits: 2, unit: 'm/s', label: 'Current', layers: { '15m': '15m' } } }, scores))",
         [
@@ -1017,6 +1017,45 @@ def test_a_score_opens_the_view_that_shows_it(run_in_node):
         ("sea-level", "surface", "5", "glo12", "glonet"),
         ("temperature", "100-300m", "1", "glonet", "glo12"),
     ]
+    assert {state["view"] for state in states} == {"errors"}
+
+
+def test_a_score_keeps_the_model_it_is_compared_with(run_in_node):
+    models = [*CATALOG["models"], {"name": "wenhai", "last_lead_day": 10}]
+    address = run_in_node(
+        "score-links.js",
+        "api.scoreAddress(given.catalog, given.score)",
+        {"score": _score("glonet", 0.05, baseline="wenhai"), "catalog": {**PUBLISHED_CATALOG, "models": models}},
+    )
+
+    assert dict(parse_qsl(address.split("#")[1]))["b"] == "wenhai"
+
+
+def test_only_a_published_error_leads_to_the_score_table(run_in_node):
+    state = {"area": "whole-ocean", "layer": "surface", "lead": 1, "a": "glonet", "b": "glo12"}
+    cases = [
+        [state, "year", 0.05],
+        [state, "year", 0.06],
+        [state, "week", 0.05],
+        [{**state, "area": "baltic"}, "year", 0.05],
+    ]
+    addresses = run_in_node(
+        "score-links.js",
+        """given.cases.map(([state, period, error]) => api.cellAddress({
+            state, variable: { name: given.name, digits: 3 }, catalog: given.catalog,
+            period: [0, period === "year" ? given.catalog.start_dates.length - 1 : 0],
+        }, "glonet", error))""",
+        {"cases": cases, "name": SEA_LEVEL, "catalog": PUBLISHED_CATALOG},
+    )
+
+    page, section = addresses[0].split("#")
+    assert section == "comparison-to-observations"
+    assert dict(parse_qsl(page.split("?")[1])) == {
+        "lead_days": "all",
+        "baseline": "glo12",
+        "cell": f"glonet,surface,{SEA_LEVEL},1",
+    }
+    assert addresses[1:] == ["", "", ""]
 
 
 def test_a_score_that_the_viewer_does_not_have_gets_no_link(run_in_node):

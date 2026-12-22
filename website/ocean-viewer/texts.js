@@ -4,6 +4,7 @@
 
 // Numbers, dates and sentences as they are shown. `context` is the one of pictures.js.
 
+import { cellAddress } from "./score-links.js";
 import { canShow, needsMaps } from "./state.js";
 import { FALSE_CALL_SHARE, NEEDED_WEEKS } from "./statistics.js";
 import { REFERENCE_MAPS, VARIABLES } from "./variables.js";
@@ -134,8 +135,12 @@ export function proofText(context, scores, sources = "") {
   const largest = Math.max(...models.map(({ error, range }) => range?.[1] ?? error));
   const part = (value) => `${((100 * value) / largest).toFixed(1)}%`;
   const barOf = ({ name, error, range }) => `<span class="bar ${name === state.a ? "a" : "b"} ${range ? "range" : ""}" style="--error:${part(error)};${range ? `--low:${part(range[0])};--range:${part(range[1] - range[0])}` : ""}"></span>`;
+  const linked = ({ name, error }) => {
+    const address = cellAddress(context, name, error);
+    return address ? `<a href="${address.replaceAll("&", "&amp;")}" title="In the score table">${numberOf(error)}</a>` : numberOf(error);
+  };
   const rows = [state.a, state.b].flatMap((name) => models.filter((model) => model.name === name))
-    .map((model) => `<tr><th>${label(model.name)}</th><td>${barOf(model)}</td><td>${numberOf(model.error)}</td><td>${model.range ? model.range.map(numberOf).join(" to ") : ""}</td></tr>`);
+    .map((model) => `<tr><th>${label(model.name)}</th><td>${barOf(model)}</td><td>${linked(model)}</td><td>${model.range ? model.range.map(numberOf).join(" to ") : ""}</td></tr>`);
   const verdict = fewText(scores) || (models.length > 1 && `<b>The difference is ${winner ? "" : "not "}certain.</b> ${CERTAIN_TEXT}`);
   return `<table><thead><tr><th colspan="3">Average error (RMSE), ${variable.unit}</th><th>${models.some(({ range }) => range) ? "95 % range" : ""}</th></tr></thead><tbody>${rows.join("")}</tbody></table>
     ${verdict ? `<p>${verdict}</p>` : ""}<small>${[observationsText(scores.observations) + sources, variableText(context), shortLabel(area), `day ${state.lead}`, periodText(context)].join(", ")}</small>`;

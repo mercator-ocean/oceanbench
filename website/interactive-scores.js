@@ -20,6 +20,8 @@ let colorScaleEdges = buildBinEdges(maxScale);
 const LEAD_DAYS_URL_PARAMETER = "lead_days";
 const ALL_LEAD_DAYS_VALUE = "all";
 let showAllLeadDays = false;
+const CELL_URL_PARAMETER = "cell";
+let askedCell = "";
 const DISPLAY_LEAD_DAYS = [
   { preferred: "1", fallback: "2" },
   { preferred: "3" },
@@ -391,10 +393,11 @@ function buildDataRows(
           : "";
         const emptyClass = value === null ? " no-value-cell" : "";
         const address = metricKey === "rmsd_variables_observations" && activeVersion === defaultVersionValue && value !== null
-          ? viewerAddress({ region: activeRegion, model: name, standardName: getStandardName(score, depth, variable), depth, leadDay: day, value })
+          ? viewerAddress({ region: activeRegion, model: name, baseline, standardName: getStandardName(score, depth, variable), depth, leadDay: day, value })
           : "";
+        const isAsked = metricKey === "rmsd_variables_observations" && [name, depth.toLowerCase(), getStandardName(score, depth, variable), day].join() === askedCell;
         const content = address ? `<a class="viewer-link" href="${address}">${display}</a>` : display;
-        rows += `<td class="score-value-cell${emptyClass}" style="${style}" title="${title}">${content}</td>`;
+        rows += `<td class="score-value-cell${emptyClass}${isAsked ? " asked-cell" : ""}" style="${style}" title="${title}">${content}</td>`;
       }
     }
     rows += "</tr>";
@@ -2085,6 +2088,7 @@ function applyUrlStateFromLocation() {
   }
 
   showAllLeadDays = parameters.get(LEAD_DAYS_URL_PARAMETER) === ALL_LEAD_DAYS_VALUE;
+  askedCell = parameters.get(CELL_URL_PARAMETER) || "";
 
   const scaleParameter = parameters.get("scale");
   if (scaleParameter) {
@@ -2121,6 +2125,9 @@ function writeUrlState() {
   }
   if (showAllLeadDays) {
     parameters.set(LEAD_DAYS_URL_PARAMETER, ALL_LEAD_DAYS_VALUE);
+  }
+  if (askedCell) {
+    parameters.set(CELL_URL_PARAMETER, askedCell);
   }
   if (maxScale !== 80) {
     parameters.set("scale", `${maxScale}`);
@@ -2222,6 +2229,7 @@ function addViewerLinks() {
     .then((address) => {
       viewerAddress = address;
       renderAllTables();
+      document.querySelector(".asked-cell")?.scrollIntoView({ block: "center", inline: "nearest" });
     })
     .catch((error) => console.error(error));
 }
