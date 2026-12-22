@@ -46,46 +46,39 @@ export function dateText(start, daysLater = 0, parts = { day: "numeric", month: 
 export const yearOf = ({ start_dates: starts }) => starts[0].slice(0, 4);
 
 export const depthText = (layer) => layer.replace("-", " to ").replace("m", "\u00a0m");
-const layerText = ({ layer }, { mapLayer }) => (layer === mapLayer ? "" : ` at ${depthText(layer)}`);
 
-/** The title of the view, known before its files are there. */
-export function titleOf({ state, variable, catalog, label }) {
-  const what = `${variable.label}${layerText(state, variable)}`;
-  const when = state.time === "year" ? yearOf(catalog) : dateText(state.start, state.lead - 1);
-  return {
-    forecasts: `${what}, ${when}`,
-    difference: `${what}, ${when}: ${label(state.a)} minus ${label(state.b)}`,
-    errors: `${variable.label} errors${layerText(state, variable)}, ${when}`,
-    closer: `${what}: who is closer in ${when}`,
-  }[state.view];
+/** The title of the map, known before its files are there. The view, the models and the year stand elsewhere on the page. */
+export function titleOf({ state, variable, catalog }) {
+  const depth = state.layer === variable.mapLayer ? "" : ` ${depthText(state.layer)}`;
+  const when = state.time === "year" ? `all ${yearOf(catalog)}` : dateText(state.start, state.lead - 1, { day: "numeric", month: "short" });
+  return `${variable.label}${depth}, ${when}`;
 }
 
-/** The errors of both models in the chosen area as one sentence. `sums` are those of the chosen lead day, for each start date. */
+/** The errors of both models over the year in the chosen area as one sentence. `sums` are those of the chosen lead day, for each start date. */
 export function sentenceOf({ state, variable, catalog, area, models, label }, { count, squared }) {
-  const { a, b, lead, start } = state;
-  const isYear = state.time === "year";
+  const { a, b, lead } = state;
   const known = [a, b].filter((name) => models.includes(name));
-  const place = area.label === "Whole ocean" ? "the whole ocean" : `the ${area.label.split(",")[0]}`;
+  const place = `the ${["Whole ocean", "Drawn area"].includes(area.label) ? area.label.toLowerCase() : area.label.split(",")[0]}`;
   const where = `on day ${lead} in ${place}`;
   if (!known.length) return "";
-  const ofStart = (values) => (isYear ? values : [values[catalog.start_dates.indexOf(start)]]);
-  const counts = ofStart(columnSums(count, catalog.start_dates.length, area.cells));
+  if (!area.cells.length) return "This area holds no middle of a 5 degree square, so it has no numbers for the year.";
+  const counts = columnSums(count, catalog.start_dates.length, area.cells);
   if (!total(counts)) return `No observation ${where}.`;
-  const sumsOf = (name) => ofStart(columnSums(squared[name], catalog.start_dates.length, area.cells));
+  const sumsOf = (name) => columnSums(squared[name], catalog.start_dates.length, area.cells);
   const ranking = rankModels(Object.fromEntries(known.map((name) => [name, sumsOf(name)])), counts);
   const errors = known.map((name) => `${label(name)} ${numberText(ranking.find((model) => model.name === name).error, variable)}`).join(", ");
   if (known.length < 2) return `Error ${where}: ${errors}.`;
-  if (!isYear) return `Error ${where}: ${errors}. One week says little about which model is best.`;
   const [first, second] = ranking;
   const verdict = second.isCertain ? `${label(first.name)} is closer to observations` : "The two models are too close to call";
   return `${verdict} ${where}. Error: ${errors}.`;
 }
 
 /** What the view shows, behind the "?" of the card. */
-export function helpOf({ state, variable, catalog }) {
+export function helpOf({ state, variable, catalog, area }) {
   const isSeaLevel = variable.name.startsWith("sea_surface");
   const paragraphs = {
-    forecasts: ["Drag the line to go from one forecast to the other.", "Observations use the colours of the map, so a circle that stands out is an error."],
+    forecasts: ["Drag the line to go from one forecast to the other.",
+      "The colours follow the values of both models in the area on the first day of the week. They stay the same on all days.", "Observations use the colours of the map, so a circle that stands out is an error."],
     difference: [
       "This is the first forecast minus the second. It does not say which one is right.",
       isSeaLevel ? "Each model has its own zero for sea level, so the average difference is taken out." : "",
@@ -97,7 +90,9 @@ export function helpOf({ state, variable, catalog }) {
     closer: ["Each square of 5 degrees has the colour of the model with the smaller error over the year.", "\"Not certain\" means that the difference could be due to chance."],
   }[state.view];
   return `${paragraphs.filter(Boolean).map((text) => `<p>${text}</p>`).join("")}
+    ${state.time === "week" ? "<p>One week says little about which model is best.</p>" : ""}
     ${["temperature", "salinity"].includes(state.variable) && state.time === "week" ? "<p>A diamond is an Argo float. Click it to see its profile.</p>" : ""}
+    ${area.ring ? `<p>For the year, a drawn area is made of the 5 degree squares whose middle is inside.${state.time === "week" ? " The line above the weeks uses its exact shape, the chart these squares." : ""}</p>` : ""}
     <p>The error (RMSE) is the typical distance between forecast and observation. Smaller is better. Observations are satellites for sea level, drifters and Argo floats for the rest.
     All models are compared on the same observations.</p>
     <p>Observations: version ${catalog.source.version}. <a href="../evaluation-methods/">How the scores are made</a></p>`;

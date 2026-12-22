@@ -67,12 +67,6 @@ export async function loadSums(variable, layer, part, { squared = [], error = []
   return { count, squared: squaredTables, error: errorTables };
 }
 
-/** The largest errors of the year: `{ model: [observation with its area, start and error] }`. */
-export function loadLargestErrors(variable, layer, leadDay) {
-  const address = `${YEARLY_ROOT}${variable}/${layer}/${leadDay}/largest.json.gz`;
-  return once(address, async () => JSON.parse(new TextDecoder().decode(await decompressed(await fetchFile(address), "gzip"))));
-}
-
 /** The map files of one model and variable for a start date and lead day. Tiles are loaded when they are drawn. */
 export function openField(dataset, variable, startDate, leadDay) {
   return once(`${dataset}/${variable}/${startDate}/${leadDay}`, async () => {
@@ -142,6 +136,19 @@ function valueIn(field, level, longitude, latitude) {
   if (!(tile instanceof Uint16Array)) return undefined;
   const value = tile[(row % level.tileRows) * level.tileColumns + (column % level.tileColumns)];
   return value === LAND ? NaN : value * field.scale + field.offset;
+}
+
+/** The values of a field in boxes, where `isWanted(longitude, latitude)`, on cells of about one degree whatever the zoom. */
+export async function valuesInside(field, boxes, isWanted) {
+  const level = levelOf(field, 1);
+  const valuesOf = async ([west, south, east, north]) => {
+    await Promise.all(tilesIn(field, level, [west, south, east, north]).map((tile) => requestTile(level, tile)));
+    const [rows, columns] = [north - south, east - west].map((size) => Math.max(1, Math.round(size / level.degrees)));
+    return Array.from({ length: rows * columns }, (_, cell) => (
+      [west + (((cell % columns) + 0.5) * (east - west)) / columns, south + ((Math.floor(cell / columns) + 0.5) * (north - south)) / rows]))
+      .filter((position) => isWanted(...position)).map((position) => valueIn(field, level, ...position)).filter(Number.isFinite);
+  };
+  return (await Promise.all(boxes.map(valuesOf))).flat();
 }
 
 /** Value of a field at a position, NaN on land and while its tile is not there. */

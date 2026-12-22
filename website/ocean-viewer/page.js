@@ -5,20 +5,21 @@
 // Connects the controls, the address, the map, the time and the numbers.
 // Every choice goes through `change`: menus, title and address follow at once, the map and the numbers when their files are there.
 
-import { loadCatalog, loadSums } from "./data.js";
+import { loadCatalog, loadMatchups, loadSums } from "./data.js";
+import { download, drawerOf } from "./drawer.js";
 import { createMap } from "./maps.js";
 import { viewOf } from "./pictures.js";
-import { LAND_COLORS, imageOf, pixelColor } from "./scales.js";
+import { LAND_COLORS } from "./scales.js";
 import { needsMaps, readAddress, validState, writeAddress } from "./state.js";
+import { errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { depthText, helpOf, sentenceOf, titleOf } from "./texts.js";
-import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf } from "./variables.js";
+import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf, isInArea } from "./variables.js";
 
 const COLORS = {
-  light: { land: LAND_COLORS.light, coast: "#5d6567", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3" },
-  dark: { land: LAND_COLORS.dark, coast: "#aab4bd", ink: "#ffffff", halo: "#1c2128", veil: "#1c2128" },
+  light: { land: LAND_COLORS.light, coast: "#5d6567", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
+  dark: { land: LAND_COLORS.dark, coast: "#aab4bd", ink: "#ffffff", halo: "#1c2128", veil: "#1c2128b0" },
 };
-const VEIL_OPACITY = 0xb0;
 const DRAG_MILLISECONDS = 80;
 const REST_MILLISECONDS = 200;
 const KEY_PIXELS = 10;
@@ -31,6 +32,7 @@ const stage = byId("stage");
 const status = byId("status");
 const areaMenu = byId("area");
 const controls = byId("controls");
+const drawer = byId("drawer");
 const isNarrow = window.matchMedia("(max-width: 760px)");
 
 let catalog;
@@ -78,7 +80,6 @@ async function showMap() {
     map.show(view.pictures, COLORS[context.theme]);
     showLegend(view);
     setNote("map", "");
-    setNote("view", view.message);
     stage.classList.remove("waiting");
     loadAhead(mine);
   } catch (error) {
@@ -103,9 +104,16 @@ async function loadAhead(mine) {
 
 function showLegend({ scale, canShowObservations = true }) {
   root.querySelector("[name=observations]").disabled = !canShowObservations;
-  const patches = (scale.patches || []).map(([color, text]) => `<span><i class="patch" style="${color ? `background: ${color}` : ""}"></i>${text}</span>`);
+  const patches = (scale.patches || []).map(([color, text]) => `<span><i class="patch ${color ? "" : "few"}" style="${color ? `background: ${color}` : ""}"></i>${text}</span>`);
   byId("scale").innerHTML = `<b>${scale.name}</b><i class="ramp" style="background: ${scale.gradient}"></i>
     <span class="ends">${scale.ends.map((end) => `<span>${end}</span>`).join("")}</span>${patches.length ? `<span class="patches">${patches.join("")}</span>` : ""}`;
+}
+
+// The numbers of the chosen week inside a drawn shape. They need the observations, the sums only know whole squares.
+async function shapeErrors({ variable, area, models }) {
+  if (!area.ring || state.time !== "week") return null;
+  const matchups = await loadMatchups(models, variable.name, state.layer, state.start, state.lead);
+  return matchups && errorsInside(matchups, (...position) => isInArea(area, ...position));
 }
 
 let numbersTurn = 0;
@@ -114,29 +122,51 @@ async function showNumbers() {
   const mine = numbersTurn;
   const context = contextOf(state);
   const names = [state.a, state.b].filter((name) => context.models.includes(name));
+  drawer.classList.add("waiting");
   try {
     const sums = names.length ? await loadSums(context.variable.name, state.layer, Number(state.lead), { squared: names }) : null;
+    const exact = await shapeErrors(context);
     if (mine !== numbersTurn) return;
     const errors = sums ? weekErrors(sums, names, catalog.start_dates.length, context.area.cells) : [];
-    time.showErrors(names.map((name, index) => ({ mark: name === state.a ? "a" : "b", label: labelOf(name), errors: errors[index] })));
-    byId("sentence").textContent = sums ? sentenceOf(context, sums) : "";
+    time.showErrors(names.map((name, index) => ({ name, mark: name === state.a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact);
+    byId("sentence").textContent = sums && state.time === "year" ? sentenceOf(context, sums) : "";
+    if (!drawer.hidden) {
+      const show = await drawerOf(context, exact);
+      if (mine !== numbersTurn) return;
+      fillDrawer(show);
+    }
     setNote("numbers", "");
   } catch (error) {
     if (mine !== numbersTurn) return;
     byId("sentence").textContent = "";
     time.showErrors([]);
+    fillDrawer((body) => { body.textContent = "The numbers could not be loaded."; });
     fail("numbers", error, showNumbers);
   }
+}
+
+// The keyboard stays on the model it was on.
+function fillDrawer(show) {
+  const { value } = drawer.contains(document.activeElement) ? document.activeElement : {};
+  show(drawer.querySelector(".body"));
+  drawer.classList.remove("waiting");
+  if (value) drawer.querySelector(`button[value="${value}"]`)?.focus();
+}
+
+function openDrawer(isOpen) {
+  drawer.hidden = !isOpen;
+  byId("all-numbers").setAttribute("aria-expanded", isOpen);
+  if (isOpen) { drawer.querySelector("[value=close]").focus(); showNumbers(); } else byId("all-numbers").focus();
 }
 
 // The map has room for the first words only.
 const shortArea = (name) => { const area = areaOf(name, catalog); return { name, ...area, label: area.label.split(",")[0] }; };
 
 function showArea() {
-  const { cells, label, corner } = shortArea(state.area);
-  const inside = new Set(state.area === "whole-ocean" ? [] : cells);
-  const veil = ((pixelColor(COLORS[theme()].veil) & 0xffffff) | (VEIL_OPACITY << 24)) >>> 0;
-  map.showArea({ cells: [...inside], label: inside.size ? label : "", corner, mask: inside.size ? imageOf(36, 72, (cell) => (inside.has(cell) ? 0 : veil)) : null });
+  const { cells, ring, label, corner } = shortArea(state.area);
+  if (state.area === "whole-ocean") { map.showArea({ cells: [], label: "" }); return; }
+  // The numbers of the year come from whole squares, so these are shown.
+  map.showArea({ cells, ring: state.time === "year" ? null : ring, label, corner, veil: needsMaps(state.view) ? "" : COLORS[theme()].veil });
 }
 
 function moveMap() {
@@ -176,6 +206,7 @@ function showControls() {
   areaMenu.querySelectorAll("nav button").forEach((button) => button.setAttribute("aria-pressed", button.value === state.area));
   const context = contextOf(state);
   byId("map-title").textContent = titleOf(context);
+  byId("sentence").hidden = state.time !== "year";
   byId("help").innerHTML = helpOf(context);
   time.show(context);
 }
@@ -192,14 +223,17 @@ function change(changes, isDragged = false, isPlayed = false) {
   const old = state;
   state = validState({ ...state, ...changes }, catalog);
   showControls();
-  if (state.area !== old.area) showArea();
+  if (["area", "view", "time"].some((key) => state[key] !== old[key])) showArea();
   if ("area" in changes && !state.position) moveMap();
+  setNote("view", "layer" in changes && needsMaps(old.view) && !needsMaps(state.view) ? "No forecast map at this depth, showing the errors." : "");
   clearTimeout(restTimer);
   const finish = () => { writeAddress(state, true); showNumbers(); };
   if (isDragged) restTimer = setTimeout(finish, REST_MILLISECONDS);
   else finish();
   const { area, position, ...drawn } = state;
-  if (Object.keys(drawn).every((key) => drawn[key] === old[key])) return Promise.resolve();
+  // The colours of the forecasts follow the area.
+  const isNewArea = area !== old.area && state.view === "forecasts";
+  if (!isNewArea && Object.keys(drawn).every((key) => drawn[key] === old[key])) return Promise.resolve();
   clearTimeout(mapTimer);
   if (!isDragged || "lead" in changes) return showMap();
   stage.classList.add("waiting");
@@ -226,6 +260,22 @@ function chooseModel(side, name) {
 
 const chooseArea = (area) => { areaMenu.open = false; change({ area, position: "" }); };
 
+// While an area is drawn, a click on the map sets a corner.
+function drawArea(isDrawing) {
+  if (byId("drawing").hidden === !isDrawing) return;
+  areaMenu.open = false;
+  byId("drawing").hidden = !isDrawing;
+  map.drawShape(isDrawing);
+}
+
+function showCorners(corners, isFull) {
+  const [close, undo] = byId("drawing").querySelectorAll("button");
+  close.disabled = corners.length < 3;
+  undo.disabled = !corners.length;
+  const next = close.disabled ? "Click on the map, corner after corner." : "Click the next corner. Done, Enter or a double click closes the area.";
+  byId("drawing").querySelector("p").textContent = isFull ? "This is the last corner an area can have." : next;
+}
+
 function pointArea(name) {
   map.pointArea(name);
   areaMenu.querySelectorAll("nav button").forEach((button) => button.classList.toggle("pointed", button.value === name));
@@ -234,8 +284,13 @@ function pointArea(name) {
 function connectAreas() {
   const names = Object.keys(areasOf(catalog));
   const nav = areaMenu.querySelector("nav");
-  nav.innerHTML = names.map((name) => `<button type="button" value="${name}">${areasOf(catalog)[name].label}</button>`).join("");
-  nav.addEventListener("click", ({ target }) => { if (target.value) chooseArea(target.value); });
+  nav.innerHTML = names.map((name) => `<button type="button" value="${name}">${areasOf(catalog)[name].label}</button>`).join("") + "<button type=\"button\">Draw an area</button>";
+  nav.addEventListener("click", ({ target }) => { if (target.value) chooseArea(target.value); else if (target.matches("button")) drawArea(true); });
+  byId("drawing").addEventListener("click", ({ target: { value } }) => {
+    if (value === "close") map.closeShape();
+    if (value === "undo") map.undoCorner();
+    if (value === "cancel") drawArea(false);
+  });
   ["pointerover", "focusin"].forEach((type) => nav.addEventListener(type, ({ target }) => { if (target.value) pointArea(target.value); }));
   areaMenu.addEventListener("toggle", () => {
     map.offerAreas(areaMenu.open ? names.slice(1).map(shortArea) : []);
@@ -268,12 +323,21 @@ function connect() {
     target.textContent = "Copied";
     setTimeout(() => { target.textContent = "Copy link"; }, 1500);
   });
+  byId("all-numbers").addEventListener("click", () => openDrawer(drawer.hidden));
+  drawer.addEventListener("click", ({ target }) => {
+    const value = target.closest("button")?.value;
+    if (value === "close") openDrawer(false);
+    else if (value === "download") download();
+    else if (value) chooseModel("b", value);
+  });
   controls.addEventListener("submit", (event) => event.preventDefault());
   document.addEventListener("keydown", ({ key }) => {
     if (key !== "Escape") return;
-    if (areaMenu.open) { areaMenu.open = false; areaMenu.querySelector("summary").focus(); } else map.closeLabel();
+    if (areaMenu.open) { areaMenu.open = false; areaMenu.querySelector("summary").focus(); } else if (!byId("drawing").hidden) drawArea(false); else if (drawer.contains(document.activeElement)) openDrawer(false); else map.closeLabel();
   });
   document.addEventListener("pointerdown", ({ target }) => { if (areaMenu.open && !areaMenu.contains(target) && !stage.contains(target)) areaMenu.open = false; });
+  // On a phone the drawer covers the page, so a touch beside it closes it.
+  document.addEventListener("click", ({ target }) => { if (isNarrow.matches && !drawer.hidden && target.closest("#controls, #stage, #time, header") && !drawer.contains(target)) openDrawer(false); }, true);
   window.addEventListener("hashchange", () => { state = validState(readAddress(), catalog); showAll(); });
   new MutationObserver(() => { showArea(); showMap(); }).observe(document.body, { attributeFilter: ["class"] });
   connectAreas();
@@ -281,6 +345,8 @@ function connect() {
 
 function showAll() {
   time.stop();
+  setNote("view", "");
+  drawArea(false);
   showControls();
   showArea();
   moveMap();
@@ -288,7 +354,7 @@ function showAll() {
   return showMap();
 }
 
-const cardMargins = () => (isNarrow.matches ? [56, 8, 90, 8] : [24, 24, 24, byId("card").offsetWidth + 40]);
+const cardMargins = () => (isNarrow.matches ? [56, 8, 90, 8] : [16, 16, 16, 16]);
 
 async function begin() {
   setNote("map", "");
@@ -307,6 +373,8 @@ async function begin() {
       if (!isChosen) pointArea(name);
       else if (name) chooseArea(name);
     },
+    onCorners: showCorners,
+    onShape: (corners) => { drawArea(false); chooseArea(corners.flat().join(",")); },
     onMove: (position) => { if (!areaMenu.open) { state = { ...state, position }; writeAddress(state, false); } },
     onWait: (isWaiting) => stage.classList.toggle("loading", isWaiting),
     onError: (error) => fail("map", error, showMap),

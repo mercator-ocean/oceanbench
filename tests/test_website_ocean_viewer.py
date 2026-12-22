@@ -35,7 +35,7 @@ pytestmark = pytest.mark.skipif(shutil.which("node") is None, reason="node is no
 
 @pytest.fixture
 def run_in_node(tmp_path):
-    for file in ("data.js", "score-links.js", "statistics.js", "state.js", "variables.js"):
+    for file in ("data.js", "scales.js", "score-links.js", "statistics.js", "state.js", "variables.js"):
         shutil.copy(VIEWER_DIRECTORY / file, tmp_path)
     (tmp_path / "package.json").write_text('{"type": "module"}', encoding="utf-8")
 
@@ -241,24 +241,6 @@ def test_the_shares_of_the_areas_add_up_to_the_whole_difference(run_in_node):
     assert [area["name"] for area in shared["areas"]] == ["large", "same", "other"]
     assert (shared["cancels"], balanced["cancels"]) == (False, True)
     assert sum(area["share"] for area in balanced["areas"]) == pytest.approx(1)
-
-
-def test_the_largest_errors_hold_a_platform_once_for_each_start_date(run_in_node):
-    records = [
-        {"platform": "float", "start": "2024-01-03", "error": 0.4},
-        {"platform": "broken", "start": "2024-01-03", "error": 8},
-        {"platform": "float", "start": "2024-01-03", "error": -3},
-        {"platform": "broken", "start": "2024-01-03", "error": -9},
-        {"platform": "broken", "start": "2024-01-10", "error": 7},
-        {"platform": "drifter", "start": "2024-01-03", "error": 0.5},
-    ]
-    largest = run_in_node("statistics.js", "api.largestErrors(given, 3)", records)
-
-    assert [(record["platform"], record["start"], record["error"]) for record in largest] == [
-        ("broken", "2024-01-03", -9),
-        ("broken", "2024-01-10", 7),
-        ("float", "2024-01-03", -3),
-    ]
 
 
 def test_the_layers_have_the_names_of_the_score_table(run_in_node):

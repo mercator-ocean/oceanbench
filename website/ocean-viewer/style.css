@@ -25,7 +25,7 @@ body #ocean-viewer { padding: 0; }
   --thumb: 16px;
   --float: 0 1px 6px rgb(0 30 50 / 22%);
   display: grid;
-  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
   height: 100%;
   font-size: 0.9rem;
 }
@@ -50,7 +50,12 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 #ocean-viewer .mark.b { background: var(--series-b); }
 #ocean-viewer .mark.dot { border: 2px solid currentcolor; }
 
+#ocean-viewer .mark.other { background: var(--series-other); }
+
 /* The row on top */
+#controls { grid-area: 1 / 1 / auto / span 2; }
+#stage { grid-area: 2 / 1; }
+#time { grid-area: 3 / 1 / auto / span 2; }
 #controls { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 9px 20px; }
 #controls .model { position: relative; }
 #controls .model .mark { position: absolute; left: 11px; top: 50%; translate: 0 -50%; pointer-events: none; }
@@ -95,25 +100,31 @@ body.quarto-dark .switch :checked + span { background: #4b5663; }
 #card, #legend, #zoom, #status, #swipe { position: absolute; z-index: 10; }
 #card, #legend, #status { border-radius: 10px; background: color-mix(in srgb, var(--ob-surface-raised) 95%, transparent); box-shadow: var(--float); }
 
-#card { top: 14px; left: 20px; width: 390px; max-width: calc(100% - 40px); padding: 11px 16px 12px; }
+#card { top: 14px; left: 20px; width: 310px; max-width: calc(100% - 40px); padding: 10px 14px; }
 #ocean-viewer #card summary { display: block; min-height: 0; padding: 0; border: 0; background: none; list-style: none; }
-#card h1 { margin: 0; font-size: 1.2rem; line-height: 1.3; }
+#card h1 { margin: 0; font-size: 1.05rem; line-height: 1.3; }
 #card p { margin-top: 6px; color: var(--ob-muted); }
 #sentence { min-height: 4.5em; }
 #ocean-viewer #card p button { min-height: 28px; margin-right: 8px; padding: 0 0.6rem; }
 
+#drawing { position: absolute; z-index: 12; top: 14px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 16px); padding: 10px 14px; border-radius: 10px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+#ocean-viewer #drawing button { margin: 8px 8px 0 0; }
+#stage:has(#drawing:not([hidden])) :is(#card, #swipe, #legend) { visibility: hidden; }
+
 #legend { right: 20px; bottom: 16px; width: 290px; padding: 10px 14px; font-size: 0.82rem; }
 #scale { display: grid; gap: 4px; }
 #scale .ramp { height: 10px; border-radius: 3px; }
-#scale .ends { display: flex; justify-content: space-between; gap: 1rem; }
+#scale .ends { display: flex; justify-content: space-between; gap: 1rem; line-height: 1.3; }
+#scale .ends span:last-child { text-align: right; }
 #scale .patches { display: flex; flex-wrap: wrap; gap: 2px 14px; }
 #scale .patch { display: inline-block; width: 0.8rem; height: 0.8rem; margin-right: 5px; border: 1px solid var(--ob-border); vertical-align: -1px; background: var(--map); }
+#scale .patch.few { width: 1.1rem; background-image: radial-gradient(#8b9298 1px, transparent 1.4px); background-size: 5px 5px; }
 #legend .switch, #observations { margin-top: 8px; }
 #observations { display: block; cursor: pointer; }
 
 #zoom { left: 20px; bottom: 16px; display: flex; gap: 6px; }
 #ocean-viewer #zoom button { min-width: 38px; min-height: 38px; box-shadow: var(--float); }
-#status { top: 14px; left: 426px; padding: 9px 16px; font-weight: 600; }
+#status { bottom: 16px; left: 50%; translate: -50%; width: max-content; max-width: calc(100% - 640px); padding: 9px 16px; font-weight: 600; }
 #status:not(:has(span:not(:empty))) { display: none; }
 #status button { margin-left: 10px; }
 #stage::after { content: ""; position: absolute; z-index: 20; top: 0; left: 0; width: 30%; height: 3px; background: var(--ob-accent); opacity: 0; }
@@ -122,11 +133,13 @@ body.quarto-dark .switch :checked + span { background: #4b5663; }
 
 #swipe { top: 0; bottom: 0; display: grid; grid-template-columns: 1fr 34px 1fr; align-items: center; width: 330px; margin-left: -165px; pointer-events: none; touch-action: none; }
 #swipe::before { content: ""; position: absolute; left: calc(50% - 1px); width: 2px; height: 100%; background: #fff; box-shadow: 0 0 3px rgb(0 0 0 / 60%); }
-#swipe > * { position: relative; top: 10%; pointer-events: auto; cursor: ew-resize; user-select: none; }
+#swipe > * { position: relative; pointer-events: auto; cursor: ew-resize; user-select: none; }
 #swipe span { height: 34px; border: 2px solid #fff; border-radius: 50%; background: #1f2529; box-shadow: var(--float); }
 #swipe span::before { content: "‹ ›"; display: block; color: #fff; font-weight: 700; line-height: 27px; text-align: center; }
-#swipe b { justify-self: start; margin: 0 6px; padding: 2px 9px; border: 2px solid #fff; border-radius: 6px; background: var(--series-b); color: #fff; font-size: 0.82rem; line-height: 1.3; white-space: nowrap; box-shadow: var(--float); }
+#swipe b { align-self: start; justify-self: start; margin: 14px 6px 0; padding: 2px 9px; border: 2px solid #fff; border-radius: 6px; background: var(--series-b); color: #fff; font-size: 0.82rem; line-height: 1.3; white-space: nowrap; box-shadow: var(--float); }
 #swipe b:first-child { justify-self: end; background: var(--series-a); }
+
+.map .empty { position: absolute; z-index: 4; top: 0; bottom: 0; display: grid; place-items: center; padding: 0 24px; overflow: hidden; font-size: 1rem; font-weight: 600; text-align: center; text-shadow: 0 0 5px var(--map), 0 0 5px var(--map); pointer-events: none; }
 
 #names b { position: absolute; z-index: 5; top: 0; left: 0; padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, var(--ob-surface-raised) 88%, transparent); font-size: 0.8rem; white-space: nowrap; pointer-events: none; }
 #names .pointed { z-index: 6; background: var(--ob-accent); color: var(--ob-accent-contrast); }
@@ -147,6 +160,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #ocean-viewer .profile .close { float: right; min-width: 32px; min-height: 32px; margin: -4px -6px 0 0; padding: 0; border: 0; font-size: 1.2rem; }
 .profile .switch { margin: 8px 0 4px; }
 .profile :disabled + span { opacity: 0.45; }
+#stage .profile .depth { height: 1.5em; opacity: 1; font-weight: 600; }
 .profile .plot { height: 270px; touch-action: none; }
 .profile svg { display: block; width: 100%; height: 100%; font-size: 11px; }
 .profile svg text { fill: var(--ob-muted); }
@@ -162,12 +176,61 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #ocean-viewer:has(#area[open]) #stage { margin-left: calc(14rem + 32px); }
 #ocean-viewer:has(#area[open]) :is(#card, #legend, #swipe, #zoom) { visibility: hidden; }
 
+/* All numbers, beside the map */
+#drawer { grid-area: 2 / 2; width: 430px; overflow: auto; padding: 0 18px 18px; border-left: 1px solid var(--ob-border); background: var(--ob-surface-raised); }
+#drawer header { position: sticky; z-index: 2; top: 0; display: flex; justify-content: space-between; align-items: center; margin: 0 -18px; padding: 8px 10px 6px 18px; background: var(--ob-surface-raised); }
+#drawer h2 { margin: 0; padding: 0; border: 0; font-size: 1.05rem; }
+#drawer h3 { margin: 22px 0 6px; font-size: 0.95rem; }
+#ocean-viewer #drawer header button { min-width: 34px; padding: 0; border: 0; font-size: 1.3rem; }
+#drawer .body { transition: opacity 0.12s; }
+#drawer.waiting .body { opacity: 0.4; transition-delay: 0.1s; }
+#drawer table { width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
+#drawer :is(th, td) { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--ob-border); }
+#drawer th { color: var(--ob-muted); font-weight: 400; vertical-align: bottom; white-space: nowrap; }
+#drawer :is(th, td):not(:first-child) { text-align: right; }
+#drawer small { display: block; color: var(--ob-muted); }
+#ocean-viewer #ranking td button { min-height: 30px; padding: 0; border: 0; background: none; text-align: left; white-space: nowrap; }
+#ocean-viewer #ranking td button:hover { text-decoration: underline; }
+#ranking button[aria-pressed="true"], #where [aria-current] { font-weight: 700; }
+#drawer .mark { margin-right: 6px; }
+#ranking td:nth-child(2) { width: 38%; text-align: left; }
+.bar { display: block; height: 8px; border-radius: 2px; background: var(--series-other); }
+.bar.a { background: var(--series-a); }
+.bar.b { background: var(--series-b); }
+.bar.uncertain { opacity: 0.5; }
+.share { display: block; position: relative; height: 10px; min-width: 90px; background: linear-gradient(var(--ob-muted), var(--ob-muted)) center / 1px 100% no-repeat; }
+.share i { position: absolute; height: 100%; }
+.share .a { right: 50%; background: var(--series-a); }
+.share .b { left: 50%; background: var(--series-b); }
+#ocean-viewer #drawer .note { margin-top: 6px; color: var(--ob-muted); font-size: 0.82rem; }
+#ocean-viewer #drawer details summary { display: inline-block; min-height: 0; padding: 0; border: 0; background: none; color: var(--ob-muted); font-size: 0.82rem; text-decoration: underline; }
+#drawer details > div { overflow-x: auto; }
+#drawer .body > button { margin-top: 18px; }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; }
+.chart .clickable { cursor: pointer; }
+.chart text { fill: var(--ob-muted); font-size: 11px; }
+.chart path { fill: none; stroke: var(--series-other); stroke-width: 1.4; }
+.chart circle { fill: var(--series-other); }
+.chart path.a { stroke: var(--series-a); stroke-width: 2; }
+.chart path.b { stroke: var(--series-b); stroke-width: 2; }
+.chart circle.a { fill: var(--series-a); }
+.chart circle.b { fill: var(--series-b); }
+.chart text:is(.a, .b) { fill: currentcolor; font-weight: 600; }
+.chart .leader { stroke: var(--ob-muted); stroke-width: 0.6; stroke-dasharray: 2 2; }
+.chart .chosen { stroke: var(--ob-accent); stroke-width: 5; opacity: 0.25; }
+.chart .grid { stroke: var(--ob-border); stroke-width: 0.6; }
+.chart .cursor { stroke: var(--ob-muted); }
+.chart .tip { position: absolute; z-index: 3; top: 100%; padding: 6px 10px; border-radius: 8px; background: #1f2529; color: #fff; font-size: 0.8rem; pointer-events: none; }
+.chart .tip span { display: flex; align-items: center; white-space: nowrap; }
+.chart .tip span b { margin-left: auto; padding-left: 12px; }
+
 /* The weeks and the days */
-#time { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr); gap: 36px; padding: 9px 20px 8px; }
+#time { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(0, 1fr); gap: 36px; padding: 9px 20px 8px; }
 #time p { display: flex; align-items: center; gap: 8px; min-height: 34px; white-space: nowrap; }
-#time p b { min-width: 14.5rem; }
+#time p b { min-width: 12.6rem; }
 #time p span { overflow: hidden; color: var(--ob-muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
-#time p span .mark { margin: 0 4px 0 10px; vertical-align: -1px; }
+#time p span .mark { margin: 0 4px; vertical-align: -1px; }
 #all-year { margin-left: auto; }
 #ocean-viewer button[aria-pressed="true"]#all-year { border-color: var(--ob-accent); background: var(--ob-accent); color: var(--ob-accent-contrast); }
 #ocean-viewer #play { width: 84px; }
@@ -191,6 +254,11 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .ticks { position: relative; height: 1.1rem; color: var(--ob-muted); font-size: 0.75rem; }
 .ticks span { position: absolute; translate: -50%; }
 
+@media (max-width: 1240px) {
+  #weeks p { flex-wrap: wrap; }
+  #weeks p span { flex-basis: 100%; order: 1; height: 1.5em; margin-top: -6px; }
+}
+
 #help { max-width: 34rem; padding: 1rem 1.4rem; border: 0; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: inherit; box-shadow: var(--float); }
 #ocean-viewer #help p { margin: 0.4rem 0; }
 
@@ -206,24 +274,27 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #ocean-viewer:has(#area[open]) #names b:not(.pointed) { display: none; }
   .menu nav { columns: 2; column-gap: 0; }
   #card { top: 8px; left: 8px; width: auto; max-width: none; right: 8px; padding: 7px 12px; }
+  #sentence { min-height: 3em; }
   #card h1 { overflow: hidden; padding-right: 20px; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
   #card[open] h1 { white-space: normal; }
   #card summary::after { content: ""; position: absolute; top: 13px; right: 14px; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 2px 2px 0; rotate: 45deg; }
   #legend { right: 8px; bottom: 8px; left: 8px; width: auto; padding: 6px 12px; }
   #observations { position: absolute; top: 5px; right: 12px; margin: 0; }
-  #zoom { top: 52px; bottom: auto; left: 8px; }
+  #zoom { top: 84px; bottom: auto; left: 8px; }
   #zoom button[value] { display: none; }
-  #status { top: 52px; right: 8px; left: auto; }
-  #swipe > * { top: 0; }
+  #status { top: 84px; right: 8px; bottom: auto; left: auto; max-width: calc(100% - 150px); translate: none; }
+  #swipe b { margin-top: 51px; }
   .profile { display: grid; grid-template-columns: 200px 130px; column-gap: 12px; width: 342px; }
   .profile > :is(b, small, .switch) { grid-column: 1 / -1; }
+  .profile .plot { grid-row: 4 / span 2; }
+  #stage .profile .depth { grid-column: 2; }
   #ocean-viewer .profile .close { position: absolute; top: 10px; right: 12px; }
   .profile .plot { height: 200px; }
   #stage .profile :is(tbody, tr, td) { display: block; text-align: left; }
   #stage .profile td { min-height: 1.5em; padding-left: 18px; }
+  #drawer { position: fixed; z-index: 40; inset: 18dvh 0 0; width: auto; border: 0; border-radius: 14px 14px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 35%); }
   #time { grid-template-columns: 1fr; gap: 2px; padding: 4px 8px; }
   #days { order: -1; }
   #time p b { min-width: 0; }
-  #weeks p span { display: none; }
   #time .track { height: 28px; }
 }

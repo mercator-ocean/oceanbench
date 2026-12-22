@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // Colour scales of the maps. The ends are fixed for each variable, so two maps can always be compared.
+// Only the forecasts of an area have ends of their own.
 
 const COLOR_COUNT = 256;
 export const CLOSER_LIMIT = 0.3;
@@ -29,6 +30,8 @@ const STOPS = {
 };
 export const LAND_COLORS = { light: "#d9dbd6", dark: "#3a414a" };
 export const UNCERTAIN = { light: "#fbf7ee", dark: "#555c67" };
+/** The dots of the cells with few observations, as in style.css. */
+export const FEW_DOTS = "#8b9298";
 /** Colours of the first and of the second model, those of the marks in style.css. */
 export const MODEL_COLORS = { light: ["#257de0", "#f47230"], dark: ["#338ced", "#e76624"] };
 
@@ -79,8 +82,11 @@ function scale(minimum, maximum, parts) {
   };
 }
 
-/** Scale of one kind of map: closer, error, bias, points (differences too) or field. Only the models are blue and orange. */
-export function scaleOf(kind, variable, theme) {
+/**
+ * Scale of one kind of map: closer, error, bias, points (differences too) or field, which goes from `ends[0]` to `ends[1]`.
+ * Only the models are blue and orange.
+ */
+export function scaleOf(kind, variable, theme, ends = variable.field) {
   const stops = { ...STOPS.light, ...STOPS[theme] };
   const signed = (limit, colors) => scale(-limit, limit, [colors]);
   const scales = {
@@ -91,7 +97,7 @@ export function scaleOf(kind, variable, theme) {
     error: () => scale(0, variable.error, [stops.amount]),
     bias: () => signed(variable.bias, stops.belowAbove),
     points: () => signed(variable.gap, stops.belowAbove),
-    field: () => scale(...variable.field, [variable.fieldColors === "signed" ? stops.lowHigh : stops[variable.fieldColors]]),
+    field: () => scale(...ends, [variable.fieldColors === "signed" ? stops.lowHigh : stops[variable.fieldColors]]),
   };
   return scales[kind]();
 }

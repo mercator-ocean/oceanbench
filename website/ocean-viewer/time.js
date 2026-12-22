@@ -6,7 +6,7 @@
 // keys all work. The weeks have a small chart of the errors of both models behind the slider.
 
 import { columnSums } from "./statistics.js";
-import { dateText, numberText, yearOf } from "./texts.js";
+import { dateText, numberText, observationsText, yearOf } from "./texts.js";
 
 const PLAY_MILLISECONDS = 900;
 const WEEK_WIDTH = 10;
@@ -47,6 +47,7 @@ export function createTime({ weeks, days }, starts, onChoose) {
   const [svg, hint, allYear, play] = [weeks.querySelector("svg"), weeks.querySelector("p span"), weeks.querySelector("#all-year"), days.querySelector("#play")];
   let shown = null;
   let series = [];
+  let exact = null;
   let playing = 0;
 
   svg.setAttribute("viewBox", `0 0 ${(starts.length - 1) * WEEK_WIDTH} ${CHART_HEIGHT}`);
@@ -57,7 +58,10 @@ export function createTime({ weeks, days }, starts, onChoose) {
   const isYear = () => shown.state.time === "year";
   const chosenWeek = () => starts.indexOf(shown.state.start);
   const showHint = (index) => {
-    hint.innerHTML = index < 0 ? "" : series.map(({ mark, label, errors }) => `<i class="mark ${mark}"></i>${label} ${numberText(errors[index], shown.variable)}`).join(" ");
+    const week = index < 0 || index === chosenWeek() ? "Error" : `${dateText(starts[index], 0, { day: "numeric", month: "short" })}, error`;
+    const errors = series.map(({ name, mark, label, errors: ofWeeks }) => `<i class="mark ${mark}"></i>${label} ${numberText((index === chosenWeek() && exact ? exact.errors : ofWeeks)[index === chosenWeek() && exact ? name : index], shown.variable)}`);
+    const count = index === chosenWeek() && exact ? ` (${observationsText(exact.count)})` : "";
+    hint.innerHTML = index < 0 || !errors.length ? "" : `${week} on day ${shown.state.lead}: ${errors.join(", ")}${count}`;
   };
   const showChart = () => { svg.innerHTML = chartOf(series, isYear() ? -1 : chosenWeek()); showHint(isYear() ? -1 : chosenWeek()); };
   const chooseWeek = (index, isDragged) => onChoose({ time: "week", start: starts[Math.max(0, Math.min(starts.length - 1, index))] }, isDragged);
@@ -104,14 +108,17 @@ export function createTime({ weeks, days }, starts, onChoose) {
       weeks.classList.toggle("year", isYear());
       weekSlider.value = chosenWeek();
       weekSlider.setAttribute("aria-valuetext", `Forecast from ${dateText(state.start)}`);
-      weeks.querySelector("p b").textContent = isYear() ? `All ${yearOf(catalog)}` : `Forecast from ${dateText(state.start)}`;
+      weeks.querySelector("p b").textContent = isYear() ? `All ${yearOf(catalog)}` : `Forecast from ${dateText(state.start, 0, { day: "numeric", month: "short", year: "numeric" })}`;
       daySlider.value = state.lead;
       const day = isYear() ? `Day ${state.lead}` : `Day ${state.lead}, ${dateText(state.start, state.lead - 1, { day: "numeric", month: "long" })}`;
       daySlider.setAttribute("aria-valuetext", day);
       days.querySelector("p b").textContent = day;
       showChart();
     },
-    /** The errors of the weeks, `[{ mark, label, errors }]`. */
-    showErrors: (next) => { series = next; showChart(); },
+    /**
+     * The errors of the weeks, `[{ name, mark, label, errors }]`. For a drawn area they come from whole squares, then `ofChosen`,
+     * `{ count, errors: { name: error } }`, holds those of the chosen week inside its exact shape.
+     */
+    showErrors: (next, ofChosen = null) => { [series, exact] = [next, ofChosen]; showChart(); },
   };
 }

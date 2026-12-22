@@ -78,16 +78,16 @@ export function profileOf({ state, models, label }, places, index) {
   element.innerHTML = `<button type="button" class="close" aria-label="Close">×</button>
     <b>${instrumentText(places.instrument[index], dive.platform)}</b><small>${timeText(state.start, dive.time)}</small>
     <fieldset class="switch"><legend>Variable</legend>${PROFILE_VARIABLES.map((name) => `<label><input type="radio" name="profile" value="${name}" disabled><span>${VARIABLES[name].label}</span></label>`).join("")}</fieldset>
-    <div class="plot"></div>
+    <div class="plot"></div><small class="depth"></small>
     <table>${["Observed", ...known.map(label)].map((name, side) => `<tr><th><i class="mark ${marks[side]}"></i>${name}</th><td></td></tr>`).join("")}</table>
-    <small class="note"></small>`;
-  const [plot, note] = [".plot", ".note"].map((selector) => element.querySelector(selector));
+    <small class="note">Scored depths end at ${DEEPEST} m.</small>`;
+  const [plot, depthRead] = [".plot", ".depth"].map((selector) => element.querySelector(selector));
   const values = [...element.querySelectorAll("td")];
   const depthsFor = {};
   let shown = "";
 
   const read = (one) => {
-    note.textContent = one ? `At ${one.depth.toFixed(1)} m` : `Scored depths end at ${DEEPEST} m.`;
+    depthRead.textContent = one ? `At ${one.depth.toFixed(1)} m` : "Point at a depth";
     values.forEach((cell, side) => { cell.textContent = one ? numberText(one.values[side], VARIABLES[shown]) : ""; });
     const cursor = plot.querySelector(".cursor");
     cursor?.setAttribute("visibility", one ? "visible" : "hidden");

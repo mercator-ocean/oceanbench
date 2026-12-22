@@ -16,37 +16,38 @@ const DRIFTER_LAYERS = { "15m": "15m (drifters)" };
 // The layers have the names of the score table. `name` is the name in the data files, `mapName` the one in the map files.
 // Maps exist for `mapLayer` only.
 // `error`, `bias`, `gap` and `field` are the ends of the colour scales, `gap` serves single errors.
+// `lessMore` says what a lower and a higher value are.
 export const VARIABLES = {
   "sea-level": {
     label: "Sea level", unit: "m", digits: 3,
     name: "sea_surface_height_above_geoid", mapName: "sea_surface_height_above_geoid", mapLayer: "surface",
     layers: { surface: "Surface (satellites)" },
-    error: 0.15, bias: 0.08, gap: 0.2, field: [-1.5, 1.5], fieldColors: "height",
+    error: 0.15, bias: 0.08, gap: 0.2, field: [-1.5, 1.5], fieldColors: "height", lessMore: ["lower", "higher"],
   },
   temperature: {
     label: "Temperature", unit: "°C", digits: 2,
     name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface",
     // The first metre is a layer of its own for temperature only.
     layers: { surface: "Surface (0 to 1 m, drifters and floats)", ...FLOAT_LAYERS, "0-5m": "0-5m (only 1 to 5 m, floats)" },
-    error: 1.5, bias: 1, gap: 2, field: [-2, 32], fieldColors: "warmth",
+    error: 1.5, bias: 1, gap: 2, field: [-2, 32], fieldColors: "warmth", lessMore: ["colder", "warmer"],
   },
   salinity: {
     label: "Salinity", unit: "psu", digits: 3,
     name: "sea_water_salinity", mapName: "sea_water_salinity", mapLayer: "0-5m",
     layers: FLOAT_LAYERS,
-    error: 0.4, bias: 0.2, gap: 0.5, field: [31, 38], fieldColors: "salt",
+    error: 0.4, bias: 0.2, gap: 0.5, field: [31, 38], fieldColors: "salt", lessMore: ["fresher", "saltier"],
   },
   "eastward-current": {
     label: "Eastward current", unit: "m/s", digits: 3,
     name: "eastward_sea_water_velocity", mapName: "eastward_sea_water_velocity_15m", mapLayer: "15m",
     layers: DRIFTER_LAYERS,
-    error: 0.3, bias: 0.15, gap: 0.5, field: [-1, 1], fieldColors: "signed",
+    error: 0.3, bias: 0.15, gap: 0.5, field: [-1, 1], fieldColors: "signed", lessMore: ["more to the west", "more to the east"],
   },
   "northward-current": {
     label: "Northward current", unit: "m/s", digits: 3,
     name: "northward_sea_water_velocity", mapName: "northward_sea_water_velocity_15m", mapLayer: "15m",
     layers: DRIFTER_LAYERS,
-    error: 0.3, bias: 0.15, gap: 0.5, field: [-1, 1], fieldColors: "signed",
+    error: 0.3, bias: 0.15, gap: 0.5, field: [-1, 1], fieldColors: "signed", lessMore: ["more to the south", "more to the north"],
   },
 };
 
@@ -72,6 +73,8 @@ export function areaAt(longitude, latitude, catalog) {
   return Object.keys(areas).find((name) => areas[name].boxes.some((box) => isInside(box, longitude, latitude))) || "";
 }
 
+/** The most corners of a drawn area. */
+export const LARGEST_CORNERS = 30;
 const CELL_DEGREES = 5;
 const CELL_COLUMNS = 360 / CELL_DEGREES;
 const CELL_ROWS = 180 / CELL_DEGREES;
@@ -89,7 +92,7 @@ export function cellBox(cell) {
   return [west, south, west + CELL_DEGREES, south + CELL_DEGREES];
 }
 
-/** The box on the cell edges that holds a drawn or typed box. West is larger than east across the date line. */
+/** The box on the cell edges that holds the box of an older address. West is larger than east across the date line. */
 export function snappedBox([west, south, east, north]) {
   const inside = (value, limit) => Math.max(-limit, Math.min(limit, value));
   const lower = (value, limit) => Math.min(Math.floor(inside(value, limit) / CELL_DEGREES) * CELL_DEGREES, limit - CELL_DEGREES);
@@ -101,33 +104,41 @@ export function snappedBox([west, south, east, north]) {
   return [left, bottom, Math.max(upper(east, 180), left + CELL_DEGREES), top];
 }
 
-export function isInside([west, south, east, north], longitude, latitude) {
+function isInside([west, south, east, north], longitude, latitude) {
   return longitude >= west && longitude < east && latitude >= south && latitude <= north;
 }
 
-export function latitudeText(latitude) {
-  return latitude ? `${Number(Math.abs(latitude).toFixed(1))}° ${latitude > 0 ? "N" : "S"}` : "0°";
+/** Whether a position is in an area. A line from the position to the east crosses the sides of its shape an odd number of times. */
+export function isInArea({ ring, boxes }, longitude, latitude) {
+  if (!ring) return boxes.some((box) => isInside(box, longitude, latitude));
+  return ring.filter(([x, y], index) => {
+    const [nextX, nextY] = ring[(index + 1) % ring.length];
+    return (y > latitude) !== (nextY > latitude) && longitude < x + ((latitude - y) * (nextX - x)) / (nextY - y);
+  }).length % 2 === 1;
 }
 
-export function longitudeText(longitude) {
-  return longitude % 180 ? `${Number(Math.abs(longitude).toFixed(1))}° ${longitude > 0 ? "E" : "W"}` : `${Math.abs(longitude)}°`;
+function drawnArea(numbers) {
+  const label = "Drawn area";
+  if (numbers.length === 4) {
+    const [west, south, east, north] = numbers;
+    return { label, boxes: west < east ? [numbers] : [[west, south, 180, north], [-180, south, east, north]] };
+  }
+  const ring = Array.from({ length: numbers.length / 2 }, (_, index) => numbers.slice(2 * index, 2 * index + 2));
+  const [longitudes, latitudes] = [0, 1].map((axis) => ring.map((corner) => corner[axis]));
+  return { label, ring, boxes: [[Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]] };
 }
 
-export function boxText([west, south, east, north]) {
-  return `${latitudeText(south)} to ${latitudeText(north)}, ${longitudeText(west)} to ${longitudeText(east)}`;
-}
-
-/** Boxes, cells, label, middle and upper left corner of the area of an address: a name, or "west,south,east,north". */
+/**
+ * Boxes, cells, label, middle and upper right corner of the area of an address: a name, the corners of a drawn area as
+ * "longitude,latitude,longitude,...", which are its `ring`, or a box as "west,south,east,north".
+ */
 export function areaOf(text, catalog) {
-  const box = text.split(",").map(Number);
-  const [west, south, east, north] = box;
-  const boxes = west < east ? [box] : [[west, south, 180, north], [-180, south, east, north]];
-  const area = areasOf(catalog)[text] || { label: `Box ${boxText(box)}`, boxes };
+  const area = areasOf(catalog)[text] || drawnArea(text.split(",").map(Number));
   const cells = Array.from({ length: CELL_ROWS * CELL_COLUMNS }, (_, cell) => cell).filter((cell) => {
     const [west, south] = cellBox(cell);
-    return area.boxes.some((areaBox) => isInside(areaBox, west + CELL_DEGREES / 2, south + CELL_DEGREES / 2));
+    return isInArea(area, west + CELL_DEGREES / 2, south + CELL_DEGREES / 2);
   });
   const [widest] = [...area.boxes].sort((first, second) => (second[2] - second[0]) - (first[2] - first[0]));
   const middle = [(widest[0] + widest[2]) / 2, (widest[1] + widest[3]) / 2];
-  return { ...area, cells, middle, corner: [widest[0], widest[3]] };
+  return { ...area, cells, middle, corner: [widest[2], widest[3]] };
 }

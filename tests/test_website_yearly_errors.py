@@ -156,35 +156,6 @@ def test_yearly_file_has_one_number_per_lead_day(tmp_path):
     assert _read(directory / "error.langya.bin")[cell] == pytest.approx([0.8, 0], rel=4e-3)
 
 
-def test_largest_errors_have_one_line_for_each_platform_and_start_date(tmp_path):
-    path = _built(tmp_path) / VARIABLE / "0-5m" / "2" / "largest.json.gz"
-    largest = json.loads(gzip.decompress(path.read_bytes()))["glonet"]
-    assert [(line["platform"], line["start"], line["area"], line["error"]) for line in largest] == [
-        ("float 1", "2024-01-03", "north-pacific", 0.3),
-        ("float 1", "2024-01-10", "north-pacific", 0.3),
-        ("float 2", "2024-01-03", "baltic", -0.2),
-        ("float 2", "2024-01-10", "baltic", -0.2),
-    ]
-    assert largest[0] == {
-        "latitude": 2.5,
-        "longitude": -177.5,
-        "depth": 2.0,
-        "time": 60,
-        "observation": 35.1,
-        "platform": "float 1",
-        "instrument": "argo",
-        "area": "north-pacific",
-        "start": "2024-01-03",
-        "error": 0.3,
-    }
-
-
-def test_largest_errors_leave_out_observations_that_a_model_does_not_have(tmp_path):
-    path = _built(tmp_path) / VARIABLE / "0-5m" / "1" / "largest.json.gz"
-    largest = json.loads(gzip.decompress(path.read_bytes()))["glonet"]
-    assert [line["error"] for line in largest] == [-0.2, -0.2, 0.1, 0.1]
-
-
 def test_catalog_keeps_the_score_of_each_model_on_its_own_observations(tmp_path):
     catalog = json.loads((_built(tmp_path) / "catalog.json").read_text())
     layer = catalog["layers"][VARIABLE]["0-5m"]

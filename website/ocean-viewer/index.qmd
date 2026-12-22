@@ -37,9 +37,10 @@ SPDX-License-Identifier: EUPL-1.2
     </div>
     <div id="swipe" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" hidden><b></b><span></span><b></b></div>
     <details id="card" open><summary><h1 id="map-title">Ocean viewer</h1></summary>
-      <p id="sentence"></p>
-      <p><button type="button" id="copy">Copy link</button><button type="button" popovertarget="help" aria-label="Help">?</button></p>
+      <p id="sentence" hidden></p>
+      <p><button type="button" id="all-numbers" aria-expanded="false" aria-controls="drawer">All numbers</button><button type="button" id="copy">Copy link</button><button type="button" popovertarget="help" aria-label="Help">?</button></p>
     </details>
+    <div id="drawing" role="group" aria-label="Draw an area" hidden><p></p><p><button type="button" value="close">Done</button><button type="button" value="undo">Undo</button><button type="button" value="cancel">Cancel</button></p></div>
     <div id="zoom"><button type="button" value="1" aria-label="Zoom in">+</button><button type="button" value="-1" aria-label="Zoom out">−</button><button type="button" id="world">Whole world</button></div>
     <div id="legend">
       <div id="scale"></div>
@@ -51,6 +52,7 @@ SPDX-License-Identifier: EUPL-1.2
     </div>
     <div id="status" role="status"><span></span><button type="button" hidden>Try again</button></div>
   </section>
+  <section id="drawer" aria-label="All numbers" hidden><header><h2>All numbers</h2><button type="button" value="close" aria-label="Close">×</button></header><div class="body"></div></section>
   <section id="time" aria-label="Time">
     <div id="weeks">
       <p><button type="button" value="-1" aria-label="Week before">‹</button><button type="button" value="1" aria-label="Week after">›</button><b></b><span></span><button type="button" id="all-year"></button></p>

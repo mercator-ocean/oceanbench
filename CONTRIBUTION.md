@@ -110,7 +110,6 @@ python build_viewer_data.py <match-ups directory> <output directory> --processes
 
 For each variable, depth layer, forecast day, 5 degree cell and start date, they hold the number of observations, the sum of the errors and the sum of the squared errors.
 Only the observations where every model has a value are kept, so models are always compared on the same observations.
-For each variable, depth layer and forecast day they also hold the largest errors of each model, one for each platform and start date.
 `catalog.json` holds the areas of the page and the version of the observations, copied from the match-ups. The page shows this version.
 The areas are in `website/helpers/ocean_areas.py`. Every ocean cell belongs to exactly one of them, so the shares of the areas add up to 100 %.
 `website/ocean-viewer/statistics.js` computes from these sums everything the page shows over one year.

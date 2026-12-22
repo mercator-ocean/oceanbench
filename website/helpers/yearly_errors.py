@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""Yearly sums of forecast errors per map cell, and largest errors, read by the ocean viewer.
+"""Yearly sums of forecast errors per map cell, read by the ocean viewer.
 
 An observation is counted only when every model with that lead day has a value there. The page can then
 show any choice of models without changing a number.
@@ -14,14 +14,11 @@ from concurrent.futures import Executor
 from pathlib import Path
 
 import numpy
-import pandas
 import pyarrow.parquet
 
 from helpers.challenger_metadata import challenger_label
-from helpers.ocean_areas import AREAS, CELL_COUNT, CELL_DEGREES, cell_numbers, cells_in
+from helpers.ocean_areas import AREAS, CELL_COUNT, CELL_DEGREES, cell_numbers
 
-LARGEST_COUNT = 10
-NO_AREA = "elsewhere"
 KEPT_MANTISSA_BITS = 7
 FLOAT32_MANTISSA_BITS = 23
 
@@ -42,9 +39,8 @@ def packed(values: numpy.ndarray) -> bytes:
 
 
 def sums_of_start(matchups: str, models: list[str], start: str, variable: str) -> dict[Part, dict]:
-    """Sums per cell and largest errors of one start date and variable, for each lead day and layer."""
+    """Sums per cell of one start date and variable, for each lead day and layer."""
     observations_file, observation_parts, steps = _open(Path(matchups) / "observations" / start / f"{variable}.parquet")
-    areas = _area_of_cells()
     error_files = {model: _open(Path(matchups) / "errors" / model / start / f"{variable}.parquet") for model in models}
     sums = {}
     for part, (row_group, checksum) in observation_parts.items():
@@ -53,14 +49,9 @@ def sums_of_start(matchups: str, models: list[str], start: str, variable: str) -
             for model, (file, parts, error_steps) in error_files.items()
             if part in parts
         }
-        observations = _observations(observations_file, row_group, steps)
-        cells = cell_numbers(observations["latitude"].to_numpy(), observations["longitude"].to_numpy())
+        cells = _observed_cells(observations_file, row_group, steps)
         in_all_models = numpy.all([numpy.isfinite(error) for error in errors.values()], axis=0)
-        in_areas = observations.assign(area=areas[cells], start=start)
-        largest = {
-            model: _largest_errors(in_areas.assign(error=error)[in_all_models]) for model, error in errors.items()
-        }
-        sums[part] = _part_sums(cells, errors, in_all_models) | {"largest": largest}
+        sums[part] = _part_sums(cells, errors, in_all_models)
     return sums
 
 
@@ -110,14 +101,9 @@ def _open(path: Path) -> tuple[pyarrow.parquet.ParquetFile, dict[Part, tuple[int
     return file, parts, description["steps"]
 
 
-def _area_of_cells() -> numpy.ndarray:
-    inside = [cells_in(area["boxes"]) > 0 for area in AREAS.values()]
-    return numpy.select(inside, list(AREAS), default=NO_AREA).astype(object)
-
-
-def _observations(file: pyarrow.parquet.ParquetFile, row_group: int, steps: dict[str, float]) -> pandas.DataFrame:
-    observations = file.read_row_group(row_group).to_pandas(strings_to_categorical=True)
-    return observations.assign(**{name: observations[name] * step for name, step in steps.items()})
+def _observed_cells(file: pyarrow.parquet.ParquetFile, row_group: int, steps: dict[str, float]) -> numpy.ndarray:
+    positions = file.read_row_group(row_group, columns=["latitude", "longitude"])
+    return cell_numbers(*(positions[name].to_numpy() * steps[name] for name in ("latitude", "longitude")))
 
 
 def _errors(
@@ -127,16 +113,6 @@ def _errors(
     if checksum != observations_checksum:
         raise ValueError("The errors were not computed with these observations.")
     return file.read_row_group(row_group)["error"].to_numpy().astype(float) * step
-
-
-def _largest_errors(observations: pandas.DataFrame) -> pandas.DataFrame:
-    """The largest errors of each area. A platform is there once for each start date, a broken float fills no list."""
-    return (
-        observations.sort_values("error", key=numpy.abs, ascending=False, kind="stable")
-        .drop_duplicates(["area", "platform", "start"])
-        .groupby("area")
-        .head(LARGEST_COUNT)
-    )
 
 
 def _part_sums(cells: numpy.ndarray, errors: dict[str, numpy.ndarray], in_all_models: numpy.ndarray) -> dict:
@@ -170,7 +146,7 @@ def _write_variable(directory: Path, by_start: list[dict[Part, dict]]) -> dict[s
 
 
 def _write_lead_day(directory: Path, by_start: list[dict[Part, dict]], part: Part) -> dict:
-    """Write one number per cell and start date, and the largest errors. Returns the sums over the year."""
+    """Write one number per cell and start date. Returns the sums over the year."""
     sums = [start_sums.get(part) for start_sums in by_start]
     models = list(next(start_sums for start_sums in sums if start_sums)["error"])
     zeros = numpy.zeros(CELL_COUNT)
@@ -181,11 +157,6 @@ def _write_lead_day(directory: Path, by_start: list[dict[Part, dict]], part: Par
                 [start_sums[kind][model] if start_sums else zeros for start_sums in sums], axis=1
             )
     _write_tables(directory, tables)
-    largest = {
-        model: _largest_errors(pandas.concat([start_sums["largest"][model] for start_sums in sums if start_sums]))
-        for model in models
-    }
-    _write_largest_errors(directory / "largest.json.gz", largest)
     return {
         "tables": {name: table.sum(axis=1) for name, table in tables.items()},
         "published": {
@@ -196,11 +167,6 @@ def _write_lead_day(directory: Path, by_start: list[dict[Part, dict]], part: Par
             for model in models
         },
     }
-
-
-def _write_largest_errors(path: Path, largest: dict[str, pandas.DataFrame]) -> None:
-    records = {model: errors.round(4).astype(object).to_dict("records") for model, errors in largest.items()}
-    path.write_bytes(gzip.compress(json.dumps(records, separators=(",", ":")).encode(), mtime=0))
 
 
 def _published(count: int, squared: float) -> dict:

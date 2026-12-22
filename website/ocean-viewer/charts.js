@@ -6,9 +6,9 @@ const [WIDTH, HEIGHT] = [420, 210];
 const BOX = { left: 48, right: 104, top: 12, bottom: 38 };
 const NAME_HEIGHT = 13;
 
-export function table(headings, rows, caption = "") {
+function table(headings, rows) {
   const cells = (row, tag) => row.map((cell) => `<${tag}>${cell}</${tag}>`).join("");
-  return `<table>${caption && `<caption>${caption}</caption>`}<thead><tr>${cells(headings, "th")}</tr></thead>
+  return `<table><thead><tr>${cells(headings, "th")}</tr></thead>
     <tbody>${rows.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table>`;
 }
 
@@ -19,11 +19,6 @@ export function ticks(minimum, maximum) {
   const step = [1, 2, 5, 10].find((factor) => factor * power >= rough) * power;
   const first = Math.floor(minimum / step);
   return Array.from({ length: Math.ceil(maximum / step) - first + 1 }, (_, index) => (first + index) * step);
-}
-
-/** `names` gives the label of each colour class: a, b or other. */
-export function legend(names) {
-  return `<p class="legend">${Object.entries(names).map(([kind, label]) => `<span><i class="mark ${kind}"></i>${label}</span>`).join("")}</p>`;
 }
 
 // Heights of the names at the ends of the lines: near the wanted heights, without overlap.
@@ -103,7 +98,7 @@ export function lineChart({ series, horizontal, axis = horizontal, horizontalTit
   svg.addEventListener("pointermove", (event) => {
     const index = nearest(event);
     const values = series.filter((item) => Number.isFinite(item.values[index])).sort((first, second) => first.values[index] - second.values[index]);
-    tip.innerHTML = `<b>${horizontalTitle} ${horizontal[index]}</b>${values.map((item) => `<span><i class="mark ${item.kind}"></i>${item.label}<b>${valueText(item.values[index], digits)} ${unit}</b></span>`).join("")}${links ? "<em>Click to open this date.</em>" : ""}`;
+    tip.innerHTML = `<b>${horizontalTitle} ${horizontal[index]}</b>${values.map((item) => `<span><i class="mark ${item.kind}"></i>${item.label}<b>${valueText(item.values[index], digits)} ${unit}</b></span>`).join("")}${links ? "<em>Click to choose this day.</em>" : ""}`;
     tip.hidden = false;
     tip.style.left = `${Math.min(55, Math.max(0, (x(index) / WIDTH) * 100 - 20))}%`;
     cursor.removeAttribute("hidden");

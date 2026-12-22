@@ -20,6 +20,19 @@ export function columnSums(table, columnCount, cells) {
   return sums;
 }
 
+/** The error of each model over the observations of one week in an area, where every model has a value. */
+export function errorsInside({ longitude, latitude, errors }, isWanted) {
+  const known = Object.entries(errors).filter(([, values]) => values);
+  const squared = known.map(() => 0);
+  let count = 0;
+  for (let index = 0; index < longitude.length; index += 1) {
+    if (known.some(([, values]) => Number.isNaN(values[index])) || !isWanted(longitude[index], latitude[index])) continue;
+    count += 1;
+    known.forEach(([, values], model) => { squared[model] += values[index] ** 2; });
+  }
+  return { count, errors: Object.fromEntries(known.map(([name], model) => [name, Math.sqrt(squared[model] / count)])) };
+}
+
 export const total = (values) => values.reduce((sum, value) => sum + value, 0);
 
 export function blockSums(startSums) {
@@ -151,13 +164,4 @@ export function studentLimit(degrees) {
     else high = middle;
   }
   return high;
-}
-
-/** The `count` largest errors, one for each platform and start date, so that one broken float does not fill the list. */
-export function largestErrors(records, count) {
-  const sorted = [...records].sort((first, second) => Math.abs(second.error) - Math.abs(first.error));
-  const nameOf = ({ platform, start }) => `${platform} ${start}`;
-  const largest = new Map();
-  sorted.forEach((record) => { if (!largest.has(nameOf(record))) largest.set(nameOf(record), record); });
-  return [...largest.values()].slice(0, count);
 }

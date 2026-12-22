@@ -3,19 +3,21 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // One map with a swipe between two pictures.
-// A picture is `{ name, coversLand, load, images, points }`:
+// A picture is `{ name, coversLand, load, images, points, message }`:
 // - `images(degreesPerPixel, box)` returns `[{ image, box }]`, ready to be drawn. Nothing is computed while the map moves.
 // - `load(degreesPerPixel, box)` reads what these images need.
 // - `points(degreesPerPixel)` is null, or `{ longitude, latitude, colorOf, width, spacing, ring, diamonds }`: `colorOf(index)`
 //   is the colour of a point, `width` and `spacing` are in pixels. One point is drawn in each square of `spacing`.
 //   The first `diamonds` points have that shape, and lie above the others.
+//   Where there are few points on the screen, they are drawn larger.
+// - `message` stands in the middle of the picture when it has nothing to show.
 
 import {
   Feature, Fill, GeoJSON, Layer, Map as OceanMap, MultiLineString, Stroke, Style, VectorLayer, VectorSource, View,
   defaultInteractions,
 } from "./vendor/openlayers.js";
 import LAND from "./vendor/land.js";
-import { cellBox } from "./variables.js";
+import { LARGEST_CORNERS, cellBox } from "./variables.js";
 
 const WORLD = [-180, -90, 180, 90];
 const LARGEST_GRID = 4e6;
@@ -23,7 +25,15 @@ const REQUEST_MILLISECONDS = 100;
 const ZOOM_MILLISECONDS = 200;
 const SWIPE_STEP = 0.02;
 const DIAMOND_SIZE = 1.35;
+// The width of a point when the screen holds fewer points than this.
+const LARGE_POINTS = [[150, 16], [600, 12]];
+const RINGED_WIDTH = 8;
+const CLOSE_PIXELS = 10;
+// More than the colours of a scale.
+const STAMP_COLUMNS = 300;
 const [LABEL_ASIDE, LABEL_BELOW, LABEL_MARGIN] = [14, 10, 8];
+// Degrees per pixel at which the map is large enough to be moved on any screen.
+const ROOM_RESOLUTION = 0.17;
 // Under this size of a pixel, in degrees, the coast has more detail.
 const DETAILED_COAST = 0.12;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] };
@@ -43,7 +53,7 @@ const selections = new WeakMap();
 function onePerSquare({ longitude, latitude }, wantedDegrees) {
   const degrees = 2 ** (Math.floor(2 * Math.log2(wantedDegrees)) / 2);
   const [columns, rows] = [Math.ceil(360 / degrees) + 1, Math.ceil(180 / degrees) + 1];
-  if (columns * rows > LARGEST_GRID) return longitude.keys();
+  if (columns * rows > LARGEST_GRID) return null;
   if (!selections.has(longitude)) selections.set(longitude, new Map());
   const ofPoints = selections.get(longitude);
   if (!ofPoints.has(degrees)) {
@@ -58,44 +68,86 @@ function onePerSquare({ longitude, latitude }, wantedDegrees) {
   return ofPoints.get(degrees);
 }
 
-// The half width of each row of a shape.
-function disc(radius) {
-  const reach = Math.floor(radius);
-  return Array.from({ length: 2 * reach + 1 }, (_, row) => Math.floor(Math.sqrt(radius ** 2 - (row - reach) ** 2)));
-}
-function diamond(radius) {
-  const reach = Math.round(DIAMOND_SIZE * radius);
-  return Array.from({ length: 2 * reach + 1 }, (_, row) => reach - Math.abs(row - reach));
+// The points on the screen and around it, and about how many are on the screen. They are kept until the map has moved by half its size.
+const nearby = new WeakMap();
+function pointsNear({ longitude, latitude }, indices, { west, north, width, height, degrees }) {
+  const [wide, high] = [width * degrees, height * degrees];
+  const [east, south] = [west + wide, north - high];
+  const kept = nearby.get(longitude);
+  if (kept?.indices === indices && kept.wide < 3 * wide && kept.west <= west && kept.east >= east && kept.south <= south && kept.north >= north) return kept;
+  const near = { west: west - wide / 2, east: east + wide / 2, south: south - high / 2, north: north + high / 2 };
+  const chosen = [];
+  for (const index of indices || longitude.keys()) {
+    if (longitude[index] >= near.west && longitude[index] <= near.east && latitude[index] >= near.south && latitude[index] <= near.north) chosen.push(index);
+  }
+  const inWorld = (box) => (Math.min(box.east, 180) - Math.max(box.west, -180)) * (Math.min(box.north, 90) - Math.max(box.south, -90));
+  const onScreen = chosen.length * (inWorld({ west, east, south, north }) / inWorld(near));
+  nearby.set(longitude, { ...near, wide, indices, chosen, onScreen });
+  return nearby.get(longitude);
 }
 
-// Draws points between two columns of the pixels. The rings come first, so that they never cover a colour.
-function drawPoints(pixels, frame, points, from, to) {
+// Each shape is painted once for each colour, then copied to all the points of that colour. `rim` is the width of its ring.
+function createStamps(radius, side, rim = 0, ring = 0) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: STAMP_COLUMNS * side, height: 2 * side });
+  const context = canvas.getContext("2d");
+  const columns = new Map();
+  const paint = (middle, color, size) => {
+    const reach = DIAMOND_SIZE * size;
+    context.fillStyle = `rgb(${color & 255}, ${(color >> 8) & 255}, ${(color >> 16) & 255})`;
+    context.beginPath();
+    context.arc(middle, side / 2, size, 0, 2 * Math.PI);
+    context.fill();
+    context.beginPath();
+    [[0, -reach], [reach, 0], [0, reach], [-reach, 0]].forEach(([right, down]) => context.lineTo(middle + right, 1.5 * side + down));
+    context.fill();
+  };
+  return {
+    radius, canvas,
+    columnOf: (color) => {
+      if (!columns.has(color)) {
+        const middle = (columns.size + 0.5) * side;
+        columns.set(color, columns.size * side);
+        if (rim) paint(middle, ring, radius + rim);
+        paint(middle, color, radius);
+      }
+      return columns.get(color);
+    },
+  };
+}
+const stamps = {};
+function stampsOf(kind, radius, side, ...ring) {
+  if (stamps[kind]?.radius !== radius) stamps[kind] = createStamps(radius, side, ...ring);
+  return stamps[kind];
+}
+
+// The rings come first, so that they never cover a colour. Points with a spacing do not touch, and take their ring along.
+// All stamps are painted before the first copy: a browser copies the whole canvas of the stamps when it changes in between.
+function drawPoints(context, frame, points) {
   const { width, height, west, north, degrees, ratio } = frame;
   const { longitude, latitude, colorOf } = points;
+  const indices = points.spacing ? onePerSquare(points, points.spacing * ratio * degrees) : null;
+  const { chosen, onScreen } = pointsNear(points, indices, frame);
+  const pointWidth = Math.max(points.width, (LARGE_POINTS.find(([count]) => onScreen < count) || [0, 0])[1]);
+  const radius = (pointWidth * ratio) / 2;
+  const side = 2 * Math.ceil(DIAMOND_SIZE * (radius + ratio)) + 2;
   const places = [];
-  for (const index of points.spacing ? onePerSquare(points, points.spacing * ratio * degrees) : longitude.keys()) {
-    const x = Math.round((longitude[index] - west) / degrees);
-    const y = Math.round((north - latitude[index]) / degrees);
-    if (x > -20 && y > -20 && x < width + 20 && y < height + 20) places.push(index, x, y);
+  const colors = points.spacing ? stampsOf("ringed", radius, side, ratio, points.ring) : stampsOf("color", radius, side);
+  for (const index of chosen) {
+    const x = Math.round((longitude[index] - west) / degrees - side / 2);
+    const y = Math.round((north - latitude[index]) / degrees - side / 2);
+    const color = x > -side && y > -side && x < width && y < height ? colorOf(index) : 0;
+    if (color) places.push(colors.columnOf(color), index < points.diamonds ? side : 0, x, y);
   }
-  const fill = (radius, colorAt) => {
-    const [round, pointed] = [disc(radius), diamond(radius)];
-    for (let place = places.length - 3; place >= 0; place -= 3) {
-      const color = colorAt(places[place]);
-      if (color === 0) continue;
-      const halves = places[place] < points.diamonds ? pointed : round;
-      const reach = (halves.length - 1) / 2;
-      for (let row = 0; row < halves.length; row += 1) {
-        const line = places[place + 2] + row - reach;
-        if (line < 0 || line >= height) continue;
-        const last = Math.min(to - 1, places[place + 1] + halves[row]);
-        for (let column = Math.max(from, places[place + 1] - halves[row]); column <= last; column += 1) pixels[line * width + column] = color;
-      }
+  const stamp = ({ canvas }, ringColumn) => {
+    for (let place = places.length - 4; place >= 0; place -= 4) {
+      context.drawImage(canvas, ringColumn ?? places[place], places[place + 1], side, side, places[place + 2], places[place + 3], side, side);
     }
   };
-  const radius = (points.width * ratio) / 2;
-  if (points.ring) fill(radius + ratio, (index) => (colorOf(index) ? points.ring : 0));
-  fill(radius, colorOf);
+  if (pointWidth >= RINGED_WIDTH && !points.spacing) {
+    const rings = stampsOf("ring", radius + ratio, side);
+    stamp(rings, rings.columnOf(points.ring));
+  }
+  stamp(colors);
 }
 
 function drawImages(context, { width, height, west, north, degrees }, images) {
@@ -106,12 +158,23 @@ function drawImages(context, { width, height, west, north, degrees }, images) {
   });
 }
 
+// Covers the world with a colour, except inside the rings.
+function drawVeil(context, { west, north, degrees }, { color, rings }) {
+  const trace = (ring) => {
+    ring.forEach(([longitude, latitude]) => context.lineTo(Math.round((longitude - west) / degrees), Math.round((north - latitude) / degrees)));
+    context.closePath();
+  };
+  context.fillStyle = color;
+  context.beginPath();
+  [ringOf(WORLD), ...rings].forEach((ring) => { context.moveTo(...[(ring[0][0] - west) / degrees, (north - ring[0][1]) / degrees].map(Math.round)); trace(ring); });
+  context.fill("evenodd");
+}
+
 // The layer of the pictures. `sides()` gives them with their part of the width, `[{ picture, from, to }]`.
-function createPictureLayer(sides, mask) {
+function createPictureLayer(sides, veil) {
   // OpenLayers draws the next layers into a canvas that it gets, so it gets an element around this one.
   const container = Object.assign(document.createElement("div"), { className: "picture" });
   const canvas = container.appendChild(document.createElement("canvas"));
-  const pointCanvas = document.createElement("canvas");
   let frame = null;
   const draw = () => {
     if (!frame) return;
@@ -121,7 +184,6 @@ function createPictureLayer(sides, mask) {
     context.imageSmoothingEnabled = false;
     context.clearRect(0, 0, width, height);
     const box = [west, north - height * degrees, west + width * degrees, north];
-    let pixels = null;
     sides().forEach(({ picture, from, to }) => {
       const [first, last] = [Math.round(from * width), Math.round(to * width)];
       context.save();
@@ -129,20 +191,11 @@ function createPictureLayer(sides, mask) {
       context.rect(first, 0, last - first, height);
       context.clip();
       if (picture.images) drawImages(context, frame, picture.images(degrees * ratio, box));
-      context.restore();
       const points = picture.points?.(degrees * ratio);
-      if (!points) return;
-      if (!pixels) {
-        if (pointCanvas.width !== width || pointCanvas.height !== height) Object.assign(pointCanvas, { width, height });
-        pixels = new ImageData(width, height);
-      }
-      drawPoints(new Uint32Array(pixels.data.buffer), frame, points, first, last);
+      if (points) drawPoints(context, frame, points);
+      context.restore();
     });
-    if (pixels) {
-      pointCanvas.getContext("2d").putImageData(pixels, 0, 0);
-      context.drawImage(pointCanvas, 0, 0);
-    }
-    if (mask()) drawImages(context, frame, [{ image: mask(), box: WORLD }]);
+    if (veil()) drawVeil(context, frame, veil());
   };
   const layer = new Layer({
     render: ({ size, viewState: { center, resolution } }) => {
@@ -156,6 +209,8 @@ function createPictureLayer(sides, mask) {
   });
   return { layer, draw: oncePerPicture(draw) };
 }
+
+const ringOf = ([west, south, east, north]) => [[west, south], [east, south], [east, north], [west, north]];
 
 // The edges of the cells whose neighbour is not one of them.
 function outline(cells) {
@@ -181,15 +236,17 @@ function lineOf(coordinates, color, width) {
  * follows the pointer and one that stays after a click. `handlers` has `onLabel(longitude, latitude, isPinned)`, the content of a label,
  * a text or an element, `onPin(longitude, latitude)`, the position where a clicked label stays,
  * `onArea(longitude, latitude, isChosen)` while the areas are offered, `onMove(position)` with "" for a fitted box,
- * `onWait(isWaiting)`, `onError(error)`, `keyStep(degreesPerPixel)`, the degrees of one arrow key, and `margins()`, the
- * pixels to leave free around a box.
+ * `onWait(isWaiting)`, `onError(error)`, `keyStep(degreesPerPixel)`, the degrees of one arrow key, `margins()`, the
+ * pixels to leave free around a box, `onCorners(corners, isFull)` while a shape is drawn, and `onShape(corners)` when it is closed.
  */
 export function createMap({ element, handle, names, labels }, handlers) {
   const view = new View({ projection: "EPSG:4326", center: [0, 0], extent: WORLD, showFullExtent: true, resolution: 0.5, maxZoom: 9 });
   let pictures = [];
   let swipe = 0.5;
   let isSwipeMoved = false;
-  let area = { cells: [], mask: null };
+  let area = { cells: [], veil: null };
+  // The corners of the shape that is being drawn.
+  let corners = null;
   let offered = [];
   let pointedArea = "";
   let inks = { ink: "#000000", halo: "#ffffff" };
@@ -203,12 +260,13 @@ export function createMap({ element, handle, names, labels }, handlers) {
   const isSwipe = () => pictures.length === 2;
   const sides = () => (isSwipe() ? [{ picture: pictures[0], from: 0, to: swipe }, { picture: pictures[1], from: swipe, to: 1 }]
     : pictures.map((picture) => ({ picture, from: 0, to: 1 })));
-  const pictureLayer = createPictureLayer(sides, () => (offered.length ? null : area.mask));
+  const empties = [0, 1].map(() => element.appendChild(Object.assign(document.createElement("div"), { className: "empty" })));
+  const pictureLayer = createPictureLayer(sides, () => (offered.length || corners ? null : area.veil));
   const landOf = (shapes) => new VectorSource({ features: new GeoJSON().readFeatures(shapes), wrapX: false });
   const lands = { world: landOf(LAND), detailed: null };
   const land = new VectorLayer({ source: lands.world, className: "land" });
-  const coast = new VectorLayer({ source: lands.world, className: "coast", zIndex: 1.5 });
-  const marks = new VectorLayer({ source: new VectorSource({ wrapX: false }), className: "marks", zIndex: 2 });
+  const coast = new VectorLayer({ source: lands.world, className: "lines", zIndex: 1.5 });
+  const marks = new VectorLayer({ source: new VectorSource({ wrapX: false }), className: "lines", zIndex: 2 });
   const map = new OceanMap({
     target: element, view, layers: [pictureLayer.layer, land, coast, marks],
     controls: [],
@@ -221,14 +279,37 @@ export function createMap({ element, handle, names, labels }, handlers) {
   };
   const visibleBox = () => view.calculateExtent(map.getSize());
   const writeLabels = () => labels.forEach((label, index) => {
-    const content = places[index] && !offered.length ? handlers.onLabel(...places[index], index === 1) : "";
+    const isKey = label.classList.contains("marked");
+    const ofPlace = () => (corners ? isKey && "Space sets a corner, Enter closes the shape" : handlers.onLabel(...places[index], index === 1)) || "";
+    const content = places[index] && !offered.length ? ofPlace() : "";
     if (contents[index] === content) return;
     contents[index] = content;
     const box = label.lastElementChild;
     if (typeof content === "string") box.innerHTML = content;
     else box.replaceChildren(content);
     label.hidden = !content;
+    if (index !== 1 || !content) return;
+    sizes[1] = [box.offsetWidth, box.offsetHeight];
+    makeRoom();
   });
+  // Beside the position when there is room, else below or above it, so that a label never covers its own place.
+  const labelCorner = ([x, y], [wide, tall], [width, height]) => {
+    const top = Math.max(LABEL_MARGIN, Math.min(y + LABEL_BELOW, height - tall - LABEL_MARGIN));
+    if (x + LABEL_ASIDE + wide + LABEL_MARGIN <= width) return [x + LABEL_ASIDE, top];
+    if (x - LABEL_ASIDE - wide >= LABEL_MARGIN) return [x - LABEL_ASIDE - wide, top];
+    const left = Math.max(LABEL_MARGIN, Math.min(x - wide / 2, width - wide - LABEL_MARGIN));
+    if (y + LABEL_ASIDE + tall + LABEL_MARGIN <= height) return [left, y + LABEL_ASIDE];
+    return y - LABEL_ASIDE - tall >= LABEL_MARGIN ? [left, y - LABEL_ASIDE - tall] : null;
+  };
+  // On a small screen the map moves away from under a large label that stays.
+  const makeRoom = () => {
+    const [size, pixel] = [map.getSize(), map.getPixelFromCoordinate(places[1])];
+    if (!pixel || labelCorner(pixel, sizes[1], size)) return;
+    const [longitude, latitude] = places[1];
+    const resolution = Math.min(view.getResolution(), ROOM_RESOLUTION);
+    const fromMiddle = Math.max(0, sizes[1][1] + LABEL_ASIDE + LABEL_MARGIN - size[1] / 2) * (latitude < 0 ? -1 : 1);
+    view.animate({ center: [longitude, latitude - fromMiddle * resolution], resolution, duration: ZOOM_MILLISECONDS });
+  };
   // Labels, names and handle are elements over the map, so that they move without a new picture.
   const place = () => {
     const [width, height] = map.getSize() || [0, 0];
@@ -236,15 +317,12 @@ export function createMap({ element, handle, names, labels }, handlers) {
       const pixel = !label.hidden && map.getPixelFromCoordinate(places[index]);
       if (!pixel) return;
       label.style.transform = `translate(${pixel[0]}px, ${pixel[1]}px)`;
-      const [wide, tall] = sizes[index];
-      const isRight = pixel[0] + LABEL_ASIDE + wide + LABEL_MARGIN <= width;
-      const left = isRight ? pixel[0] + LABEL_ASIDE : Math.max(LABEL_MARGIN, pixel[0] - LABEL_ASIDE - wide);
-      const top = Math.max(LABEL_MARGIN, Math.min(pixel[1] + LABEL_BELOW, height - tall - LABEL_MARGIN));
+      const [left, top] = labelCorner(pixel, sizes[index], [width, height]) || [LABEL_MARGIN, LABEL_MARGIN];
       label.lastElementChild.style.transform = `translate(${left - pixel[0]}px, ${top - pixel[1]}px)`;
     });
     [...names.children].forEach((name) => {
       const pixel = map.getPixelFromCoordinate(name.dataset.place.split(",").map(Number));
-      if (pixel) name.style.transform = offered.length ? `translate(${pixel[0]}px, ${Math.max(4, pixel[1])}px) translate(-50%, -50%)` : `translate(${pixel[0] + 5}px, ${pixel[1] + 5}px)`;
+      if (pixel) name.style.transform = offered.length ? `translate(${pixel[0]}px, ${Math.max(4, pixel[1])}px) translate(-50%, -50%)` : `translate(${pixel[0] - 5}px, ${pixel[1] + 5}px) translate(-100%)`;
     });
   };
   const sizeObserver = new ResizeObserver(() => {
@@ -253,7 +331,8 @@ export function createMap({ element, handle, names, labels }, handlers) {
   });
   labels.forEach(({ lastElementChild }) => sizeObserver.observe(lastElementChild));
   const refreshLabels = oncePerPicture(() => { writeLabels(); place(); });
-  const drawn = () => { pictureLayer.draw(); refreshLabels(); };
+  // The map draws once for each picture, also when it moves at the same time.
+  const drawn = () => { pictureLayer.layer.changed(); refreshLabels(); };
 
   // Reads the files of the pictures for the part of the world on the screen.
   const load = async (wanted, isAhead = false) => {
@@ -270,11 +349,19 @@ export function createMap({ element, handle, names, labels }, handlers) {
     timer = setTimeout(() => { timer = 0; load(pictures).then(drawn, handlers.onError); }, REQUEST_MILLISECONDS);
   };
 
+  // The lines of the shape that is drawn, up to the pointer, with a small square on each corner.
+  const drawnLines = () => {
+    const reach = 4 * view.getResolution();
+    const squares = corners.map(([x, y]) => { const ring = ringOf([x - reach, y - reach, x + reach, y + reach]); return [...ring, ring[0]]; });
+    return [[...corners, ...(places[0] ? [places[0]] : [])], ...squares].filter((line) => line.length > 1);
+  };
   const drawMarks = () => {
-    const shapes = offered.length ? offered.map((one) => [outline(one.cells), one.name === pointedArea ? 3.5 : 1.2]) : [[outline(area.cells), 2]];
+    const ofArea = area.ring ? [[...area.ring, area.ring[0]]] : outline(area.cells);
+    const shapes = offered.length ? offered.map((one) => [outline(one.cells), one.name === pointedArea ? 3.5 : 1.2]) : [[corners ? drawnLines() : ofArea, 1.4]];
     marks.getSource().clear();
-    marks.getSource().addFeatures(shapes.flatMap(([shape, width]) => [lineOf(shape, inks.halo, width + 2), lineOf(shape, inks.ink, width)]));
-    const shown = offered.length ? offered.map(({ name, label, middle }) => [label, middle, name === pointedArea]) : [[area.label, area.corner, false]];
+    marks.getSource().addFeatures(shapes.flatMap(([shape, width]) => [lineOf(shape, inks.halo, width + 1.4), lineOf(shape, inks.ink, width)]));
+    const ofOne = corners ? [] : [[area.label, area.corner, false]];
+    const shown = offered.length ? offered.map(({ name, label, middle }) => [label, middle, name === pointedArea]) : ofOne;
     names.replaceChildren(...shown.filter(([label]) => label).map(([label, at, isPointed]) => {
       const name = Object.assign(document.createElement("b"), { textContent: label, className: isPointed ? "pointed" : "" });
       name.dataset.place = at;
@@ -287,6 +374,7 @@ export function createMap({ element, handle, names, labels }, handlers) {
     swipe = Math.max(0, Math.min(1, value));
     handle.style.left = `${100 * swipe}%`;
     handle.setAttribute("aria-valuenow", Math.round(100 * swipe));
+    sides().forEach(({ from, to }, index) => Object.assign(empties[index].style, { left: `${100 * from}%`, width: `${100 * (to - from)}%` }));
     if (isSwipe()) pictureLayer.draw();
   };
   handle.addEventListener("pointerdown", (event) => { handle.setPointerCapture(event.pointerId); handle.focus({ preventScroll: true }); event.preventDefault(); });
@@ -304,10 +392,32 @@ export function createMap({ element, handle, names, labels }, handlers) {
     event.preventDefault();
   });
 
-  const point = (position, isKey = false) => { places[0] = position; labels[0].classList.toggle("marked", isKey); refreshLabels(); };
+  const drawMarksSoon = oncePerPicture(drawMarks);
+  const point = (position, isKey = false) => {
+    places[0] = position;
+    labels[0].classList.toggle("marked", isKey);
+    if (corners) drawMarksSoon();
+    refreshLabels();
+  };
   const pin = (position) => { places[1] = handlers.onPin(...position); places[0] = null; refreshLabels(); };
   const closeLabel = () => { places[1] = null; refreshLabels(); };
   labels[1].addEventListener("click", ({ target }) => { if (target.matches(".close")) { closeLabel(); element.focus({ preventScroll: true }); } });
+  const setCorners = (next) => {
+    corners = next;
+    places[1] = null;
+    drawMarks();
+    drawn();
+    if (corners) handlers.onCorners(corners, corners.length === LARGEST_CORNERS);
+  };
+  const closeShape = () => { if (corners.length > 2) handlers.onShape(corners); };
+  const isAt = (corner, coordinate) => corner && Math.hypot(corner[0] - coordinate[0], corner[1] - coordinate[1]) < CLOSE_PIXELS * view.getResolution();
+  // The first corner closes the shape. The second click of a double click is no corner of its own.
+  const addCorner = (coordinate) => {
+    if (corners.length > 2 && isAt(corners[0], coordinate)) closeShape();
+    else if (corners.length < LARGEST_CORNERS && !isAt(corners.at(-1), coordinate)) {
+      setCorners([...corners, coordinate.map((value, axis) => Number(Math.max(-180 / (axis + 1), Math.min(180 / (axis + 1), value)).toFixed(2)))]);
+    }
+  };
   const positionText = () => [...view.getCenter(), view.getZoom()].map((value) => value.toFixed(2)).join(",");
   // The box is fitted again when the size changes, until the reader moves the map.
   const zoomTo = (box) => {
@@ -327,7 +437,10 @@ export function createMap({ element, handle, names, labels }, handlers) {
       point(position, true);
       const [west, south, east, north] = visibleBox();
       if (position[0] < west || position[0] > east || position[1] < south || position[1] > north) view.setCenter(position);
-    } else if (event.key === "Enter" && places[0]) pin(places[0]);
+    } else if (corners && event.key === " ") addCorner(places[0] || view.getCenter());
+    else if (corners && event.key === "Backspace") setCorners(corners.slice(0, -1));
+    else if (corners && event.key === "Enter") closeShape();
+    else if (event.key === "Enter" && places[0]) pin(places[0]);
     else if (zoomStep) zoomBy(zoomStep);
     else return;
     event.preventDefault();
@@ -338,7 +451,12 @@ export function createMap({ element, handle, names, labels }, handlers) {
     if (offered.length) handlers.onArea(...coordinate, false);
     else point(coordinate);
   });
-  map.on("click", ({ coordinate }) => { if (offered.length) handlers.onArea(...coordinate, true); else pin(coordinate); });
+  map.on("click", ({ coordinate }) => {
+    if (offered.length) handlers.onArea(...coordinate, true);
+    else if (corners) addCorner(coordinate);
+    else pin(coordinate);
+  });
+  map.on("dblclick", () => { if (corners) closeShape(); return !corners; });
   element.addEventListener("pointerleave", () => point(null));
   element.addEventListener("keydown", (event) => { if (event.target === element) pressKey(event); });
   map.on("change:size", () => { if (fitted && map.getSize()?.[0]) zoomTo(fitted.box); });
@@ -354,6 +472,7 @@ export function createMap({ element, handle, names, labels }, handlers) {
     /** Shows one or two pictures at once. */
     show: (next, { land: landColor, coast: coastColor, ink, halo }) => {
       pictures = next;
+      empties.forEach((empty, index) => { empty.textContent = next[index]?.message || ""; });
       inks = { ink, halo };
       handle.hidden = !isSwipe();
       if (isSwipe()) {
@@ -368,8 +487,20 @@ export function createMap({ element, handle, names, labels }, handlers) {
       refreshLabels();
       loadSoon();
     },
-    /** The chosen area, `{ cells, label, corner, mask }`: its outline, its name in the `corner`, and an image over the rest of the world. */
-    showArea: (next) => { area = next; drawMarks(); drawn(); },
+    /**
+     * The chosen area, `{ cells, ring, label, corner, veil }`: the outline of its `cells`, or of its `ring` when it has one,
+     * its name in the `corner`, and the colour of the `veil` over the rest of the world, if any.
+     */
+    showArea: ({ veil, ...next }) => {
+      const rings = next.ring ? [next.ring] : next.cells.map((cell) => ringOf(cellBox(cell)));
+      area = { ...next, veil: veil && { color: veil, rings } };
+      drawMarks();
+      drawn();
+    },
+    /** Starts to draw a shape corner by corner, or stops. */
+    drawShape: (isDrawing) => { setCorners(isDrawing ? [] : null); if (isDrawing) element.focus({ preventScroll: true }); },
+    closeShape,
+    undoCorner: () => setCorners(corners.slice(0, -1)),
     /** Outlines and names of the areas to choose from, `[{ name, label, cells, middle }]`. None ends the choice. */
     offerAreas: (next) => { offered = next; pointedArea = ""; drawMarks(); drawn(); },
     pointArea: (name) => { if (name !== pointedArea) { pointedArea = name; drawMarks(); } },

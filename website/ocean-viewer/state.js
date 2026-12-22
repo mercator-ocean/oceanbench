@@ -4,12 +4,12 @@
 
 // The whole state of the page is in its address, so that a view can be shared.
 
-import { REFERENCE_MAPS, VARIABLES, areasOf, cellBox, snappedBox } from "./variables.js";
+import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areasOf, cellBox, snappedBox } from "./variables.js";
 
-/** What a visitor sees first: a place, a week and a variable where the two models look different. */
+/** What a visitor sees first, on the last week of the year: no week is picked for a model. */
 export const OPENING = {
   view: "forecasts", time: "week", variable: "temperature", layer: "surface", lead: "5", a: "glonet", b: "glo12",
-  area: "gulf-stream", start: "2024-05-15", errors: "size", observations: "", position: "",
+  area: "gulf-stream", start: "", errors: "size", observations: "", position: "",
 };
 // The times that have a meaning for a view. The first one is chosen when the present one has none.
 export const TIMES = { forecasts: ["week"], difference: ["week"], errors: ["week", "year"], closer: ["year"] };
@@ -28,9 +28,12 @@ function translated({ view, yearMap = "closer", dateMap = "side", cell, ...other
 
 function validArea(text, catalog) {
   if (areasOf(catalog)[text]) return text;
-  const box = text.split(",").map(Number);
+  const numbers = text.split(",").map((part) => (part.trim() ? Number(part) : NaN));
+  const { length } = numbers;
+  if (!numbers.every(Number.isFinite) || length < 4 || length % 2 || length > 2 * LARGEST_CORNERS) return "whole-ocean";
   // A box may cross the date line: its west side is then larger than its east side.
-  return box.length === 4 && box.every(Number.isFinite) ? snappedBox(box).join(",") : "whole-ocean";
+  if (length === 4) return snappedBox(numbers).join(",");
+  return numbers.map((value, index) => Math.max(index % 2 ? -90 : -180, Math.min(index % 2 ? 90 : 180, value))).join(",");
 }
 
 // The number of `values` nearest to `wanted`, or the fallback when there is no number to compare.
@@ -67,7 +70,7 @@ export function validState(wanted, catalog) {
     a,
     b: b === a ? [OPENING.b, OPENING.a].find((other) => other !== a) : b,
     area: validArea(state.area, catalog),
-    start: catalog.start_dates[nearest(Date.parse(state.start), starts, nearest(Date.parse(OPENING.start), starts, 0))],
+    start: catalog.start_dates[nearest(Date.parse(state.start), starts, starts.length - 1)],
     errors: chosen("errors"),
     observations: chosen("observations"),
     position: position.length === 3 && position.every(Number.isFinite) ? state.position : "",
