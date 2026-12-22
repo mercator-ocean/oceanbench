@@ -73,9 +73,11 @@ def _launch(edito: Edito, parts: list[str], run_number: str) -> None:
     for part in parts:
         name = f"{_NAME}-{part}-{run_number}"
         output_prefix = f"dev/benchmark/{_NAME}/{part}-{run_number}"
-        status, _payload = edito.call("PUT", "/my-lab/app", _launch_body(name, PARTS[part], output_prefix))
+        status, payload = edito.call("PUT", "/my-lab/app", _launch_body(name, PARTS[part], output_prefix))
         print(f"{name}: HTTP {status}, {len(PARTS[part])} start dates, writes to {output_prefix}")
         if status != 200:
+            detail = str(payload.get("detail") or payload.get("error") or "") if isinstance(payload, dict) else ""
+            print("\n".join(without_secrets(detail.splitlines()))[:2000])
             sys.exit(f"{name} was not launched")
 
 
