@@ -9,9 +9,7 @@ title: "Cleaning the observations used for scoring"
 pagetitle: "OceanBench observation cleaning"
 resources:
   - woa23_distance.png
-  - woa23_map.png
   - woa23_example_fault.png
-  - woa23_example_gulf.png
   - woa23_example_kuroshio.png
 ---
 
@@ -38,75 +36,66 @@ resources:
 </style>
 ```
 
-**This is a proposal. The released scores do not use it yet.**
+**This is a proposal for cleaning the observations OceanBench scores against. The released scores do not use it.**
 
 ## The rules
 
-We start from the quality flags of the Copernicus in situ files. We then blank a value in three cases:
+They apply after the quality flags of the Copernicus in situ files.
 
-| Rule | Values blanked in 2024 |
-|---|---:|
-| The instrument is on a short list of eight broken ones, each with a written reason | 6,665 |
-| A drifter measures above 2 °C where sea ice covers at least 80 % | 1,138 |
-| A drifter is more than 5 standard deviations from the [World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas), south of 66° N | 1,028 |
+| Rule | Why | Values blanked in 2024 |
+|---|---|---:|
+| One profile per Argo dive | On 35 days the files hold several profiles of the same dive | 3,205,932 |
+| Eight instruments on a list | Each has a documented problem | 6,665 |
+| Drifters above 2 °C where sea ice covers at least 80 % | Water under ice stays near freezing. The atlas limit below would miss 250 of these values | 1,144 |
+| Drifters more than 5 standard deviations from the [World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas), south of 66° N | 5 % of those compared are within 1 °C of the satellite temperature | 1,024 |
 
-This is 0.41 % of drifter temperatures, and 4,444 float salinities, nearly all from one float with a drifting sensor (3902150). Nothing is deleted: the raw value and the reason stay in the file. No rule uses a model.
+Argo floats have no atlas limit in this proposal.
 
-## Why floats have no climatology limit
+## Distance from the atlas
 
-The Argo experts keep nearly all the float values that are far from the atlas. For drifters it is the opposite: beyond 5 standard deviations, most are wrong.
-
-Floats are judged by the Argo experts, who check them months later, and drifters by the satellite sea surface temperature. About a third of the float values beyond 5 standard deviations are not judged yet.
-
-<figure class="observation-fixes-figure"><img src="woa23_distance.png" alt="Share of good values by distance from the World Ocean Atlas: above 91 percent for floats at every distance, falling to 18 percent at 5 to 6 standard deviations for drifters"></figure>
-
-A limit on all instruments removes real water in the same places each time: strong currents, eddies, the Mediterranean and the Gulf of Mexico.
-
-<figure class="observation-fixes-figure"><img src="woa23_map.png" alt="Maps of the values of 2024 removed by a limit at 3 standard deviations, 1.28 percent, and at 5, 0.20 percent"></figure>
-
-## Three examples
+<figure class="observation-fixes-figure"><img src="woa23_distance.png" alt="Agreement with the reference by distance from the World Ocean Atlas: above 91 percent for floats at every distance, 18 percent at 5 to 6 standard deviations for drifters"><figcaption>Drifters: share within 1 °C of the satellite temperature. Floats: share flagged good in the Argo delayed-mode files. Neither reference is perfect.</figcaption></figure>
 
 <div class="observation-fixes-examples">
-<figure><img class="img-fluid" src="woa23_example_fault.png" alt="Drifter 5201811 falls to 0.7 degrees while its neighbours measure about 28 to 29.5"><figcaption>A fault, removed. Five drifters nearby measure about 28 to 29.5 °C.</figcaption></figure>
-<figure><img class="img-fluid" src="woa23_example_gulf.png" alt="Salinity profile of float 4903279 in the Gulf of Mexico, beyond 3 standard deviations"><figcaption>Real water, lost at 3. About half of the 11 floats nearby show it too.</figcaption></figure>
-<figure><img class="img-fluid" src="woa23_example_kuroshio.png" alt="Temperature profile of float 2902878 in a warm ring of the Kuroshio, beyond 5 standard deviations"><figcaption>Real water, lost even at 5. The experts keep this profile.</figcaption></figure>
+<figure><img class="img-fluid" src="woa23_example_fault.png" alt="Drifter 5201811 falls to 0.7 degrees while its neighbours measure about 28 to 29.5"><figcaption>Drifter 5201811. Five drifters nearby measure 28 to 29.5 °C. Beyond 5: blanked.</figcaption></figure>
+<figure><img class="img-fluid" src="woa23_example_kuroshio.png" alt="Temperature profile of float 2902878 near the Kuroshio, beyond 5 standard deviations from the atlas and warmer than six floats nearby"><figcaption>Float 2902878. Warmer than six floats nearby, flagged good (1) in the Argo delayed-mode file. Kept.</figcaption></figure>
 </div>
 
 ## Effect on scores
 
-Change of RMSD against provider flags only, lowest to highest over 14 published models and 10 lead days, global:
+Change of the global RMSD, lowest to highest over 14 published models and 10 lead days, against the Copernicus flags alone:
 
-| | Proposal | Extra change with a limit of 3 on floats and drifters |
-|---|---:|---:|
-| Temperature, surface | -18.7 to -8.9 % | -2.3 to -0.7 % |
-| Temperature, 0 to 5 m | -32.8 to -12.1 % | -2.3 to +0.1 % |
-| Temperature, 5 to 600 m | 0 | -5.3 to -0.8 % |
-| Salinity, 0 to 5 m | -9.8 to 0 % | -8.3 to -1.2 % |
-| Salinity, 5 to 100 m | -2.4 to 0 % | -6.4 to -2.0 % |
-| Salinity, 100 to 600 m | -0.5 to 0 % | -6.6 to -1.6 % |
+| | Proposal |
+|---|---:|
+| Temperature, surface | -18.7 to -8.8 % |
+| Temperature, 0 to 5 m | -33.6 to -9.9 % |
+| Temperature, 5 to 600 m | -2.9 to +2.1 % |
+| Salinity, 0 to 5 m | -7.2 to +5.1 % |
+| Salinity, 5 to 100 m | -2.0 to +2.3 % |
+| Salinity, 100 to 600 m | -0.8 to +0.4 % |
 
-A climatology limit lowers errors by construction, so a lower error is no proof that it is right.
+**Ranking.** The order changes in 24 of 90 tables for the 7 full resolution models, and in 28 of 90 at 1 degree with the climatology.
 
-**Ranking.** The order of the 7 full resolution models changes in 6 of 90 tables, between models less than 0.7 % apart. At 1 degree, with the climatology included, it changes in 21 of 90, 17 of them in salinity above 100 m, where one stuck float weighed a lot. A limit of 3 would change 24 and 26 tables again, and would favour the climatology below 300 m.
+## Questions
 
-## Known limits
+1. When a dive has several profiles, which one should be scored?
+2. Which atlas limit, if any, should apply to drifters?
+3. Which atlas limit, if any, should apply to Argo floats?
 
-- North of 66° N, only the sea ice rule and the list apply.
-- Broken floats, and drifters with a moderate error, are only caught by the provider flags or by hand. Drifter 6202637 is about 4 °C too cold from January to November and never passes the limit of 5.
-- Wrong positions are not tested beyond the provider flags. 219 drifters have at least one jump of over 20 km at more than 3 m/s.
-- In January 2024 the Copernicus files hold several profiles for the same float dive, so one January day weighs about three times a later day in the 0 to 5 m layer. Keeping one profile per dive would change the RMSD by -5.5 to +6.9 % at 0 to 5 m and by -2.9 to +3.0 % at 5 to 100 m, and the order in 44 of 180 tables, between models less than 1.6 % apart. This proposal keeps them all.
+::: {.callout-note collapse="true"}
+## Details
 
-## Who cleans what
+- **Files.** The raw value and the reason stay in the file. No rule uses a model, and all models are scored on the same values. The model inputs given by the loader are not cleaned.
+- **Potential temperature.** Temperatures are converted to potential temperature, as in the models ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
+- **Argo dives.** The 35 days are the 31 of January and 4 in February. The profile kept is the one named primary in the file, or else the first one with values.
+- **Ranking.** Models that change order are at most 1.1 % apart before the change at full resolution, and 5.6 % at 1 degree. First place changes in 1 table and in 10.
+- **Limit of 3 on drifters and floats.** It would change the RMSD by a further -5.3 to +0.1 % in temperature and -8.4 to -1.5 % in salinity. A limit removes the values furthest from the average, so a lower RMSD does not show that they are wrong.
+- **Not final (22 December 2026).** The files with all four rules are still being built. Days not built yet are counted from the version without the dive rule, which changes nothing on those days.
 
-| Data | Cleaning |
-|---|---|
-| Model inputs from the loader | None: raw values, with the flags known that day |
-| Each model | Its own, chosen by its team |
-| Observations used for scoring | The rules above, the same for all models |
+Known limits:
 
-Temperatures are also converted to potential temperature, as in the models ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
-
-## Two questions
-
-1. Do you agree to put no climatology limit on Argo floats?
-2. Is 5 standard deviations right for drifters?
+- North of 66° N, drifters are only checked by the ice rule and the list.
+- Drifters with a moderate error can stay below 5. Drifter 6202637, on the list, is about 4 °C colder than the satellite from January to November and never passes 5.
+- About a third of the float values beyond 5 have no delayed-mode flag yet.
+- Positions are only checked by the Copernicus flags. 219 drifters have at least one jump of over 20 km at more than 3 m/s.
+- In salinity from 5 to 100 m, the Baltic and the Black Sea hold about 1 % of the values and up to 33 % of a model's squared error.
+:::
