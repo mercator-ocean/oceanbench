@@ -9,7 +9,8 @@ The metrics are the ones of the evaluation without a GPU, in another order: the 
 and give all the gridded scores of this day, while the observations and the drift go on beside them.
 """
 
-from collections.abc import Iterator
+from collections import ChainMap
+from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from threading import Lock
 
@@ -32,7 +33,8 @@ from oceanbench.core.scores import (
 )
 
 _DASK_THREADS = 32
-_LEAD_DAYS_AT_ONCE = 3
+_LEAD_DAYS_AT_ONCE = 5
+_LATITUDES_AT_ONCE = 512
 _ONE_CALCULATION_AT_A_TIME = Lock()
 
 _CHALLENGER = "challenger"
@@ -88,12 +90,21 @@ def _fields_of_lead_days(
             }
 
 
-def _scored_datasets(fields: dict[str, xarray.Dataset]) -> dict[str, xarray.Dataset]:
-    return {
-        "variables": on_gpu(fields["variables"]),
-        "mixed_layer_depth": compute_mixed_layer_depth(on_gpu(fields["mixed_layer_depth"])),
-        "geostrophic_currents": compute_geostrophic_currents(on_gpu(fields["geostrophic_currents"])).compute(),
-    }
+def _in_latitude_bands(function: Callable[[xarray.Dataset], xarray.Dataset], dataset: xarray.Dataset) -> xarray.Dataset:
+    """The densities of all the levels need more memory than the fields themselves."""
+    latitude_key = Dimension.LATITUDE.key()
+    bands = range(0, dataset.sizes[latitude_key], _LATITUDES_AT_ONCE)
+    return xarray.concat(
+        [function(dataset.isel({latitude_key: slice(band, band + _LATITUDES_AT_ONCE)})) for band in bands], latitude_key
+    )
+
+
+def _scored_dataset(quantity: str, lazy_fields: xarray.Dataset) -> xarray.Dataset:
+    fields = on_gpu(lazy_fields.compute())
+    with _ONE_CALCULATION_AT_A_TIME:
+        if quantity == "mixed_layer_depth":
+            return _in_latitude_bands(compute_mixed_layer_depth, fields)
+        return compute_geostrophic_currents(fields).compute() if quantity == "geostrophic_currents" else fields
 
 
 def _scores(
@@ -105,16 +116,19 @@ def _scores(
 
 
 def _scores_of_lead_day(lazy_fields: dict[str, dict[str, xarray.Dataset]]) -> dict:
-    (fields,) = dask.compute(lazy_fields)
-    with _ONE_CALCULATION_AT_A_TIME:
-        scored_datasets = {name: _scored_datasets(datasets) for name, datasets in fields.items()}
-        return {
-            f"rmsd_of_{quantity}_compared_to_{reference}": _scores(
-                scored_datasets[_CHALLENGER][quantity], scored_datasets[reference][quantity], variables
-            )
-            for reference in _REFERENCES
-            for quantity, variables in _SCORED_VARIABLES.items()
-        }
+    def scores_of_quantity(quantity: str, variables: list[Variable]) -> dict:
+        datasets = {name: _scored_dataset(quantity, fields[quantity]) for name, fields in lazy_fields.items()}
+        with _ONE_CALCULATION_AT_A_TIME:
+            return {
+                f"rmsd_of_{quantity}_compared_to_{reference}": _scores(
+                    datasets[_CHALLENGER], datasets[reference], variables
+                )
+                for reference in _REFERENCES
+            }
+
+    return dict(
+        ChainMap(*(scores_of_quantity(quantity, variables) for quantity, variables in _SCORED_VARIABLES.items()))
+    )
 
 
 def _joined(datasets: list[xarray.Dataset], lead_days_count: int) -> xarray.Dataset:

@@ -144,7 +144,7 @@ def main():
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)
     gpu_reading.decode_chunks = measured_decode(gpu_reading.decode_chunks)
     gpu_decoding._joined_in_pinned_memory = timed("pack", gpu_decoding._joined_in_pinned_memory)
-    for name, kind in (("_scores_of_lead_day", "lead day"), ("_scored_datasets", "derive"), ("_scores", "score")):
+    for name, kind in (("_scores_of_lead_day", "lead day"), ("_scored_dataset", "derive"), ("_scores", "score")):
         setattr(gpu_evaluation, name, timed(kind, getattr(gpu_evaluation, name)))
     evaluate._printed = lambda name, result: result
     stop = threading.Event()
