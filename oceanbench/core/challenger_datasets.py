@@ -19,6 +19,9 @@ from oceanbench.core.glo36v1 import (
     available_glonet_high_resolution_first_day_datetimes,
     glo36v1_dataset_path,
     glonet_high_resolution_dataset_path,
+    glonet_high_resolution_netcdf_paths,
+    is_glonet_high_resolution_netcdf_base_uri,
+    open_glonet_high_resolution_netcdf,
     prepare_glo36v1_week_dataset,
 )
 from oceanbench.core.remote_http import (
@@ -125,6 +128,25 @@ def glonet_high_resolution() -> xarray.Dataset:
     first_day_datetimes = available_glonet_high_resolution_first_day_datetimes()
 
     def open_week_dataset(first_day_datetime: datetime) -> xarray.Dataset:
+        if is_glonet_high_resolution_netcdf_base_uri():
+            datasets = [
+                open_glonet_high_resolution_netcdf(path)
+                for path in glonet_high_resolution_netcdf_paths(first_day_datetime)
+            ]
+            try:
+                dataset = xarray.concat(datasets, dim="lead_day_index").assign_coords(
+                    {"lead_day_index": range(len(datasets))}
+                )
+                return prepare_glo36v1_week_dataset(
+                    dataset,
+                    lead_days_count=GLONET_HIGH_RESOLUTION_LEAD_DAYS_COUNT,
+                    operation_name="OceanLens high-resolution challenger dataset open",
+                    first_day_datetime=first_day_datetime,
+                )
+            except Exception:
+                for dataset in datasets:
+                    dataset.close()
+                raise
         return prepare_glo36v1_week_dataset(
             xarray.open_dataset(glonet_high_resolution_dataset_path(first_day_datetime), engine="zarr", chunks="auto"),
             lead_days_count=GLONET_HIGH_RESOLUTION_LEAD_DAYS_COUNT,

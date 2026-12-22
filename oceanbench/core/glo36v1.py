@@ -34,6 +34,7 @@ GLONET_HIGH_RESOLUTION_LEAD_DAYS_COUNT = 10
 GLONET_HIGH_RESOLUTION_FIRST_DAY_DATETIMES = generate_dates("2026-08-30", "2026-09-05", 1)
 GLONET_HIGH_RESOLUTION_RUN_DAY_PATTERN = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 GLONET_HIGH_RESOLUTION_LISTING_TIMEOUT_SECONDS = 30
+GLONET_HIGH_RESOLUTION_NETCDF_LEADS_COUNT = 10
 GLO36V1_SUPER_RESOLUTION_SOURCE_NAMES = {
     "glo36v1",
     "glonet_high_resolution",
@@ -73,6 +74,40 @@ def glonet_high_resolution_dataset_path(
     run_day_string = run_day.strftime("%Y-%m-%d")
     source_base_uri = glonet_high_resolution_base_uri() if base_uri is None else base_uri
     return _join_uri(source_base_uri, run_day_string, f"{run_day_string}.zarr")
+
+
+def glonet_high_resolution_netcdf_paths(
+    first_day_datetime: datetime | numpy.datetime64, base_uri: str | None = None
+) -> list[str]:
+    """Return the ten OceanLens NetCDF objects for one forecast day."""
+    first_day = pandas.Timestamp(first_day_datetime).strftime("%Y%m%d")
+    source_base_uri = glonet_high_resolution_base_uri() if base_uri is None else base_uri
+    return [
+        _join_uri(source_base_uri, first_day, f"downscaled_glonet_{first_day}_lead{lead:02d}_global_5556347.nc")
+        for lead in range(GLONET_HIGH_RESOLUTION_NETCDF_LEADS_COUNT)
+    ]
+
+
+def is_glonet_high_resolution_netcdf_base_uri(base_uri: str | None = None) -> bool:
+    source_base_uri = glonet_high_resolution_base_uri() if base_uri is None else base_uri
+    return source_base_uri.rstrip("/").endswith("/oceanlens")
+
+
+def open_glonet_high_resolution_netcdf(path: str) -> xarray.Dataset:
+    """Open one OceanLens NetCDF from local disk or EDITO S3."""
+    if path.startswith("s3://"):
+        import s3fs
+
+        endpoint = os.environ.get("BOTO3_ENDPOINT_URL") or os.environ["AWS_S3_ENDPOINT"]
+        if not endpoint.startswith(("http://", "https://")):
+            endpoint = f"https://{endpoint}"
+        fs = s3fs.S3FileSystem(
+            client_kwargs={"endpoint_url": endpoint},
+            config_kwargs={"connect_timeout": 30, "read_timeout": 300},
+        )
+        file = fs.open(path, "rb", block_size=1024 * 1024 * 1024, cache_type="none")
+        return xarray.open_dataset(file, engine="h5netcdf", chunks={})
+    return xarray.open_dataset(path, engine="h5netcdf", chunks={})
 
 
 def _glonet_high_resolution_s3_listing_url(base_uri: str) -> str:
@@ -120,6 +155,24 @@ def available_glonet_high_resolution_first_day_datetimes(
     base_uri: str | None = None,
 ) -> list[datetime]:
     source_base_uri = glonet_high_resolution_base_uri() if base_uri is None else base_uri.rstrip("/")
+    if source_base_uri.startswith("s3://") and is_glonet_high_resolution_netcdf_base_uri(source_base_uri):
+        import boto3
+
+        parsed = urlparse(source_base_uri)
+        endpoint = os.environ.get("BOTO3_ENDPOINT_URL") or os.environ["AWS_S3_ENDPOINT"]
+        if not endpoint.startswith(("http://", "https://")):
+            endpoint = f"https://{endpoint}"
+        client = boto3.client("s3", endpoint_url=endpoint)
+        prefix = parsed.path.lstrip("/").rstrip("/") + "/"
+        response = client.list_objects_v2(Bucket=parsed.netloc, Prefix=prefix)
+        dates = set()
+        for item in response.get("Contents", []):
+            match = re.search(r"/(\d{8})/downscaled_glonet_\1_lead\d{2}_global_\d+\.nc$", item["Key"])
+            if match:
+                dates.add(match.group(1))
+        if not dates:
+            raise ValueError(f"No OceanLens NetCDF datasets found under {source_base_uri}")
+        return [pandas.Timestamp(day).to_pydatetime() for day in sorted(dates)]
     if _is_http_uri(source_base_uri):
         run_day_strings = _http_glonet_high_resolution_run_day_strings(source_base_uri)
     else:
