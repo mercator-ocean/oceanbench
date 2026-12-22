@@ -73,6 +73,18 @@ def get_challenger_description(dataset: xarray.Dataset) -> str | None:
     return dataset.attrs.get(CHALLENGER_DESCRIPTION_ATTRIBUTE)
 
 
+CONSTANT_LEAD_DAYS_ATTRIBUTE = "oceanbench_constant_lead_days"
+
+
+def with_constant_lead_days(dataset: xarray.Dataset) -> xarray.Dataset:
+    """Mark a challenger whose fields are the same at every lead day, such as a persistence baseline."""
+    return dataset.assign_attrs({CONSTANT_LEAD_DAYS_ATTRIBUTE: 1})
+
+
+def has_constant_lead_days(dataset: xarray.Dataset) -> bool:
+    return CONSTANT_LEAD_DAYS_ATTRIBUTE in dataset.attrs
+
+
 # A reference challenger scored against itself: the scores against this reference are zero by construction.
 CHALLENGER_OWN_REFERENCE_ATTRIBUTE = "oceanbench_challenger_own_reference"
 CHALLENGER_OWN_REFERENCES = ("glorys_reanalysis", "glo12_analysis")

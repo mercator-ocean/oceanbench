@@ -218,6 +218,7 @@ def _manifest(
     has_columns: bool,
     kind: str | None = None,
     description: str | None = None,
+    constant_lead_days: list[int] | None = None,
 ) -> dict:
     start_dates = [numpy.datetime_as_string(value, unit="D") for value in layers[START_DATE_DIMENSION].values]
     lead_days = [int(value) for value in layers[LEAD_DAY_DIMENSION].values]
@@ -250,6 +251,8 @@ def _manifest(
         manifest["kind"] = kind
     if description is not None:
         manifest["description"] = description
+    if constant_lead_days is not None:
+        manifest["constant_lead_days"] = constant_lead_days
     return manifest
 
 
@@ -279,6 +282,7 @@ def build_pyramid(
     has_columns: bool = False,
     kind: str | None = None,
     description: str | None = None,
+    constant_lead_days: list[int] | None = None,
 ) -> PyramidResult:
     """
     Build the pyramid zarr and its ``<slug>.viewer-manifest.json`` beside it.
@@ -288,6 +292,7 @@ def build_pyramid(
     about one degree. The tiles of a level divide its grid evenly, in pieces of about ``tile_size`` cells.
     ``has_columns`` tells the viewer whether a water-column store sits beside it.
     ``kind`` (``model``, ``baseline`` or ``reference``) and ``description`` say what the dataset is.
+    ``constant_lead_days`` lists the lead days that all show the only stored one.
     """
     missing_specs = set(layers.data_vars) - set(specs)
     if missing_specs:
@@ -331,6 +336,7 @@ def build_pyramid(
         has_columns=has_columns,
         kind=kind,
         description=description,
+        constant_lead_days=constant_lead_days,
     )
     validate_against_schema(manifest, "viewer-manifest")
     manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2), encoding="utf-8")

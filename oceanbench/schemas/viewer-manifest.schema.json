@@ -91,6 +91,16 @@
         "format": "date"
       }
     },
+    "constant_lead_days": {
+      "description": "Lead days that all show the only map stored per start, for a dataset whose fields do not change with the lead day (such as persistence). lead_days then holds that one stored lead day. Absent means each lead day has its own map.",
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "integer",
+        "minimum": 1,
+        "maximum": 10
+      }
+    },
     "lead_days": {
       "description": "1-based lead days present in the pyramid.",
       "type": "array",

@@ -16,6 +16,7 @@ from oceanbench.core.dataset_source import (
     get_challenger_description,
     get_challenger_kind,
     get_challenger_own_reference,
+    has_constant_lead_days,
     with_challenger_kind,
 )
 from oceanbench.core.references import glo12 as glo12_references
@@ -58,6 +59,11 @@ def test_the_climatology_opens_the_baseline_forecasts_as_a_baseline(opened_paths
         assert get_challenger_kind(dataset) == "baseline"
         assert get_challenger_description(dataset) == "Daily climatology derived from GLORYS, years 1993 to 2019"
     assert opened_paths[0].endswith("/public/baseline-forecasts/climatology/20240103.zarr")
+
+
+def test_only_the_persistence_has_constant_lead_days(opened_paths) -> None:
+    assert has_constant_lead_days(challenger_datasets.glo12_persistence([_START]))
+    assert not has_constant_lead_days(challenger_datasets.climatology([_START]))
 
 
 def test_the_glorys_challengers_wrap_the_reference_openers_as_references(monkeypatch) -> None:
