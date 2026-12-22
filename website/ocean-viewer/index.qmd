@@ -1,7 +1,7 @@
 ---
 title: "Viewer"
 pagetitle: "Ocean viewer"
-description: "See where each ocean forecast is close to the observations, over one year or for one date."
+description: "Compare two ocean forecasts with each other and with the observations, for one week or over one year."
 page-layout: custom
 toc: false
 css: [vendor/openlayers.css, style.css]
@@ -18,64 +18,51 @@ SPDX-License-Identifier: EUPL-1.2
 ```{=html}
 <div id="ocean-viewer">
   <form id="controls" autocomplete="off">
-    <fieldset class="switch"><legend>Period</legend>
-      <label><input type="radio" name="view" value="year"><span>Whole year</span></label>
-      <label><input type="radio" name="view" value="date"><span>One date</span></label>
+    <label class="model"><i class="mark a"></i><select name="a" aria-label="Model A"></select></label>
+    <label class="model"><i class="mark b"></i><select name="b" aria-label="Model B"></select></label>
+    <select name="what" aria-label="Variable and depth"></select>
+    <details class="menu" id="area"><summary></summary><div><nav aria-label="Area"></nav></div></details>
+    <fieldset class="switch" id="views"><legend>View</legend>
+      <label><input type="radio" name="view" value="forecasts"><span>Forecasts</span></label>
+      <label><input type="radio" name="view" value="difference"><span>Difference</span></label>
+      <label><input type="radio" name="view" value="errors"><span>Errors</span></label>
+      <label><input type="radio" name="view" value="closer"><span>Who is closer</span></label>
     </fieldset>
-    <label>Variable <select name="variable"></select></label>
-    <label>Depth <select name="layer"></select></label>
-    <label>Forecast day <select name="lead"></select></label>
-    <label><span><i class="mark a"></i>Model A</span> <select name="a"></select></label>
-    <label><span><i class="mark b"></i>Model B</span> <select name="b"></select></label>
-    <label>Area <select name="area"></select></label>
-    <label class="only-date">Start date <select name="start"></select></label>
-    <button type="button" id="draw-box">Draw a box</button>
-    <details id="typed-box"><summary>Type a box</summary>
-      <div>
-        <p>In degrees. West and south are negative. The box is widened to steps of 5. It is used when south is below north.</p>
-        <label>West <input type="number" name="west" min="-180" max="180" step="5"></label>
-        <label>East <input type="number" name="east" min="-180" max="180" step="5"></label>
-        <label>South <input type="number" name="south" min="-90" max="90" step="5"></label>
-        <label>North <input type="number" name="north" min="-90" max="90" step="5"></label>
-      </div>
-    </details>
   </form>
-  <section id="map-side" aria-label="Map">
-    <h1 id="map-title">Ocean viewer, loading</h1>
-    <p id="map-explanation"></p>
-    <fieldset class="switch only-year" form="controls"><legend>Map</legend>
-      <label><input type="radio" name="yearMap" value="closer" form="controls"><span>Closer to observations</span></label>
-      <label><input type="radio" name="yearMap" value="error" form="controls"><span>Error</span></label>
-      <label><input type="radio" name="yearMap" value="bias" form="controls"><span>Bias</span></label>
-    </fieldset>
-    <fieldset class="switch only-date" form="controls"><legend>Map</legend>
-      <label><input type="radio" name="dateMap" value="side" form="controls"><span>Forecasts and observations</span></label>
-      <label><input type="radio" name="dateMap" value="points" form="controls"><span>Errors at observations</span></label>
-    </fieldset>
-    <div id="panes">
-      <p id="status" role="status"></p>
-      <figure hidden><figcaption></figcaption><div class="map" tabindex="0" role="application"></div></figure>
-      <figure hidden><figcaption></figcaption><div class="map" tabindex="0" role="application"></div></figure>
+  <section id="stage" aria-label="Map">
+    <div class="map" tabindex="0" role="application" aria-label="Map">
+      <div id="names"></div>
+      <div class="tip pinned" hidden><i></i><div aria-live="polite"></div></div>
+      <div class="tip" hidden><i></i><div aria-live="polite"></div></div>
     </div>
-    <div id="scale"></div>
-    <p id="readout" aria-live="polite"></p>
-  </section>
-  <div id="panel" role="region" aria-label="Numbers for the area">
-    <h2 id="panel-title"></h2>
-    <p id="panel-explanation"></p>
-    <section id="cell"></section>
-    <section id="ranking"></section>
-    <section id="difference"></section>
-    <section id="start-dates"></section>
-    <section id="largest-errors"></section>
-    <section id="lead-days"></section>
-    <details id="more"><summary>More <span>(errors by depth, charts as tables, download)</span></summary>
-      <section id="depth-layers"></section>
-      <section id="cell-table"></section>
-      <section id="start-dates-table"></section>
-      <section id="lead-days-table"></section>
-      <section id="sources"></section>
+    <div id="swipe" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" hidden><b></b><span></span><b></b></div>
+    <details id="card" open><summary><h1 id="map-title">Ocean viewer</h1></summary>
+      <p id="sentence"></p>
+      <p><button type="button" id="copy">Copy link</button><button type="button" popovertarget="help" aria-label="Help">?</button></p>
     </details>
-  </div>
+    <div id="zoom"><button type="button" value="1" aria-label="Zoom in">+</button><button type="button" value="-1" aria-label="Zoom out">−</button><button type="button" id="world">Whole world</button></div>
+    <div id="legend">
+      <div id="scale"></div>
+      <fieldset class="switch" id="errors-choice"><legend>Errors</legend>
+        <label><input type="radio" name="errors" value="size"><span>Size</span></label>
+        <label><input type="radio" name="errors" value="sign"><span>Too high or low</span></label>
+      </fieldset>
+      <label id="observations"><input type="checkbox" name="observations"> Observations</label>
+    </div>
+    <div id="status" role="status"><span></span><button type="button" hidden>Try again</button></div>
+  </section>
+  <section id="time" aria-label="Time">
+    <div id="weeks">
+      <p><button type="button" value="-1" aria-label="Week before">‹</button><button type="button" value="1" aria-label="Week after">›</button><b></b><span></span><button type="button" id="all-year"></button></p>
+      <div class="track"><svg preserveAspectRatio="none" aria-hidden="true"></svg><input type="range" name="week" min="0" step="1" aria-label="Week"></div>
+      <div class="ticks"></div>
+    </div>
+    <div id="days">
+      <p><button type="button" id="play">Play</button><b></b></p>
+      <div class="track"><input type="range" name="lead" min="1" max="10" step="1" aria-label="Forecast day"></div>
+      <div class="ticks"></div>
+    </div>
+  </section>
+  <div id="help" popover></div>
 </div>
 ```

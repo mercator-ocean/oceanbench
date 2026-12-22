@@ -14,6 +14,7 @@ const STOPS = {
     closerSecond: ["#f6b27a", "#b84800"],
     amount: ["#e2f1f0", "#8fc9c6", "#3f9896", "#0c6467", "#063b40"],
     lowHigh: ["#134b8a", "#5b95cc", "#efefef", "#e0776a", "#97181f"],
+    belowAbove: ["#54278f", "#9e86c4", "#ffffff", "#7fb97f", "#12632f"],
     height: ["#22285c", "#3b5fa0", "#5f9fc4", "#a9d3d6", "#f2f3dc"],
     warmth: ["#10264f", "#4b3b8f", "#9c4a80", "#e0694f", "#f7ab3d", "#f5f08a"],
     salt: ["#2a1a6b", "#1f5a8e", "#36907f", "#83bd6b", "#f3ee9a"],
@@ -23,9 +24,13 @@ const STOPS = {
     closerSecond: ["#cf7029", "#ffbe7d"],
     amount: ["#1f4346", "#2b6d70", "#409d9d", "#74cdc9", "#cdf7f2"],
     lowHigh: ["#9ccbff", "#4b86c4", "#383838", "#c65f55", "#ffb1a6"],
+    belowAbove: ["#dcc0ff", "#8a63b8", "#4a4c50", "#4c9a5c", "#aef0b4"],
   },
 };
+export const LAND_COLORS = { light: "#d9dbd6", dark: "#3a414a" };
 export const UNCERTAIN = { light: "#fbf7ee", dark: "#555c67" };
+/** Colours of the first and of the second model, those of the marks in style.css. */
+export const MODEL_COLORS = { light: ["#257de0", "#f47230"], dark: ["#338ced", "#e76624"] };
 
 function channels(hex) {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
@@ -35,6 +40,19 @@ function channels(hex) {
 export function pixelColor(hex) {
   const [red, green, blue] = channels(hex);
   return ((255 << 24) | (blue << 16) | (green << 8) | red) >>> 0;
+}
+
+/** Canvas with one pixel for each cell. The first row of cells is the southern one, as in the files. */
+export function imageOf(rows, columns, colorOfCell) {
+  const canvas = Object.assign(document.createElement("canvas"), { width: columns, height: rows });
+  const context = canvas.getContext("2d");
+  const image = context.createImageData(columns, rows);
+  const pixels = new Uint32Array(image.data.buffer);
+  for (let row = 0; row < rows; row += 1) {
+    for (let column = 0; column < columns; column += 1) pixels[(rows - 1 - row) * columns + column] = colorOfCell(row * columns + column);
+  }
+  context.putImageData(image, 0, 0);
+  return canvas;
 }
 
 function mixed(stops, position) {
@@ -61,7 +79,7 @@ function scale(minimum, maximum, parts) {
   };
 }
 
-/** Scale of one kind of map: closer, error, bias, points or field. */
+/** Scale of one kind of map: closer, error, bias, points (differences too) or field. Only the models are blue and orange. */
 export function scaleOf(kind, variable, theme) {
   const stops = { ...STOPS.light, ...STOPS[theme] };
   const signed = (limit, colors) => scale(-limit, limit, [colors]);
@@ -71,8 +89,8 @@ export function scaleOf(kind, variable, theme) {
       gradient: `linear-gradient(to right, ${stops.closerFirst.join(", ")} 50%, ${stops.closerSecond[0]} 50%, ${stops.closerSecond[1]})`,
     }),
     error: () => scale(0, variable.error, [stops.amount]),
-    bias: () => signed(variable.bias, stops.lowHigh),
-    points: () => signed(variable.gap, stops.lowHigh),
+    bias: () => signed(variable.bias, stops.belowAbove),
+    points: () => signed(variable.gap, stops.belowAbove),
     field: () => scale(...variable.field, [variable.fieldColors === "signed" ? stops.lowHigh : stops[variable.fieldColors]]),
   };
   return scales[kind]();

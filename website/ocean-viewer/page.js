@@ -2,254 +2,322 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 
-// Links the controls, the address, the maps and the panel. Every change goes through `update`.
+// Connects the controls, the address, the map, the time and the numbers.
+// Every choice goes through `change`: menus, title and address follow at once, the map and the numbers when their files are there.
 
-import { loadCatalog, loadLargestErrors, loadMatchups, loadSums } from "./data.js";
-import { createMaps } from "./maps.js";
-import {
-  clearSections, recordsOf, showCell, showDepthLayers, showDifference, showLargestErrors, showLeadDays, showRanking, showSources,
-  showStartDates, showTitle,
-} from "./panel.js";
-import { mapOf } from "./pictures.js";
-import { readAddress, validState, writeAddress } from "./state.js";
-import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, cellNumber, isInside } from "./variables.js";
+import { loadCatalog, loadSums } from "./data.js";
+import { createMap } from "./maps.js";
+import { viewOf } from "./pictures.js";
+import { LAND_COLORS, imageOf, pixelColor } from "./scales.js";
+import { needsMaps, readAddress, validState, writeAddress } from "./state.js";
+import { createTime, weekErrors } from "./time.js";
+import { depthText, helpOf, sentenceOf, titleOf } from "./texts.js";
+import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf } from "./variables.js";
 
-const CELL_DEGREES = 5;
+const COLORS = {
+  light: { land: LAND_COLORS.light, coast: "#5d6567", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3" },
+  dark: { land: LAND_COLORS.dark, coast: "#aab4bd", ink: "#ffffff", halo: "#1c2128", veil: "#1c2128" },
+};
+const VEIL_OPACITY = 0xb0;
+const DRAG_MILLISECONDS = 80;
+const REST_MILLISECONDS = 200;
 const KEY_PIXELS = 10;
-const PLACE_ZOOM = 5.5;
-const HINT = window.matchMedia("(pointer: coarse)").matches
-  ? "Touch the map to read its values."
-  : "Point at the map to read its values. With the keyboard: arrows to move, Enter to choose, + and - to zoom.";
-const LAND = { light: { land: "#d9dbd6", coast: "#9a9f9c" }, dark: { land: "#3a414a", coast: "#7b8794" } };
-const INK = { light: { ink: "#1f2529", halo: "#ffffff" }, dark: { ink: "#ffffff", halo: "#1c2128" } };
+const CELL_DEGREES = 5;
+const WORLD = [-180, -90, 180, 90];
 
 const root = document.getElementById("ocean-viewer");
-const element = (name) => document.getElementById(name);
-const control = (name) => root.querySelector(`[name="${name}"]`);
+const byId = (id) => document.getElementById(id);
+const stage = byId("stage");
+const status = byId("status");
+const areaMenu = byId("area");
+const controls = byId("controls");
+const isNarrow = window.matchMedia("(max-width: 760px)");
 
 let catalog;
-let maps;
 let state;
-let shownMap = { readout: () => "" };
+let map;
+let time;
+let shownView = null;
 let turn = 0;
-let message = "Loading the numbers";
-let marked = null;
 
 const theme = () => (document.body.classList.contains("quarto-dark") ? "dark" : "light");
-const label = (name) => REFERENCE_MAPS[name] || catalog.models.find((model) => model.name === name).label;
+const labelOf = (name) => REFERENCE_MAPS[name] || catalog.models.find((model) => model.name === name).label;
+const modelsAt = (lead) => catalog.models.filter(({ last_lead_day: last = 10 }) => lead <= last).map(({ name }) => name);
 
-function showStatus() {
-  const text = message || (shownMap.fields?.some((field) => field.pending) ? "Loading the map" : "");
-  if (element("status").textContent !== text) element("status").textContent = text;
+const contextOf = (ofState) => ({
+  state: ofState, catalog, variable: VARIABLES[ofState.variable], label: labelOf, theme: theme(),
+  area: areaOf(ofState.area, catalog), models: modelsAt(Number(ofState.lead)), degreesPerPixel: map.degreesPerPixel,
+});
+
+// One line over the map: what happens, or what went wrong with a way to try again.
+const notes = { map: "", numbers: "", view: "" };
+const retries = {};
+function setNote(part, text, again = null) {
+  notes[part] = text;
+  retries[part] = again;
+  status.querySelector("span").textContent = [...new Set(Object.values(notes))].filter(Boolean).join(" ");
+  status.querySelector("button").hidden = !Object.values(retries).some(Boolean);
 }
 
-function showReadout() {
-  element("readout").textContent = (marked && shownMap.readout(...marked)) || HINT;
+function fail(part, error, again) {
+  console.warn(error);
+  setNote(part, `The ${part} could not be loaded.`, again);
 }
 
-function fail(error) {
-  console.error(error);
-  message = "A file could not be loaded. Check the connection, then reload the page.";
-  showStatus();
-}
-
-const optionsOf = (entries) => entries.map(([value, text]) => `<option value="${value}">${text}</option>`).join("");
-
-function fillControls({ variable, area }) {
-  const forecasts = optionsOf(catalog.models.map((model) => [model.name, model.label]));
-  const models = state.view === "date"
-    ? `<optgroup label="Forecasts">${forecasts}</optgroup><optgroup label="Not forecasts, maps only">${optionsOf(Object.entries(REFERENCE_MAPS))}</optgroup>`
-    : forecasts;
-  const areas = Object.entries(areasOf(catalog)).map(([name, { label: text }]) => [name, text]);
-  const isNamed = areas.some(([name]) => name === state.area);
-  const choices = {
-    variable: optionsOf(Object.entries(VARIABLES).map(([name, { label: text }]) => [name, text])),
-    layer: optionsOf(Object.entries(variable.layers)),
-    lead: optionsOf(catalog.layers[variable.name][state.layer].lead_days.map((day) => [day, day])),
-    start: optionsOf(catalog.start_dates.map((start) => [start, start])),
-    a: models,
-    b: models,
-    area: optionsOf(isNamed ? areas : [...areas, [state.area, area.label]]),
-  };
-  Object.entries(choices).forEach(([name, options]) => {
-    control(name).innerHTML = options;
-    control(name).value = state[name];
-  });
-  root.querySelectorAll("input[type=radio]").forEach((radio) => {
-    radio.checked = radio.value === state[radio.name];
-    radio.disabled = radio.name === "dateMap" && radio.value !== "points" && state.layer !== variable.mapLayer;
-  });
-  ["west", "south", "east", "north"].forEach((side, index) => { control(side).value = isNamed ? "" : state.area.split(",")[index]; });
-  root.dataset.view = state.view;
-}
-
-function showScale({ title, gradient, labels, patches = [] }) {
-  element("scale").innerHTML = `<div class="ramp"><b>${title}</b><i style="background:${gradient}"></i><span>${labels.map((text) => `<span>${text}</span>`).join("")}</span></div>
-    ${patches.map(([color, text]) => `<span class="patch"><i ${color && `style="background:${color}"`}></i>${text}</span>`).join("")}`;
-}
-
-function showArea({ boxes }) {
-  const sides = [Math.min, Math.min, Math.max, Math.max];
-  maps.zoomTo(sides.map((furthest, side) => furthest(...boxes.map((box) => box[side]))));
-}
-
-async function showMap(context, isCurrent) {
-  const next = await mapOf(context);
-  if (!isCurrent()) return;
-  shownMap = next;
-  element("map-title").textContent = next.title;
-  element("map-explanation").textContent = next.explanation;
-  if (next.scale) showScale(next.scale);
-  else element("scale").innerHTML = "";
-  maps.show(next.pictures, LAND[context.theme]);
-  maps.mark({
-    cells: state.area === "whole-ocean" ? [] : context.area.cells,
-    cell: state.view === "year" ? state.cell : "",
-    ...INK[context.theme],
-  });
-  showReadout();
-}
-
-// Shows an observation of the largest errors on the map of its date.
-async function showPlace({ start, longitude, latitude }) {
-  maps.markPoint([longitude, latitude]);
-  element("map-side").scrollIntoView({ block: "nearest" });
-  await choose({ view: "date", start, position: [longitude, latitude, PLACE_ZOOM].join(",") });
-}
-
-// The largest errors of the first model, with the name of the place they come from. The yearly files have them for each named area only.
-async function recordsOfPlace({ variable, area }, model) {
-  const { view, layer, lead, start } = state;
-  if (view === "date") {
-    const matchups = await loadMatchups([model], variable.name, layer, start, lead);
-    const records = matchups ? recordsOf(matchups, model, start) : [];
-    return [records.filter(({ longitude, latitude }) => area.boxes.some((box) => isInside(box, longitude, latitude))), area.label];
-  }
-  const records = (await loadLargestErrors(variable.name, layer, lead))[model];
-  return catalog.areas[state.area] ? [records.filter((record) => record.area === state.area), area.label] : [records, "whole ocean"];
-}
-
-// Each section is filled as soon as its own files are there.
-function showPanel(context, isCurrent) {
-  const { variable, models } = context;
-  const { layer, lead, a, b } = state;
-  const compared = [a, b].filter((name) => models.includes(name));
-  const layers = Object.keys(variable.layers);
-  const load = (part, tables, ofLayer = layer) => loadSums(variable.name, ofLayer, part, tables);
-  const show = async (files, fill) => { const loaded = await files; if (isCurrent()) fill(loaded); };
-  const hasCell = state.view === "year" && state.cell !== "" && compared.length > 0;
-  const hasDepths = layers.length > 1 && compared.length > 0;
-  // The table of areas says nothing about a drawn box, and one date is too little for it.
-  const hasDifference = state.view === "year" && compared.length === 2 && areasOf(catalog)[state.area] !== undefined;
-  clearSections([
-    ...(hasCell ? [] : ["cell"]), ...(hasDifference ? [] : ["difference"]), ...(hasDepths ? [] : ["depth-layers"]),
-    ...(compared.length ? [] : ["start-dates", "largest-errors"]),
-  ]);
-  showTitle(context);
-  showSources(context);
-  return Promise.all([
-    show(load(lead, { squared: models }), (sums) => {
-      showRanking(context, sums);
-      if (hasDifference) showDifference(context, sums);
-      if (compared.length) showStartDates(context, sums, compared);
-    }),
-    show(load("year", { squared: catalog.models.map(({ name }) => name) }), (sums) => showLeadDays(context, sums)),
-    hasCell && show(load(lead, { squared: compared, error: compared }), (sums) => showCell(context, sums)),
-    hasDepths && show(
-      Promise.all(layers.map(async (name) => [name, await load("year", { squared: compared }, name)])),
-      (years) => showDepthLayers(context, Object.fromEntries(years)),
-    ),
-    compared.length && show(recordsOfPlace(context, compared[0]), ([records, place]) => showLargestErrors(context, records, compared[0], place, showPlace)),
-  ]);
-}
-
-function stoppedText(models) {
-  return [state.a, state.b].filter((name) => !models.includes(name) && !REFERENCE_MAPS[name])
-    .map((name) => `${label(name)} has no forecast for day ${state.lead}. It stops at day ${catalog.models.find((model) => model.name === name).last_lead_day}.`)
-    .join(" ");
-}
-
-async function update(wanted, isNewStep) {
-  const before = state;
-  state = validState(wanted, catalog);
+// The old picture is dimmed while the new one is on its way, so that it is never taken for it.
+async function showMap() {
   turn += 1;
-  const ownTurn = turn;
-  const isCurrent = () => ownTurn === turn;
-  const variable = VARIABLES[state.variable];
-  const context = {
-    state, variable, catalog, label, theme: theme(), area: areaOf(state.area, catalog),
-    models: catalog.models.filter(({ last_lead_day: last }) => state.lead <= last).map(({ name }) => name),
-    map: { degreesPerPixel: maps.degreesPerPixel, redraw: maps.redraw, fail },
-  };
-  writeAddress(state, isNewStep);
-  fillControls(context);
-  message = "Loading the numbers";
-  showStatus();
-  element("panel").classList.add("loading");
+  const mine = turn;
+  const context = contextOf(state);
+  stage.classList.add("waiting");
   try {
-    await showMap(context, isCurrent);
-    if (!isCurrent()) return;
-    if (state.position && state.position !== before?.position) maps.goTo(state.position);
-    else if (!state.position && (state.area !== before?.area || before?.position)) showArea(context.area);
-    await showPanel(context, isCurrent);
-    if (!isCurrent()) return;
-    message = stoppedText(context.models);
-    showStatus();
-    element("panel").classList.remove("loading");
+    const view = await viewOf(context);
+    await map.load(view.pictures);
+    if (mine !== turn) return;
+    shownView = view;
+    map.show(view.pictures, COLORS[context.theme]);
+    showLegend(view);
+    setNote("map", "");
+    setNote("view", view.message);
+    stage.classList.remove("waiting");
+    loadAhead(mine);
   } catch (error) {
-    if (isCurrent()) fail(error);
+    if (mine !== turn) return;
+    shownView = null;
+    map.show([], COLORS[context.theme]);
+    stage.classList.remove("waiting");
+    fail("map", error, showMap);
   }
 }
 
-const choose = (changes) => update({ ...state, ...changes }, true);
-
-function setDrawing(isDrawing) {
-  maps.drawBox(isDrawing);
-  element("draw-box").setAttribute("aria-pressed", isDrawing);
-  element("draw-box").textContent = isDrawing ? "Drag on the map" : "Draw a box";
-  if (isDrawing) element("panes").scrollIntoView({ block: "nearest" });
+// The days next to the chosen one, so that the day slider answers at once.
+async function loadAhead(mine) {
+  const lead = Number(state.lead);
+  for (const near of [lead + 1, lead - 1, lead + 2].filter((day) => day >= 1 && day <= 10)) {
+    if (mine !== turn) return;
+    try {
+      await map.load((await viewOf(contextOf({ ...state, lead: near }))).pictures, true);
+    } catch { return; }
+  }
 }
 
-function chooseBox(box) {
-  setDrawing(false);
-  choose({ area: box.join(","), position: "" });
+function showLegend({ scale, canShowObservations = true }) {
+  root.querySelector("[name=observations]").disabled = !canShowObservations;
+  const patches = (scale.patches || []).map(([color, text]) => `<span><i class="patch" style="${color ? `background: ${color}` : ""}"></i>${text}</span>`);
+  byId("scale").innerHTML = `<b>${scale.name}</b><i class="ramp" style="background: ${scale.gradient}"></i>
+    <span class="ends">${scale.ends.map((end) => `<span>${end}</span>`).join("")}</span>${patches.length ? `<span class="patches">${patches.join("")}</span>` : ""}`;
 }
 
-function onControl({ target: { name, value } }) {
-  if (["west", "south", "east", "north"].includes(name)) {
-    const sides = ["west", "south", "east", "north"].map((side) => control(side).value);
-    if (sides.every((side) => side !== "") && Number(sides[1]) < Number(sides[3])) chooseBox(sides);
-  } else if (name === "area") choose({ area: value, position: "" });
-  else if (name === "a" && value === state.b) choose({ a: value, b: state.a });
-  else if (name === "b" && value === state.a) choose({ a: state.b, b: value });
-  else if (name) choose({ [name]: value });
+let numbersTurn = 0;
+async function showNumbers() {
+  numbersTurn += 1;
+  const mine = numbersTurn;
+  const context = contextOf(state);
+  const names = [state.a, state.b].filter((name) => context.models.includes(name));
+  try {
+    const sums = names.length ? await loadSums(context.variable.name, state.layer, Number(state.lead), { squared: names }) : null;
+    if (mine !== numbersTurn) return;
+    const errors = sums ? weekErrors(sums, names, catalog.start_dates.length, context.area.cells) : [];
+    time.showErrors(names.map((name, index) => ({ mark: name === state.a ? "a" : "b", label: labelOf(name), errors: errors[index] })));
+    byId("sentence").textContent = sums ? sentenceOf(context, sums) : "";
+    setNote("numbers", "");
+  } catch (error) {
+    if (mine !== numbersTurn) return;
+    byId("sentence").textContent = "";
+    time.showErrors([]);
+    fail("numbers", error, showNumbers);
+  }
 }
 
-async function start() {
-  catalog = await loadCatalog();
-  maps = createMaps([...root.querySelectorAll(".map")], {
-    onPoint: (longitude, latitude) => { marked = [longitude, latitude]; showReadout(); },
-    onPick: (longitude, latitude) => { if (state.view === "year") choose({ cell: cellNumber(longitude, latitude) }); },
-    onMove: (position) => {
-      if (!state || position === state.position) return;
-      state = { ...state, position };
-      writeAddress(state, false);
-    },
-    onBox: chooseBox,
-    onDraw: showStatus,
-    keyStep: (degreesPerPixel) => (state.view === "year" ? CELL_DEGREES : KEY_PIXELS * degreesPerPixel),
+// The map has room for the first words only.
+const shortArea = (name) => { const area = areaOf(name, catalog); return { name, ...area, label: area.label.split(",")[0] }; };
+
+function showArea() {
+  const { cells, label, corner } = shortArea(state.area);
+  const inside = new Set(state.area === "whole-ocean" ? [] : cells);
+  const veil = ((pixelColor(COLORS[theme()].veil) & 0xffffff) | (VEIL_OPACITY << 24)) >>> 0;
+  map.showArea({ cells: [...inside], label: inside.size ? label : "", corner, mask: inside.size ? imageOf(36, 72, (cell) => (inside.has(cell) ? 0 : veil)) : null });
+}
+
+function moveMap() {
+  if (state.position) { map.goTo(state.position); return; }
+  const { boxes } = areaOf(state.area, catalog);
+  const edge = (index, choose) => choose(...boxes.map((box) => box[index]));
+  const box = [edge(0, Math.min), edge(1, Math.min), edge(2, Math.max), edge(3, Math.max)];
+  map.zoomTo(box[2] - box[0] === 360 ? WORLD : box);
+}
+
+const optionsOf = (choices) => choices.map(([value, text]) => `<option value="${value}">${text}</option>`).join("");
+
+function whatOptions() {
+  return Object.entries(VARIABLES).map(([name, { label, layers }]) => {
+    const depths = Object.keys(layers);
+    if (depths.length === 1) return optionsOf([[`${name}/${depths[0]}`, label]]);
+    return `<optgroup label="${label}">${optionsOf(depths.map((depth) => [`${name}/${depth}`, `${label}, ${depthText(depth)}`]))}</optgroup>`;
+  }).join("");
+}
+
+// Everything that is known without a file.
+function showControls() {
+  const forecasts = catalog.models.map(({ name }) => [name, labelOf(name)]);
+  const models = optionsOf(needsMaps(state.view) ? [...forecasts, ...Object.entries(REFERENCE_MAPS)] : forecasts);
+  ["a", "b"].forEach((name) => {
+    const select = controls.elements[name];
+    if (select.innerHTML !== models) select.innerHTML = models;
+    select.value = state[name];
   });
-  root.addEventListener("change", onControl);
-  element("controls").addEventListener("submit", (event) => event.preventDefault());
-  element("draw-box").addEventListener("click", (event) => setDrawing(event.target.getAttribute("aria-pressed") !== "true"));
-  window.addEventListener("hashchange", () => update(readAddress(), false));
-  let shownTheme = theme();
-  new MutationObserver(() => {
-    if (theme() === shownTheme) return;
-    shownTheme = theme();
-    update(state, false);
-  }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
-  await update(readAddress(), false);
+  controls.elements.what.value = `${state.variable}/${state.layer}`;
+  controls.elements.view.value = state.view;
+  root.querySelector(`[name=errors][value=${state.errors}]`).checked = true;
+  root.querySelector("[name=observations]").checked = state.observations === "on";
+  byId("errors-choice").hidden = !(state.view === "errors" && state.time === "year");
+  byId("observations").hidden = !needsMaps(state.view);
+  areaMenu.querySelector("summary").textContent = areaOf(state.area, catalog).label;
+  areaMenu.querySelectorAll("nav button").forEach((button) => button.setAttribute("aria-pressed", button.value === state.area));
+  const context = contextOf(state);
+  byId("map-title").textContent = titleOf(context);
+  byId("help").innerHTML = helpOf(context);
+  time.show(context);
 }
 
-start().catch(fail);
+let mapTimer = 0;
+let restTimer = 0;
+
+/**
+ * Applies a choice. While a slider is dragged, the address and the numbers wait until it rests.
+ * Returns a promise that ends when the map is there.
+ */
+function change(changes, isDragged = false, isPlayed = false) {
+  if (!isPlayed) time.stop();
+  const old = state;
+  state = validState({ ...state, ...changes }, catalog);
+  showControls();
+  if (state.area !== old.area) showArea();
+  if ("area" in changes && !state.position) moveMap();
+  clearTimeout(restTimer);
+  const finish = () => { writeAddress(state, true); showNumbers(); };
+  if (isDragged) restTimer = setTimeout(finish, REST_MILLISECONDS);
+  else finish();
+  const { area, position, ...drawn } = state;
+  if (Object.keys(drawn).every((key) => drawn[key] === old[key])) return Promise.resolve();
+  clearTimeout(mapTimer);
+  if (!isDragged || "lead" in changes) return showMap();
+  stage.classList.add("waiting");
+  mapTimer = setTimeout(showMap, DRAG_MILLISECONDS);
+  return Promise.resolve();
+}
+
+const chooseView = (view) => {
+  const { mapLayer } = VARIABLES[state.variable];
+  return change({ view, ...(needsMaps(view) ? { layer: mapLayer } : {}) });
+};
+
+function chooseTime(changes, ...how) {
+  if (changes.time === "year" && needsMaps(state.view)) return change({ ...changes, view: "closer" }, ...how);
+  if (changes.time === "week" && state.view === "closer") return change({ ...changes, view: "errors" }, ...how);
+  return change(changes, ...how);
+}
+
+// Choosing the model of the other side swaps the two.
+function chooseModel(side, name) {
+  const other = side === "a" ? "b" : "a";
+  return change({ [side]: name, ...(state[other] === name ? { [other]: state[side] } : {}) });
+}
+
+const chooseArea = (area) => { areaMenu.open = false; change({ area, position: "" }); };
+
+function pointArea(name) {
+  map.pointArea(name);
+  areaMenu.querySelectorAll("nav button").forEach((button) => button.classList.toggle("pointed", button.value === name));
+}
+
+function connectAreas() {
+  const names = Object.keys(areasOf(catalog));
+  const nav = areaMenu.querySelector("nav");
+  nav.innerHTML = names.map((name) => `<button type="button" value="${name}">${areasOf(catalog)[name].label}</button>`).join("");
+  nav.addEventListener("click", ({ target }) => { if (target.value) chooseArea(target.value); });
+  ["pointerover", "focusin"].forEach((type) => nav.addEventListener(type, ({ target }) => { if (target.value) pointArea(target.value); }));
+  areaMenu.addEventListener("toggle", () => {
+    map.offerAreas(areaMenu.open ? names.slice(1).map(shortArea) : []);
+    if (areaMenu.open) map.zoomTo(WORLD);
+    else moveMap();
+  });
+}
+
+function connect() {
+  const { a, b, what } = controls.elements;
+  what.innerHTML = whatOptions();
+  a.addEventListener("change", () => chooseModel("a", a.value));
+  b.addEventListener("change", () => chooseModel("b", b.value));
+  what.addEventListener("change", () => {
+    const [variable, layer] = what.value.split("/");
+    change({ variable, layer });
+  });
+  byId("views").addEventListener("change", ({ target }) => chooseView(target.value));
+  byId("errors-choice").addEventListener("change", ({ target }) => change({ errors: target.value }));
+  root.querySelector("[name=observations]").addEventListener("change", ({ target }) => change({ observations: target.checked ? "on" : "" }));
+  byId("zoom").addEventListener("click", ({ target }) => { if (target.value) map.zoomBy(Number(target.value)); });
+  byId("world").addEventListener("click", () => chooseArea("whole-ocean"));
+  status.querySelector("button").addEventListener("click", () => {
+    const again = Object.values(retries).filter(Boolean);
+    ["map", "numbers"].forEach((part) => setNote(part, ""));
+    again.forEach((load) => load());
+  });
+  byId("copy").addEventListener("click", async ({ target }) => {
+    await navigator.clipboard.writeText(window.location.href);
+    target.textContent = "Copied";
+    setTimeout(() => { target.textContent = "Copy link"; }, 1500);
+  });
+  controls.addEventListener("submit", (event) => event.preventDefault());
+  document.addEventListener("keydown", ({ key }) => {
+    if (key !== "Escape") return;
+    if (areaMenu.open) { areaMenu.open = false; areaMenu.querySelector("summary").focus(); } else map.closeLabel();
+  });
+  document.addEventListener("pointerdown", ({ target }) => { if (areaMenu.open && !areaMenu.contains(target) && !stage.contains(target)) areaMenu.open = false; });
+  window.addEventListener("hashchange", () => { state = validState(readAddress(), catalog); showAll(); });
+  new MutationObserver(() => { showArea(); showMap(); }).observe(document.body, { attributeFilter: ["class"] });
+  connectAreas();
+}
+
+function showAll() {
+  time.stop();
+  showControls();
+  showArea();
+  moveMap();
+  showNumbers();
+  return showMap();
+}
+
+const cardMargins = () => (isNarrow.matches ? [56, 8, 90, 8] : [24, 24, 24, byId("card").offsetWidth + 40]);
+
+async function begin() {
+  setNote("map", "");
+  try {
+    catalog = await loadCatalog();
+  } catch (error) {
+    fail("map", error, begin);
+    return;
+  }
+  state = validState(readAddress(), catalog);
+  map = createMap({ element: stage.querySelector(".map"), handle: byId("swipe"), names: byId("names"), labels: [...stage.querySelectorAll(".tip")].reverse() }, {
+    onLabel: (...asked) => shownView?.label(...asked) || "",
+    onPin: (longitude, latitude) => shownView?.nearest?.(longitude, latitude) || [longitude, latitude],
+    onArea: (longitude, latitude, isChosen) => {
+      const name = areaAt(longitude, latitude, catalog);
+      if (!isChosen) pointArea(name);
+      else if (name) chooseArea(name);
+    },
+    onMove: (position) => { if (!areaMenu.open) { state = { ...state, position }; writeAddress(state, false); } },
+    onWait: (isWaiting) => stage.classList.toggle("loading", isWaiting),
+    onError: (error) => fail("map", error, showMap),
+    keyStep: (degreesPerPixel) => (state.time === "year" ? CELL_DEGREES : KEY_PIXELS * degreesPerPixel),
+    margins: cardMargins,
+  });
+  time = createTime({ weeks: byId("weeks"), days: byId("days") }, catalog.start_dates, chooseTime);
+  connect();
+  await showAll();
+  map.loadCoast().catch(console.warn);
+}
+
+byId("card").open = !isNarrow.matches;
+begin();

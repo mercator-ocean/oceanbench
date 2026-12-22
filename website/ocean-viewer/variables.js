@@ -56,8 +56,21 @@ export const REFERENCE_MAPS = {
   glorys_twelfth_degree: "GLORYS (reanalysis, a model)",
 };
 
+/** Well-known places inside the areas. They do not count in the sum of the areas. */
+export const PLACES = {
+  "gulf-stream": { label: "Gulf Stream", boxes: [[-80, 30, -45, 45]] },
+  kuroshio: { label: "Kuroshio", boxes: [[130, 25, 165, 40]] },
+  agulhas: { label: "Agulhas", boxes: [[10, -45, 45, -30]] },
+};
+
 /** The areas a reader can choose. Those of the catalog share the whole ocean between them. */
-export const areasOf = (catalog) => ({ "whole-ocean": { label: "Whole ocean", boxes: [[-180, -90, 180, 90]] }, ...catalog.areas });
+export const areasOf = (catalog) => ({ "whole-ocean": { label: "Whole ocean", boxes: [[-180, -90, 180, 90]] }, ...catalog.areas, ...PLACES });
+
+/** The area or place at a position, "" without any. Places come first because they are smaller. */
+export function areaAt(longitude, latitude, catalog) {
+  const areas = { ...PLACES, ...catalog.areas };
+  return Object.keys(areas).find((name) => areas[name].boxes.some((box) => isInside(box, longitude, latitude))) || "";
+}
 
 const CELL_DEGREES = 5;
 const CELL_COLUMNS = 360 / CELL_DEGREES;
@@ -104,7 +117,7 @@ export function boxText([west, south, east, north]) {
   return `${latitudeText(south)} to ${latitudeText(north)}, ${longitudeText(west)} to ${longitudeText(east)}`;
 }
 
-/** Boxes, cells and label of the area of an address: a name, or "west,south,east,north". */
+/** Boxes, cells, label, middle and upper left corner of the area of an address: a name, or "west,south,east,north". */
 export function areaOf(text, catalog) {
   const box = text.split(",").map(Number);
   const [west, south, east, north] = box;
@@ -114,5 +127,7 @@ export function areaOf(text, catalog) {
     const [west, south] = cellBox(cell);
     return area.boxes.some((areaBox) => isInside(areaBox, west + CELL_DEGREES / 2, south + CELL_DEGREES / 2));
   });
-  return { ...area, cells };
+  const [widest] = [...area.boxes].sort((first, second) => (second[2] - second[0]) - (first[2] - first[0]));
+  const middle = [(widest[0] + widest[2]) / 2, (widest[1] + widest[3]) / 2];
+  return { ...area, cells, middle, corner: [widest[0], widest[3]] };
 }

@@ -4,49 +4,72 @@
 
 // The whole state of the page is in its address, so that a view can be shared.
 
-import { REFERENCE_MAPS, VARIABLES, areasOf, snappedBox } from "./variables.js";
+import { REFERENCE_MAPS, VARIABLES, areasOf, cellBox, snappedBox } from "./variables.js";
 
-const CHOICES = { view: ["year", "date"], yearMap: ["closer", "error", "bias"], dateMap: ["side", "points"] };
-const DEFAULTS = {
-  view: "year", yearMap: "closer", dateMap: "side", variable: "sea-level", layer: "surface", lead: "5",
-  a: "glonet", b: "glo12", area: "whole-ocean", start: "", cell: "", position: "",
+/** What a visitor sees first: a place, a week and a variable where the two models look different. */
+export const OPENING = {
+  view: "forecasts", time: "week", variable: "temperature", layer: "surface", lead: "5", a: "glonet", b: "glo12",
+  area: "gulf-stream", start: "2024-05-15", errors: "size", observations: "", position: "",
 };
+// The times that have a meaning for a view. The first one is chosen when the present one has none.
+export const TIMES = { forecasts: ["week"], difference: ["week"], errors: ["week", "year"], closer: ["year"] };
+const CHOICES = { view: Object.keys(TIMES), errors: ["size", "sign"], observations: ["", "on"] };
+
+/** Whether a view shows the maps of the models. The other views only need observations. */
+export const needsMaps = (view) => view === "forecasts" || view === "difference";
+
+// The view of an address of the first form of the page.
+function translated({ view, yearMap = "closer", dateMap = "side", cell, ...others }) {
+  const area = cell && Number(cell) < 2592 ? { area: cellBox(Number(cell)).join(",") } : {};
+  if (view === "date") return { ...others, ...area, view: dateMap === "points" ? "errors" : "forecasts", time: "week" };
+  if (view === "year") return { ...others, ...area, view: yearMap === "closer" ? "closer" : "errors", time: "year", errors: yearMap === "bias" ? "sign" : "size" };
+  return { ...others, ...area, ...(view ? { view } : {}) };
+}
 
 function validArea(text, catalog) {
   if (areasOf(catalog)[text]) return text;
   const box = text.split(",").map(Number);
   // A box may cross the date line: its west side is then larger than its east side.
-  return box.length === 4 && box.every(Number.isFinite) ? snappedBox(box).join(",") : DEFAULTS.area;
+  return box.length === 4 && box.every(Number.isFinite) ? snappedBox(box).join(",") : "whole-ocean";
+}
+
+// The number of `values` nearest to `wanted`, or the fallback when there is no number to compare.
+function nearest(wanted, values, fallback) {
+  if (!Number.isFinite(wanted)) return fallback;
+  return values.reduce((best, value, index) => (Math.abs(value - wanted) < Math.abs(values[best] - wanted) ? index : best), 0);
 }
 
 /** The nearest state that can be shown: every value exists in the catalog. */
 export function validState(wanted, catalog) {
-  const state = { ...DEFAULTS, ...wanted };
+  const state = { ...OPENING, ...translated(wanted) };
   const allowed = (value, values, fallback) => (values.includes(value) ? value : fallback);
-  const variable = allowed(state.variable, Object.keys(VARIABLES), DEFAULTS.variable);
+  const chosen = (key) => allowed(state[key], CHOICES[key], OPENING[key]);
+  const variable = allowed(state.variable, Object.keys(VARIABLES), OPENING.variable);
   const { name, mapLayer } = VARIABLES[variable];
   const layer = allowed(state.layer, Object.keys(catalog.layers[name]), mapLayer);
+  // Below the surface there are observations but no maps.
+  const view = needsMaps(chosen("view")) && layer !== mapLayer ? "errors" : chosen("view");
   const forecasts = catalog.models.map((model) => model.name);
-  const models = state.view === "date" ? [...forecasts, ...Object.keys(REFERENCE_MAPS)] : forecasts;
-  const newest = forecasts.includes("glonet3") ? "glonet3" : DEFAULTS.a;
+  const models = needsMaps(view) ? [...forecasts, ...Object.keys(REFERENCE_MAPS)] : forecasts;
+  const newest = forecasts.includes("glonet3") ? "glonet3" : OPENING.a;
   const a = allowed(state.a, models, newest);
-  const b = allowed(state.b, models, DEFAULTS.b);
-  const other = a === DEFAULTS.b ? DEFAULTS.a : DEFAULTS.b;
+  const b = allowed(state.b, models, OPENING.b);
   const position = state.position.split(",").map(Number);
-  const cell = Number(state.cell);
+  const { lead_days: leadDays } = catalog.layers[name][layer];
+  const lead = state.lead === "" ? NaN : Number(state.lead);
+  const starts = catalog.start_dates.map(Date.parse);
   return {
-    view: allowed(state.view, CHOICES.view, DEFAULTS.view),
-    yearMap: allowed(state.yearMap, CHOICES.yearMap, DEFAULTS.yearMap),
-    // Below the surface there are observations but no maps.
-    dateMap: layer === mapLayer ? allowed(state.dateMap, CHOICES.dateMap, DEFAULTS.dateMap) : "points",
+    view,
+    time: allowed(state.time, TIMES[view], TIMES[view][0]),
     variable,
     layer,
-    lead: allowed(Number(state.lead), catalog.layers[name][layer].lead_days, Number(DEFAULTS.lead)),
+    lead: leadDays[nearest(lead, leadDays, leadDays.indexOf(Number(OPENING.lead)))],
     a,
-    b: b === a ? other : b,
+    b: b === a ? [OPENING.b, OPENING.a].find((other) => other !== a) : b,
     area: validArea(state.area, catalog),
-    start: allowed(state.start, catalog.start_dates, catalog.start_dates[0]),
-    cell: state.cell !== "" && Number.isInteger(cell) && cell >= 0 && cell < 2592 ? cell : "",
+    start: catalog.start_dates[nearest(Date.parse(state.start), starts, nearest(Date.parse(OPENING.start), starts, 0))],
+    errors: chosen("errors"),
+    observations: chosen("observations"),
     position: position.length === 3 && position.every(Number.isFinite) ? state.position : "",
   };
 }

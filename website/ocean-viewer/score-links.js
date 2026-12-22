@@ -18,7 +18,7 @@ export function scoreAddress(catalog, { region, model, standardName, depth, lead
   const published = scores?.published[model]?.[scores.lead_days.indexOf(Number(leadDay))];
   if (!published || Math.abs(published.error - value) > ROUNDING) return "";
   const variable = Object.keys(VARIABLES).find((name) => VARIABLES[name].name === standardName);
-  return `ocean-viewer/${addressOf(validState({ variable, layer, lead: leadDay, a: model }, catalog))}`;
+  return `ocean-viewer/${addressOf(validState({ view: "closer", area: "whole-ocean", variable, layer, lead: leadDay, a: model }, catalog))}`;
 }
 
 export async function loadScoreAddresses() {

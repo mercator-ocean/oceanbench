@@ -12,7 +12,8 @@ export function table(headings, rows, caption = "") {
     <tbody>${rows.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table>`;
 }
 
-function ticks(minimum, maximum) {
+/** Round numbers that cover the values. */
+export function ticks(minimum, maximum) {
   const rough = (maximum - minimum) / 4;
   const power = 10 ** Math.floor(Math.log10(rough));
   const step = [1, 2, 5, 10].find((factor) => factor * power >= rough) * power;

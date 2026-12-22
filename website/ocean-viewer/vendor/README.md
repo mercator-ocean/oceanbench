@@ -11,6 +11,7 @@ SPDX-License-Identifier: EUPL-1.2
 | `openlayers.js`, `openlayers.css` | `ol` 10.11.0 |
 | `hyparquet.js` | `hyparquet` 1.35.3, `fzstd` 0.1.1 |
 | `land.js` | Natural Earth land 1:110m 5.1.2, coordinates rounded to 0.01 degree |
+| `land-detailed.js` | The same at 1:50m |
 
 To update a library, install it in an empty folder with `esbuild` (0.28.2 was used), write one file per library with what the page imports, and run:
 

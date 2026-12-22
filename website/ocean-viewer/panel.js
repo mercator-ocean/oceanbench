@@ -2,15 +2,17 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 
-// The numbers beside the map. Every function fills one section, and keeps its numbers for the download.
+// The numbers beside the map, one tab at a time. Every part also keeps its numbers for the download.
 // `context` is `{ state, variable, catalog, area, models, label }`, `models` those with the chosen lead day.
+// A row with `data-detail` shows this text in the last line of its tab, a link with `data-area` shows its area on the map.
 
 import { chartTable, legend, lineChart, table } from "./charts.js";
+import { loadLargestErrors, loadMatchups, loadSums } from "./data.js";
 import { addressOf } from "./state.js";
-import { blockMean, blockSums, columnSums, largestErrors, rankModels, range, shareDifference, total } from "./statistics.js";
-import { areaOf, boxText, cellBox, latitudeText, longitudeText } from "./variables.js";
+import { columnSums, largestErrors, rankModels, shareDifference, total } from "./statistics.js";
+import { areaOf, isInside, latitudeText, longitudeText } from "./variables.js";
 
-const LARGEST_COUNT = 10;
+const LARGEST_COUNT = 5;
 const DOWNLOAD_COLUMNS = ["section", "area", "variable", "layer", "lead_day", "start_date", "model", "quantity", "value", "low", "high", "observations", "unit"];
 const SATELLITES = {
   alg: "SARAL AltiKa", c2n: "CryoSat-2", h2b: "Haiyang-2B", s3a: "Sentinel-3A", s3b: "Sentinel-3B", s6a: "Sentinel-6A", swon: "SWOT nadir",
@@ -36,225 +38,6 @@ export function forecastText(observed, error, { unit, digits }) {
   return `${forecastNumber(observed, error, digits)} ${unit}, ${biasText(error, { unit, digits })}`;
 }
 
-const markOf = (name, { a, b }) => ({ [a]: "a", [b]: "b" })[name] || "other";
-const named = (name, { state, label }) => `<i class="mark ${markOf(name, state)}"></i>${label(name)}`;
-
-function keep(name, { state, variable, area, label }, rows) {
-  const common = { section: name, area: area.label, variable: variable.label, layer: state.layer, lead_day: state.lead, unit: variable.unit };
-  downloadRows.set(name, rows.map((row) => ({ ...common, ...row, model: row.model && label(row.model) })));
-}
-
-export function clearSections(names) {
-  names.forEach((name) => {
-    section(name).innerHTML = "";
-    if (section(`${name}-table`)) section(`${name}-table`).innerHTML = "";
-    downloadRows.delete(name);
-  });
-}
-
-// The chart takes the place of the empty div of its section. Its numbers go to the tables of "More".
-function drawChart(name, title, chart) {
-  section(name).querySelector("div").replaceWith(lineChart(chart));
-  section(`${name}-table`).innerHTML = `<h3>${title}, as a table</h3><div class="scroll">${chartTable(chart)}</div>`;
-}
-
-export function showTitle({ state, variable, catalog, area }) {
-  const dates = state.view === "year"
-    ? `${catalog.start_dates.length} start dates, one a week in ${catalog.start_dates[0].slice(0, 4)}`
-    : `the forecast started on ${state.start}`;
-  section("panel-title").textContent = area.label;
-  section("panel-explanation").textContent = `${variable.label}, ${variable.layers[state.layer]}. Forecast day ${state.lead}, ${dates}.
-    The error is the typical distance between forecast and observation. Smaller is better.`;
-}
-
-function commonSetText({ state, variable, catalog, models, label }, observations) {
-  if (state.view !== "year" || state.area !== "whole-ocean") return "";
-  const { lead_days: leadDays, published } = catalog.layers[variable.name][state.layer];
-  const scores = models.map((name) => ({ name, ...published[name][leadDays.indexOf(state.lead)] }));
-  const missing = scores.filter(({ count }) => count !== observations.count);
-  if (!missing.length) return "These are the published scores.";
-  const changed = missing.filter(({ name, error }) => error.toFixed(variable.digits) !== observations.errors[name].toFixed(variable.digits));
-  const left = observationsText(Math.max(...missing.map(({ count }) => count)) - observations.count);
-  const effect = changed.map(({ name, error }) => `${label(name)} ${error.toFixed(variable.digits)} ${variable.unit}`).join(", ");
-  return `Left out: ${left}, because a model has no value there. ${effect ? `The published scores on all observations are: ${effect}.` : "This changes no published score at the digits shown."}`;
-}
-
-// Sum of some cells for each start date shown: those of the year, or the chosen one.
-function periodSums({ state, catalog }, table, cells) {
-  const sums = columnSums(table, catalog.start_dates.length, cells);
-  const chosen = catalog.start_dates.indexOf(state.start);
-  return state.view === "year" ? sums : sums.slice(chosen, chosen + 1);
-}
-
-/** Ranking of all models, from the sums per cell and start date of one lead day. */
-export function showRanking(context, { count, squared }) {
-  const { state, variable, catalog, area, models, label } = context;
-  const counts = periodSums(context, count, area.cells);
-  const observations = total(counts);
-  if (!observations) {
-    section("ranking").innerHTML = "<h3>Ranking</h3><p>There is no observation in this area.</p>";
-    downloadRows.delete("ranking");
-    return;
-  }
-  const ranking = rankModels(Object.fromEntries(models.map((name) => [name, periodSums(context, squared[name], area.cells)])), counts);
-  const number = (value) => value.toFixed(variable.digits);
-  const isYear = state.view === "year";
-  const isUncertain = ({ isCertain }, index) => index > 0 && isCertain === false;
-  const gapText = (model, index) => (index ? `+${percent(model.gap)} ${isUncertain(model, index) ? "<em>not certain</em>" : ""}` : "");
-  const rows = ranking.map((model, index) => [
-    index + 1, named(model.name, context), number(model.error),
-    ...(isYear ? [model.range ? `${number(model.range[0])} to ${number(model.range[1])}` : "too few dates"] : []),
-    gapText(model, index),
-  ]);
-  const errors = Object.fromEntries(ranking.map(({ name, error }) => [name, error]));
-  const stopped = catalog.models.filter(({ name }) => !models.includes(name)).map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`);
-  section("ranking").innerHTML = `<h3>Ranking on forecast day ${state.lead}${isYear ? "" : ", this start date only"}</h3>
-    ${table(["", "Model", `Error (${variable.unit})`, ...(isYear ? ["95 % range"] : []), "Behind the first"], rows)}
-    <p>${observationsText(observations)}, the same for every model. ${commonSetText(context, { count: observations, errors })} ${stopped.join(" ")}
-    ${isYear ? "" : "One date says little about which model is best. There is no 95 % range for it."}
-    ${ranking.some(isUncertain) ? `Not certain: the gap to ${label(ranking[0].name)} changes so much between periods of 4 weeks that it can be chance.` : ""}</p>`;
-  keep("ranking", context, ranking.map(({ name, error, range: limits }) => ({
-    model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations, start_date: isYear ? "" : state.start,
-  })));
-}
-
-/** The part of each area in the difference between both models, always over the whole ocean. */
-export function showDifference(context, { count, squared }) {
-  const { state, catalog, label, variable } = context;
-  const { a, b } = state;
-  const sumsOf = (cells) => {
-    const [observations, first, second] = [count, squared[a], squared[b]].map((sums) => total(periodSums(context, sums, cells)));
-    return { count: observations, first, second };
-  };
-  const parts = Object.entries(catalog.areas).map(([name, { label: text }]) => ({ name, text, cells: areaOf(name, catalog).cells }));
-  const taken = new Set(parts.flatMap(({ cells }) => cells));
-  const allCells = areaOf("whole-ocean", catalog).cells;
-  // Every observation is in one area today. This row keeps the sum at 100 % if a later one is not.
-  const elsewhere = { name: "", text: "Elsewhere", cells: allCells.filter((cell) => !taken.has(cell)) };
-  const whole = { ...sumsOf(allCells), name: "whole-ocean", text: "Whole ocean", share: 1 };
-  if (!whole.count) {
-    clearSections(["difference"]);
-    return;
-  }
-  const { areas, cancels } = shareDifference([...parts, elsewhere].map((part) => ({ ...part, ...sumsOf(part.cells) })));
-  const [better, worse] = whole.first < whole.second ? [a, b] : [b, a];
-  const errorOf = (squares, observations) => root(squares, observations).toFixed(variable.digits);
-  const linked = ({ name, text }) => (name ? `<a href="${addressOf({ ...state, area: name, position: "" })}" ${name === state.area ? 'aria-current="true"' : ""}>${text}</a>` : text);
-  const rows = [...areas, whole].map((part) => [
-    linked(part), errorOf(part.first, part.count), errorOf(part.second, part.count), countText(part.count), `${part.share > 0 ? "+" : ""}${percent(part.share)}`,
-  ]);
-  section("difference").innerHTML = `<h3>Where the difference comes from, whole ocean</h3>
-    <p>${label(better)} has the smaller error over the whole ocean. Plus: ${label(better)} is closer in that area. Minus: ${label(worse)} is closer.
-    The shares add up to 100 %, so the plus areas alone can be above. They are for squared errors, so large errors count most.</p>
-    ${cancels ? "<p><b>Here the areas almost cancel out: each model is closer in some of them. The whole difference is small, so the shares of it are very large numbers.</b></p>" : ""}
-    ${table(["Area", named(a, context), named(b, context), "Observations", "Share"], rows)}`;
-  keep("difference", context, [...areas, whole].flatMap(({ text, count: observations, first, second, share }) => [
-    { area: text, model: a, quantity: "error", value: root(first, observations), observations },
-    { area: text, model: b, quantity: "error", value: root(second, observations), observations },
-    { area: text, quantity: `share of the squared error difference, ${label(a)} and ${label(b)}`, value: 100 * share, observations, unit: "%" },
-  ]));
-}
-
-// Error by start date, with the months below the chart and a link to each start date. `lines` is `[{ name, byStart }]`.
-function startDatesChart({ state, variable, catalog, label }, lines, dateMap) {
-  const { start_dates: starts } = catalog;
-  const monthOf = (start) => new Date(start).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
-  // Every second month has a name, because twelve names touch each other on a phone.
-  const isNamed = (start, before) => new Date(start).getUTCMonth() % 2 === 0 && (!before || monthOf(start) !== monthOf(before));
-  return {
-    series: lines.map(({ name, byStart }) => ({ label: label(name), kind: markOf(name, state), values: byStart })),
-    horizontal: starts, axis: starts.map((start, index) => (isNamed(start, starts[index - 1]) ? monthOf(start) : "")),
-    horizontalTitle: "Start date", unit: variable.unit, digits: variable.digits,
-    links: starts.map((start) => addressOf({ ...state, view: "date", dateMap, start, position: "" })),
-    chosen: state.view === "date" ? starts.indexOf(state.start) : -1,
-  };
-}
-
-/** Error of both models in the area for each start date of the year. */
-export function showStartDates(context, { count, squared }, compared) {
-  const { state, catalog, area } = context;
-  const { start_dates: starts } = catalog;
-  const sums = (values) => columnSums(values, starts.length, area.cells);
-  const counts = sums(count);
-  const lines = compared.map((name) => ({ name, byStart: Array.from(sums(squared[name]), (value, index) => root(value, counts[index])) }));
-  section("start-dates").innerHTML = "<h3>Error by start date</h3><p>Choose a date on the chart to see its maps. The dates are also in a table under More.</p><div></div>";
-  drawChart("start-dates", "Error by start date", startDatesChart(context, lines, state.dateMap));
-  keep("start dates", context, lines.flatMap(({ name, byStart }) => byStart.flatMap((value, index) => (
-    Number.isFinite(value) ? [{ model: name, start_date: starts[index], quantity: "error", value, observations: counts[index] }] : []))));
-}
-
-/** Error by lead day, from the sums of the year. */
-export function showLeadDays(context, year) {
-  const { state, variable, catalog, area, label } = context;
-  const { lead_days: leadDays } = catalog.layers[variable.name][state.layer];
-  const sums = (values) => columnSums(values, leadDays.length, area.cells);
-  const counts = sums(year.count);
-  const forecasts = catalog.models.map(({ name }) => name);
-  const series = forecasts.map((name) => ({
-    name, label: label(name), kind: markOf(name, state),
-    values: Array.from(sums(year.squared[name]), (value, index) => (value > 0 ? root(value, counts[index]) : NaN)),
-  }));
-  section("lead-days").innerHTML = "<h3>Error by forecast day, whole year</h3><div></div>";
-  drawChart("lead-days", "Error by forecast day", { series, horizontal: leadDays, horizontalTitle: "Forecast day", unit: variable.unit, digits: variable.digits });
-  keep("lead days", context, series.flatMap(({ name, values }) => values.flatMap((value, index) => (
-    Number.isFinite(value) ? [{ model: name, lead_day: leadDays[index], quantity: "error", value, observations: counts[index] }] : []))));
-}
-
-/** Error of both models by depth layer. `years` holds the sums of the year of each layer. */
-export function showDepthLayers(context, years) {
-  const { state, variable, catalog, area, label } = context;
-  const layers = Object.entries(years).map(([layer, year]) => {
-    const leadDays = catalog.layers[variable.name][layer].lead_days;
-    const sum = (values) => columnSums(values, leadDays.length, area.cells)[leadDays.indexOf(state.lead)];
-    const observations = sum(year.count);
-    const errors = Object.entries(year.squared).map(([name, values]) => ({ name, error: root(sum(values), observations) }));
-    return { layer, observations, errors };
-  });
-  const largest = Math.max(...layers.flatMap(({ errors }) => errors.map(({ error }) => error || 0)));
-  const bar = ({ name, error }) => (Number.isFinite(error)
-    ? `<span class="bar"><i class="${markOf(name, state)}" style="width:${(60 * error) / largest}%"></i>${error.toFixed(variable.digits)}</span>`
-    : "<span class=\"bar\">none</span>");
-  section("depth-layers").innerHTML = `<h3>Error by depth on day ${state.lead}, whole year</h3>
-    ${legend(Object.fromEntries(layers[0].errors.map(({ name }) => [markOf(name, state), label(name)])))}
-    ${table(["Depth", `Error (${variable.unit})`, "Observations"],
-    layers.map(({ layer, errors, observations }) => [
-      `<a href="${addressOf({ ...state, layer })}">${variable.layers[layer]}</a>`, errors.map(bar).join(""), countText(observations)]))}`;
-  keep("depth layers", context, layers.flatMap(({ layer, errors, observations }) => errors.map(({ name, error }) => (
-    { model: name, layer, quantity: "error", value: error, observations }))));
-}
-
-/** One map cell: errors, average errors and the error of each start date. */
-export function showCell(context, { count, squared, error: summed }) {
-  clearSections(["cell"]);
-  const { state, variable, catalog, label } = context;
-  const { start_dates: starts } = catalog;
-  const ofCell = (values) => columnSums(values, starts.length, [state.cell]);
-  const counts = ofCell(count);
-  const observations = total(counts);
-  const place = boxText(cellBox(state.cell));
-  const models = Object.keys(squared).map((name) => {
-    const [errors, squares] = [ofCell(summed[name]), ofCell(squared[name])];
-    const mean = blockMean(blockSums(squares), blockSums(counts));
-    return {
-      name, average: total(errors) / observations, error: root(total(squares), observations),
-      limits: range(mean)?.map((value) => Math.sqrt(Math.max(0, value))),
-      byStart: Array.from(squares, (value, index) => root(value, counts[index])),
-    };
-  });
-  const number = (value) => value.toFixed(variable.digits);
-  section("cell").innerHTML = `<h3>Map cell ${place}</h3><a class="close" href="${addressOf({ ...state, cell: "" })}">Close</a>
-    ${observations ? `${table(["Model", `Error (${variable.unit})`, "95 % range", "On average"], models.map(({ name, error, limits, average }) => [
-    named(name, context), number(error), limits ? limits.map(number).join(" to ") : "too few dates", biasText(average, variable)]))}
-    <p>${observationsText(observations)} on day ${state.lead}, from ${counts.filter((value) => value > 0).length} start dates. Error by start date:</p>
-    <div></div>` : "<p>There is no observation in this cell.</p>"}`;
-  if (observations) drawChart("cell", `Error by start date, map cell ${place}`, startDatesChart(context, models, "points"));
-  keep("cell", { ...context, area: { label: place } }, observations ? models.flatMap(({ name, error, limits, average, byStart }) => [
-    { model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations },
-    { model: name, quantity: "average error", value: average, observations },
-    ...byStart.flatMap((value, index) => (Number.isFinite(value) ? [{ model: name, start_date: starts[index], quantity: "error", value, observations: counts[index] }] : [])),
-  ]) : []);
-}
-
 export function instrumentText(instrument, platform) {
   if (instrument.startsWith("argo")) return `Argo float ${platform}`;
   if (instrument.startsWith("drifter")) return `Drifter ${platform}`;
@@ -268,35 +51,250 @@ export function timeText(start, seconds) {
   return `${new Date(Date.parse(start) + seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
-/** The observations of one date with the error of one model, like the largest errors of the yearly files. */
+const markOf = (name, { a, b }) => ({ [a]: "a", [b]: "b" })[name] || "other";
+const named = (name, { state, label }) => `<i class="mark ${markOf(name, state)}"></i>${label(name)}`;
+
+function keep(name, { state, variable, area, label }, rows) {
+  const common = { section: name, area: area.label, variable: variable.label, layer: state.layer, lead_day: state.lead, unit: variable.unit };
+  downloadRows.set(name, rows.map((row) => ({ ...common, ...row, model: row.model && label(row.model) })));
+}
+
+const say = (name, text) => { section(name).innerHTML = `<p>${text}</p>`; };
+const rowOf = (cells, detail, attributes = "") => `<tr tabindex="0" data-detail="${detail}" ${attributes}>${cells.map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
+const detailLine = (text) => `<p class="detail" data-usual="${text}">${text}</p>`;
+
+// The published scores are on all observations. They are shown when they differ at the digits shown.
+function publishedText({ state, variable, catalog, models, label }, ranking) {
+  if (state.view !== "year" || state.area !== "whole-ocean") return "";
+  const { lead_days: leadDays, published } = catalog.layers[variable.name][state.layer];
+  const scoreOf = (name) => published[name][leadDays.indexOf(state.lead)].error.toFixed(variable.digits);
+  const changed = ranking.filter(({ name, error }) => models.includes(name) && scoreOf(name) !== error.toFixed(variable.digits));
+  return changed.length ? `Published score, with observations that another model lacks: ${changed.map(({ name }) => `${label(name)} ${scoreOf(name)}`).join(", ")}.` : "";
+}
+
+// Sum of some cells for each start date shown: those of the year, or the chosen one.
+function periodSums({ state, catalog }, sums, cells) {
+  const byStart = columnSums(sums, catalog.start_dates.length, cells);
+  const chosen = catalog.start_dates.indexOf(state.start);
+  return state.view === "year" ? byStart : byStart.slice(chosen, chosen + 1);
+}
+
+function showRanking(context, { count, squared }) {
+  const { state, variable, catalog, area, models, label } = context;
+  const counts = periodSums(context, count, area.cells);
+  const observations = total(counts);
+  if (!observations) {
+    say("ranking", "There is no observation in this area.");
+    return;
+  }
+  const ranking = rankModels(Object.fromEntries(models.map((name) => [name, periodSums(context, squared[name], area.cells)])), counts);
+  const number = (value) => value.toFixed(variable.digits);
+  const largest = Math.max(...ranking.map(({ error }) => error));
+  const isUncertain = ({ isCertain }, index) => index > 0 && isCertain === false;
+  const rows = ranking.map((model, index) => {
+    const behind = index ? `${percent(model.gap)} more than ${label(ranking[0].name)}${isUncertain(model, index) ? ", not certain" : ""}.` : "Smallest error.";
+    const limits = model.range ? ` 95 % range ${model.range.map(number).join(" to ")} ${variable.unit}.` : "";
+    const bar = `<span class="bar ${markOf(model.name, state)} ${isUncertain(model, index) ? "uncertain" : ""}" style="width:${(100 * model.error) / largest}%"></span>`;
+    return rowOf([named(model.name, context), bar, number(model.error)], `${behind}${limits}`);
+  });
+  const stopped = catalog.models.filter(({ name }) => !models.includes(name)).map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`);
+  const notes = [ranking.some(isUncertain) ? '<span class="bar other uncertain"></span> Gap to the first is not certain.' : "", ...stopped, publishedText(context, ranking)];
+  section("ranking").innerHTML = `<table><thead><tr><th>Model</th><th></th><th>Error (${variable.unit})</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+    ${detailLine(`${observationsText(observations)}, ${state.view === "year" ? `${catalog.start_dates.length} start dates` : "one start date"}.`)}
+    ${notes.filter(Boolean).map((note) => `<p class="note">${note}</p>`).join("")}`;
+  keep("ranking", context, ranking.map(({ name, error, range: limits }) => ({
+    model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations, start_date: state.view === "year" ? "" : state.start,
+  })));
+}
+
+// The part of each area in the difference between both models, always over the whole ocean.
+function showWhere(context, { count, squared }) {
+  const { state, catalog, label, variable } = context;
+  const { a, b } = state;
+  const sumsOf = (cells) => {
+    const [observations, first, second] = [count, squared[a], squared[b]].map((sums) => total(periodSums(context, sums, cells)));
+    return { count: observations, first, second };
+  };
+  const parts = Object.entries(catalog.areas).map(([name, { label: text }]) => ({ name, text, cells: areaOf(name, catalog).cells }));
+  const taken = new Set(parts.flatMap(({ cells }) => cells));
+  const allCells = areaOf("whole-ocean", catalog).cells;
+  // Every observation is in one area today. This row keeps the sum at 100 % if a later one is not.
+  const elsewhere = { name: "", text: "Elsewhere", cells: allCells.filter((cell) => !taken.has(cell)) };
+  const whole = { ...sumsOf(allCells), name: "whole-ocean", text: "Whole ocean", share: 1 };
+  if (!whole.count) {
+    say("where", "There is no observation.");
+    return;
+  }
+  const { areas, cancels } = shareDifference([...parts, elsewhere].map((part) => ({ ...part, ...sumsOf(part.cells) })));
+  const errorOf = (squares, observations) => root(squares, observations).toFixed(variable.digits);
+  const largest = Math.max(...areas.map(({ share }) => Math.abs(share)));
+  const row = (part) => {
+    const { name, text, first, second, share, count: observations } = part;
+    const closer = first < second ? a : b;
+    const isWhole = name === "whole-ocean";
+    const bar = isWhole ? "" : `<span class="share"><i class="${markOf(closer, state)}" style="width:${(50 * Math.abs(share)) / largest}%"></i></span>`;
+    const [shortName] = text.split(",");
+    const linked = name ? `<a href="${addressOf({ ...state, area: name, position: "" })}" data-area="${name}" ${name === state.area ? 'aria-current="true"' : ""}>${shortName}</a>` : shortName;
+    const part100 = isWhole ? "" : ` ${share > 0 ? "+" : ""}${percent(share)} of the whole difference.`;
+    return `<tr data-detail="${text}: ${label(closer)} is closer.${part100} ${observationsText(observations)}.">${
+      [linked, errorOf(first, observations), errorOf(second, observations), bar].map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
+  };
+  section("where").innerHTML = `<table><thead><tr><th>Error (${variable.unit})</th><th>${named(a, context)}</th><th>${named(b, context)}</th><th>Share</th></tr></thead>
+    <tbody>${[...areas, whole].map(row).join("")}</tbody></table>
+    ${detailLine(`Bars: share in the difference, on the side of the closer model.${cancels ? " Here the areas almost cancel out." : ""}`)}`;
+  keep("difference", context, [...areas, whole].flatMap(({ text, count: observations, first, second, share }) => [
+    { area: text, model: a, quantity: "error", value: root(first, observations), observations },
+    { area: text, model: b, quantity: "error", value: root(second, observations), observations },
+    { area: text, quantity: `share of the squared error difference, ${label(a)} and ${label(b)}`, value: 100 * share, observations, unit: "%" },
+  ]));
+}
+
+// Error of both models for each start date of the year, with a link to each date.
+function startDatesChart(context, { count, squared }) {
+  const { state, variable, catalog, area, label } = context;
+  const { start_dates: starts } = catalog;
+  const sums = (values) => columnSums(values, starts.length, area.cells);
+  const counts = sums(count);
+  const lines = Object.keys(squared).map((name) => ({ name, byStart: Array.from(sums(squared[name]), (value, index) => root(value, counts[index])) }));
+  const monthOf = (start) => new Date(start).toLocaleDateString("en-US", { month: "short", timeZone: "UTC" });
+  // Every second month has a name, because twelve names touch each other on a phone.
+  const isNamed = (start, before) => new Date(start).getUTCMonth() % 2 === 0 && (!before || monthOf(start) !== monthOf(before));
+  keep("start dates", context, lines.flatMap(({ name, byStart }) => byStart.flatMap((value, index) => (
+    Number.isFinite(value) ? [{ model: name, start_date: starts[index], quantity: "error", value, observations: counts[index] }] : []))));
+  return {
+    series: lines.map(({ name, byStart }) => ({ label: label(name), kind: markOf(name, state), values: byStart })),
+    horizontal: starts, axis: starts.map((start, index) => (isNamed(start, starts[index - 1]) ? monthOf(start) : "")),
+    horizontalTitle: "Start date", unit: variable.unit, digits: variable.digits,
+    links: starts.map((start) => addressOf({ ...state, view: "date", start, position: "" })),
+    chosen: state.view === "date" ? starts.indexOf(state.start) : -1,
+  };
+}
+
+// Error of every model for each lead day, over the year.
+function leadDaysChart(context, { count, squared }) {
+  const { state, variable, catalog, area, label } = context;
+  const { lead_days: leadDays } = catalog.layers[variable.name][state.layer];
+  const sums = (values) => columnSums(values, leadDays.length, area.cells);
+  const counts = sums(count);
+  const series = catalog.models.map(({ name }) => ({
+    name, label: label(name), kind: markOf(name, state),
+    values: Array.from(sums(squared[name]), (value, index) => (value > 0 ? root(value, counts[index]) : NaN)),
+  }));
+  keep("lead days", context, series.flatMap(({ name, values }) => values.flatMap((value, index) => (
+    Number.isFinite(value) ? [{ model: name, lead_day: leadDays[index], quantity: "error", value, observations: counts[index] }] : []))));
+  return {
+    series, horizontal: leadDays, horizontalTitle: "Forecast day", unit: variable.unit, digits: variable.digits,
+    links: leadDays.map((lead) => addressOf({ ...state, lead })), chosen: leadDays.indexOf(state.lead),
+  };
+}
+
+// The charts, and the same numbers as tables behind More.
+function showWhen(context, ofStarts, year) {
+  const charts = [
+    ...(Object.keys(ofStarts.squared).length ? [["Error by start date", startDatesChart(context, ofStarts)]] : []),
+    ["Error by forecast day, whole year", leadDaysChart(context, year)],
+  ];
+  section("when").replaceChildren(...charts.flatMap(([title, chart]) => [Object.assign(document.createElement("h3"), { textContent: `${title} (${chart.unit})` }), lineChart(chart)]));
+  section("chart-tables").innerHTML = charts.map(([title, chart]) => `<h3>${title}</h3><div class="scroll">${chartTable(chart)}</div>`).join("");
+}
+
+// Error of both models by depth layer. `years` holds the sums of the year of each layer.
+function showDepthLayers(context, years) {
+  const { state, variable, catalog, area, label } = context;
+  const layers = Object.entries(years).map(([layer, year]) => {
+    const leadDays = catalog.layers[variable.name][layer].lead_days;
+    const sum = (values) => columnSums(values, leadDays.length, area.cells)[leadDays.indexOf(state.lead)];
+    const observations = sum(year.count);
+    const errors = Object.entries(year.squared).map(([name, values]) => ({ name, error: root(sum(values), observations) }));
+    return { layer, observations, errors };
+  });
+  const largest = Math.max(...layers.flatMap(({ errors }) => errors.map(({ error }) => error || 0)));
+  const bar = ({ name, error }) => (Number.isFinite(error)
+    ? `<span class="valued"><span class="bar ${markOf(name, state)}" style="width:${(60 * error) / largest}%"></span>${error.toFixed(variable.digits)}</span>`
+    : '<span class="valued">none</span>');
+  section("depth-layers").innerHTML = `<h3>Error by depth on day ${state.lead}, whole year</h3>
+    ${legend(Object.fromEntries(layers[0].errors.map(({ name }) => [markOf(name, state), label(name)])))}
+    ${table(["Depth", `Error (${variable.unit})`, "Observations"],
+    layers.map(({ layer, errors, observations }) => [
+      `<a href="${addressOf({ ...state, layer })}">${variable.layers[layer]}</a>`, errors.map(bar).join(""), countText(observations)]))}`;
+  keep("depth layers", context, layers.flatMap(({ layer, errors, observations }) => errors.map(({ name, error }) => (
+    { model: name, layer, quantity: "error", value: error, observations }))));
+}
+
+// The observations of one date with the error of one model, like the largest errors of the yearly files.
 export function recordsOf(matchups, model, start) {
   const columns = ["latitude", "longitude", "depth", "time", "observation", "platform", "instrument"];
-  return Array.from(matchups.errors[model], (error, index) => ({
+  return Array.from(matchups.errors[model] || [], (error, index) => ({
     start, error, ...Object.fromEntries(columns.map((column) => [column, matchups[column][index]])),
   })).filter(({ error }) => Number.isFinite(error));
 }
 
-/** The largest errors of `records`, one for each float, drifter or satellite track of a start date. */
-export function showLargestErrors(context, records, model, place, onRecord) {
-  const { state, variable, label } = context;
-  const isYear = state.view === "year";
+// The yearly files hold the largest errors for each named area only.
+async function recordsOfPlace({ state, variable, area, catalog }, model) {
+  const { view, layer, lead, start } = state;
+  if (view === "date") {
+    const matchups = await loadMatchups([model], variable.name, layer, start, lead);
+    const records = matchups ? recordsOf(matchups, model, start) : [];
+    return [records.filter(({ longitude, latitude }) => area.boxes.some((box) => isInside(box, longitude, latitude))), area.label];
+  }
+  const records = (await loadLargestErrors(variable.name, layer, lead))[model];
+  return catalog.areas[state.area] ? [records.filter((record) => record.area === state.area), area.label] : [records, "Whole ocean"];
+}
+
+// The largest errors, one for each float, drifter or satellite track of a start date.
+function showWorst(context, records, model, place, onRecord) {
+  const { variable } = context;
   const largest = largestErrors(records, LARGEST_COUNT);
-  const number = (value) => value.toFixed(variable.digits);
+  const number = (value) => `${value.toFixed(variable.digits)} ${variable.unit}`;
+  if (!largest.length) {
+    say("worst", "There is no observation in this area.");
+    return;
+  }
   const depthText = ({ depth }) => (depth ? `, ${depth.toFixed(1)} m deep` : "");
-  section("largest-errors").innerHTML = `<h3>Largest errors of ${label(model)}, ${isYear ? "whole year" : "this start date"}, ${place}</h3>${largest.length ? `
-    <p>One line for each float, drifter or satellite track${isYear ? " and start date" : ""}. Choose a place to see it on the map${isYear ? " of that date" : ""}.</p>
-    ${table([`Error (${variable.unit})`, "Observed", "Forecast", "Instrument", "Place and time"], largest.map((record) => [
-    `${record.error > 0 ? "+" : ""}${number(record.error)}`, number(record.observation), forecastNumber(record.observation, record.error, variable.digits),
-    `${instrumentText(record.instrument, record.platform)}${depthText(record)}`,
-    `<button type="button">${latitudeText(record.latitude)}, ${longitudeText(record.longitude)}</button><br>${timeText(record.start, record.time)}`,
-  ]))}` : "<p>There is no observation in this area.</p>"}`;
-  section("largest-errors").querySelectorAll("button").forEach((button, index) => button.addEventListener("click", () => onRecord(largest[index])));
+  section("worst").innerHTML = `<h3>${named(model, context)}, ${place.split(",")[0].replace(/^./, (first) => first.toLowerCase())}</h3><table><tbody>${largest.map((record) => (
+    `<tr data-detail="Observed ${number(record.observation)}, forecast ${forecastNumber(record.observation, record.error, variable.digits)} ${variable.unit}${depthText(record)}, ${timeText(record.start, record.time)}.">
+      <td>${record.error > 0 ? "+" : ""}${number(record.error)}</td>
+      <td><button type="button">${latitudeText(record.latitude)}, ${longitudeText(record.longitude)}<small>${instrumentText(record.instrument, record.platform)}, start ${record.start}</small></button></td></tr>`)).join("")}
+    </tbody></table>${detailLine("Choose one to see it on the map.")}`;
+  section("worst").querySelectorAll("button").forEach((button, index) => button.addEventListener("click", () => onRecord(largest[index])));
   keep("largest errors", context, largest.map(({ latitude, longitude, start, error }) => ({
     model, start_date: start, quantity: "forecast minus observation", value: error, area: `${latitude.toFixed(4)} ${longitude.toFixed(4)}`, observations: 1,
   })));
 }
 
-function download() {
+/** The parts of the panel. Each one reads its files, and returns the function that shows them. */
+export function panelOf(context, onRecord) {
+  const { state, variable, catalog, models } = context;
+  const { layer, lead, a, b } = state;
+  const compared = [a, b].filter((name) => models.includes(name));
+  const load = (part, names, ofLayer = layer) => loadSums(variable.name, ofLayer, part, { squared: names });
+  downloadRows.clear();
+  return {
+    ranking: async () => { const sums = await load(lead, models); return () => showRanking(context, sums); },
+    where: async () => {
+      if (compared.length < 2) return () => say("where", "Choose two forecasts that reach this day.");
+      const sums = await load(lead, compared);
+      return () => showWhere(context, sums);
+    },
+    when: async () => {
+      const [ofStarts, year] = await Promise.all([load(lead, compared), load("year", catalog.models.map(({ name }) => name))]);
+      return () => showWhen(context, ofStarts, year);
+    },
+    worst: async () => {
+      if (!compared.length) return () => say("worst", "Choose a forecast that reaches this day.");
+      const [records, place] = await recordsOfPlace(context, compared[0]);
+      return () => showWorst(context, records, compared[0], place, onRecord);
+    },
+    depths: async () => {
+      const layers = Object.keys(variable.layers);
+      if (layers.length < 2 || !compared.length) return () => { section("depth-layers").innerHTML = ""; };
+      const years = await Promise.all(layers.map(async (name) => [name, await load("year", compared, name)]));
+      return () => showDepthLayers(context, Object.fromEntries(years));
+    },
+  };
+}
+
+export function download() {
   const quoted = (value) => (/[",\n]/.test(value) ? `"${value.replaceAll('"', '""')}"` : value);
   const textOf = (value) => quoted(String(typeof value === "number" && !Number.isInteger(value) ? Number(value.toPrecision(6)) : value ?? ""));
   const lines = [...downloadRows.values()].flat().map((row) => DOWNLOAD_COLUMNS.map((column) => textOf(row[column])).join(","));
@@ -307,12 +305,8 @@ function download() {
   URL.revokeObjectURL(link.href);
 }
 
-export function showSources({ catalog }) {
-  section("sources").innerHTML = `<h3>Where the numbers come from</h3>
-    <p>Each forecast is read at the place and time of real observations: satellites for sea level, drifters and Argo floats for the rest.
-    The error is the root mean square of forecast minus observation. The 95 % range compares periods of 4 weeks.
-    Two models are compared on the same observations, so a difference can be certain although their ranges overlap.
-    Observations: version ${catalog.source.version}. <a href="../evaluation-methods/">How the scores are made</a></p>
-    <button type="button">Download CSV</button>`;
-  section("sources").querySelector("button").addEventListener("click", download);
-}
+/** What the numbers are, for the help of every map. */
+export const numbersHelp = ({ source }) => `<p>The error is the typical distance between forecast and observation (root mean square). Smaller is better.
+  Observations are satellites for sea level, drifters and Argo floats for the rest. All models are compared on the same observations.</p>
+  <p>The 95 % range compares periods of 4 weeks. A gap can be certain although two ranges overlap. One date says little about which model is best.</p>
+  <p>Observations: version ${source.version}. <a href="../evaluation-methods/">How the scores are made</a></p>`;

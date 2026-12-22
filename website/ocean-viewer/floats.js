@@ -1,0 +1,123 @@
+// SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+//
+// SPDX-License-Identifier: EUPL-1.2
+
+// Argo floats measure a whole water column at one place. On the map a dive is one point, a click opens its profile.
+// A dive is one platform at one time.
+
+import { ticks } from "./charts.js";
+import { loadMatchups } from "./data.js";
+import { instrumentText, numberText, timeText } from "./texts.js";
+import { VARIABLES } from "./variables.js";
+
+const DEEPEST = 600;
+const [WIDTH, HEIGHT] = [270, 270];
+const BOX = { left: 40, right: 8, top: 22, bottom: 8 };
+const PROFILE_VARIABLES = ["temperature", "salinity"];
+
+const isFloat = (instrument) => instrument.startsWith("argo");
+
+function average(values, rows) {
+  const known = rows.map((row) => values[row]).filter(Number.isFinite);
+  return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : NaN;
+}
+
+/** The match-ups of a layer with one place for each dive, its average. The first `floatCount` places are floats. */
+export function placesOf(matchups) {
+  const [dives, others] = [new Map(), []];
+  matchups.instrument.forEach((instrument, row) => {
+    if (!isFloat(instrument)) { others.push([row]); return; }
+    const dive = `${matchups.platform[row]}/${matchups.time[row]}`;
+    if (dives.has(dive)) dives.get(dive).push(row);
+    else dives.set(dive, [row]);
+  });
+  if (!dives.size) return { ...matchups, floatCount: 0 };
+  const places = [...dives.values(), ...others];
+  const first = Object.fromEntries(["longitude", "latitude", "depth", "time", "platform", "instrument"].map((name) => [name, places.map(([row]) => matchups[name][row])]));
+  const errors = Object.fromEntries(Object.entries(matchups.errors).map(([name, values]) => [name, values && places.map((rows) => average(values, rows))]));
+  return { ...first, errors, observation: places.map((rows) => average(matchups.observation, rows)), depthCount: places.map(({ length }) => length), floatCount: dives.size };
+}
+
+// The observed depths of one dive in all layers, `[{ depth, values }]`: the observation, then the forecast of each model.
+// Some floats sample a dive twice. The rows of the second time follow those of the first, so the depth goes back there.
+// The first one is shown: it has regular steps and reaches deeper.
+async function depthsOf({ name, layers }, models, { start, lead }, { platform, time }) {
+  const parts = await Promise.all(Object.keys(layers).map((layer) => loadMatchups(models, name, layer, start, lead)));
+  return parts.filter(Boolean).flatMap((part) => {
+    const rows = [...part.platform.keys()].filter((row) => part.platform[row] === platform && part.time[row] === time);
+    const second = rows.findIndex((row, order) => order && part.depth[row] < part.depth[rows[order - 1]]);
+    return rows.slice(0, second < 0 ? rows.length : second).map((row) => {
+      const observed = part.observation[row];
+      return { depth: part.depth[row], values: [observed, ...models.map((model) => observed + (part.errors[model]?.[row] ?? NaN))] };
+    });
+  }).sort((one, other) => one.depth - other.depth);
+}
+
+const depthPosition = (depth) => BOX.top + (depth / DEEPEST) * (HEIGHT - BOX.top - BOX.bottom);
+
+function drawing(depths, marks) {
+  const known = depths.flatMap(({ values }) => values).filter(Number.isFinite);
+  const levels = ticks(Math.min(...known), Math.max(...known) + 1e-3);
+  const [lowest, highest] = [levels[0], levels.at(-1)];
+  const digits = Math.max(0, -Math.floor(Math.log10(levels[1] - levels[0]) + 1e-9));
+  const x = (value) => BOX.left + ((value - lowest) / (highest - lowest)) * (WIDTH - BOX.left - BOX.right);
+  const path = (side) => depths.filter(({ values }) => Number.isFinite(values[side]))
+    .map(({ depth, values }, index) => `${index ? "L" : "M"}${x(values[side]).toFixed(1)},${depthPosition(depth).toFixed(1)}`).join("");
+  return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
+    ${levels.map((level) => `<line class="grid" x1="${x(level)}" x2="${x(level)}" y1="${BOX.top}" y2="${HEIGHT - BOX.bottom}"/><text x="${x(level)}" y="14" text-anchor="middle">${level.toFixed(digits)}</text>`).join("")}
+    ${[0, 200, 400, 600].map((depth) => `<line class="grid" x1="${BOX.left}" x2="${WIDTH - BOX.right}" y1="${depthPosition(depth)}" y2="${depthPosition(depth)}"/><text x="${BOX.left - 6}" y="${depthPosition(depth) + 4}" text-anchor="end">${depth || "0 m"}</text>`).join("")}
+    ${marks.map((mark, side) => `<path class="${mark}" d="${path(side)}"/>`).join("")}<line class="cursor" x1="${BOX.left}" x2="${WIDTH - BOX.right}" visibility="hidden"/></svg>`;
+}
+
+/** The profile of the dive at `index` of the places. The element fills itself when the files are there. */
+export function profileOf({ state, models, label }, places, index) {
+  const dive = { platform: places.platform[index], time: places.time[index] };
+  const known = [state.a, state.b].filter((name) => models.includes(name));
+  const marks = ["dot", ...known.map((name) => (name === state.a ? "a" : "b"))];
+  const element = Object.assign(document.createElement("div"), { className: "profile" });
+  element.innerHTML = `<button type="button" class="close" aria-label="Close">×</button>
+    <b>${instrumentText(places.instrument[index], dive.platform)}</b><small>${timeText(state.start, dive.time)}</small>
+    <fieldset class="switch"><legend>Variable</legend>${PROFILE_VARIABLES.map((name) => `<label><input type="radio" name="profile" value="${name}" disabled><span>${VARIABLES[name].label}</span></label>`).join("")}</fieldset>
+    <div class="plot"></div>
+    <table>${["Observed", ...known.map(label)].map((name, side) => `<tr><th><i class="mark ${marks[side]}"></i>${name}</th><td></td></tr>`).join("")}</table>
+    <small class="note"></small>`;
+  const [plot, note] = [".plot", ".note"].map((selector) => element.querySelector(selector));
+  const values = [...element.querySelectorAll("td")];
+  const depthsFor = {};
+  let shown = "";
+
+  const read = (one) => {
+    note.textContent = one ? `At ${one.depth.toFixed(1)} m` : `Scored depths end at ${DEEPEST} m.`;
+    values.forEach((cell, side) => { cell.textContent = one ? numberText(one.values[side], VARIABLES[shown]) : ""; });
+    const cursor = plot.querySelector(".cursor");
+    cursor?.setAttribute("visibility", one ? "visible" : "hidden");
+    if (one) ["y1", "y2"].forEach((side) => cursor.setAttribute(side, depthPosition(one.depth)));
+  };
+  const show = (name) => {
+    shown = name;
+    element.querySelector(`[value=${name}]`).checked = true;
+    plot.innerHTML = drawing(depthsFor[name], marks);
+    read(null);
+  };
+  const load = (name) => depthsOf(VARIABLES[name], known, state, dive).then((depths) => {
+    depthsFor[name] = depths;
+    element.querySelector(`[value=${name}]`).disabled = !depths.length;
+    if (name === state.variable) show(name);
+  }).catch((error) => {
+    console.warn(error);
+    if (name === state.variable) plot.innerHTML = "<p>The profile could not be loaded. <button type=\"button\">Try again</button></p>";
+  });
+  const loadAll = () => { plot.innerHTML = ""; PROFILE_VARIABLES.forEach(load); };
+
+  element.addEventListener("change", ({ target }) => show(target.value));
+  plot.addEventListener("click", ({ target }) => { if (target.matches("button")) loadAll(); });
+  plot.addEventListener("pointerleave", ({ pointerType }) => { if (shown && pointerType === "mouse") read(null); });
+  ["pointerdown", "pointermove"].forEach((kind) => plot.addEventListener(kind, ({ clientY }) => {
+    if (!shown) return;
+    const { top, height } = plot.getBoundingClientRect();
+    const wanted = (((clientY - top) / height) * HEIGHT - BOX.top) / (HEIGHT - BOX.top - BOX.bottom) * DEEPEST;
+    read(depthsFor[shown].reduce((best, one) => (Math.abs(one.depth - wanted) < Math.abs(best.depth - wanted) ? one : best)));
+  }));
+  loadAll();
+  return element;
+}

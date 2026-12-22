@@ -1,0 +1,104 @@
+// SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+//
+// SPDX-License-Identifier: EUPL-1.2
+
+// Numbers, dates and sentences as they are shown. `context` is the one of pictures.js.
+
+import { columnSums, rankModels, total } from "./statistics.js";
+
+const DAY_MILLISECONDS = 86400000;
+const SATELLITES = {
+  alg: "SARAL AltiKa", c2n: "CryoSat-2", h2b: "Haiyang-2B", s3a: "Sentinel-3A", s3b: "Sentinel-3B", s6a: "Sentinel-6A", swon: "SWOT nadir",
+};
+
+export const countText = (count) => Math.round(count).toLocaleString("en");
+export const observationsText = (count) => `${countText(count)} observation${count === 1 ? "" : "s"}`;
+export const numberText = (value, { digits, unit }) => (Number.isFinite(value) ? `${value.toFixed(digits)}\u00a0${unit}` : "no value");
+
+export function biasText(value, { unit, digits }) {
+  const rounded = Math.abs(value).toFixed(digits);
+  return `${rounded} ${unit}${Number(rounded) ? ` too ${value > 0 ? "high" : "low"}` : ""}`;
+}
+
+/** The forecast at an observation with its error. The rounded numbers shown agree to the last digit. */
+export function forecastText(observed, error, { unit, digits }) {
+  const forecast = Number(observed.toFixed(digits)) + Number(error.toFixed(digits));
+  return `${forecast.toFixed(digits)} ${unit}, ${biasText(error, { unit, digits })}`;
+}
+
+export function instrumentText(instrument, platform) {
+  if (instrument.startsWith("argo")) return `Argo float ${platform}`;
+  if (instrument.startsWith("drifter")) return `Drifter ${platform}`;
+  const [satellite] = instrument.replace("sla ", "").split("_");
+  const pass = /_c(\d+)_t(\d+)$/.exec(platform);
+  return `Satellite ${SATELLITES[satellite] || satellite.toUpperCase()}${pass ? `, track ${pass[2]}` : ""}`;
+}
+
+/** Date and hour of an observation, `seconds` after the start date. */
+export function timeText(start, seconds) {
+  return `${new Date(Date.parse(start) + seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
+}
+
+export function dateText(start, daysLater = 0, parts = { day: "numeric", month: "long", year: "numeric" }) {
+  return new Date(Date.parse(start) + daysLater * DAY_MILLISECONDS).toLocaleDateString("en-GB", { ...parts, timeZone: "UTC" });
+}
+
+export const yearOf = ({ start_dates: starts }) => starts[0].slice(0, 4);
+
+export const depthText = (layer) => layer.replace("-", " to ").replace("m", "\u00a0m");
+const layerText = ({ layer }, { mapLayer }) => (layer === mapLayer ? "" : ` at ${depthText(layer)}`);
+
+/** The title of the view, known before its files are there. */
+export function titleOf({ state, variable, catalog, label }) {
+  const what = `${variable.label}${layerText(state, variable)}`;
+  const when = state.time === "year" ? yearOf(catalog) : dateText(state.start, state.lead - 1);
+  return {
+    forecasts: `${what}, ${when}`,
+    difference: `${what}, ${when}: ${label(state.a)} minus ${label(state.b)}`,
+    errors: `${variable.label} errors${layerText(state, variable)}, ${when}`,
+    closer: `${what}: who is closer in ${when}`,
+  }[state.view];
+}
+
+/** The errors of both models in the chosen area as one sentence. `sums` are those of the chosen lead day, for each start date. */
+export function sentenceOf({ state, variable, catalog, area, models, label }, { count, squared }) {
+  const { a, b, lead, start } = state;
+  const isYear = state.time === "year";
+  const known = [a, b].filter((name) => models.includes(name));
+  const place = area.label === "Whole ocean" ? "the whole ocean" : `the ${area.label.split(",")[0]}`;
+  const where = `on day ${lead} in ${place}`;
+  if (!known.length) return "";
+  const ofStart = (values) => (isYear ? values : [values[catalog.start_dates.indexOf(start)]]);
+  const counts = ofStart(columnSums(count, catalog.start_dates.length, area.cells));
+  if (!total(counts)) return `No observation ${where}.`;
+  const sumsOf = (name) => ofStart(columnSums(squared[name], catalog.start_dates.length, area.cells));
+  const ranking = rankModels(Object.fromEntries(known.map((name) => [name, sumsOf(name)])), counts);
+  const errors = known.map((name) => `${label(name)} ${numberText(ranking.find((model) => model.name === name).error, variable)}`).join(", ");
+  if (known.length < 2) return `Error ${where}: ${errors}.`;
+  if (!isYear) return `Error ${where}: ${errors}. One week says little about which model is best.`;
+  const [first, second] = ranking;
+  const verdict = second.isCertain ? `${label(first.name)} is closer to observations` : "The two models are too close to call";
+  return `${verdict} ${where}. Error: ${errors}.`;
+}
+
+/** What the view shows, behind the "?" of the card. */
+export function helpOf({ state, variable, catalog }) {
+  const isSeaLevel = variable.name.startsWith("sea_surface");
+  const paragraphs = {
+    forecasts: ["Drag the line to go from one forecast to the other.", "Observations use the colours of the map, so a circle that stands out is an error."],
+    difference: [
+      "This is the first forecast minus the second. It does not say which one is right.",
+      isSeaLevel ? "Each model has its own zero for sea level, so the average difference is taken out." : "",
+      "With the observations, each circle has the colour of the closer model.",
+    ],
+    errors: state.time === "year"
+      ? ["Each square of 5 degrees shows the errors of the whole year.", "\"Size\" is the typical distance to the observations. \"Too high or low\" is the average error with its sign."]
+      : ["Each colour is a forecast minus what was observed. A square is an average. Zoom in to see every observation."],
+    closer: ["Each square of 5 degrees has the colour of the model with the smaller error over the year.", "\"Not certain\" means that the difference could be due to chance."],
+  }[state.view];
+  return `${paragraphs.filter(Boolean).map((text) => `<p>${text}</p>`).join("")}
+    ${["temperature", "salinity"].includes(state.variable) && state.time === "week" ? "<p>A diamond is an Argo float. Click it to see its profile.</p>" : ""}
+    <p>The error (RMSE) is the typical distance between forecast and observation. Smaller is better. Observations are satellites for sea level, drifters and Argo floats for the rest.
+    All models are compared on the same observations.</p>
+    <p>Observations: version ${catalog.source.version}. <a href="../evaluation-methods/">How the scores are made</a></p>`;
+}
