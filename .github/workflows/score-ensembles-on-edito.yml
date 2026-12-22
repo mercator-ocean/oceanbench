@@ -15,6 +15,11 @@ on:
         required: false
         default: ''
         type: string
+      pods:
+        description: 'Pods to show the end of the log of, separated by spaces.'
+        required: false
+        default: ''
+        type: string
 permissions:
   contents: read
 jobs:
@@ -36,6 +41,7 @@ jobs:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
           PARTS: ${{ inputs.parts }}
+          PODS: ${{ inputs.pods }}
           BRANCH: ${{ github.ref_name }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
           RUN_NUMBER: ${{ github.run_number }}
@@ -43,6 +49,9 @@ jobs:
           if [ -n "$PARTS" ]; then
             read -r -a parts <<<"$PARTS"
             python3 edito/process/launch_ensembles.py launch "${parts[@]}" --run-number "$RUN_NUMBER"
+          elif [ -n "$PODS" ]; then
+            read -r -a pods <<<"$PODS"
+            python3 edito/process/launch_ensembles.py log "${pods[@]}"
           else
             python3 edito/process/launch_ensembles.py state
           fi

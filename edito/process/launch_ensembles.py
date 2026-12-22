@@ -71,6 +71,8 @@ def _show_room(edito: Edito) -> int:
 
 
 def _launch(edito: Edito, parts: list[str], run_number: str) -> None:
+    if not set(parts) <= set(PARTS):
+        sys.exit(f"The parts are {list(PARTS)}")
     if _show_room(edito) < len(parts):
         sys.exit("Not enough room, nothing was launched")
     for part in parts:
@@ -84,19 +86,14 @@ def _launch(edito: Edito, parts: list[str], run_number: str) -> None:
             sys.exit(f"{name} was not launched")
 
 
-def _show_pods(edito: Edito, name: str) -> None:
-    service_query = urllib.parse.urlencode({"serviceId": name})
-    status, service = edito.call("GET", f"/my-lab/app?{service_query}")
-    tasks = service.get("tasks") or [] if status == 200 and isinstance(service, dict) else []
-    print(f"  service HTTP {status}, {len(tasks)} pods")
-    for task in tasks:
-        pod_state = without_secrets([json.dumps(task.get("status"))])[0]
-        print(f"  pod {task.get('id')}: {pod_state[:500]}")
-        task_query = urllib.parse.urlencode({"serviceId": name, "taskId": task.get("id")})
-        log_status, log = edito.call("GET", f"/my-lab/app/logs?{task_query}")
-        lines = str(log).splitlines()[-_SHOWN_LOG_LINES:] if log_status == 200 else []
-        print(f"  log HTTP {log_status}")
-        print("\n".join(f"    {line[:200]}" for line in without_secrets(lines)))
+# The end of the log of a pod. EDITO lists no pods for a finished or running Job, their names are in its events.
+def _show_log(edito: Edito, pod: str) -> None:
+    service = pod.rsplit("-", 1)[0]
+    query = urllib.parse.urlencode({"serviceId": service, "taskId": pod})
+    status, log = edito.call("GET", f"/my-lab/app/logs?{query}")
+    lines = log if isinstance(log, str) else json.dumps(log).replace("\\n", "\n")
+    print(f"{pod}: log HTTP {status}")
+    print("\n".join(f"  {line[:200]}" for line in without_secrets(lines.splitlines()[-_SHOWN_LOG_LINES:])))
 
 
 def _show_state(edito: Edito) -> None:
@@ -111,18 +108,20 @@ def _show_state(edito: Edito) -> None:
         print(f"{name}: {read_service_state(edito, name)}")
         reasons = [f"{event.get('reason')}: {event.get('message')}" for event in own_events(events, name)]
         print("\n".join(f"  {line}" for line in without_secrets(reasons)))
-        _show_pods(edito, name)
 
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["state", "launch"])
-    parser.add_argument("parts", nargs="*", choices=[[], *PARTS])
+    parser.add_argument("action", choices=["state", "launch", "log"])
+    parser.add_argument("names", nargs="*")
     parser.add_argument("--run-number", default="0")
     arguments = parser.parse_args()
     edito = Edito()
     if arguments.action == "launch":
-        _launch(edito, arguments.parts, arguments.run_number)
+        _launch(edito, arguments.names, arguments.run_number)
+    elif arguments.action == "log":
+        for pod in arguments.names:
+            _show_log(edito, pod)
     else:
         _show_state(edito)
 
