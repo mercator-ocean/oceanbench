@@ -1,0 +1,21 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+name: Set up the test environment
+description: Create the test environment named TEST_ENVIRONMENT_NAME and install the package in it.
+runs:
+  using: composite
+  steps:
+    - uses: mamba-org/setup-micromamba@v1
+      with:
+        micromamba-version: '1.5.6-0'
+        micromamba-binary-path: ${{ runner.temp }}/bin/micromamba
+        environment-file: conda_environment_test.yaml
+        environment-name: ${{ env.TEST_ENVIRONMENT_NAME }}
+        condarc-file: .condarc
+        cache-environment: true
+        post-cleanup: 'all'
+    - name: Install package
+      run: make install-package
+      shell: micromamba-shell {0}

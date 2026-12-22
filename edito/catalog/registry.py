@@ -133,6 +133,7 @@ CATALOG_ENTRIES = (
     _challenger("wenhai", "WenHai forecasts", "public/ml-forecast-outputs/wenhai/v2/{first_day}.zarr"),
     _challenger("langya", "LangYa forecasts", "public/ml-forecast-outputs/langya/v2/{first_day}.zarr"),
     _challenger("hclimrep", "HClimRep forecasts", "public/ml-forecast-outputs/hclimrep/v2/{first_day}.zarr"),
+    _challenger("njord", "Njord forecasts", "public/ml-forecast-outputs/njord/v1/{first_day}.zarr"),
     _challenger(
         "glo12_persistence",
         "GLO12 persistence forecasts",
@@ -188,7 +189,7 @@ CATALOG_ENTRIES = (
         title="Observations",
         description="In situ and satellite observations used as reference, one store per day.",
         library_functions=(),
-        source=BucketStores("public/observations2024-v3/20240103.zarr", "public/observations2024-v3/{day}.zarr"),
+        source=BucketStores("public/observations2024-v4/20240103.zarr", "public/observations2024-v4/{day}.zarr"),
         temporal_extent=TemporalExtent(REFERENCE_FIRST_DAY, REFERENCE_LAST_DAY),
     ),
     CatalogEntry(

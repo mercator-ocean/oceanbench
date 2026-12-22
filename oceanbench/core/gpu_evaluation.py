@@ -5,8 +5,8 @@
 """
 All the score tables with the fields on the GPU.
 
-The metrics are the ones of the evaluation without a GPU, in another order: the fields of one lead day, or of the few
-lead days that are stored together, give all the gridded scores of these days, while the observations and the drift go on beside them.
+The metrics are the ones of the evaluation without a GPU, in another order: the fields of the lead days that are
+stored together give all the gridded scores of these days, while the observations and the drift go on beside them.
 """
 
 from collections import ChainMap

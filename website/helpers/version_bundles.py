@@ -11,6 +11,7 @@ from helpers.published_regions import (
 from helpers.s3_discovery import (
     DOWNLOADED_SCORES_DIRECTORY,
     available_versions,
+    challenger_sources,
     default_version,
     discover_downloaded_scores_files,
     downloaded_scores_file_path,
@@ -72,6 +73,11 @@ def _version_bundle(version: str, strict: bool) -> dict:
         },
         "challenger_notes": {
             challenger_name: note for challenger_name in challenger_names if (note := challenger_note(challenger_name))
+        },
+        "challenger_sources": {
+            challenger_name: source
+            for challenger_name, source in challenger_sources(version).items()
+            if challenger_name in challenger_names
         },
         "challenger_categories": {
             challenger_name: challenger_category(challenger_name) for challenger_name in challenger_names

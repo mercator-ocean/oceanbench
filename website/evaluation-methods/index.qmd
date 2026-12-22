@@ -36,7 +36,14 @@ The [Root Mean Square Deviation (RMSD)](https://en.wikipedia.org/wiki/Root_mean_
 
 Class IV scores follow the IV-TT CLASS-4 framework ([Hernandez et al., 2009](https://doi.org/10.5670/oceanog.2009.71), [Ryan et al., 2015](https://doi.org/10.1080/1755876X.2015.1022330), [Divakaran et al., 2015](https://doi.org/10.1080/1755876X.2015.1022333)): each forecast is compared with the observations at the observation time, position and depth, and the RMSD is reported per variable, depth bin and lead day. The observation selection and quality control applied when building the observation store are documented in `helper_scripts/observations2024_v2/README.md`. Temperature and salinity are scored in depth bins down to 600 m. A challenger whose deepest level is shallower than 600 m is still scored on the full range, with its deepest level standing in for the missing depths.
 
-Beyond the source quality flags, the observation store removes readings of broken sensors that these flags let through: drifter temperatures more than 10 °C from the GLORYS monthly surface climatology, drifter temperatures above 2 °C where satellite sea ice covers 80 % or more of the ocean, since water under sea ice stays near freezing, and the values of a short list of faulty platforms, each with its variable, period and reason. The 10 °C limit is a choice: in 2024, no drifter reading more than 9 °C from the climatology agreed within 2 °C with any of three forecast models, while about a third of those between 8 and 9 °C did.
+The observation store also leaves out four kinds of observations that pass the source quality flags:
+
+- **Faulty instruments**: six surface drifters and two Argo floats. The [list of faulty instruments](https://github.com/mercator-ocean/oceanbench/blob/main/helper_scripts/observations2024_v2/reject_list.csv) gives the variable, period, reason and source of each
+- **Drifters far from the atlas**: surface drifter temperatures more than 5 standard deviations from the monthly mean of the World Ocean Atlas 2023 ([Locarnini et al., 2024](https://doi.org/10.25923/54bh-1613)). The standard deviation is taken as at least 0.3 °C. This check is not applied north of 66° N, nor to ice buoys
+- **Warm drifters under sea ice**: drifter temperatures above 2 °C where satellite sea ice covers 80 % or more of the ocean, since water under sea ice stays near freezing. This covers the Arctic, where the atlas check is not applied
+- **Repeated Argo profiles**: on 35 days of January and February 2024 the source files hold several samplings of the same dive. Only the primary one is scored
+
+The limit of 5 is wide on purpose: at 3 standard deviations, many of the removed values are real water. Argo profiles are not compared with the atlas, because even at 5 many of their removed values are real water, for example along strong currents.
 
 Class IV scores the same observations for every challenger, whatever its grid. An observation is kept only when the four quarter degree cells around it are entirely ocean in the ocean mask, at the first mask depth at or below it. This drops observations right at the coast, in narrow straits and below the mask seafloor.
 

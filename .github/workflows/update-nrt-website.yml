@@ -4,12 +4,6 @@
 
 name: Update NRT website
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - website/**
-      - oceanbench/**
   workflow_dispatch:
     inputs:
       nrtBranch:

@@ -229,6 +229,20 @@ body.quarto-dark .challengers-table-wrap {
   cursor: help;
 }
 
+.challenger-source-tag {
+  display: inline-block;
+  margin-left: 0.3em;
+  padding: 0 0.35em;
+  border: 1px solid var(--ob-muted);
+  border-radius: 0.6em;
+  font-size: 0.7em;
+  font-weight: 400;
+  line-height: 1.4;
+  vertical-align: middle;
+  white-space: nowrap;
+  color: var(--ob-muted);
+}
+
 .your-scores-marker {
   display: inline-block;
   width: 0.55em;

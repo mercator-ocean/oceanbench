@@ -1,8 +1,9 @@
-platform_code,obs_type,variable,first_day,last_day,reason
-6202639,2,sea_water_potential_temperature,2024-01-01,2024-04-30,"Stuck at 15.52 degC, 6 degC below its neighbours"
-6202637,2,sea_water_potential_temperature,2024-01-01,2024-12-31,"About 4 degC too cold all year, against satellite and neighbours"
-4402618,2,sea_water_potential_temperature,2024-08-01,2024-11-11,"8 to 18 degC below its neighbours, good before and after"
-6202621,2,sea_water_potential_temperature,2024-01-01,2024-12-31,"Erratic, jumps of up to 30 degC from one day to the next"
-4602625,2,sea_water_potential_temperature,2024-01-16,2024-09-13,"Sensor failed on 2024-01-16, mostly near 0 degC in the tropics"
-4701548,2,sea_water_potential_temperature,2024-12-06,2025-01-03,"Reads 4 to 13 degC under sea ice near the North Pole"
-6902866,1,sea_water_salinity,2024-02-01,2024-02-09,"Salinity stuck at 25.000 at every depth, neighbours read about 35"
+platform_code,obs_type,variable,first_day,last_day,reason,source
+6202639,2,sea_water_potential_temperature,2024-01-01,2024-04-30,"Stuck at 15.52 degC, 6 degC below its neighbours","Neighbouring drifters. The NOAA Global Drifter Program removed its temperature"
+6202637,2,sea_water_potential_temperature,2024-01-01,2024-12-31,"About 4 degC too cold all year, against satellite and neighbours","Satellite sea surface temperature and neighbouring drifters"
+4402618,2,sea_water_potential_temperature,2024-08-01,2024-11-11,"8 to 18 degC below its neighbours, good before and after","Neighbouring drifters. The NOAA Global Drifter Program removed its temperature from August"
+6202621,2,sea_water_potential_temperature,2024-01-01,2024-12-31,"Erratic, jumps of up to 30 degC from one day to the next","Its own record. The NOAA Global Drifter Program removed its temperature"
+4602625,2,sea_water_potential_temperature,2024-01-16,2024-09-13,"Sensor failed on 2024-01-16, mostly near 0 degC in the tropics","Its own record. The NOAA Global Drifter Program removed its temperature from that day"
+4701548,2,sea_water_potential_temperature,2024-12-06,2025-01-03,"4 to 13 degC under sea ice near the North Pole","Satellite sea ice concentration"
+6902866,1,sea_water_salinity,2024-02-01,2024-02-09,"Salinity stuck at 25.000 at every depth, about 35 around it","Its own record and neighbouring floats"
+3902150,1,sea_water_salinity,2024-01-07,2024-11-24,"Salinity drifts below the atlas: by 0.4 near the surface in January, by up to 2.7 above 380 m from February to April, by up to 0.6 below 600 m in November. Rejected by the Argo experts","Argo delayed mode quality flags and World Ocean Atlas 2023"

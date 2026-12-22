@@ -17,6 +17,7 @@ from oceanbench.core.dataset_utils import (
 from oceanbench.core.seawater_density import potential_density as potential_density_on_gpu
 
 MAXIMUM_MIXED_LAYER_DEPTH = 600.0
+ALGORITHM_VERSION = 2
 
 
 def compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:

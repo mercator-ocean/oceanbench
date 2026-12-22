@@ -24,5 +24,7 @@ quarto render --to html
 mkdir -p /app/repository
 rm -rf /app/repository/reports
 cp -r _site/* /app/repository
+echo "${OCEANBENCH_REPORTS_PREFIX:-public/evaluation-reports}" > /app/repository/reports-prefix.txt
+git rev-parse HEAD > /app/repository/commit.txt
 
 popd > /dev/null
