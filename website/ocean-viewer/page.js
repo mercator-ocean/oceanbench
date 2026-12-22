@@ -22,6 +22,7 @@ const COLORS = {
 };
 const DRAG_MILLISECONDS = 80;
 const REST_MILLISECONDS = 200;
+const SHARP_MILLISECONDS = 150;
 const KEY_PIXELS = 10;
 const CELL_DEGREES = 5;
 const WORLD = [-180, -90, 180, 90];
@@ -66,21 +67,30 @@ function fail(part, error, again) {
   setNote(part, `The ${part} could not be loaded.`, again);
 }
 
-// The old picture is dimmed while the new one is on its way, so that it is never taken for it.
+// The old picture is dimmed while the new one is on its way, so that it is never taken for it. On a slow line the new one is coarse at first.
+// Everything else waits for it: `onScreen` ends when it is there, or when it failed.
+let onScreen = Promise.resolve();
 async function showMap() {
   turn += 1;
   const mine = turn;
   const context = contextOf(state);
+  let end;
+  onScreen = new Promise((resolve) => { end = resolve; });
   stage.classList.add("waiting");
   try {
     const view = await viewOf(context);
-    await map.load(view.pictures);
+    await map.load(view.pictures, "coarse");
+    if (mine !== turn) return;
+    const sharp = map.load(view.pictures);
+    await Promise.race([sharp, new Promise((resolve) => { setTimeout(resolve, SHARP_MILLISECONDS); })]);
     if (mine !== turn) return;
     shownView = view;
     map.show(view.pictures, COLORS[context.theme]);
     showLegend(view);
     setNote("map", "");
     stage.classList.remove("waiting");
+    end();
+    await sharp;
     loadAhead(mine);
   } catch (error) {
     if (mine !== turn) return;
@@ -88,6 +98,8 @@ async function showMap() {
     map.show([], COLORS[context.theme]);
     stage.classList.remove("waiting");
     fail("map", error, showMap);
+  } finally {
+    end();
   }
 }
 
@@ -97,7 +109,7 @@ async function loadAhead(mine) {
   for (const near of [lead + 1, lead - 1, lead + 2].filter((day) => day >= 1 && day <= 10)) {
     if (mine !== turn) return;
     try {
-      await map.load((await viewOf(contextOf({ ...state, lead: near }))).pictures, true);
+      await map.load((await viewOf(contextOf({ ...state, lead: near }))).pictures, "ahead");
     } catch { return; }
   }
 }
@@ -123,6 +135,8 @@ async function showNumbers() {
   const context = contextOf(state);
   const names = [state.a, state.b].filter((name) => context.models.includes(name));
   drawer.classList.add("waiting");
+  await onScreen;
+  if (mine !== numbersTurn) return;
   try {
     const sums = names.length ? await loadSums(context.variable.name, state.layer, Number(state.lead), { squared: names }) : null;
     const exact = await shapeErrors(context);
@@ -135,6 +149,7 @@ async function showNumbers() {
       if (mine !== numbersTurn) return;
       fillDrawer(show);
     }
+    drawer.classList.remove("waiting");
     setNote("numbers", "");
   } catch (error) {
     if (mine !== numbersTurn) return;
@@ -230,17 +245,19 @@ function change(changes, isDragged = false, isPlayed = false) {
   setNote("view", "layer" in changes && needsMaps(old.view) && !needsMaps(state.view) ? "No forecast map at this depth, showing the errors." : "");
   clearTimeout(restTimer);
   const finish = () => { writeAddress(state, true); showNumbers(); };
-  if (isDragged) restTimer = setTimeout(finish, REST_MILLISECONDS);
-  else finish();
   const { area, position, ...drawn } = state;
   // The colours of the forecasts follow the area.
-  const isNewArea = area !== old.area && state.view === "forecasts";
-  if (!isNewArea && Object.keys(drawn).every((key) => drawn[key] === old[key])) return Promise.resolve();
-  clearTimeout(mapTimer);
-  if (!isDragged || "lead" in changes) return showMap();
-  stage.classList.add("waiting");
-  mapTimer = setTimeout(showMap, DRAG_MILLISECONDS);
-  return Promise.resolve();
+  const isNewMap = (area !== old.area && state.view === "forecasts") || Object.keys(drawn).some((key) => drawn[key] !== old[key]);
+  let shown = Promise.resolve();
+  if (isNewMap) {
+    clearTimeout(mapTimer);
+    stage.classList.add("waiting");
+    if (isDragged && !("lead" in changes)) mapTimer = setTimeout(showMap, DRAG_MILLISECONDS);
+    else shown = showMap();
+  }
+  if (isDragged) restTimer = setTimeout(finish, REST_MILLISECONDS);
+  else finish();
+  return shown;
 }
 
 const chooseView = (view) => {
@@ -352,8 +369,9 @@ function showAll() {
   showControls();
   showArea();
   moveMap();
+  const shown = showMap();
   showNumbers();
-  return showMap();
+  return shown;
 }
 
 const cardMargins = () => (isNarrow.matches ? [84, 8, 90, 8] : [16, 16, 16, 16]);

@@ -88,11 +88,11 @@ website:
         text: |
           <span class="edito-credit"><span class="edito-credit-label">Powered by</span>
           <img class="only-light" src="/assets/edito-eu-flag-light.png" alt="EDITO logo and EU flag" />
-          <img class="only-dark" src="/assets/edito-eu-flag-dark.png" alt="EDITO logo and EU flag" /></span>
+          <img loading="lazy" class="only-dark" src="/assets/edito-eu-flag-dark.png" alt="EDITO logo and EU flag" /></span>
   page-footer: |
     <a href="https://edito.eu">
-      <img class="only-light edito-banner" src="/assets/edito-digital-twin-ocean-banner-light.png" alt="EDITO, the European Digital Twin Ocean" />
-      <img class="only-dark edito-banner" src="/assets/edito-digital-twin-ocean-banner-dark.png" alt="EDITO, the European Digital Twin Ocean" />
+      <img loading="lazy" class="only-light edito-banner" src="/assets/edito-digital-twin-ocean-banner-light.png" alt="EDITO, the European Digital Twin Ocean" />
+      <img loading="lazy" class="only-dark edito-banner" src="/assets/edito-digital-twin-ocean-banner-dark.png" alt="EDITO, the European Digital Twin Ocean" />
     </a>
 quartodoc:
   package: oceanbench

@@ -16,7 +16,6 @@ import {
   Feature, Fill, GeoJSON, Layer, Map as OceanMap, MultiLineString, Stroke, Style, VectorLayer, VectorSource, View,
   defaultInteractions,
 } from "./vendor/openlayers.js";
-import LAND from "./vendor/land.js";
 import { LARGEST_CORNERS, cellBox } from "./variables.js";
 
 const WORLD = [-180, -90, 180, 90];
@@ -24,6 +23,8 @@ const LARGEST_GRID = 4e6;
 const REQUEST_MILLISECONDS = 100;
 const ZOOM_MILLISECONDS = 200;
 const SWIPE_STEP = 0.02;
+// From the line to the far side of a name: half the handle and the space on both sides of the name.
+const NAME_DISTANCE = 29;
 const DIAMOND_SIZE = 1.35;
 // The width of a point when the screen holds fewer points than this.
 const LARGE_POINTS = [[150, 16], [600, 12]];
@@ -257,15 +258,16 @@ export function createMap({ element, handle, names, labels }, handlers) {
   const contents = ["", ""];
   const sizes = labels.map(() => [0, 0]);
 
+  const titles = handle.querySelectorAll("b");
   const isSwipe = () => pictures.length === 2;
   const sides = () => (isSwipe() ? [{ picture: pictures[0], from: 0, to: swipe }, { picture: pictures[1], from: swipe, to: 1 }]
     : pictures.map((picture) => ({ picture, from: 0, to: 1 })));
   const empties = [0, 1].map(() => element.appendChild(Object.assign(document.createElement("div"), { className: "empty" })));
   const pictureLayer = createPictureLayer(sides, () => (offered.length || corners ? null : area.veil));
   const landOf = (shapes) => new VectorSource({ features: new GeoJSON().readFeatures(shapes), wrapX: false });
-  const lands = { world: landOf(LAND), detailed: null };
-  const land = new VectorLayer({ source: lands.world, className: "land" });
-  const coast = new VectorLayer({ source: lands.world, className: "lines", zIndex: 1.5 });
+  const lands = { world: null, detailed: null };
+  const land = new VectorLayer({ className: "land" });
+  const coast = new VectorLayer({ className: "lines", zIndex: 1.5 });
   const marks = new VectorLayer({ source: new VectorSource({ wrapX: false }), className: "lines", zIndex: 2 });
   const map = new OceanMap({
     target: element, view, layers: [pictureLayer.layer, land, coast, marks],
@@ -276,6 +278,10 @@ export function createMap({ element, handle, names, labels }, handlers) {
   const chooseCoast = () => {
     const source = (view.getResolution() < DETAILED_COAST && lands.detailed) || lands.world;
     if (coast.getSource() !== source) [land, coast].forEach((layer) => layer.setSource(source));
+  };
+  const loadLand = async () => {
+    lands.world ||= landOf((await import("./vendor/land.js")).default);
+    chooseCoast();
   };
   const visibleBox = () => view.calculateExtent(map.getSize());
   const writeLabels = () => labels.forEach((label, index) => {
@@ -334,11 +340,14 @@ export function createMap({ element, handle, names, labels }, handlers) {
   // The map draws once for each picture, also when it moves at the same time.
   const drawn = () => { pictureLayer.layer.changed(); refreshLabels(); };
 
-  // Reads the files of the pictures for the part of the world on the screen.
-  const load = async (wanted, isAhead = false) => {
+  // Reads the files of the pictures for the part of the world on the screen, "coarse" for a first sight of them, "ahead" for later.
+  const load = async (wanted, purpose = "") => {
+    const [isAhead, isCoarse] = [purpose === "ahead", purpose === "coarse"];
     if (!isAhead) { waiting += 1; handlers.onWait(true); }
     try {
-      await Promise.all(wanted.map((picture) => picture.load?.(view.getResolution(), visibleBox(), isAhead ? () => {} : drawn)));
+      // A coarse map of the forecasts comes before the coast.
+      await Promise.all([wanted.some(({ coversLand }) => !isCoarse || !coversLand) && loadLand(),
+        ...wanted.map((picture) => picture.load?.(view.getResolution(), visibleBox(), isAhead ? () => {} : drawn, isCoarse))]);
     } finally {
       if (!isAhead) { waiting -= 1; if (!waiting) handlers.onWait(false); }
     }
@@ -370,8 +379,12 @@ export function createMap({ element, handle, names, labels }, handlers) {
     refreshLabels();
   };
 
+  // The names are on both sides of the line. Near an edge both move aside, so that they can be read.
   const setSwipe = (value) => {
     swipe = Math.max(0, Math.min(1, value));
+    const [room, ofFirst, ofSecond] = [element.clientWidth, ...[...titles].map(({ offsetWidth }) => offsetWidth + NAME_DISTANCE)];
+    const aside = Math.max(ofFirst - swipe * room, Math.min(0, (1 - swipe) * room - ofSecond));
+    titles.forEach((title) => { title.style.translate = `${aside}px`; });
     handle.style.left = `${100 * swipe}%`;
     handle.setAttribute("aria-valuenow", Math.round(100 * swipe));
     sides().forEach(({ from, to }, index) => Object.assign(empties[index].style, { left: `${100 * from}%`, width: `${100 * (to - from)}%` }));
@@ -459,7 +472,7 @@ export function createMap({ element, handle, names, labels }, handlers) {
   map.on("dblclick", () => { if (corners) closeShape(); return !corners; });
   element.addEventListener("pointerleave", () => point(null));
   element.addEventListener("keydown", (event) => { if (event.target === element) pressKey(event); });
-  map.on("change:size", () => { if (fitted && map.getSize()?.[0]) zoomTo(fitted.box); });
+  map.on("change:size", () => { if (fitted && map.getSize()?.[0]) zoomTo(fitted.box); setSwipe(swipe); });
   map.on("moveend", () => {
     if (fitted?.position !== positionText()) fitted = null;
     handlers.onMove(fitted ? "" : positionText());
@@ -477,7 +490,7 @@ export function createMap({ element, handle, names, labels }, handlers) {
       handle.hidden = !isSwipe();
       if (isSwipe()) {
         handle.setAttribute("aria-label", `Swipe: ${next[0].name} on the left, ${next[1].name} on the right`);
-        handle.querySelectorAll("b").forEach((name, index) => { name.textContent = next[index].name; });
+        titles.forEach((title, index) => { title.textContent = next[index].name; });
       }
       land.setStyle(new Style({ fill: new Fill({ color: landColor }) }));
       land.setZIndex(next[0]?.coversLand ? -1 : 1);

@@ -53,7 +53,9 @@ async function depthsOf({ name, layers }, models, { start, lead }, { platform, t
   }).sort((one, other) => one.depth - other.depth);
 }
 
-const depthPosition = (depth) => BOX.top + (depth / DEEPEST) * (HEIGHT - BOX.top - BOX.bottom);
+// The axis ends just below the last depth of the dive.
+const endOf = (depths) => 1.03 * depths.at(-1).depth;
+const depthPosition = (depth, depths) => BOX.top + (depth / endOf(depths)) * (HEIGHT - BOX.top - BOX.bottom);
 
 function drawing(depths, marks) {
   const known = depths.flatMap(({ values }) => values).filter(Number.isFinite);
@@ -62,10 +64,10 @@ function drawing(depths, marks) {
   const digits = Math.max(0, -Math.floor(Math.log10(levels[1] - levels[0]) + 1e-9));
   const x = (value) => BOX.left + ((value - lowest) / (highest - lowest)) * (WIDTH - BOX.left - BOX.right);
   const path = (side) => depths.filter(({ values }) => Number.isFinite(values[side]))
-    .map(({ depth, values }, index) => `${index ? "L" : "M"}${x(values[side]).toFixed(1)},${depthPosition(depth).toFixed(1)}`).join("");
+    .map(({ depth, values }, index) => `${index ? "L" : "M"}${x(values[side]).toFixed(1)},${depthPosition(depth, depths).toFixed(1)}`).join("");
   return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
     ${levels.map((level) => `<line class="grid" x1="${x(level)}" x2="${x(level)}" y1="${BOX.top}" y2="${HEIGHT - BOX.bottom}"/><text x="${x(level)}" y="14" text-anchor="middle">${level.toFixed(digits)}</text>`).join("")}
-    ${[0, 200, 400, 600].map((depth) => `<line class="grid" x1="${BOX.left}" x2="${WIDTH - BOX.right}" y1="${depthPosition(depth)}" y2="${depthPosition(depth)}"/><text x="${BOX.left - 6}" y="${depthPosition(depth) + 4}" text-anchor="end">${depth || "0 m"}</text>`).join("")}
+    ${ticks(0, endOf(depths)).slice(0, -1).map((depth) => [depth, depthPosition(depth, depths)]).map(([depth, y]) => `<line class="grid" x1="${BOX.left}" x2="${WIDTH - BOX.right}" y1="${y}" y2="${y}"/><text x="${BOX.left - 6}" y="${y + 4}" text-anchor="end">${depth || "0 m"}</text>`).join("")}
     ${marks.map((mark, side) => `<path class="${mark}" d="${path(side)}"/>`).join("")}<line class="cursor" x1="${BOX.left}" x2="${WIDTH - BOX.right}" visibility="hidden"/></svg>`;
 }
 
@@ -80,7 +82,7 @@ export function profileOf({ state, models, label }, places, index) {
     <fieldset class="switch"><legend>Variable</legend>${PROFILE_VARIABLES.map((name) => `<label><input type="radio" name="profile" value="${name}" disabled><span>${VARIABLES[name].label}</span></label>`).join("")}</fieldset>
     <div class="plot"></div><small class="depth"></small>
     <table>${["Observed", ...known.map(label)].map((name, side) => `<tr><th><i class="mark ${marks[side]}"></i>${name}</th><td></td></tr>`).join("")}</table>
-    <small class="note">Scored depths end at ${DEEPEST} m.</small>`;
+    <small class="note"></small>`;
   const [plot, depthRead] = [".plot", ".depth"].map((selector) => element.querySelector(selector));
   const values = [...element.querySelectorAll("td")];
   const depthsFor = {};
@@ -91,12 +93,13 @@ export function profileOf({ state, models, label }, places, index) {
     values.forEach((cell, side) => { cell.textContent = one ? numberText(one.values[side], VARIABLES[shown]) : ""; });
     const cursor = plot.querySelector(".cursor");
     cursor?.setAttribute("visibility", one ? "visible" : "hidden");
-    if (one) ["y1", "y2"].forEach((side) => cursor.setAttribute(side, depthPosition(one.depth)));
+    if (one) ["y1", "y2"].forEach((side) => cursor.setAttribute(side, depthPosition(one.depth, depthsFor[shown])));
   };
   const show = (name) => {
     shown = name;
     element.querySelector(`[value=${name}]`).checked = true;
     plot.innerHTML = drawing(depthsFor[name], marks);
+    element.querySelector(".note").textContent = `Last scored depth: ${depthsFor[name].at(-1).depth.toFixed(0)} m. Nothing is scored below ${DEEPEST} m.`;
     read(null);
   };
   const load = (name) => depthsOf(VARIABLES[name], known, state, dive).then((depths) => {
@@ -115,7 +118,7 @@ export function profileOf({ state, models, label }, places, index) {
   ["pointerdown", "pointermove"].forEach((kind) => plot.addEventListener(kind, ({ clientY }) => {
     if (!shown) return;
     const { top, height } = plot.getBoundingClientRect();
-    const wanted = (((clientY - top) / height) * HEIGHT - BOX.top) / (HEIGHT - BOX.top - BOX.bottom) * DEEPEST;
+    const wanted = (((clientY - top) / height) * HEIGHT - BOX.top) / (HEIGHT - BOX.top - BOX.bottom) * endOf(depthsFor[shown]);
     read(depthsFor[shown].reduce((best, one) => (Math.abs(one.depth - wanted) < Math.abs(best.depth - wanted) ? one : best)));
   }));
   loadAll();

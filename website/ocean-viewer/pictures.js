@@ -6,7 +6,7 @@
 // position. `nearest(longitude, latitude)` is the position of the observation there, if there is one.
 // `context` is `{ state, variable, catalog, area, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day.
 
-import { differenceField, drawnField, fieldValue, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
+import { differenceField, drawnField, fieldValue, loadCoarsest, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { CLOSER_LIMIT, FEW_DOTS, LAND_COLORS, MODEL_COLORS, UNCERTAIN, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, columnSums, compareModels, total } from "./statistics.js";
@@ -72,9 +72,12 @@ const stoppedText = ({ models, catalog, label }, names) => catalog.models
 // model has, so that the colours stay the same on all days.
 async function fieldEnds({ state, variable, area }) {
   if (state.area === "whole-ocean") return variable.field;
-  const fields = (await Promise.all([state.a, state.b].map((name) => openField(name, variable.mapName, state.start, 1)))).filter(Boolean);
+  const fieldsOf = async (lead) => (await Promise.all([state.a, state.b].map((name) => openField(name, variable.mapName, state.start, lead)))).filter(Boolean);
+  const [fields, chosen] = await Promise.all([1, state.lead].map(fieldsOf));
   if (!fields.length) return variable.field;
   return madeOnce(fields[0], `ends/${state.b}/${state.area}`, async () => {
+    // The chosen day is asked for too, to be there as soon as its colours are known.
+    chosen.forEach((field) => loadCoarsest(field, area.boxes).catch(() => {}));
     const values = (await Promise.all(fields.map((field) => valuesInside(field, area.boxes, (...position) => isInArea(area, ...position))))).flat();
     const sorted = Float64Array.from(values).sort();
     const [low, high] = [LOWEST_SHARE, HIGHEST_SHARE].map((share) => sorted[Math.round(share * (sorted.length - 1))]);
@@ -110,10 +113,13 @@ async function closerView(context) {
   const uncertain = pixelColor(UNCERTAIN[theme]);
   return {
     ...common,
-    pictures: [cellPicture("", (number) => {
-      const cell = cells[number];
-      return cell ? (cell.certain ? scale.colorOf(cell.difference) : uncertain) : 0;
-    })],
+    pictures: [{
+      ...cellPicture("", (number) => {
+        const cell = cells[number];
+        return cell ? (cell.certain ? scale.colorOf(cell.difference) : uncertain) : 0;
+      }),
+      message: cells.some((cell) => cell?.certain) ? "" : "No single square is certain.",
+    }],
     label: (longitude, latitude) => {
       const number = cellNumber(longitude, latitude);
       const cell = cells[number];
@@ -209,7 +215,7 @@ async function mapsView(context) {
     const drawn = field && drawnOnce(field, `${theme}/${scale.minimum}/${scale.maximum}`, () => drawnField(field, scale.colorOf, pixelColor(LAND_COLORS[theme])));
     return {
       name, message: field ? "" : message, coversLand: true, images: drawn?.images, points: pointsOf(colorOf),
-      load: (...view) => Promise.all([drawn?.load(...view), loadObservations()]),
+      load: (degrees, box, onTile, isCoarse) => Promise.all([drawn?.load(degrees, box, onTile, isCoarse), isCoarse || loadObservations()]),
     };
   };
   const forecastColor = (name) => (index, degrees) => (matchups.errors[name] && (fields[name] || !isSeaLevel) ? scale.colorOf(observed(name, index, degrees)) : 0);

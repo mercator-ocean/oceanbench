@@ -60,7 +60,7 @@ export function range({ mean, blocks, standardError }) {
 /**
  * Models from the smallest to the largest error. `squaredErrors` holds the sums per start date of each
  * model, `counts` the number of observations per start date. `gap` is the difference to the first model, and
- * `isCertain` its test, null with too few blocks. The test is the one of the map cells. A range of the ratio of both
+ * `isCertain` its test, null with too few blocks or observations. The test is the one of the map cells. A range of the ratio of both
  * errors would not do: a few bad weeks of the first model make it so wide that no difference is ever certain.
  */
 export function rankModels(squaredErrors, counts) {
@@ -74,7 +74,7 @@ export function rankModels(squaredErrors, counts) {
   const ranked = models.sort((first, second) => first.error - second.error);
   return ranked.map((model) => {
     const limits = range(blockMean(model.blocks.map((value, block) => value - ranked[0].blocks[block]), countBlocks));
-    return { ...model, gap: model.error / ranked[0].error - 1, isCertain: limits && limits[0] > 0 };
+    return { ...model, gap: model.error / ranked[0].error - 1, isCertain: limits && total(counts) >= MINIMUM_OBSERVATIONS ? limits[0] > 0 : null };
   });
 }
 

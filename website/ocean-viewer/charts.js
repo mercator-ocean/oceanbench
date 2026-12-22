@@ -6,12 +6,6 @@ const [WIDTH, HEIGHT] = [420, 210];
 const BOX = { left: 48, right: 104, top: 12, bottom: 38 };
 const NAME_HEIGHT = 13;
 
-function table(headings, rows) {
-  const cells = (row, tag) => row.map((cell) => `<${tag}>${cell}</${tag}>`).join("");
-  return `<table><thead><tr>${cells(headings, "th")}</tr></thead>
-    <tbody>${rows.map((row) => `<tr>${cells(row, "td")}</tr>`).join("")}</tbody></table>`;
-}
-
 /** Round numbers that cover the values. */
 export function ticks(minimum, maximum) {
   const rough = (maximum - minimum) / 4;
@@ -33,26 +27,20 @@ const valueText = (value, digits) => (Number.isFinite(value) ? value.toFixed(dig
 
 /** The numbers of a line chart as a table. */
 export function chartTable({ series, horizontal, horizontalTitle, unit, digits, links }) {
-  const linked = (label, index) => (links ? `<a href="${links[index]}">${label}</a>` : label);
-  return table(
-    [horizontalTitle, ...series.map(({ label }) => `${label} (${unit})`)],
-    horizontal.map((label, index) => [linked(label, index), ...series.map(({ values }) => valueText(values[index], digits))]),
-  );
+  const row = (cells, tag) => `<tr>${cells.map((cell) => `<${tag}>${cell}</${tag}>`).join("")}</tr>`;
+  const rowOf = (label, index) => row([`<a href="${links[index]}">${label}</a>`, ...series.map(({ values }) => valueText(values[index], digits))], "td");
+  return `<table><thead>${row([horizontalTitle, ...series.map(({ label }) => `${label} (${unit})`)], "th")}</thead><tbody>${horizontal.map(rowOf).join("")}</tbody></table>`;
 }
 
 /**
  * Line chart with the name of each line and a tip that lists every series.
- * `series` is `[{ label, kind, values }]`, `horizontal` the names of the positions, `axis` the ones to write
- * below the chart, `links` their addresses and `chosen` the position of the reader's choice.
+ * `series` is `[{ label, kind, values }]`, `horizontal` the names of the positions, `links` their addresses and
+ * `chosen` the position of the reader's choice.
  */
-export function lineChart({ series, horizontal, axis = horizontal, horizontalTitle, unit, digits, links, chosen = -1 }) {
+export function lineChart({ series, horizontal, horizontalTitle, unit, digits, links, chosen }) {
   const known = series.flatMap(({ values }) => values).filter(Number.isFinite);
-  const element = document.createElement("div");
-  element.className = "chart";
-  if (!known.length) {
-    element.textContent = "There is nothing to draw here.";
-    return element;
-  }
+  const element = Object.assign(document.createElement("div"), { className: "chart", textContent: "There is nothing to draw here." });
+  if (!known.length) return element;
   const levels = ticks(Math.min(...known), Math.max(...known) + 1e-9);
   const [lowest, highest] = [levels[0], levels[levels.length - 1]];
   const step = (WIDTH - BOX.left - BOX.right) / Math.max(1, horizontal.length - 1);
@@ -77,10 +65,10 @@ export function lineChart({ series, horizontal, axis = horizontal, horizontalTit
   const drawnLast = [...series].sort((first, second) => (first.kind === "other" ? 0 : 1) - (second.kind === "other" ? 0 : 1));
 
   element.innerHTML = `
-    <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
+    <svg viewBox="0 0 ${WIDTH} ${HEIGHT}" class="clickable" aria-hidden="true">
       ${levels.map((level) => `<line class="grid" x1="${BOX.left}" x2="${WIDTH - BOX.right}" y1="${y(level)}" y2="${y(level)}"/>
         <text x="${BOX.left - 6}" y="${y(level) + 4}" text-anchor="end">${level.toFixed(tickDigits)}</text>`).join("")}
-      ${axis.map((label, index) => (label ? `<text x="${x(index)}" y="${HEIGHT - BOX.bottom + 16}" text-anchor="middle">${label}</text>` : "")).join("")}
+      ${horizontal.map((label, index) => `<text x="${x(index)}" y="${HEIGHT - BOX.bottom + 16}" text-anchor="middle">${label}</text>`).join("")}
       <text x="${(WIDTH - BOX.right + BOX.left) / 2}" y="${HEIGHT - 4}" text-anchor="middle">${horizontalTitle}</text>
       ${chosen < 0 ? "" : `<line class="chosen" x1="${x(chosen)}" x2="${x(chosen)}" y1="${BOX.top}" y2="${HEIGHT - BOX.bottom}"/>`}${names}
       ${drawnLast.map(({ kind, values }) => `<path class="${kind}" d="${path(values)}"/>`).join("")}${drawnLast.map(dots).join("")}
@@ -94,21 +82,16 @@ export function lineChart({ series, horizontal, axis = horizontal, horizontalTit
     const position = ((event.clientX - frame.left) / frame.width) * WIDTH;
     return Math.max(0, Math.min(horizontal.length - 1, Math.round((position - BOX.left) / step)));
   };
-  const hide = () => { tip.hidden = true; cursor.setAttribute("hidden", ""); };
   svg.addEventListener("pointermove", (event) => {
     const index = nearest(event);
     const values = series.filter((item) => Number.isFinite(item.values[index])).sort((first, second) => first.values[index] - second.values[index]);
-    tip.innerHTML = `<b>${horizontalTitle} ${horizontal[index]}</b>${values.map((item) => `<span><i class="mark ${item.kind}"></i>${item.label}<b>${valueText(item.values[index], digits)} ${unit}</b></span>`).join("")}${links ? "<em>Click to choose this day.</em>" : ""}`;
+    tip.innerHTML = `<b>${horizontalTitle} ${horizontal[index]}</b>${values.map((item) => `<span><i class="mark ${item.kind}"></i>${item.label}<b>${valueText(item.values[index], digits)} ${unit}</b></span>`).join("")}<em>Click to choose this day.</em>`;
     tip.hidden = false;
     tip.style.left = `${Math.min(55, Math.max(0, (x(index) / WIDTH) * 100 - 20))}%`;
     cursor.removeAttribute("hidden");
-    cursor.setAttribute("x1", x(index));
-    cursor.setAttribute("x2", x(index));
+    ["x1", "x2"].forEach((name) => cursor.setAttribute(name, x(index)));
   });
-  svg.addEventListener("pointerleave", hide);
-  if (links) {
-    svg.classList.add("clickable");
-    svg.addEventListener("click", (event) => { window.location.hash = links[nearest(event)]; });
-  }
+  svg.addEventListener("pointerleave", () => { tip.hidden = true; cursor.setAttribute("hidden", ""); });
+  svg.addEventListener("click", (event) => { window.location.hash = links[nearest(event)]; });
   return element;
 }

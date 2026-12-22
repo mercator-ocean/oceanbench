@@ -62,17 +62,13 @@ export function validState(wanted, catalog) {
   const lead = state.lead === "" ? NaN : Number(state.lead);
   const starts = catalog.start_dates.map(Date.parse);
   return {
-    view,
+    view, variable, layer, a,
     time: allowed(state.time, TIMES[view], TIMES[view][0]),
-    variable,
-    layer,
     lead: leadDays[nearest(lead, leadDays, leadDays.indexOf(Number(OPENING.lead)))],
-    a,
     b: b === a ? [OPENING.b, OPENING.a].find((other) => other !== a) : b,
     area: validArea(state.area, catalog),
     start: catalog.start_dates[nearest(Date.parse(state.start), starts, starts.length - 1)],
-    errors: chosen("errors"),
-    observations: chosen("observations"),
+    errors: chosen("errors"), observations: chosen("observations"),
     position: position.length === 3 && position.every(Number.isFinite) ? state.position : "",
   };
 }

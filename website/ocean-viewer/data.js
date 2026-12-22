@@ -67,26 +67,28 @@ export async function loadSums(variable, layer, part, { squared = [], error = []
   return { count, squared: squaredTables, error: errorTables };
 }
 
+/** The description of the maps of one model, with the size of the tiles of each level, which is the same for all variables. */
+export const loadManifest = (dataset) => once(dataset, async () => {
+  const manifest = await fetchJson(`${mapsOf(dataset)}${dataset}.viewer-manifest.json`);
+  const [variable] = Object.keys(manifest.variables);
+  const arrays = await Promise.all(manifest.levels.map(({ level }) => fetchJson(`${mapsOf(dataset)}${dataset}.zarr/level/${level}/${variable}/.zarray`)));
+  return { ...manifest, levels: manifest.levels.map((level, index) => ({ ...level, tileSize: arrays[index].chunks.slice(2) })) };
+});
+
 /** The map files of one model and variable for a start date and lead day. Tiles are loaded when they are drawn. */
 export function openField(dataset, variable, startDate, leadDay) {
   return once(`${dataset}/${variable}/${startDate}/${leadDay}`, async () => {
-    const manifest = await fetchJson(`${mapsOf(dataset)}${dataset}.viewer-manifest.json`);
+    const manifest = await loadManifest(dataset);
     const { scale_factor: scale, add_offset: offset } = manifest.variables[variable];
     const start = manifest.start_dates.indexOf(startDate);
     // A model that keeps the same field on all days has it in the files only once.
     const lead = manifest.constant_lead_days?.includes(leadDay) ? 0 : manifest.lead_days.indexOf(leadDay);
     if (start < 0 || lead < 0) return null;
     const cellDegrees = 360 / manifest.levels[0].longitude_size;
-    const levels = await Promise.all(
-      manifest.levels.map(async ({ level, latitude_size: rows, longitude_size: columns }) => {
-        const folder = (name) => `${mapsOf(dataset)}${dataset}.zarr/level/${level}/${name}/`;
-        // The tiles of a level have the same size for all variables, so a new variable needs no new description.
-        const { chunks } = await fetchJson(`${folder(Object.keys(manifest.variables)[0])}.zarray`);
-        const [tileRows, tileColumns] = chunks.slice(2);
-        const address = (row, column) => `${folder(variable)}${start}.${lead}.${row}.${column}`;
-        return { degrees: cellDegrees * 2 ** level, rows, columns, tileRows, tileColumns, address, tiles: new Map() };
-      }),
-    );
+    const levels = manifest.levels.map(({ level, latitude_size: rows, longitude_size: columns, tileSize: [tileRows, tileColumns] }) => {
+      const address = (row, column) => `${mapsOf(dataset)}${dataset}.zarr/level/${level}/${variable}/${start}.${lead}.${row}.${column}`;
+      return { degrees: cellDegrees * 2 ** level, rows, columns, tileRows, tileColumns, address, tiles: new Map() };
+    });
     const { minimum_longitude: west, minimum_latitude: south } = manifest.bounds;
     return { west: west - cellDegrees / 2, south: south - cellDegrees / 2, levels, scale, offset };
   });
@@ -139,17 +141,20 @@ function valueIn(field, level, longitude, latitude) {
   return value === LAND ? NaN : value * field.scale + field.offset;
 }
 
-/** The values of a field in boxes, where `isWanted(longitude, latitude)`, on cells of about one degree whatever the zoom. */
+/** Loads the coarsest level of a field in boxes. */
+export const loadCoarsest = (field, boxes) => Promise.all(boxes.flatMap((box) => tilesIn(field, field.levels.at(-1), box)).map((tile) => requestTile(field.levels.at(-1), tile)));
+
+/** The values of a field in boxes, where `isWanted(longitude, latitude)`, from the coarsest level whatever the zoom. */
 export async function valuesInside(field, boxes, isWanted) {
-  const level = levelOf(field, 1);
-  const valuesOf = async ([west, south, east, north]) => {
-    await Promise.all(tilesIn(field, level, [west, south, east, north]).map((tile) => requestTile(level, tile)));
-    const [rows, columns] = [north - south, east - west].map((size) => Math.max(1, Math.round(size / level.degrees)));
+  const level = field.levels.at(-1);
+  await loadCoarsest(field, boxes);
+  const valuesOf = ([west, south, east, north]) => {
+    const [rows, columns] = [north - south, east - west].map((size) => Math.max(1, Math.round((2 * size) / level.degrees)));
     return Array.from({ length: rows * columns }, (_, cell) => (
       [west + (((cell % columns) + 0.5) * (east - west)) / columns, south + ((Math.floor(cell / columns) + 0.5) * (north - south)) / rows]))
       .filter((position) => isWanted(...position)).map((position) => valueIn(field, level, ...position)).filter(Number.isFinite);
   };
-  return (await Promise.all(boxes.map(valuesOf))).flat();
+  return boxes.flatMap(valuesOf);
 }
 
 /** Value of a field at a position, NaN on land and while its tile is not there. */
@@ -235,17 +240,19 @@ function inTurn(work) {
 }
 
 /**
- * A field in the colours of `colorOf`. A cell without a value has the `landColor`. `load(degreesPerPixel, box, onTile)` reads and colours the tiles of a box.
+ * A field in the colours of `colorOf`. A cell without a value has the `landColor`. `load(degreesPerPixel, box, onTile, isCoarse)` reads and colours the tiles of a box, of the
+ * coarsest level when `isCoarse` and the right ones are not there yet.
  * `images(degreesPerPixel, box)` gives those that are ready, `[{ image, box }]`, with coarser ones below while a tile is missing.
  */
 export function drawnField(field, colorOf, landColor) {
   const colors = Uint32Array.from({ length: LAND + 1 }, (_, value) => (value === LAND ? landColor : colorOf(value * field.scale + field.offset)));
   const images = new Map(field.levels.map((level) => [level, new Map()]));
   return {
-    load: async (degreesPerPixel, box, onTile) => {
-      const level = levelOf(field, degreesPerPixel);
-      const missing = tilesIn(field, level, box).filter(({ number }) => !images.get(level).has(number));
-      await Promise.all(missing.map(async (tile) => {
+    load: async (degreesPerPixel, box, onTile, isCoarse) => {
+      const missingIn = (one) => tilesIn(field, one, box).filter(({ number }) => !images.get(one).has(number));
+      const wanted = levelOf(field, degreesPerPixel);
+      const level = isCoarse && missingIn(wanted).length ? field.levels.at(-1) : wanted;
+      await Promise.all(missingIn(level).map(async (tile) => {
         const values = await requestTile(level, tile);
         await inTurn(() => {
           if (images.get(level).has(tile.number)) return;

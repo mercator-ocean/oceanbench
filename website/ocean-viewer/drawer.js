@@ -8,8 +8,8 @@
 import { chartTable, lineChart } from "./charts.js";
 import { loadSums } from "./data.js";
 import { addressOf } from "./state.js";
-import { columnSums, rankModels, shareDifference, total } from "./statistics.js";
-import { dateText, depthText, observationsText, yearOf } from "./texts.js";
+import { MINIMUM_OBSERVATIONS, columnSums, rankModels, shareDifference, total } from "./statistics.js";
+import { dateText, depthText, fewText, observationsText, yearOf } from "./texts.js";
 import { areaOf } from "./variables.js";
 
 const DOWNLOAD_COLUMNS = ["section", "area", "variable", "layer", "lead_day", "start_date", "model", "quantity", "value", "low", "high", "observations", "unit"];
@@ -59,15 +59,17 @@ function rankingPart(context, sums, exact) {
   if (!observations) return "<p>There is no observation in this area.</p>";
   const number = (value) => value.toFixed(variable.digits);
   const largest = Math.max(...ranking.map(({ error }) => error));
+  // One week has too few blocks for the test, so there only the number of observations counts.
+  const isFew = observations < MINIMUM_OBSERVATIONS || (state.time === "year" && ranking.some(({ isCertain }) => isCertain === null));
   const rows = ranking.map(({ name, error, range: limits, isCertain }, index) => {
     const isUncertain = index > 0 && isCertain === false;
-    const bar = `<span class="bar ${markOf(name, state)} ${isUncertain ? "uncertain" : ""}" style="width:${(100 * error) / largest}%"></span>${isUncertain ? "<small>not certain</small>" : ""}`;
+    const bar = isFew ? "" : `<span class="bar ${markOf(name, state)} ${isUncertain ? "uncertain" : ""}" style="width:${(100 * error) / largest}%"></span>${isUncertain ? "<small>not certain</small>" : ""}`;
     const button = `<button type="button" value="${name}" aria-pressed="${[state.a, state.b].includes(name)}">${named(name, context)}</button>`;
     return `<tr><td>${button}</td><td>${bar}</td><td>${number(error)}${limits ? `<small>${limits.map(number).join(" to ")}</small>` : ""}</td></tr>`;
   });
   const stopped = catalog.models.filter(({ name }) => !models.includes(name)).map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`);
   const notes = [
-    `${observationsText(observations)}. Click a model to compare it with ${label(state.a)}.`,
+    isFew ? fewText(observations) : "", `Click a model to compare it with ${label(state.a)}.`,
     ranking.some(({ range: limits }) => limits) ? "Small numbers: 95 % range." : "",
     ranking.slice(1).some(({ isCertain }) => isCertain === false) ? "\"Not certain\": the gap to the first model could be due to chance." : "",
     ...stopped, publishedText(context, ranking),
@@ -75,7 +77,7 @@ function rankingPart(context, sums, exact) {
   keep("ranking", context, ranking.map(({ name, error, range: limits }) => ({
     model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations, start_date: state.time === "year" ? "" : state.start,
   })));
-  return `<table><thead><tr><th>Model</th><th colspan="2">Error (RMSE), ${variable.unit}</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+  return `<table><thead><tr><th>Model</th><th colspan="2">Error (RMSE), ${variable.unit}, ${observationsText(observations)}</th></tr></thead><tbody>${rows.join("")}</tbody></table>
     ${notes.filter(Boolean).map((note) => `<p class="note">${note}</p>`).join("")}`;
 }
 

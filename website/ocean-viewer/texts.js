@@ -4,7 +4,7 @@
 
 // Numbers, dates and sentences as they are shown. `context` is the one of pictures.js.
 
-import { columnSums, rankModels, total } from "./statistics.js";
+import { columnSums, MINIMUM_OBSERVATIONS, rankModels, total } from "./statistics.js";
 
 const DAY_MILLISECONDS = 86400000;
 const SATELLITES = {
@@ -13,6 +13,7 @@ const SATELLITES = {
 
 const countText = (count) => Math.round(count).toLocaleString("en");
 export const observationsText = (count) => `${countText(count)} observation${count === 1 ? "" : "s"}`;
+export const fewText = (count) => (count < MINIMUM_OBSERVATIONS ? `Only ${observationsText(count)}: too few to compare models.` : `${observationsText(count)} in too few weeks to compare models.`);
 export const numberText = (value, { digits, unit }) => (Number.isFinite(value) ? `${value.toFixed(digits)}\u00a0${unit}` : "no value");
 
 export function biasText(value, { unit, digits }) {
@@ -69,7 +70,8 @@ export function sentenceOf({ state, variable, catalog, area, models, label }, { 
   const errors = known.map((name) => `${label(name)} ${numberText(ranking.find((model) => model.name === name).error, variable)}`).join(", ");
   if (known.length < 2) return `Error ${where}: ${errors}.`;
   const [first, second] = ranking;
-  const verdict = second.isCertain ? `${label(first.name)} is closer to observations` : "The two models are too close to call";
+  if (second.isCertain === null) return `${fewText(total(counts))} Error ${where}: ${errors}.`;
+  const verdict = second.isCertain ? `${label(first.name)} is closer to observations` : `${known.map(label).join(" and ")} are too close to call`;
   return `${verdict} ${where}. Error: ${errors}.`;
 }
 
