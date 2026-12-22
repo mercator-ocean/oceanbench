@@ -255,7 +255,8 @@ def _launch_arguments(command: argparse.ArgumentParser) -> None:
     command.add_argument(
         "--viewer-parts",
         default="",
-        help="also build these kinds of viewer files: all, or some of maps,columns,eddies,matchups,scores",
+        help="also build these kinds of viewer files: all, or some of "
+        "maps,columns,eddies,matchups,observations,errors,scores",
     )
     command.add_argument(
         "--class4-only-from",
