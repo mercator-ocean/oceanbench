@@ -6,7 +6,6 @@
 // Every choice goes through `change`. The page keeps what it shows until all files of the choice are there, then it changes at once.
 
 import { loadAreaSums, loadCatalog, loadMatchups } from "./data.js";
-import { download, drawerOf, rankingPart } from "./drawer.js";
 import { createMap } from "./maps.js";
 import { fieldEnds, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
@@ -14,7 +13,7 @@ import { LAND_COLORS } from "./scales.js";
 import { hasPeriods, isAlone, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
-import { GLOSSES, basisText, exactText, helpOf, methodText, missingText, modelText, noteOf, shortLabel, sourcesText, tieText, titleOf, variableText } from "./texts.js";
+import { GLOSSES, basisText, helpOf, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
 import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
 
 const COLORS = {
@@ -31,7 +30,7 @@ const LATE_MILLISECONDS = 1000;
 const KEY_PIXELS = 10;
 const CELL_DEGREES = 5;
 const LATE_TEXT = "Loading. Still showing the choice before.";
-const NO_NUMBERS = { series: [], exact: null, scores: null, ranks: "", fill: (body) => { body.textContent = "The numbers could not be loaded."; } };
+const NO_NUMBERS = { series: [], exact: null, scores: null };
 
 const root = document.getElementById("ocean-viewer");
 const byId = (id) => document.getElementById(id);
@@ -39,8 +38,7 @@ const stage = byId("stage");
 const status = byId("status");
 const areaButton = byId("area");
 const more = byId("more");
-const drawer = byId("drawer");
-const ranksBox = byId("ranks");
+const modelBoxes = [...stage.querySelectorAll(".model")];
 // Whether the page has the layout of a phone, with the limit of style.css in letters.
 const isNarrow = () => root.clientWidth <= 46 * parseFloat(getComputedStyle(document.documentElement).fontSize);
 
@@ -170,7 +168,6 @@ async function load(isDragged = false, isNewStep = true, fitted = seen) {
     giveUp(error, context, aim);
   }
   if (!isFirst) return;
-  drawer.classList.add("waiting");
   const ready = await numbers;
   if (!isWanted()) return;
   showNumbers(context, ready);
@@ -227,41 +224,33 @@ async function exactErrors({ hasPeriods: isSummed, period: [first], state: { lay
 }
 
 async function numbersOf(context) {
-  const { state: { a, b, view, lead }, models, area } = context;
+  const { state: { a, b, lead }, models, area } = context;
   const names = [a, b].filter((name) => models.includes(name));
-  const isRanked = view === "closer";
-  const summed = isRanked ? models : names;
-  const sums = names.length && context.hasPeriods ? await loadAreaSums(context, Number(lead), summed) : null;
+  const sums = names.length && context.hasPeriods ? await loadAreaSums(context, Number(lead), names) : null;
   const exact = await exactErrors(context);
   const errors = sums ? weekErrors(sums, names, catalog.start_dates.length, area.cells) : names.map(() => []);
-  const scores = areaScores(context, names, sums, exact);
   return {
     series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact,
-    scores, ranks: isRanked ? tieText(context, scores) + rankingPart(context, sums, exact) : "",
-    fill: drawer.hidden ? null : await drawerOf(context, exact),
+    scores: areaScores(context, names, sums, exact),
   };
 }
 
-function showNumbers(context, { series, exact, scores, ranks, fill, error }) {
+function showNumbers(context, { series, exact, scores, error }) {
   time.showErrors(series, exact);
   showModels(context, scores);
-  keepFocus(ranksBox, () => { ranksBox.querySelector("div").innerHTML = ranks; });
-  drawer.classList.remove("waiting");
-  if (!drawer.hidden && fill) fillDrawer(fill);
-  else if (!drawer.hidden) showDrawer();
   if (error) fail("numbers", error, load);
   else setNote("numbers", "");
 }
 
-// Name and error of both models over their maps, and the observations behind the errors once, in the legend.
+// Name and error of both models over their maps with the proof behind them, and the observations once, in the legend.
 function showModels(context, scores, sources = "") {
-  ["a", "b"].forEach((side) => {
-    const box = root.querySelector(`.model.${side}`);
-    const button = box.querySelector("button");
-    const model = context.state[side];
+  modelBoxes.forEach((box, side) => {
+    const model = [context.state.a, context.state.b][side];
+    const text = modelText(model, context, scores);
     box.querySelector("b").textContent = labelOf(model);
-    button.innerHTML = modelText(model, context, scores);
-    button.title = exactText(model, context, scores, sources);
+    box.querySelector("small").textContent = methodText(methods[model]);
+    box.querySelector("button").innerHTML = text;
+    box.querySelector(".proof").innerHTML = text && proofText(context, scores, sources);
   });
   const basis = byId("scale").querySelector(".basis");
   if (basis) basis.innerHTML = basisText(context, scores, sources);
@@ -273,21 +262,6 @@ async function showSources(context, scores, view, isWanted) {
   if (isWanted() && scores && observations === scores.observations) showModels(context, scores, sourcesText(instruments, context.variable));
 }
 
-// Fills a drawer that was closed when the state was loaded.
-async function showDrawer() {
-  const [context, mine] = [contextOf(state), shownTurn];
-  const isShown = () => mine === shownTurn && !drawer.hidden;
-  drawer.classList.add("waiting");
-  try {
-    const show = await drawerOf(context, await exactErrors(context));
-    if (isShown()) fillDrawer(show);
-  } catch (error) {
-    if (!isShown()) return;
-    fillDrawer(NO_NUMBERS.fill);
-    fail("numbers", error, showDrawer);
-  }
-}
-
 // The keyboard stays on the button it was on.
 function keepFocus(element, fill) {
   const { value } = element.contains(document.activeElement) ? document.activeElement : {};
@@ -295,20 +269,13 @@ function keepFocus(element, fill) {
   if (value) element.querySelector(`[value="${value}"]`)?.focus();
 }
 
-function fillDrawer(show) {
-  keepFocus(drawer, () => show(drawer.querySelector(".body")));
-  drawer.classList.remove("waiting");
-}
-
-let opener = null;
-function openDrawer(isOpen) {
-  if (isOpen) opener = document.activeElement;
-  drawer.hidden = !isOpen;
-  byId("all-numbers").setAttribute("aria-expanded", isOpen);
-  if (!isOpen) { (opener?.offsetParent ? opener : more.querySelector("summary")).focus(); return; }
-  drawer.querySelector(".body").textContent = "Loading.";
-  drawer.querySelector("[value=close]").focus();
-  if (shownView) showDrawer();
+// Opens the proof under one model and closes the other. The proof of an open one closes, and all of them without a box.
+function openProof(chosen) {
+  modelBoxes.forEach((box) => {
+    const isOpen = box === chosen && !box.classList.contains("open");
+    box.classList.toggle("open", isOpen);
+    box.querySelector("button").setAttribute("aria-expanded", isOpen);
+  });
 }
 
 // The rest is dimmed, but not when the colours fit it.
@@ -366,7 +333,6 @@ function showState(context, aim) {
   stage.dataset.view = state.view;
   stage.elements.maps.value = state.maps;
   root.querySelector(".model.b").hidden = isAlone(state);
-  ranksBox.hidden = state.view !== "closer";
   stage.elements.observations.checked = state.observations === "on";
   byId("map-title").textContent = titleOf(context);
   if (!shownView) showModels(context, null);
@@ -475,12 +441,7 @@ function connect() {
   more.addEventListener("change", ({ target: { name, value } }) => { if (name === "maps") change({ maps: value }); });
   observations.addEventListener("change", () => change({ observations: observations.checked ? "on" : "off" }));
   byId("scale").addEventListener("change", ({ target: { name, value } }) => { if (name === "error") change({ error: value }); });
-  ranksBox.addEventListener("click", ({ target }) => {
-    const value = target.closest("button")?.value;
-    if (value === "numbers") openDrawer(true);
-    else if (value) chooseModel("b", value);
-  });
-  root.querySelectorAll(".model button").forEach((button) => button.addEventListener("click", () => openDrawer(true)));
+  modelBoxes.forEach((box) => box.querySelector("button").addEventListener("click", () => openProof(box)));
   byId("views").addEventListener("click", ({ target }) => { const reason = target.closest("label")?.title; if (reason) setNote("view", reason); });
   byId("use-view").addEventListener("click", () => change({ area: viewArea(), position: state.position }));
   status.querySelector("button").addEventListener("click", () => {
@@ -489,30 +450,17 @@ function connect() {
     ["map", "numbers"].forEach((part) => setNote(part, ""));
     again.forEach((load) => load());
   });
-  byId("copy").addEventListener("click", async ({ currentTarget }) => {
-    await navigator.clipboard.writeText(window.location.href);
-    const icon = currentTarget.querySelector("i");
-    const show = (name, text) => { icon.className = `bi bi-${name}`; currentTarget.title = text; currentTarget.setAttribute("aria-label", text); };
-    show("check-lg", "Copied");
-    setTimeout(() => show("link-45deg", "Copy link"), 1500);
-  });
-  byId("all-numbers").addEventListener("click", () => { more.open = false; openDrawer(drawer.hidden); });
   more.querySelector("[popovertarget]").addEventListener("click", () => { more.open = false; });
-  drawer.addEventListener("click", ({ target }) => {
-    const value = target.closest("button")?.value;
-    if (value === "close") openDrawer(false);
-    else if (value === "download") download();
-    else if (value) chooseModel("b", value);
-  });
   stage.addEventListener("submit", (event) => event.preventDefault());
   document.addEventListener("keydown", ({ key }) => {
     if (key !== "Escape") return;
     if (time.close()) return;
-    if (more.open) { more.open = false; more.querySelector("summary").focus(); } else if (isChoosing()) { closeAreas(); areaButton.focus(); } else if (drawer.contains(document.activeElement)) openDrawer(false); else map.closeLabel();
+    if (more.open) { more.open = false; more.querySelector("summary").focus(); } else if (isChoosing()) { closeAreas(); areaButton.focus(); } else if (stage.querySelector(".model.open")) openProof(null); else map.closeLabel();
   });
-  document.addEventListener("pointerdown", ({ target }) => { if (!more.contains(target)) more.open = false; });
-  // On a phone the drawer covers the page, so a touch beside it closes it.
-  document.addEventListener("click", ({ target }) => { if (!drawer.hidden && isNarrow() && target.closest("#stage, header") && !drawer.contains(target)) openDrawer(false); }, true);
+  document.addEventListener("pointerdown", ({ target }) => {
+    if (!more.contains(target)) more.open = false;
+    if (!target.closest(".model")) openProof(null);
+  });
   window.addEventListener("hashchange", followAddress);
   new MutationObserver(() => load(false, false)).observe(document.body, { attributeFilter: ["class"] });
   connectAreas();
@@ -531,7 +479,7 @@ function followAddress() {
 const margins = ([, height]) => {
   const isHalf = height < 0.6 * byId("maps").clientHeight;
   if (isNarrow()) return [isHalf ? 44 : 64, 8, 8, 8];
-  return isHalf ? [52, 16, 72, 16] : [80, 16 + (ranksBox.hidden || !ranksBox.open ? 0 : ranksBox.offsetWidth), 88, 16];
+  return isHalf ? [52, 16, 72, 16] : [80, 16, 88, 16];
 };
 
 async function begin() {
@@ -546,7 +494,7 @@ async function begin() {
   state = validState(readAddress(), catalog);
   map = createMap({
     element: byId("maps"), handle: byId("swipe"), labels: [...stage.querySelectorAll(".tip")].reverse(),
-    boxes: [...stage.querySelectorAll(".model")], neighbours: [byId("place"), byId("views"), more], panel: ranksBox,
+    boxes: modelBoxes, neighbours: [byId("place"), byId("views"), more],
     areas: Object.keys(areasOf(catalog)).filter((name) => name !== "whole-ocean").map((name) => ({ name, ...areaOf(name, catalog) }))
       .map((area) => ({ ...area, label: shortLabel(area) })),
   }, {

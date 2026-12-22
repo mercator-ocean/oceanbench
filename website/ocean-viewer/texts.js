@@ -95,11 +95,7 @@ export function placeText({ label }) {
 }
 
 /** What makes the forecasts of a model, from the method in the table of the models. */
-export const methodText = (method = "") => ({ "ML-based": "AI", "Physics-based": "Physics" })[method] || method.toLowerCase();
-
-/** What the test says about the two models of the map when their difference is not certain, as a button to the numbers. */
-export const tieText = ({ label, state: { a, b } }, scores) => (scores?.models.length > 1 && !scores.reason && !scores.winner
-  ? `<button type="button" value="numbers" title="${CERTAIN_TEXT}">${label(a)} and ${label(b)}: too close to call</button>` : "");
+export const methodText = (method = "") => ({ "ML-based": "AI model", "Physics-based": "Physical model" })[method] || method;
 
 export const UNKNOWN_SOURCE = "Source not known";
 
@@ -117,7 +113,7 @@ export function modelText(name, { state: { lead }, variable, models }, scores) {
   if (!models.includes(name)) return `no forecast for day ${lead}`;
   const error = errorOf(name, scores);
   if (!Number.isFinite(error)) return scores ? "nothing measured here" : "";
-  return `<b>${numberText(error, variable)}</b> <span>average error</span>${scores.winner === name ? `<mark title="${CERTAIN_TEXT}">closer</mark>` : ""}`;
+  return `<b>${numberText(error, variable)}</b> <span>average error</span>${scores.winner === name ? "<mark>closer</mark>" : ""}`;
 }
 
 /** How many observations are behind the numbers of both models. */
@@ -129,13 +125,20 @@ export function basisText(context, scores, sources = "") {
   return `<span${sources ? ' title="Each reading counts"' : ""}>${observationsText(scores.observations)}${sources}${when}</span>`;
 }
 
-/** The exact terms behind the line under the name of a model. */
-export function exactText(name, context, scores, sources = "") {
-  const { variable, methods, area, state: { lead } } = context;
-  const error = errorOf(name, scores);
-  if (REFERENCE_MAPS[name] || !Number.isFinite(error)) return "";
-  return [`${methodText(methods[name])} model`, `average error (RMSE) ${numberText(error, variable)}`, observationsText(scores.observations) + sources + (sources && " (each reading counts)"),
-    variableText(context), shortLabel(area), `day ${lead}`, periodText(context)].join(", ");
+/** The proof behind the errors of the two models: their ranges, whether the difference is certain, and what was measured. */
+export function proofText(context, scores, sources = "") {
+  if (!scores?.models.length) return "";
+  const { state, variable, area, label } = context;
+  const { models, winner } = scores;
+  const numberOf = (value) => value.toFixed(variable.digits);
+  const largest = Math.max(...models.map(({ error, range }) => range?.[1] ?? error));
+  const part = (value) => `${((100 * value) / largest).toFixed(1)}%`;
+  const barOf = ({ name, error, range }) => `<span class="bar ${name === state.a ? "a" : "b"} ${range ? "range" : ""}" style="--error:${part(error)};${range ? `--low:${part(range[0])};--range:${part(range[1] - range[0])}` : ""}"></span>`;
+  const rows = [state.a, state.b].flatMap((name) => models.filter((model) => model.name === name))
+    .map((model) => `<tr><th>${label(model.name)}</th><td>${barOf(model)}</td><td>${numberOf(model.error)}</td><td>${model.range ? model.range.map(numberOf).join(" to ") : ""}</td></tr>`);
+  const verdict = fewText(scores) || (models.length > 1 && `<b>The difference is ${winner ? "" : "not "}certain.</b> ${CERTAIN_TEXT}`);
+  return `<table><thead><tr><th colspan="3">Average error (RMSE), ${variable.unit}</th><th>${models.some(({ range }) => range) ? "95 % range" : ""}</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+    ${verdict ? `<p>${verdict}</p>` : ""}<small>${[observationsText(scores.observations) + sources, variableText(context), shortLabel(area), `day ${state.lead}`, periodText(context)].join(", ")}</small>`;
 }
 
 /** What "certain" means everywhere on the page. */
@@ -151,9 +154,6 @@ export function missingText({ view, variable, layer, a, b }) {
   if (canShow({ view, variable, layer })) return "";
   return needsMaps(view) ? "No forecast map at this depth." : NO_YEAR_TEXT;
 }
-
-/** What the forecasts of a variable are compared with. */
-export const measuredText = ({ measuredBy: [[mark]] }) => (mark === "track" ? "by satellite" : "at sea");
 
 /** What the choice cannot show, and `choice` with the `changes` that show more, if any. Null when nothing lacks. */
 export function noteOf(context) {

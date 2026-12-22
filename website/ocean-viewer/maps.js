@@ -311,12 +311,12 @@ const ROOM = [-Infinity, -86, Infinity, 86];
  * Creates the maps in `element`, which holds the `handle` of the swipe, two `.map` elements, and two `labels`,
  * one that follows the pointer and one with the details of an observation, after a click on it. A click on an observation or on one
  * of the `areas`, `[{ name, label, boxes, cells }]`, is the only one with an effect. The `boxes` of the two models follow the line, below its `neighbours`
- * when there is no room between them, and never over the `panel`. `handlers` has `onLabel(longitude, latitude, isObservation, isDetail)`, the content of a label,
+ * when there is no room between them. `handlers` has `onLabel(longitude, latitude, isObservation, isDetail)`, the content of a label,
  * a text or an element, `onArea(name)`, when an area is chosen,
  * `onMove(position)` with "" for a fitted box and null while an area is chosen or drawn, `onWait(isWaiting)`, `onError(error)`, `keyStep(degreesPerPixel)`, the degrees of one arrow key, `margins(size)`,
  * the pixels to leave free around a box in a map, `onCorners(corners, isFull)` while a shape is drawn, and `onShape(corners)` when it is closed.
  */
-export function createMap({ element, handle, labels, boxes, neighbours, panel, areas }, handlers) {
+export function createMap({ element, handle, labels, boxes, neighbours, areas }, handlers) {
   // The whole world is the smallest map.
   const smallestZoom = ([width, height]) => Math.log2(360 / WORLD_PIXELS / Math.max(360 / width, 180 / height));
   const newView = (size) => new View({ projection: "EPSG:4326", center: [0, 0], extent: ROOM, constrainOnlyCenter: true, zoom: 1, maxZoom: 9, minZoom: smallestZoom(size) });
@@ -425,7 +425,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, panel, a
   let covers = null;
   const coversNow = () => {
     const { left, top } = element.getBoundingClientRect();
-    return [...boxes, ...neighbours, panel].map((box) => box.getBoundingClientRect()).map((box) => [box.left - left, box.top - top, box.right - left, box.bottom - top]);
+    return [...boxes, ...neighbours].map((box) => box.getBoundingClientRect()).map((box) => [box.left - left, box.top - top, box.right - left, box.bottom - top]);
   };
   // Beside the position when there is room, else below or above it, so that a label never covers its own place, and not over another box if it can.
   const labelCorner = ([x, y], [wide, tall], [width, height]) => {
@@ -533,7 +533,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, panel, a
   };
 
   // The boxes of the models are on both sides of the line. A box without room on its side is hidden, it would only stand on the other model.
-  let measured = { widths: [0, 0], free: [0, 0], end: 0 };
+  let measured = { widths: [0, 0], free: [0, 0] };
   const placeBoxes = () => {
     covers = null;
     const width = element.clientWidth;
@@ -550,9 +550,8 @@ export function createMap({ element, handle, labels, boxes, neighbours, panel, a
       return;
     }
     const isLow = spans.some(([left, right], index) => hasRoom[index] && (left < measured.free[0] || right > measured.free[1]));
-    const shift = isLow ? Math.min(0, measured.end - spans[1][1]) : 0;
     boxes.forEach((box, index) => {
-      Object.assign(box.style, { visibility: hasRoom[index] ? "" : "hidden", transform: `translateX(${Math.round(spans[index][0] + shift)}px)` });
+      Object.assign(box.style, { visibility: hasRoom[index] ? "" : "hidden", transform: `translateX(${Math.round(spans[index][0])}px)` });
       box.classList.toggle("low", isLow);
     });
   };
@@ -564,12 +563,11 @@ export function createMap({ element, handle, labels, boxes, neighbours, panel, a
       widths: boxes.map(({ offsetWidth }) => offsetWidth),
       free: [Math.max(0, ...left.map(({ offsetLeft, offsetWidth }) => offsetLeft + offsetWidth)) + BOX_MARGIN,
         Math.min(...right.map(({ offsetLeft }) => offsetLeft), 2 * middle) - BOX_MARGIN],
-      end: panel.offsetWidth && panel.offsetTop < element.clientHeight / 2 ? panel.offsetLeft - BOX_GAP : Infinity,
     };
     placeBoxes();
   };
   const boxObserver = new ResizeObserver(measureBoxes);
-  [element, ...boxes, ...neighbours, panel].forEach((one) => boxObserver.observe(one));
+  [element, ...boxes, ...neighbours].forEach((one) => boxObserver.observe(one));
 
   const setSwipe = (value) => {
     swipe = Math.max(0, Math.min(1, value));

@@ -8,7 +8,7 @@ css: [vendor/openlayers.css, style.css]
 include-in-header:
   text: |
     <!-- Asked for at once, not file after file, so that a slow line has a first map early. The two models are those of the opening view. -->
-    <link rel="modulepreload" href="page.js"><link rel="modulepreload" href="data.js"><link rel="modulepreload" href="scales.js"><link rel="modulepreload" href="maps.js"><link rel="modulepreload" href="pictures.js"><link rel="modulepreload" href="vendor/openlayers.js">    <link rel="modulepreload" href="state.js"><link rel="modulepreload" href="statistics.js"><link rel="modulepreload" href="texts.js"><link rel="modulepreload" href="time.js"><link rel="modulepreload" href="variables.js"><link rel="modulepreload" href="floats.js"><link rel="modulepreload" href="drawer.js"><link rel="modulepreload" href="charts.js">
+    <link rel="modulepreload" href="page.js"><link rel="modulepreload" href="data.js"><link rel="modulepreload" href="scales.js"><link rel="modulepreload" href="maps.js"><link rel="modulepreload" href="pictures.js"><link rel="modulepreload" href="vendor/openlayers.js">    <link rel="modulepreload" href="state.js"><link rel="modulepreload" href="statistics.js"><link rel="modulepreload" href="texts.js"><link rel="modulepreload" href="time.js"><link rel="modulepreload" href="variables.js"><link rel="modulepreload" href="floats.js"><link rel="modulepreload" href="charts.js">
     <script type="module" async>import { loadCatalog, loadManifest } from "./data.js"; [loadCatalog(), loadManifest("glonet"), loadManifest("glo12")].forEach((file) => file.catch(() => {}));</script>
     <script type="module" src="page.js"></script>
 ---
@@ -37,8 +37,8 @@ SPDX-License-Identifier: EUPL-1.2
       <button type="button" class="choice" id="area" aria-expanded="false" title="Choose an area"></button>
     </div>
     <button type="button" class="box" id="use-view" title="The numbers of what is on the screen" hidden>Use this view</button>
-    <div class="model a"><label class="choice"><b></b><select name="a" aria-label="Model A"></select></label><button type="button" value="numbers" aria-controls="drawer"></button></div>
-    <div class="model b"><label class="choice"><b></b><select name="b" aria-label="Model B"></select></label><button type="button" value="numbers" aria-controls="drawer"></button></div>
+    <div class="model a"><label class="choice"><b></b><select name="a" aria-label="Model A"></select><small></small></label><button type="button" aria-expanded="false"></button><div class="proof"></div></div>
+    <div class="model b"><label class="choice"><b></b><select name="b" aria-label="Model B"></select><small></small></label><button type="button" aria-expanded="false"></button><div class="proof"></div></div>
     <fieldset class="switch box" id="views"><legend>View</legend>
       <label><input type="radio" name="view" value="forecasts"><span>Forecasts</span></label>
       <label><input type="radio" name="view" value="errors"><span>Errors</span></label>
@@ -49,10 +49,8 @@ SPDX-License-Identifier: EUPL-1.2
       <label><input type="radio" name="maps" value="swipe"> Swipe</label>
       <label><input type="radio" name="maps" value="one"> One model</label>
       <label><input type="checkbox" name="observations"> Observations</label>
-      <button type="button" id="all-numbers" aria-expanded="false" aria-controls="drawer">All numbers</button>
-      <div class="icons"><button type="button" id="copy" title="Copy link" aria-label="Copy link"><i class="bi bi-link-45deg"></i></button><button type="button" popovertarget="help" title="Help" aria-label="Help"><i class="bi bi-question-circle"></i></button></div>
+      <button type="button" popovertarget="help">Help</button>
     </nav></details>
-    <details id="ranks" class="box" open hidden><summary>All models</summary><div></div></details>
     <div id="choosing" class="box" role="group" aria-label="Choose an area" hidden><button type="button" value="whole-ocean">Whole ocean</button><button type="button" value="draw">Draw your own</button></div>
     <div id="drawing" class="box" role="group" aria-label="Draw an area" hidden><p></p><button type="button" value="close">Done</button><button type="button" value="undo">Undo</button><button type="button" value="cancel">Cancel</button></div>
     <div id="scale" class="box"></div>
@@ -66,7 +64,6 @@ SPDX-License-Identifier: EUPL-1.2
         <div id="weeks" class="box" hidden><small></small><p></p><div class="periods" role="group" aria-label="Period"></div></div></div>
     </section>
   </form>
-  <section id="drawer" aria-label="All numbers" hidden><header><h2>All numbers</h2><button type="button" value="close" aria-label="Close">×</button></header><div class="body"></div></section>
   <div id="help" popover></div>
 </div>
 ```

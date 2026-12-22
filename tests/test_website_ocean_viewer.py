@@ -262,21 +262,29 @@ def _lightness(pixel: int) -> float:
     return float(numpy.cbrt(cones @ linear) @ [0.2104542553, 0.793617785, -0.0040720468])
 
 
-def test_a_ranking_without_a_winner_says_that_the_two_are_too_close(run_in_node):
-    lines = run_in_node(
+def test_the_proof_says_whether_the_difference_is_certain_and_names_what_was_measured(run_in_node):
+    models = [{"name": "one", "error": 1.0, "range": [0.9, 1.25]}, {"name": "two", "error": 1.2, "range": [1.1, 1.4]}]
+    alone = [{"name": "one", "error": 1.0}, {"name": "two", "error": 1.2}]
+    certain, unsure, short, nothing = run_in_node(
         "texts.js",
-        "given.map((scores) => api.tieText({ label: (name) => name, state: { a: 'one', b: 'two' } }, scores))",
+        "given.map((scores) => api.proofText({ label: (name) => name, period: [0, 51], area: { label: 'Whole ocean' },"
+        " catalog: { start_dates: Array.from({ length: 52 }, () => '2024-01-03') },"
+        " state: { a: 'two', b: 'one', lead: '3', layer: '15m', start: '2024-01-03' },"
+        " variable: { digits: 2, unit: 'm/s', label: 'Current', layers: { '15m': '15m' } } }, scores))",
         [
-            {"models": [{}, {}], "winner": None, "reason": ""},
-            {"models": [{}, {}], "winner": "one", "reason": ""},
-            {"models": [{}, {}], "winner": None, "reason": "One forecast is too few for a range."},
-            {"models": [{}], "winner": None, "reason": ""},
+            {"models": models, "winner": "one", "reason": "", "observations": 1234, "weeks": 52},
+            {"models": models, "winner": None, "reason": "", "observations": 1234, "weeks": 52},
+            {"models": alone, "winner": None, "reason": "weeks", "observations": 1234, "weeks": 5},
             None,
         ],
     )
 
-    assert "one and two: too close to call" in lines[0]
-    assert lines[1:] == [""] * 4
+    assert "The difference is certain." in certain and "1.10 to 1.40" in certain and "95 % range" in certain
+    assert certain.index("two") < certain.index("one"), "the models keep the order of the maps"
+    assert "1,234 observations" in certain and "day 3" in certain and "--error:85.7%" in certain
+    assert "The difference is not certain." in unsure
+    assert "ertain" not in short and "5 weeks: too short to be sure" in short and "95 %" not in short
+    assert nothing == ""
 
 
 def test_the_sources_of_the_observations_are_named_as_they_are_marked(run_in_node):
@@ -374,7 +382,7 @@ def test_the_line_under_a_model_says_how_far_off_and_marks_only_a_certain_winner
     others = ["nothing measured here", "no forecast for day 9", "not a forecast"]
     number = "<b>1.02 m</b> <span>average error</span>"
     assert plain == [number, *others]
-    assert marked[0].startswith(f"{number}<mark ") and marked[0].endswith(">closer</mark>")
+    assert marked[0] == f"{number}<mark>closer</mark>"
     assert marked[1:] == others
 
 
@@ -917,29 +925,6 @@ def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colour
     assert "background: low" not in legend and "background: high" in legend
     assert '<i class="diamond"></i>Argo float' in legend
     assert '<i class="patch" style="background-color: grey"></i>Land' in legend
-
-
-def test_the_table_of_the_areas_marks_an_error_only_where_the_difference_is_certain(run_in_node):
-    starts = [f"start {number}" for number in range(52)]
-    clear, unclear = 100, 200
-    count = [10 if cell in (clear, unclear) else 0 for cell in range(2592) for _ in starts]
-    # The first model is always better in one cell. In the other one the better model changes every four weeks.
-    worse = [30 if cell == clear else 19 if start // 4 % 2 else 1 for cell in range(2592) for start in range(52)]
-    table = run_in_node(
-        "drawer.js",
-        "api.areasTable({ state: { a: 'one', b: 'two', layer: 'surface', lead: '1', view: 'closer' },"
-        " variable: { digits: 2, unit: '°C', label: 'Temperature' }, models: ['one', 'two'], label: (name) => name,"
-        " period: [0, 51], area: { label: 'Whole ocean' }, catalog: { start_dates: given.starts, areas: {"
-        " clear: { label: 'Clear', boxes: [[-40, -85, -35, -80]] },"
-        " unclear: { label: 'Unclear', boxes: [[100, -80, 105, -75]] } } } },"
-        " { count: given.count, squared: { one: given.count, two: given.worse } })",
-        {"starts": starts, "count": count, "worse": worse},
-    )
-    rows = {re.search(r">([^<]+)</a>", row)[1]: row for row in table.split("</tr>")[1:-1]}
-
-    assert '<b class="a">1.00</b>' in rows["Clear"]
-    assert "<b" not in rows["Unclear"] and "1.00" in rows["Unclear"]
-    assert "520" in rows["Unclear"]
 
 
 def test_the_layers_have_the_names_of_the_score_table(run_in_node):
