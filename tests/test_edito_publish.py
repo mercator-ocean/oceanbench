@@ -144,7 +144,7 @@ def test_the_reports_prefix_follows_the_site_name_and_skips_main_and_reserved_fo
     assert publish.reports_prefix("x" * 60) == f"dev/benchmark/{'x' * 22}-{digest}/evaluation-reports"
     assert publish.site_url("main") == "https://oceanbench.lab.dive.edito.eu"
     assert publish._RESERVED_FOLDERS == (
-        "viewer-next/button",
+        "viewer-v2",
         "viewer-next/waiting",
         "rebuild-preview",
         "julien-test-viewer-next",
