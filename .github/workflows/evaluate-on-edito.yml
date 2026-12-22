@@ -12,12 +12,13 @@ on:
         default: glonet
         type: string
       scope:
-        description: 'Quick test on the first 4 start dates, nothing is published.'
+        description: 'Quick test on the first 4 start dates or full year, nothing is published.'
         required: true
         default: quick test
         type: choice
         options:
           - quick test
+          - full year
       region:
         description: 'Region the challengers are scored on.'
         required: false
@@ -52,6 +53,11 @@ on:
         required: false
         default: ''
         type: string
+      viewer_only:
+        description: 'Build the viewer files above without scoring, for example the maps.'
+        required: false
+        default: false
+        type: boolean
       class4_only_from:
         description: 'Output prefix of an earlier launch whose Class IV results are updated.'
         required: false
@@ -105,6 +111,7 @@ jobs:
           REGION: ${{ inputs.region }}
           SHARDS: ${{ inputs.shards }}
           VIEWER_PARTS: ${{ inputs.viewer_parts }}
+          VIEWER_ONLY: ${{ inputs.viewer_only }}
           CLASS4_ONLY_FROM: ${{ inputs.class4_only_from }}
           MIXED_LAYER_DEPTH_STORE: ''
           OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}

@@ -171,7 +171,7 @@ evaluate-on-edito:
 		--max-runtime-hours "$$MAX_RUNTIME_HOURS" \
 		$${MIXED_LAYER_DEPTH_STORE+--mixed-layer-depth-store "$$MIXED_LAYER_DEPTH_STORE"} \
 		--repository "$$REPOSITORY" --branch "$$BRANCH" --commit "$$COMMIT" \
-		--viewer-parts "$${VIEWER_PARTS:-}" --class4-only-from "$${CLASS4_ONLY_FROM:-}" \
+		--viewer-parts "$${VIEWER_PARTS:-}" --viewer-only "$${VIEWER_ONLY:-false}" --class4-only-from "$${CLASS4_ONLY_FROM:-}" \
 		--main-scores "$${MAIN_SCORES:-false}"
 
 watch-edito-evaluation: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
