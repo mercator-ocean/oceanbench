@@ -14,6 +14,7 @@ import subprocess
 import sys
 import threading
 import time
+from collections import Counter
 from pathlib import Path
 
 import cupy
@@ -72,13 +73,13 @@ def split_of(began, ended):
         + [(end, kind.split()[0], -1) for kind, _, end in INTERVALS]
         + [(began, "none", 0), (ended, "none", 0)]
     )
-    active = {"wait": 0, "decode": 0, "pack": 0, "start": 0, "task": 0, "none": 0}
+    active = Counter()
     split = {}
     previous = began
     for moment, kind, step in events:
         reading = active["wait"] > 0
         decoding = active["decode"] > 0
-        computing = active["task"] > active["wait"] + active["decode"]
+        computing = active["score"] > 0 or active["task"] > active["wait"] + active["decode"]
         works = " + ".join(name for name, on in [("compute", computing), ("decode", decoding)] if on)
         name = (works or "no work") + (", reading" if reading else ", nothing read")
         split[name] = split.get(name, 0.0) + max(0.0, min(moment, ended) - max(previous, began))
@@ -144,7 +145,11 @@ def main():
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)
     gpu_reading.decode_chunks = measured_decode(gpu_reading.decode_chunks)
     gpu_decoding._joined_in_pinned_memory = timed("pack", gpu_decoding._joined_in_pinned_memory)
-    for name, kind in (("_scores_of_lead_day", "lead day"), ("_scored_dataset", "derive"), ("_scores", "score")):
+    for name, kind in (
+        ("_scores_of_lead_day", "lead day"),
+        ("_in_latitude_bands", "score mixed"),
+        ("_scores", "score"),
+    ):
         setattr(gpu_evaluation, name, timed(kind, getattr(gpu_evaluation, name)))
     evaluate._printed = lambda name, result: result
     stop = threading.Event()

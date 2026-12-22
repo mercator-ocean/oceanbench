@@ -74,10 +74,6 @@ def _fine_reference(reference_dataset_of):
 
 
 def use_fine_grid() -> None:
-    parts = metrics._GRIDDED_METRIC_ARGUMENTS_AND_REFERENCES
-    wrapped = {reference: _fine_reference(reference) for _, reference in parts.values()}
-    for name, (arguments_of, reference) in list(parts.items()):
-        parts[name] = (arguments_of, wrapped[reference])
     metrics.glorys_reanalysis_dataset = _fine_reference(metrics.glorys_reanalysis_dataset)
     metrics.glo12_analysis_dataset = _fine_reference(metrics.glo12_analysis_dataset)
     load_mean_dynamic_topography = classIV_support.load_mean_dynamic_topography
