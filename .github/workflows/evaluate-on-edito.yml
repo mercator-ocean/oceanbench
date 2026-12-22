@@ -199,6 +199,6 @@ jobs:
           AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
           AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
           AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
-          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || format('dev/benchmark/viewer-next/button/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
+          OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix || format('dev/benchmark/viewer-v2/{0}/{1}-{2}', github.ref_name, github.run_number, github.run_attempt) }}
         run: make delete-cancelled-edito-evaluation
         shell: micromamba-shell {0}
