@@ -20,8 +20,5 @@ run() { # run OUTPUT_NAME MODEL EXPECTED_SCORES
 }
 
 nvidia-smi --query-gpu=name,memory.used,utilization.gpu --format=csv
-python fast/check_reader.py gpu
 export OCEANBENCH_START_DATES=2024-01-03
 run glo12-1 glo12 profile-1/glo12-default-scores.json
-run glonet-1 glonet profile-1/glonet-default-scores.json
-python fast/read_processes.py

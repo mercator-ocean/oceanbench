@@ -565,6 +565,15 @@ class Evaluation:
                     scores.add(int(lead), field[place_of_lead, : scores.levels])
 
 
+def _pod_number(name: str, key: str | None = None) -> float:
+    """A number the system keeps for all processes of the pod since its start. Zero if it is not there."""
+    path = Path("/sys/fs/cgroup") / name
+    if not path.exists():
+        return 0
+    words = path.read_text().split()
+    return float(words[words.index(key) + 1 if key else 0])
+
+
 def main() -> None:
     parser = argparse.ArgumentParser()
     parser.add_argument("output", type=Path)
@@ -613,6 +622,8 @@ def main() -> None:
         "gpu": arguments.gpu,
         "seconds": evaluation.seconds,
         "cpu_seconds": time.process_time(),
+        "cpu_seconds_of_pod": _pod_number("cpu.stat", "usage_usec") / 1e6,
+        "peak_memory_of_pod_gb": _pod_number("memory.peak") / 1e9,
         "peak_memory_gb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 / 1e9,
         "received_gb": reader.received_bytes / 1e9,
         "decoded_gb": reader.decoded_bytes / 1e9,

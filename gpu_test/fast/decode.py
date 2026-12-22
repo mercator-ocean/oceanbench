@@ -203,7 +203,8 @@ class GpuDecoder:
         starts = numpy.concatenate([[0], numpy.cumsum(sizes)[:-1]])
         total = int(sizes.sum())
         # Few different sizes, so that the memory pool can use the same memory again. Asking for new memory is slow.
-        memory = self.xp.cuda.alloc_pinned_memory(-(-total // PINNED_STEP) * PINNED_STEP)
+        step = max(PINNED_STEP, 2 ** (total.bit_length() - 3))
+        memory = self.xp.cuda.alloc_pinned_memory(-(-total // step) * step)
         host = numpy.frombuffer(memory, dtype=numpy.uint8, count=total)
         # A copy between memory views keeps the Python lock. NumPy gives it back and has to wait for it at each chunk.
         view = memoryview(host)

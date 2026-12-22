@@ -38,18 +38,6 @@ class WebStore:
         return await (await self.store.get_async(key)).bytes_async()
 
 
-class ToolboxStore:
-    """Stores of the Copernicus Marine toolbox, used in turn. The toolbox keeps its own login and requests."""
-
-    def __init__(self, stores: list, threads: int):
-        self.next_store = itertools.cycle(stores)
-        self.pool = ThreadPoolExecutor(threads)
-
-    async def get(self, key: str):
-        store = next(self.next_store)
-        return await asyncio.get_running_loop().run_in_executor(self.pool, store.__getitem__, key)
-
-
 @dataclass
 class RemoteArray:
     store: object
@@ -183,7 +171,7 @@ class ChunkReader:
         return int(numpy.prod(array.chunks)) * array.stored_dtype.itemsize
 
     async def _get_batch(self, array: RemoteArray, chunks) -> ReadBatch:
-        buffers = await asyncio.gather(*(self._get(array, array.key(chunk)) for chunk in chunks))
+        buffers = await self._get_all(array.store, [array.key(chunk) for chunk in chunks])
         is_present = numpy.array([buffer is not None for buffer in buffers])
         content = [buffer for buffer in buffers if buffer is not None]
         if self.is_gpu and array.is_blosc_lz4 and content:
@@ -192,11 +180,24 @@ class ChunkReader:
             )
         return ReadBatch(chunks, is_present, content)
 
-    async def _get(self, array: RemoteArray, key: str):
+    async def _get_all(self, store, keys: list[str]) -> list:
+        """The compressed content of each chunk, or None if it is not in the store."""
+        if not hasattr(store, "get_many"):
+            return await asyncio.gather(*(self._get(store, key) for key in keys))
+        size = store.keys_at_once
+        groups = await asyncio.gather(
+            *(store.get_many(keys[begin : begin + size]) for begin in range(0, len(keys), size))
+        )
+        buffers = [buffer for group in groups for buffer in group]
+        self.requests += len(buffers)
+        self.received_bytes += sum(len(buffer) for buffer in buffers if buffer is not None)
+        return buffers
+
+    async def _get(self, store, key: str):
         async with self.free_requests:
             for attempt in range(TRIES):
                 try:
-                    buffer = await array.store.get(key)
+                    buffer = await store.get(key)
                     self.requests += 1
                     self.received_bytes += len(buffer)
                     return buffer

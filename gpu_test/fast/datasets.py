@@ -131,13 +131,13 @@ class TwelfthDegreeReference:
     """One long time series in the Copernicus Marine store, opened once for all starts."""
 
     def __init__(self, reader: ChunkReader, name: str, first_day, last_day):
-        self.files = FieldFiles(
-            reader,
-            [
-                open_copernicus_store(dataset_id, names, str(first_day)[:10], str(last_day)[:10])
-                for dataset_id, names in COPERNICUS_DATASETS[name].items()
-            ],
-        )
+        self.reader, self.files = reader, None
+        self.stores = [
+            open_copernicus_store(dataset_id, names, str(first_day)[:10], str(last_day)[:10])
+            for dataset_id, names in COPERNICUS_DATASETS[name].items()
+        ]
 
     def at(self, start) -> FieldFiles:
+        if self.files is None:
+            self.files = FieldFiles(self.reader, self.stores)
         return self.files

@@ -4,35 +4,55 @@
 
 """The compressed chunks of a Copernicus Marine dataset, read through the login of the toolbox."""
 
-import copernicusmarine
-from copernicusmarine.core_functions import custom_open_zarr
-from fast.reader import ToolboxStore
+import asyncio
+import ctypes
+import mmap
+import multiprocessing
+import os
+from concurrent.futures import Future, ProcessPoolExecutor
 
-STORES = 8
-THREADS_PER_STORE = 8
+from fast import toolbox_process
+
+PROCESSES = 4
+_processes = None
+
+
+def _pool() -> ProcessPoolExecutor:
+    global _processes
+    if _processes is None:
+        _processes = ProcessPoolExecutor(PROCESSES, mp_context=multiprocessing.get_context("spawn"))
+    return _processes
+
+
+class ToolboxStore:
+    """A store of the toolbox. Other processes read the chunks and hand them over in shared memory."""
+
+    keys_at_once = 2 * toolbox_process.THREADS
+
+    def __init__(self, found: Future):
+        self.found = found
+
+    async def get(self, key: str):
+        (content,) = await self.get_many([key])
+        if content is None:
+            raise KeyError(key)
+        return content
+
+    async def get_many(self, keys: list[str]) -> list:
+        """The content of each chunk, or None if it does not exist."""
+        store = await asyncio.wrap_future(self.found)
+        # A file in memory only. Some builds of Python do not have this call of the system.
+        file = ctypes.CDLL(None).memfd_create(b"chunks", 1)
+        try:
+            path = f"/proc/{os.getpid()}/fd/{file}"
+            places = await asyncio.wrap_future(_pool().submit(toolbox_process.read_chunks, store, keys, path))
+            total = os.fstat(file).st_size
+            shared = memoryview(mmap.mmap(file, total)) if total else None
+        finally:
+            os.close(file)
+        return [None if place is None else shared[place[0] : place[0] + place[1]] for place in places]
 
 
 def open_copernicus_store(dataset_id: str, variables: list[str], first_day: str, last_day: str) -> ToolboxStore:
-    """The toolbox chooses the store and logs in, then its store class gives the chunks as they are stored."""
-    toolbox_class = custom_open_zarr.CustomS3Store
-    used = []
-
-    class RecordedStore(toolbox_class):
-        def __init__(self, *arguments, **options):
-            super().__init__(*arguments, **options)
-            used.append((arguments, options))
-
-    custom_open_zarr.CustomS3Store = RecordedStore
-    try:
-        copernicusmarine.open_dataset(
-            dataset_id=dataset_id,
-            variables=variables,
-            start_datetime=f"{first_day}T00:00:00",
-            end_datetime=f"{last_day}T00:00:00",
-            chunk_size_limit=0,
-        ).close()
-    finally:
-        custom_open_zarr.CustomS3Store = toolbox_class
-    arguments, options = used[-1]
-    # One store of the toolbox keeps at most 10 connections, so several are used in turn.
-    return ToolboxStore([toolbox_class(*arguments, **options) for _ in range(STORES)], STORES * THREADS_PER_STORE)
+    """Comes back at once, the toolbox looks for the store in the background."""
+    return ToolboxStore(_pool().submit(toolbox_process.find_store, dataset_id, variables, first_day, last_day))
