@@ -6,10 +6,10 @@
 
 import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, cellBox, hasYear, layersOf } from "./variables.js";
 
-/** What a visitor sees first: an ordinary week of 2024 for both models. */
+/** What a visitor sees first: the errors of both models over the world and the year. */
 const OPENING = {
-  view: "forecasts", variable: "temperature", layer: "surface", lead: "10", a: "glonet", b: "glo12",
-  area: "agulhas", start: "2024-11-13", from: "", to: "", error: "size", maps: "side", observations: "on", position: "",
+  view: "errors", variable: "temperature", layer: "surface", lead: "10", a: "glonet", b: "glo12",
+  area: "whole-ocean", start: "2024-11-13", from: "", to: "", error: "size", maps: "side", observations: "on", position: "", colors: "",
 };
 const CHOICES = {
   view: ["forecasts", "errors", "closer"], error: ["size", "direction"], maps: ["side", "swipe", "one"], observations: ["on", "off"],
@@ -63,6 +63,11 @@ function validPeriod({ from, to }, view, start, starts) {
   return needsMaps(view) ? { from: start, to: start } : { from: starts[0], to: starts.at(-1) };
 }
 
+const isRange = (text) => {
+  const ends = text.split(",").map(Number);
+  return ends.length === 2 && ends.every(Number.isFinite) && ends[0] < ends[1];
+};
+
 /** The nearest state that can be shown: every value exists in the catalog. The question stays, and a view that cannot show it gives way to one that can. */
 export function validState(wanted, catalog) {
   const state = { ...OPENING, ...translated(wanted) };
@@ -94,6 +99,7 @@ export function validState(wanted, catalog) {
     maps: chosen("maps"),
     observations: chosen("observations"),
     position: position.length === 3 && position.every(Number.isFinite) ? state.position : "",
+    colors: needsMaps(view) && isRange(state.colors) ? state.colors : "",
   };
 }
 

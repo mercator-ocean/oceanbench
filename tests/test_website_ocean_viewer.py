@@ -434,8 +434,12 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         {"addresses": addresses, "catalog": CATALOG},
     )
 
-    assert (opening["view"], opening["a"], opening["b"], opening["lead"]) == ("forecasts", "glonet", "glo12", 5)
-    assert (opening["observations"], opening["area"], opening["start"]) == ("on", "agulhas", CATALOG["start_dates"][-1])
+    assert (opening["view"], opening["a"], opening["b"], opening["lead"]) == ("errors", "glonet", "glo12", 5)
+    assert (opening["observations"], opening["area"], opening["start"]) == (
+        "on",
+        "whole-ocean",
+        CATALOG["start_dates"][-1],
+    )
     assert [below_the_surface[key] for key in ("view", "layer", "lead")] == ["errors", "100-300m", 5]
     assert removed["view"] == "forecasts"
     assert (sign["view"], sign["error"]) == ("errors", "size")
@@ -444,6 +448,23 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
     assert (repaired["a"], repaired["b"], repaired["area"]) == ("glo12", "glonet", "-12,31,3,44")
     assert [across["area"], edge["area"], empty["area"]] == ["171,4,-172.5,90", "-180,0,-170,5", "whole-ocean"]
     assert repaired["start"] == "2024-01-03"
+
+
+def test_an_address_keeps_the_colours_and_the_place_of_a_map(run_in_node):
+    addresses = [
+        {"view": "forecasts", "colors": "-0.8,0.8", "position": "30.125,-37.5,5.507"},
+        {"view": "forecasts", "colors": "24,8", "position": "30,-37"},
+        {"view": "forecasts", "colors": "8"},
+        {"view": "errors", "colors": "8,24"},
+    ]
+    states = run_in_node(
+        "state.js",
+        "given.addresses.map((address) => api.validState(address, given.catalog))",
+        {"addresses": addresses, "catalog": CATALOG},
+    )
+
+    assert [state["colors"] for state in states] == ["-0.8,0.8", "", "", ""]
+    assert [state["position"] for state in states] == ["30.125,-37.5,5.507", "", "", ""]
 
 
 def test_an_old_link_opens_the_view_that_answers_the_same_question(run_in_node):

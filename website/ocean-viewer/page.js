@@ -52,8 +52,9 @@ let target = null;
 let map;
 let time;
 let shownView = null;
-// The part of the world that was on the screen when the colours of the forecasts were chosen.
+// The part of the world that was on the screen when the colours of the forecasts were chosen, and whether the reader has moved the map since.
 let seen = null;
+let hasMoved = false;
 let turn = 0;
 let shownTurn = 0;
 
@@ -126,9 +127,9 @@ function saveAddress(isDragged, isNewStep) {
 /**
  * Loads the wanted state, then shows all of it at once. Until then, and when it fails, the page stays as it is.
  * Only the first map of the page does not wait for its points and numbers. The promise ends when the state is on the screen.
- * The colours fit the boxes `fitted`, or the place where the camera goes.
+ * The colours of the wanted state stay. Without them they fit the place where the camera goes.
  */
-async function load(isDragged = false, isNewStep = true, fitted = seen) {
+async function load(isDragged = false, isNewStep = true) {
   turn += 1;
   const mine = turn;
   const isWanted = () => mine === turn;
@@ -136,7 +137,7 @@ async function load(isDragged = false, isNewStep = true, fitted = seen) {
   const area = areaOf(wanted.area, catalog);
   const frame = boxAround(area.boxes);
   const place = map.placeOf(aim, isPair(wanted), frame);
-  const context = { ...contextOf(wanted), seen: aim ? partInside(place.boxes, area) : fitted };
+  const context = { ...contextOf(wanted), seen: aim || !wanted.colors ? partInside(place.boxes, area) : seen };
   setWaiting(true);
   setNote("map", "");
   if (isFirst) {
@@ -153,6 +154,7 @@ async function load(isDragged = false, isNewStep = true, fitted = seen) {
     shownTurn = mine;
     shownView = view;
     seen = context.seen;
+    if (needsMaps(state.view)) keepColors(view.legend.scale);
     showArea();
     map.show(view.pictures, COLORS[context.theme], isPair(context.state), frame);
     keepFocus(byId("scale"), () => { byId("scale").innerHTML = `${legendOf(view.legend)}<small class="basis"></small>`; });
@@ -160,7 +162,7 @@ async function load(isDragged = false, isNewStep = true, fitted = seen) {
     if (ready) showSources(context, ready.scores, view, isWanted);
     setWaiting(false);
     saveAddress(isDragged, isNewStep);
-    fitColorsSoon();
+    if (hasMoved) fitColorsSoon();
     sharp.then(() => loadAhead(isWanted)).catch((error) => { if (isWanted()) fail("map", error, load); });
   } catch (error) {
     if (!isWanted()) return;
@@ -174,17 +176,30 @@ async function load(isDragged = false, isNewStep = true, fitted = seen) {
   showSources(context, ready.scores, shownView, isWanted);
 }
 
+// The address holds the ends of the colours, so that it gives the same picture on another screen.
+function keepColors({ minimum, maximum }) {
+  const colors = [minimum, maximum].join(",");
+  state = { ...state, colors };
+  wanted = { ...wanted, colors };
+}
+
 // The colours follow the place on the screen when the map is at rest, but not while the days play, and only when they do not fit any more.
 async function fitColors() {
   const isFree = () => state.view === "forecasts" && turn === shownTurn && !time.isPlaying() && map.isAtRest();
   if (!isFree()) return;
   const context = contextOf(state);
-  const { boxes: shown } = map.placeOf(null, isPair(state));
-  const boxes = isChoosing() ? shown : partInside(shown, context.area);
-  const [{ ends: [low, high] }, { ends }] = await Promise.all([seen, boxes].map((one) => fieldEnds({ ...context, seen: one })));
-  if (!isFree() || ![low, high].some((end, index) => Math.abs(ends[index] - end) > COLOR_SLACK * (high - low))) return;
-  await load(false, false, boxes);
-  byId("scale").querySelector(".ramp")?.animate([{ outline: "3px solid #f0a000" }, { outline: "3px solid transparent" }], NEW_COLORS_MILLISECONDS);
+  const boxes = partInside(map.placeOf(null, isPair(state)).boxes, context.area);
+  const [kept, fitting] = await Promise.all([state.colors, ""].map((colors) => fieldEnds({ ...context, seen: boxes, state: { ...state, colors } })));
+  if (!isFree()) return;
+  hasMoved = false;
+  const [low, high] = kept.ends;
+  const isOff = [low, high].some((end, index) => Math.abs(fitting.ends[index] - end) > COLOR_SLACK * (high - low));
+  const isSame = String(kept.isBeyond) === String(shownView.legend.isBeyond) && isInside(boxes, context.area) === isInside(seen, context.area);
+  if (!isOff && isSame) return;
+  seen = boxes;
+  if (isOff) wanted = { ...wanted, colors: "" };
+  await load(false, false);
+  if (isOff) byId("scale").querySelector(".ramp")?.animate([{ outline: "3px solid #f0a000" }, { outline: "3px solid transparent" }], NEW_COLORS_MILLISECONDS);
 }
 
 let fitTimer = 0;
@@ -278,11 +293,13 @@ function openProof(chosen) {
   });
 }
 
+const isInside = (parts, { boxes }) =>
+  parts.every((part) => boxes.some((box) => part.every((edge, side) => (side < 2 ? edge >= box[side] : edge <= box[side]))));
+
 // The rest is dimmed, but not when the colours fit it.
 function showArea() {
   const area = areaOf(state.area, catalog);
-  const isFitted = seen.every((part) => area.boxes.some((box) => part.every((edge, side) => (side < 2 ? edge >= box[side] : edge <= box[side]))));
-  map.showArea({ ...area, veil: isFitted || !needsMaps(state.view) ? COLORS[theme()].veil : null });
+  map.showArea({ ...area, veil: isInside(seen, area) || !needsMaps(state.view) ? COLORS[theme()].veil : null });
 }
 
 function cameraOf(ofState) {
@@ -368,7 +385,8 @@ function change(changes, isDragged = false, isPlayed = false) {
   if (!isPlayed) time.stop();
   if (!("area" in changes)) closeAreas();
   const before = wanted;
-  wanted = validState({ ...wanted, ...changes }, catalog);
+  const isSamePicture = Object.keys(changes).every((key) => ["lead", "observations", "maps"].includes(key));
+  wanted = validState({ ...wanted, colors: isSamePicture ? wanted.colors : "", ...changes }, catalog);
   noteSwap("view" in changes ? changes.view : before.view);
   // Another view can have maps of another size, so the area is fitted again unless the reader has moved them.
   if ("area" in changes || (wanted.view !== before.view && !wanted.position)) target = cameraOf(wanted);
@@ -500,10 +518,12 @@ async function begin() {
   }, {
     onLabel: (...asked) => shownView?.label(...asked) || "",
     onArea: chooseArea,
+    onForecasts: (area) => change({ view: "forecasts", area, position: "" }),
     onCorners: showCorners,
     onShape: (corners) => { byId("drawing").hidden = true; chooseArea(corners.flat().join(",")); },
     onMove: (position) => {
-      fitColorsSoon();
+      hasMoved ||= position !== null && position !== state.position;
+      if (hasMoved) fitColorsSoon();
       if (position !== null) {
         state = { ...state, position };
         if (!target) wanted = { ...wanted, position };

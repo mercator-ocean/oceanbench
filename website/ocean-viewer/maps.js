@@ -605,7 +605,12 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
   const closeLabel = () => { places[1] = null; refreshLabels(); };
   const showDetail = () => { [places[1], owners[1], pointed] = [places[0], owners[0], null]; refreshLabels(); };
   labels[0].addEventListener("click", ({ target }) => { if (target.value) handlers.onArea(target.value); });
-  labels[1].addEventListener("click", ({ target }) => { if (target.matches(".close")) { closeLabel(); panes[0].element.focus({ preventScroll: true }); } });
+  labels[1].addEventListener("click", ({ target }) => {
+    if (!target.matches("button")) return;
+    closeLabel();
+    panes[0].element.focus({ preventScroll: true });
+    if (target.value) handlers.onForecasts(target.value);
+  });
   const setCorners = (next) => {
     corners = next;
     places[1] = null;
@@ -628,7 +633,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
       setCorners([...corners, coordinate.map((value) => Number(value.toFixed(2)))]);
     }
   };
-  const positionText = () => [...inWorld(view.getCenter()), view.getZoom()].map((value) => value.toFixed(2)).join(",");
+  const positionText = () => [...inWorld(view.getCenter()), view.getZoom()].map((value) => value.toFixed(4)).join(",");
   const aim = (ofView, box, size = map.getSize()) => ofView.fit(box, { size, maxZoom: 7, padding: handlers.margins(size).map((margin, side) => (side % 2 && box[2] - box[0] === 360 ? 0 : margin)) });
   const goTo = (ofView, position) => {
     const [longitude, latitude, zoom] = position.split(",").map(Number);

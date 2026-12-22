@@ -11,10 +11,10 @@ import { drawnField, fieldValue, loadMatchups, loadSums, openField, valuesInside
 import { placesOf, profileOf } from "./floats.js";
 import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, faded, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, cellErrors, compareModels, periodSums, total } from "./statistics.js";
-import { isAlone, needsMaps } from "./state.js";
+import { canShow, isAlone, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
 import { UNKNOWN_SOURCE, biasText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
-import { REFERENCE_MAPS, WORLD, cellNumber, hasYear, isInArea } from "./variables.js";
+import { REFERENCE_MAPS, WORLD, cellBox, cellNumber, hasYear, isInArea } from "./variables.js";
 
 const [CELL_ROWS, CELL_COLUMNS] = [36, 72];
 // Satellites measure along lines, so their points are small and close.
@@ -45,10 +45,13 @@ const cellPicture = (name, theme, countOf, colorOfCell) => {
 const cellMarks = (theme) => [["patch few", "Few observations"], ["patch", "None", SEA_COLORS[theme]], ["patch", "Land", LAND_COLORS[theme]]];
 
 const CLOSE_BUTTON = '<button type="button" class="close" aria-label="Close">×</button>';
-// The detail of a square: its numbers and the curve of its weeks.
-function squareDetail({ state: { a }, catalog: { start_dates: starts } }, sums, names, number, numbers) {
-  const series = weekErrors(sums, names, starts.length, [number]).map((errors, index) => ({ mark: names[index] === a ? "a" : "b", errors }));
-  return `${CLOSE_BUTTON}<b>Square of 5 degrees</b>${numbers}<div class="chart">${curveOf({ series, starts, width: SQUARE_CURVE_WIDTH })}</div>`;
+// The detail of a square: its numbers, the curve of its weeks, and the way to the forecasts of the named area around it.
+function squareDetail({ state, catalog: { areas, start_dates: starts } }, sums, names, number, numbers) {
+  const [west, south] = cellBox(number);
+  const [name, { label }] = Object.entries(areas).find(([, area]) => isInArea(area, west + 1, south + 1));
+  const series = weekErrors(sums, names, starts.length, [number]).map((errors, index) => ({ mark: names[index] === state.a ? "a" : "b", errors }));
+  const forecasts = canShow({ ...state, view: "forecasts" }) ? `<button type="button" value="${name}">Forecasts, ${label}</button>` : "";
+  return `${CLOSE_BUTTON}<b>Square of 5 degrees</b>${numbers}<div class="chart">${curveOf({ series, starts, width: SQUARE_CURVE_WIDTH })}</div>${forecasts}`;
 }
 
 // What was made from an object is kept with it, so that a day seen before is there at once.
@@ -66,7 +69,7 @@ const stoppedText = ({ models, catalog, label }, names) => catalog.models
   .map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`).join(" ");
 
 /**
- * The ends of the colours of the forecasts in the boxes `seen`. They come from both models on the first day of the week, which every model has, so that the colours
+ * The ends of the colours of the forecasts in the boxes `seen`. Those of the state stay. Without them they come from both models on the first day of the week, which every model has, so that the colours
  * stay the same on all days. `isBeyond` says whether the chosen day has values beyond each end.
  */
 export async function fieldEnds({ state, variable, seen }) {
@@ -75,9 +78,10 @@ export async function fieldEnds({ state, variable, seen }) {
   if (!fields.length) return { ends: variable.field, isBeyond: [true, true] };
   const valuesOf = (field) => madeOnce(field, `values/${seen}`, async () => Float64Array.from(await valuesInside(field, seen)).sort());
   const [sorted, ...ofDay] = await Promise.all([
-    madeOnce(fields[0], `values/${state.b}/${seen}`, async () => Float64Array.from((await Promise.all(fields.map(valuesOf))).flatMap((values) => [...values])).sort()),
+    state.colors ? [] : madeOnce(fields[0], `values/${state.b}/${seen}`, async () => Float64Array.from((await Promise.all(fields.map(valuesOf))).flatMap((values) => [...values])).sort()),
     ...chosen.map(valuesOf)]);
   const withTips = (ends) => ({ ends, isBeyond: [ofDay.some((values) => values[0] < ends[0]), ofDay.some((values) => values.at(-1) > ends[1])] });
+  if (state.colors) return withTips(state.colors.split(",").map(Number));
   const [low, high] = [LOWEST_SHARE, HIGHEST_SHARE].map((share) => sorted[Math.round(share * (sorted.length - 1))]);
   // Values far apart, as those of the ocean and of a fresh sea, would leave no colours for the ocean.
   if (sorted.length < SMALLEST_SAMPLE || low === high || high - low > variable.field[1] - variable.field[0]) return withTips(variable.field);
@@ -172,7 +176,8 @@ async function cellErrorsView(context) {
       if (!observations) return isDetail ? "" : rowsOf([], NOTHING_TEXT);
       const row = (name) => {
         const { size, direction } = cells[name][number];
-        return [name === a ? "a" : "b", label(name), `average error ${numberText(size, variable)}, bias ${biasText(direction, variable)}`];
+        const texts = { size: `average error ${numberText(size, variable)}`, direction: `bias ${biasText(direction, variable)}` };
+        return [name === a ? "a" : "b", label(name), isDetail ? `${texts.size}, ${texts.direction}` : texts[kind]];
       };
       const numbers = rowsOf(names.map(row), `${observationsText(observations)}, ${periodText(context)}`);
       return isDetail ? squareDetail(context, { count, squared }, names, number, numbers) : numbers;

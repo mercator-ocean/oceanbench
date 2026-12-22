@@ -66,7 +66,7 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #ocean-viewer #area { min-height: 0; padding: 0; border: 0; background: none; font-weight: 700; }
 #area[aria-expanded="true"]::after { content: "▴"; }
 /* It lies on the maps, so that nothing moves when it comes. */
-#stage > #use-view { grid-area: 3 / 1 / auto / -1; place-self: start center; font-weight: 600; }
+#stage > #use-view { grid-area: 3 / 1 / auto / -1; place-self: start; font-weight: 600; }
 /* Only the choices that do something in the view are there. */
 #stage[data-view="closer"] #more label, #stage[data-view="errors"] #more label:has([name="observations"]) { display: none !important; }
 #more { grid-area: 1 / 4; padding: 0; }
@@ -156,7 +156,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .map.active { cursor: pointer; }
 #ocean-viewer .tip:not(.detail) button { display: block; min-height: 40px; margin: 6px 0 2px; border: 0; background: #fff; color: #1f2529; font-weight: 600; pointer-events: auto; }
 #stage .tip table { border-spacing: 0; }
-#stage .tip th { padding: 0 12px 0 0; font-weight: 400; text-align: left; }
+#stage .tip th { padding: 0 12px 0 0; font-weight: 400; text-align: left; white-space: nowrap; }
 #stage .tip td { font-weight: 600; font-variant-numeric: tabular-nums; }
 #stage .tip .mark { margin-right: 6px; }
 #stage .tip small { display: block; opacity: 0.8; }
@@ -164,6 +164,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 /* The detail of an observation is a label that can be used. */
 #stage .tip.detail > div { max-width: none; padding: 10px 12px; background: var(--ob-surface-raised); color: var(--bs-body-color); cursor: default; pointer-events: auto; }
 .profile { width: 270px; }
+#ocean-viewer .detail button[value] { display: block; margin-top: 8px; }
 #ocean-viewer .detail .close { float: right; min-width: 32px; min-height: 32px; margin: -4px -6px 0 0; padding: 0; border: 0; font-size: 1.2rem; }
 .profile .switch { margin: 8px 0 4px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--ob-muted) 16%, transparent); }
 #stage .profile .depth { height: 1.5em; opacity: 1; font-weight: 600; }
@@ -265,7 +266,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #scale { grid-row: 5; justify-self: stretch; flex-wrap: wrap; min-height: 4.6rem; gap: 4px 12px; padding: 4px 12px; }
   #scale .colors { flex: 1 1 8rem; width: auto; }
   .values.long span:nth-child(even) { display: none; }
-  #stage > #use-view { margin-top: 2.6rem; }
+  #stage > #use-view { margin-top: 3.8rem; }
   #scale .choices ~ .colors { order: -1; flex-basis: 100%; }
   .marks { column-gap: 10px; max-width: 100%; }
   .marks span { white-space: normal; }

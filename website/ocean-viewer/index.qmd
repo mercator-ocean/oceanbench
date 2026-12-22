@@ -7,9 +7,10 @@ toc: false
 css: [vendor/openlayers.css, style.css]
 include-in-header:
   text: |
-    <!-- Asked for at once, not file after file, so that a slow line has a first map early. The two models are those of the opening view. -->
+    <!-- Asked for at once, not file after file, so that a slow line has a first map early. The numbers are those of the opening view. -->
     <link rel="modulepreload" href="page.js"><link rel="modulepreload" href="data.js"><link rel="modulepreload" href="scales.js"><link rel="modulepreload" href="maps.js"><link rel="modulepreload" href="pictures.js"><link rel="modulepreload" href="vendor/openlayers.js">    <link rel="modulepreload" href="state.js"><link rel="modulepreload" href="statistics.js"><link rel="modulepreload" href="texts.js"><link rel="modulepreload" href="time.js"><link rel="modulepreload" href="variables.js"><link rel="modulepreload" href="floats.js"><link rel="modulepreload" href="charts.js">
-    <script type="module" async>import { loadCatalog, loadManifest } from "./data.js"; [loadCatalog(), loadManifest("glonet"), loadManifest("glo12")].forEach((file) => file.catch(() => {}));</script>
+    <script type="module" async>import { loadCatalog, loadSums } from "./data.js"; const models = ["glonet", "glo12"]; const files = [loadCatalog()];
+    if (!location.hash) files.push(loadSums("sea_water_potential_temperature", "surface", 10, { squared: models, error: models })); files.forEach((file) => file.catch(() => {}));</script>
     <script type="module" src="page.js"></script>
 ---
 
