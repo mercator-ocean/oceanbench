@@ -140,7 +140,7 @@ def _selection_on_gpu(original: Callable, array: zarr.Array, indexer, out=None, 
 
 def _values_of_lazy_array(original: Callable, adapter, key):
     result = original(adapter, key)
-    return result.get_duck_array() if isinstance(result, xarray.core.indexing.ExplicitlyIndexed) else result
+    return result.get_duck_array() if hasattr(result, "get_duck_array") else result
 
 
 def _apply_mask_on_gpu(original: Callable, data, encoded_fill_values: list, decoded_fill_value, dtype):

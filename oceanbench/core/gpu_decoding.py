@@ -169,7 +169,9 @@ def _decompress_streams(source, target, streams: Streams) -> None:
     codec = nvcomp.Codec(algorithm="LZ4", bitstream_kind=nvcomp.BitstreamKind.RAW, cuda_stream=command_queue)
     compressed = nvcomp.as_arrays(source, streams.source_starts.tolist(), streams.source_bytes.tolist(), command_queue)
     outputs = nvcomp.as_arrays(target, streams.target_starts.tolist(), streams.target_bytes.tolist(), command_queue)
-    codec.decode(compressed, out=outputs)
+    decoded_bytes = [output.size for output in codec.decode(compressed, out=outputs)]
+    if decoded_bytes != streams.target_bytes.tolist():
+        raise ValueError("A chunk is damaged")
 
 
 def _joined_in_pinned_memory(chunks: list[bytes], starts: numpy.ndarray, total_bytes: int):

@@ -57,4 +57,4 @@ def beside(values: ArrayLike, reference: ArrayLike) -> ArrayLike:
         return values
     if not dask.is_dask_collection(reference):
         return on_gpu(values)
-    return on_gpu(values.chunk() if isinstance(values, xarray.DataArray) else dask.array.asarray(values))
+    return on_gpu(dask.array.asarray(values) if isinstance(values, numpy.ndarray) else values.chunk())
