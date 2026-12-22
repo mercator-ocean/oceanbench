@@ -10,6 +10,7 @@ import { differenceField, drawnField, fieldValue, loadCoarsest, loadMatchups, lo
 import { placesOf, profileOf } from "./floats.js";
 import { CLOSER_LIMIT, FEW_DOTS, LAND_COLORS, MODEL_COLORS, UNCERTAIN, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, compareModels, periodSums, total } from "./statistics.js";
+import { isAlone } from "./state.js";
 import { biasText, differenceOf, forecastAt, instrumentText, numberText, observationsText, periodText } from "./texts.js";
 import { REFERENCE_MAPS, WORLD, cellNumber, isInArea } from "./variables.js";
 
@@ -190,7 +191,7 @@ async function mapsView(context) {
   const closerPatches = wantsObservations ? [a, b].map((name, index) => [MODEL_COLORS[theme][index], `${label(name)} closer`]) : [];
   return {
     pictures: isDifference ? [pictureOf("", difference, closerColor, [a, b].map(missingText).join(" ").trim())]
-      : [a, b].map((name) => pictureOf(shortLabel(label, name), fields[name], forecastColor(name), missingText(name))),
+      : (isAlone(state) ? [a] : [a, b]).map((name) => pictureOf(shortLabel(label, name), fields[name], forecastColor(name), missingText(name))),
     scale: {
       gradient: scale.gradient,
       ends: isDifference ? variable.lessMore.map((word, index) => `${index ? "" : `${shortLabel(label, a)} `}${scale.maximum} ${variable.unit} ${word}`)

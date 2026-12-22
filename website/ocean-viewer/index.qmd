@@ -25,9 +25,11 @@ SPDX-License-Identifier: EUPL-1.2
 <div id="ocean-viewer">
   <form id="stage" autocomplete="off" aria-label="Map">
     <h1 id="map-title">Ocean viewer</h1>
-    <div class="map" tabindex="0" role="application" aria-label="Map">
-      <div class="tip pinned" hidden><i></i><div aria-live="polite"></div></div>
-      <div class="tip" hidden><i></i><div aria-live="polite"></div></div>
+    <div id="maps">
+      <div class="map" tabindex="0" role="application" aria-label="Map"></div>
+      <div class="map" tabindex="-1" role="application" aria-label="Second map" hidden></div>
+      <div class="tip pinned" hidden><i></i><i class="twin"></i><div aria-live="polite"></div></div>
+      <div class="tip" hidden><i></i><i class="twin"></i><div aria-live="polite"></div></div>
     </div>
     <div id="swipe" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" hidden><span></span></div>
     <div id="place" class="box">
@@ -42,6 +44,9 @@ SPDX-License-Identifier: EUPL-1.2
       <label><input type="radio" name="view" value="closer"><span>Who is closer</span></label>
     </fieldset>
     <details class="menu box" id="more"><summary aria-label="More">⋯</summary><nav>
+      <label><input type="radio" name="maps" value="side"> Two maps</label>
+      <label><input type="radio" name="maps" value="swipe"> Swipe</label>
+      <label><input type="radio" name="maps" value="one"> One model</label>
       <label><input type="checkbox" name="observations"> Measured at sea</label>
       <button type="button" id="all-numbers" aria-expanded="false" aria-controls="drawer">All numbers</button>
       <button type="button" id="copy">Copy link</button>

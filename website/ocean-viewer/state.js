@@ -9,12 +9,16 @@ import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areasOf, cellBox, hasYear, 
 /** What a visitor sees first: an ordinary week of 2024 for both models. */
 const OPENING = {
   view: "forecasts", variable: "temperature", layer: "surface", lead: "10", a: "glonet", b: "glo12",
-  area: "agulhas", start: "2024-11-13", from: "", to: "", observations: "on", position: "",
+  area: "agulhas", start: "2024-11-13", from: "", to: "", maps: "side", observations: "on", position: "",
 };
-const CHOICES = { view: ["forecasts", "difference", "closer"], observations: ["on", "off"] };
+const CHOICES = { view: ["forecasts", "difference", "closer"], maps: ["side", "swipe", "one"], observations: ["on", "off"] };
 
 /** Whether a view shows the maps of the models, at one start date and one depth. The other view compares over a period. */
 export const needsMaps = (view) => view !== "closer";
+
+/** Whether each model has its own map. The other ways are one map with a swipe, and one model alone. */
+export const isPair = ({ view, maps }) => view === "forecasts" && maps === "side";
+export const isAlone = ({ view, maps }) => view === "forecasts" && maps === "one";
 
 /** Whether a view can show the variable and the depth of a state. */
 export const canShow = ({ view, variable, layer }) => ({
@@ -90,6 +94,7 @@ export function validState(wanted, catalog) {
     b: b === a ? [OPENING.b, OPENING.a].find((other) => other !== a) : b,
     area: validArea(state.area, catalog),
     start: catalog.start_dates[nearest(Date.parse(state.start), starts, starts.length - 1)],
+    maps: chosen("maps"),
     observations: chosen("observations"),
     position: position.length === 3 && position.every(Number.isFinite) ? state.position : "",
   };

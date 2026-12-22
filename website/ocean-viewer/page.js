@@ -10,7 +10,7 @@ import { download, drawerOf } from "./drawer.js";
 import { createMap } from "./maps.js";
 import { comparedSquares, viewOf } from "./pictures.js";
 import { LAND_COLORS } from "./scales.js";
-import { askedIn, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
+import { askedIn, isAlone, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { areaOffer, helpOf, modelText, refusalOf, sentenceOf, titleOf, variableText, worldOffer } from "./texts.js";
@@ -131,7 +131,7 @@ async function load(isDragged = false, isNewStep = true) {
   setWaiting(true);
   setNote("map", "");
   if (isFirst) showState(context, aim);
-  const pictures = picturesOf(context, aim && !isFirst ? map.placeOf(aim) : undefined, isWanted);
+  const pictures = picturesOf(context, map.placeOf(aim, isPair(context.state)), isWanted);
   const numbers = (isFirst ? pictures.catch(() => {}) : Promise.resolve()).then(() => numbersOf(context)).catch((error) => ({ ...NO_NUMBERS, error }));
   try {
     const { view, sharp } = await pictures;
@@ -140,7 +140,7 @@ async function load(isDragged = false, isNewStep = true) {
     if (!isFirst) showState(context, aim);
     shownTurn = mine;
     shownView = view;
-    map.show(view.pictures, COLORS[context.theme]);
+    map.show(view.pictures, COLORS[context.theme], isPair(context.state));
     showScale(view);
     if (ready) showNumbers(context, ready);
     setWaiting(false);
@@ -276,10 +276,10 @@ function showArea() {
   else map.showArea({ cells, outlines, veil: needsMaps(state.view) ? "" : COLORS[theme()].veil });
 }
 
-function cameraOf({ position, area }) {
-  if (position) return position;
-  const { boxes, narrowBox } = areaOf(area, catalog);
-  if (narrowBox && isNarrow()) return narrowBox;
+function cameraOf(ofState) {
+  if (ofState.position) return ofState.position;
+  const { boxes, mapBox } = areaOf(ofState.area, catalog);
+  if (mapBox && needsMaps(ofState.view)) return mapBox;
   const edge = (index, choose) => choose(...boxes.map((box) => box[index]));
   const box = [edge(0, Math.min), edge(1, Math.min), edge(2, Math.max), edge(3, Math.max)];
   return box[2] - box[0] === 360 ? WORLD : box;
@@ -319,6 +319,8 @@ function showState(context, aim) {
   [wanted, target] = [state, null];
   showChoice(state);
   stage.dataset.view = state.view;
+  stage.elements.maps.value = state.maps;
+  root.querySelector(".model.b").hidden = isAlone(state);
   stage.elements.observations.checked = state.observations === "on";
   stage.elements.observations.disabled = !needsMaps(state.view);
   byId("map-title").textContent = titleOf(context);
@@ -340,7 +342,8 @@ function change(changes, isDragged = false, isPlayed = false) {
   setOffer(refusal || areaOffer(contextOf(state)));
   if (refusal) { showChoice(wanted); return Promise.resolve(); }
   wanted = validState({ ...wanted, ...changes }, catalog);
-  if ("area" in changes) target = cameraOf(wanted);
+  // Another view can have maps of another size, so the area is fitted again unless the reader has moved them.
+  if ("area" in changes || ("view" in changes && !wanted.position)) target = cameraOf(wanted);
   showChoice(wanted);
   return load(isDragged);
 }
@@ -390,6 +393,7 @@ function connect() {
     change({ variable, layer });
   });
   byId("views").addEventListener("change", ({ target }) => change({ view: target.value }));
+  more.addEventListener("change", ({ target: { name, value } }) => { if (name === "maps") change({ view: "forecasts", maps: value }); });
   observations.addEventListener("change", () => change({ observations: observations.checked ? "on" : "off" }));
   byId("sentence").querySelector("button").addEventListener("click", () => change(sentenceOffer.changes));
   status.querySelector("button").addEventListener("click", () => {
@@ -439,7 +443,10 @@ function followAddress() {
 }
 
 // What the boxes over the map cover.
-const margins = () => (isNarrow() ? [120, 8, 200, 8] : [80, 16, 88, 16]);
+const margins = (isForPair) => {
+  if (!isNarrow()) return [80, 16, 88, 16];
+  return isForPair ? [16, 8, 36, 8] : [120, 8, 62, 8];
+};
 
 async function begin() {
   setNote("map", "");
@@ -452,7 +459,7 @@ async function begin() {
   methods = JSON.parse(byId("model-methods").textContent);
   state = validState(readAddress(), catalog);
   map = createMap({
-    element: stage.querySelector(".map"), handle: byId("swipe"), labels: [...stage.querySelectorAll(".tip")].reverse(),
+    element: byId("maps"), handle: byId("swipe"), labels: [...stage.querySelectorAll(".tip")].reverse(),
     boxes: [...stage.querySelectorAll(".model")], neighbours: [byId("place"), byId("views"), more],
   }, {
     onLabel: (...asked) => shownView?.label(...asked) || "",

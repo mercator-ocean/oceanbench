@@ -73,11 +73,11 @@ export const hasYear = ({ name }) => !Array.isArray(name);
 /** The depth layers with observations of a variable, from the catalog. */
 export const layersOf = (catalog, { name }) => catalog.layers[[name].flat()[0]];
 
-/** Well-known places inside the areas. They do not count in the sum of the areas. */
+/** Well-known places inside the areas. They do not count in the sum of the areas. `mapBox` is the part that the maps show first. */
 const PLACES = {
   "gulf-stream": { label: "Gulf Stream", boxes: [[-80, 30, -45, 45]] },
   kuroshio: { label: "Kuroshio", boxes: [[130, 25, 165, 40]] },
-  agulhas: { label: "South Africa", boxes: [[10, -45, 45, -30]], narrowBox: [20, -45, 34, -30] },
+  agulhas: { label: "South Africa", boxes: [[10, -45, 45, -30]], mapBox: [12.5, -45, 27.5, -33] },
 };
 
 /** The areas a reader can choose. Those of the catalog share the whole ocean between them. */

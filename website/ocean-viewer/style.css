@@ -40,12 +40,15 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 #ocean-viewer .mark.dot { border: 2px solid currentcolor; }
 
 /* The map fills the page. The boxes on it are in a grid, whose gaps let the pointer through. */
-#stage { position: relative; display: grid; grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(3, auto) / auto 1fr auto auto; gap: 8px; min-width: 0; padding: 16px; overflow: hidden; background: var(--map); }
-#stage .map, #ocean-viewer .picture { position: absolute; inset: 0; width: 100%; height: 100%; }
+#stage { position: relative; display: grid; grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(2, auto) / auto 1fr auto auto; gap: 8px; min-width: 0; padding: 16px; overflow: hidden; background: var(--map); }
+#maps, #ocean-viewer .picture { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Two maps have a white line between them. */
+#maps { display: flex; gap: 3px; background: #fff; }
+.map { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; background: var(--map); }
 .picture canvas { display: block; width: 100%; height: 100%; }
 #stage > :is(.box, #scale) { align-self: start; position: relative; z-index: 11; min-width: 0; }
 /* The year curve opens over the other boxes, so that they stay where they are. */
-#stage > #weeks { grid-area: 1 / 1 / -3 / -1; align-self: end; z-index: 12; }
+#stage > #weeks { grid-area: 1 / 1 / -2 / -1; align-self: end; z-index: 12; }
 .box { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
 #map-title, .switch legend { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
@@ -103,7 +106,8 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 [data-view="forecasts"] #scale { color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 6px #000; pointer-events: none; }
 #stage:not([data-view="forecasts"]) #scale { padding: 7px 14px; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
 #scale:empty { visibility: hidden; }
-#status { grid-area: 5 / 1 / auto / -1; justify-self: center; font-weight: 600; }
+/* It lies over the map and takes no room, so that nothing moves when it comes and goes. */
+#stage > #status { grid-area: 3 / 1 / auto / -1; place-self: end center; font-weight: 600; }
 #stage #status:has(span:empty) { position: absolute; clip-path: inset(50%); }
 #status button { margin-left: 10px; }
 #stage::after { content: ""; position: absolute; z-index: 20; top: 0; left: 0; width: 30%; height: 3px; background: var(--ob-accent); opacity: 0; }
@@ -116,7 +120,7 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #stage .tip { position: absolute; z-index: 15; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
 #stage .tip > div { position: absolute; width: max-content; max-width: 19rem; padding: 6px 10px; border-radius: 6px; background: #1f2529; color: #fff; font-size: 0.82rem; box-shadow: var(--float); }
 body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
-#stage .tip:is(.pinned, .marked) > i { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #1f2529; }
+#stage .tip:is(.pinned, .marked) > i, #stage .tip > .twin { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #1f2529; }
 #stage .tip table { border-spacing: 0; }
 #stage .tip th { padding: 0 12px 0 0; font-weight: 400; text-align: left; }
 #stage .tip td { font-weight: 600; font-variant-numeric: tabular-nums; }
@@ -141,7 +145,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #stage .profile td { text-align: right; }
 
 /* The bar of the day, and the curve of the year above it */
-#time { grid-area: 6 / 1 / auto / -1; display: flex; align-items: center; gap: 18px; min-height: 56px; padding: 6px 18px; }
+#time { grid-area: 5 / 1 / auto / -1; display: flex; align-items: center; gap: 18px; min-height: 56px; padding: 6px 18px; }
 #ocean-viewer #time button { min-height: 40px; border: 0; background: none; }
 #ocean-viewer #play { padding: 0; }
 #play svg { display: block; width: 18px; height: 18px; fill: currentcolor; }
@@ -210,22 +214,25 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 
 /* The widths count in letters, so that large text gets this layout too. The same limit is in page.js. */
 @container (max-width: 46rem) {
-  #stage { grid-template: auto auto minmax(5.6rem, 1fr) repeat(5, auto) / auto 1fr auto; padding: 8px; }
+  #stage { grid-template: auto auto minmax(5.6rem, 1fr) repeat(4, auto) / auto 1fr auto; padding: 8px; }
+  /* The maps end above the bars, so that both halves are as high. */
+  #maps, #swipe { grid-row-end: 6; }
+  @media (orientation: portrait) { #maps { flex-direction: column; } }
   #place { grid-column: 1 / span 2; justify-self: start; padding: 8px 12px; }
   #place label span:nth-child(odd) { display: none; }
   #place label span:nth-child(even) { display: inline; }
   #area nav { width: calc(100cqi - 16px); columns: 2; column-gap: 0; }
   #more { grid-column: 3; }
   #ocean-viewer .model { grid-row: 2; top: 0; max-width: calc(50% - 18px); padding: 6px 12px; }
+  #ocean-viewer .model.a { text-align: left; }
   .model b { font-size: 1rem; }
   #scale { grid-row: 4; justify-self: start; justify-content: start; gap: 4px 22px; padding: 4px 8px; }
   #scale .ramp { width: 84px; }
   #sentence { grid-area: 5 / 1 / auto / -1; justify-self: stretch; max-width: none; }
   #stage:has(.low) #sentence { margin-top: 0; }
   #views { grid-area: 6 / 1 / auto / -1; }
-  #status { grid-row: 7; }
   #weeks { padding: 8px 12px; }
-  #time { grid-row: 8; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; padding: 4px 14px; }
+  #time { grid-row: 7; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; padding: 4px 14px; }
   #play { grid-row: 1 / span 2; }
   #ocean-viewer #time #date { min-height: 28px; }
   #date .valid { display: inline; }

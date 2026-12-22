@@ -380,6 +380,34 @@ def test_an_old_link_to_the_errors_opens_the_forecasts_with_the_points(run_in_no
     assert not {"time", "errors", "yearMap"} & set(states[1])
 
 
+def test_two_maps_stand_side_by_side_unless_the_address_asks_for_the_swipe_or_one_model(run_in_node):
+    states = run_in_node(
+        "state.js",
+        "given.addresses.map((address) => { const state = api.validState(address, given.catalog);"
+        " return [state.maps, api.isPair(state), api.isAlone(state)]; })",
+        {
+            "addresses": [
+                {},
+                {"maps": "swipe"},
+                {"maps": "one"},
+                {"maps": "toString"},
+                {"maps": "side", "view": "difference"},
+                {"maps": "one", "view": "closer"},
+            ],
+            "catalog": CATALOG,
+        },
+    )
+
+    assert states == [
+        ["side", True, False],
+        ["swipe", False, False],
+        ["one", False, True],
+        ["side", True, False],
+        ["side", False, False],
+        ["one", False, False],
+    ]
+
+
 def test_a_period_keeps_its_order_and_the_whole_year_has_none(run_in_node):
     catalog = {**CATALOG, "start_dates": ["2024-01-03", "2024-01-10", "2024-01-17"]}
     periods = run_in_node(
