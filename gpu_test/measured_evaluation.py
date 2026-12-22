@@ -22,7 +22,15 @@ import cupy
 import dask.local
 
 from fine_grid import use_fine_grid
-from oceanbench.core import evaluate, gpu_decoding, gpu_evaluation, gpu_reading
+from oceanbench.core import (
+    classIV_support as classIV,
+    evaluate,
+    gpu_decoding,
+    gpu_evaluation,
+    gpu_reading,
+    lagrangian_trajectory,
+    metrics,
+)
 
 INTERVALS = []
 BYTES = {"copernicus": 0, "bucket": 0, "decoded": 0}
@@ -148,8 +156,6 @@ def main():
     for name, number in [option.split("=") for option in options if "=" in option]:
         if name == "card":
             cupy.get_default_memory_pool().set_limit(size=int(number) * 10**9)
-        elif name == "switch":
-            sys.setswitchinterval(float(number))
         elif name == "blocking":
             driver = ctypes.CDLL("libcuda.so.1")
             print("blocking wait", driver.cuInit(0), driver.cuDevicePrimaryCtxSetFlags_v2(0, 4))
@@ -165,6 +171,14 @@ def main():
         ("_scores", "score"),
     ):
         setattr(gpu_evaluation, name, timed(kind, getattr(gpu_evaluation, name)))
+    for module, name, kind in (
+        (lagrangian_trajectory, "particle_positions", "drift of a start"),
+        (metrics, "rmsd_of_variables_compared_to_observations", "all observations"),
+        (metrics, "deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis", "all drift glorys"),
+        (metrics, "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis", "all drift glo12"),
+        (classIV, "_interpolate_model_to_observations", "observed variable"),
+    ):
+        setattr(module, name, timed(kind, getattr(module, name)))
     evaluate._printed = lambda name, result: result
     stop = threading.Event()
     threading.Thread(target=sample, args=(stop,), daemon=True).start()

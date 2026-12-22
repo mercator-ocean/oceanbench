@@ -9,8 +9,10 @@ The metrics are the ones of the evaluation without a GPU, in another order: the 
 stored together give all the gridded scores of these days, while the observations and the drift go on beside them.
 """
 
+import sys
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import ThreadPoolExecutor
+from contextlib import contextmanager
 from functools import partial
 from itertools import chain
 from math import ceil
@@ -43,6 +45,7 @@ _MEMORY_OF_THE_DASK_THREADS = 0.2
 # Points of the grid whose densities are computed together, at all the depths.
 _POINTS_AT_ONCE = 512 * 4320
 _ONE_CALCULATION_AT_A_TIME = Lock()
+_THREAD_TURN_SECONDS = 0.0001
 
 _CHALLENGER = "challenger"
 _REFERENCES = {
@@ -239,6 +242,22 @@ def _number_of_dask_threads(challenger_dataset: xarray.Dataset, threads_memory: 
     return min(max(threads_memory // (3 * field_bytes), 1), _LARGEST_NUMBER_OF_DASK_THREADS)
 
 
+@contextmanager
+def _short_thread_turns() -> Iterator[None]:
+    """
+    Each short NumPy or CuPy call gives the Python lock back, then waits for the turn of a busy thread to end.
+
+    With the turns of 5 ms of Python, the drift beside one busy thread is 60 times slower than alone.
+    """
+    usual_turn = sys.getswitchinterval()
+    sys.setswitchinterval(_THREAD_TURN_SECONDS)
+    try:
+        yield
+    finally:
+        sys.setswitchinterval(usual_turn)
+
+
+@_short_thread_turns()
 def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike) -> dict[str, pandas.DataFrame]:
     _check_shared_indexes([challenger_dataset, metrics.ocean_mask()])
     challenger_dataset_on_gpu = on_gpu(challenger_dataset)
