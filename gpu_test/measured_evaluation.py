@@ -88,6 +88,12 @@ def split_of(began, ended):
     return split
 
 
+def seconds_held_back():
+    """How long the pod had to wait because it had used its share of the processors."""
+    lines = dict(line.split() for line in Path("/sys/fs/cgroup/cpu.stat").read_text().splitlines())
+    return int(lines.get("throttled_usec", 0)) / 1e6
+
+
 def counters():
     processor = int(Path("/sys/fs/cgroup/cpu.stat").read_text().split()[1]) / 1e6
     received = sum(int(line.split()[1]) for line in Path("/proc/net/dev").read_text().splitlines()[2:])
@@ -156,6 +162,7 @@ def main():
     evaluate._printed = lambda name, result: result
     stop = threading.Event()
     threading.Thread(target=sample, args=(stop,), daemon=True).start()
+    held_back = seconds_held_back()
     first = counters()
     dask.local.execute_task = timed("task", dask.local.execute_task)
     evaluate.evaluate_challenger(challenger, gpu=True)
@@ -166,6 +173,7 @@ def main():
         f"TOTAL {ended - began:.1f} s, processor {last[1] - first[1]:.0f} s,"
         f" received {(last[2] - first[2]) / 1e3:.1f} GB"
     )
+    print(f"threads held back {seconds_held_back() - held_back:.0f} s by the limit of the processors")
     print(f"peak host {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 / 1e9:.1f} GB,", end=" ")
     print(f"card {max(row[4] for row in SAMPLES):.1f} GB in use at most,", end=" ")
     print(f"pool {cupy.get_default_memory_pool().total_bytes() / 1e9:.1f} GB,", end=" ")
