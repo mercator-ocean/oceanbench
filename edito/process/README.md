@@ -96,6 +96,8 @@ sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64
 
 `launch.py launch --viewer-parts all` also builds the viewer data: each shard writes its start dates and the merge joins them into `<challenger>/merged/viewer/`. Each kind of file is a step of its own, and the log gives its time. Any of them can be left out, for example `--viewer-parts maps,columns,scores`.
 
+`--viewer-only true --viewer-parts maps` writes the maps alone, in one job for each challenger and without scoring. The output holds no scores file, and `merged/_SHARD_DONE` marks its end.
+
 When only the observations changed, `--class4-only-from <output prefix of the earlier launch> --viewer-parts observations,errors,scores` scores the Class IV observations alone. The new output holds the updated scores file, match-ups, scores and index files. The `observations` are the same for every challenger, so one launch per region writes them and the others need `errors` only. The maps, water columns and eddies of the earlier launch stay valid and are not written again.
 
 ## When something fails

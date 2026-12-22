@@ -223,9 +223,9 @@ def _run_scores(client, base: str, listing) -> dict:
         main_scores = main_scores or bool(manifest.get("main_scores"))
         quick = quick or quick_test(manifest)
         merged = merged_key(key, manifest)
-        if merged in listing:
+        if merged in listing and merged.endswith(SCORES_SUFFIX):
             merged_keys.append(merged)
-        else:
+        elif merged not in listing:
             unmerged.append(key.rsplit("/", 1)[0].removeprefix(f"{base}/"))
     branch = branches.pop() if len(branches) == 1 else ""
     prefix = reports_prefix(branch) if branch and not quick else ""

@@ -172,7 +172,7 @@ def evaluate_challenger(
     viewer_artifacts_directory : str, optional
         A local directory to also write the viewer data of the challenger to, after the scores file. The directory mirrors the viewer data prefix and can hold several challengers. Needs the optional ``viewer`` extra. Can also be configured with environment variable ``OCEANBENCH_VIEWER_ARTIFACTS_DIR``.
     viewer_only : bool, optional
-        Build only the map viewer data, for a challenger that was already scored: the score rows are read from the scores file of a previous evaluation, only the Class IV match-ups are recomputed, and no scores file is written. Needs ``viewer_artifacts_directory``.
+        Build only the viewer data and write no scores file. The ``scores`` part reads the score rows from the scores file of a previous evaluation, the Class IV parts recompute the match-ups, and the other parts (for example ``maps``) need neither. Needs ``viewer_artifacts_directory``.
     scores_file : str, optional
         With ``viewer_only``, the local scores file to read. By default, the scores file of the challenger and region is read from ``output_bucket``/``output_prefix`` if a bucket is given, else from the current directory.
     viewer_parts : str, optional
@@ -449,7 +449,7 @@ def _evaluate_challenger(
             challenger_dataset,
             region,
             results.class4_matchups,
-            document,
+            document["rows"],
             start_tables_by_metric(results.gridded_start_scores),
             viewer_parts,
         )
@@ -474,7 +474,7 @@ def _build_viewer_data(
     challenger_dataset: xarray.Dataset,
     region: RegionSpec,
     matchups,
-    document: dict,
+    document_rows: list,
     start_tables: dict | None = None,
     viewer_parts: Sequence[str] = VIEWER_PARTS,
 ) -> None:
@@ -488,7 +488,7 @@ def _build_viewer_data(
         challenger_dataset,
         region,
         matchups,
-        document["rows"],
+        document_rows,
         start_tables,
         viewer_parts,
     )
@@ -551,7 +551,11 @@ def _build_viewer_data_only(
     set_runtime_configuration(runtime_configuration)
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
     # Checked before opening the dataset, so a missing or stale scores file fails fast.
-    document = read_scores_document(challenger_name, region, output_bucket, output_prefix, scores_file)
+    document_rows = (
+        read_scores_document(challenger_name, region, output_bucket, output_prefix, scores_file)["rows"]
+        if "scores" in viewer_parts
+        else []
+    )
     challenger_python_code = read_challenger_python_code(challenger_python_code_uri_or_local_path)
     challenger_dataset = open_challenger_dataset(challenger_python_code)
     needs_matchups = bool(set(viewer_parts) & set(CLASS4_VIEWER_PARTS))
@@ -566,6 +570,6 @@ def _build_viewer_data_only(
         challenger_dataset,
         region,
         matchups,
-        document,
+        document_rows,
         viewer_parts=viewer_parts,
     )

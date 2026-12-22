@@ -296,8 +296,8 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         "--viewer-only",
         action="store_true",
         help=(
-            "Build only the map viewer data of challengers already scored: read the score rows from the scores file"
-            " of a previous evaluate, recompute only the Class IV match-ups and write no scores file."
+            "Build only the viewer data and write no scores file: the scores part reads the scores file of a"
+            " previous evaluate, the Class IV parts recompute the match-ups, the others need neither."
             " Needs --viewer-artifacts-dir"
         ),
     )

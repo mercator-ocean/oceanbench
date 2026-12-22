@@ -201,11 +201,17 @@ def run_prefix(client, branch: str, run: str) -> str:
     return launch_prefix(branch, "-".join(str(part) for part in runs[-1]))
 
 
+def _viewer_only(arguments: argparse.Namespace) -> bool:
+    return getattr(arguments, "viewer_only", "false") == "true"
+
+
 def _checked_shard_sizes(arguments: argparse.Namespace, challenger: str, start_count: int) -> list[int]:
     auto_count = _auto_shard_count(challenger, start_count)
     text = arguments.shards.strip()
     if text not in ("", "auto") and not (text.isdigit() and int(text) > 0):
         sys.exit(f"shards is auto or a positive number, not {arguments.shards!r}")
+    if _viewer_only(arguments):
+        return [start_count]
     sizes = shard_sizes(start_count, int(text) if text not in ("", "auto") else auto_count)
     hours = max(sizes) * _minutes_per_start(challenger) / 60 + _SHARD_OVERHEAD_HOURS
     max_runtime_hours = float(arguments.max_runtime_hours or DEFAULT_JOB_HOURS)
@@ -225,8 +231,11 @@ def _challenger_folder(output_prefix: str, challenger: str, region: str) -> str:
 def _viewer_inputs(arguments: argparse.Namespace, challenger: str, region: str) -> dict:
     viewer_parts = getattr(arguments, "viewer_parts", "").strip()
     earlier_prefix = getattr(arguments, "class4_only_from", "").strip()
+    if _viewer_only(arguments) and (earlier_prefix or not viewer_parts):
+        sys.exit("--viewer-only needs --viewer-parts, without --class4-only-from")
     return {
         **({"VIEWER_PARTS": viewer_parts} if viewer_parts else {}),
+        **({"VIEWER_ONLY": "true"} if _viewer_only(arguments) else {}),
         **(
             {"EARLIER_OUTPUT_PREFIX": f"{_challenger_folder(earlier_prefix, challenger, region)}/merged"}
             if earlier_prefix
