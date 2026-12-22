@@ -1,0 +1,248 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+"""Read Zarr chunks with many requests at once, in the background, and decode them on the CPU or the GPU."""
+
+import asyncio
+import itertools
+import json
+import os
+import threading
+import time
+from concurrent.futures import Future, ThreadPoolExecutor
+from dataclasses import dataclass, field
+from datetime import timedelta
+
+import numcodecs
+import numpy
+import obstore
+from obstore.store import HTTPStore
+
+from fast.decode import GpuDecoder, decode_on_cpu
+
+DECODED_BYTES_AT_ONCE = 2_000_000_000
+TRIES = 6
+
+
+class WebStore:
+    """Any Zarr store that can be read with plain HTTP requests."""
+
+    def __init__(self, url: str):
+        self.store = HTTPStore.from_url(
+            url, client_options={"timeout": timedelta(seconds=120), "pool_max_idle_per_host": "256"}
+        )
+
+    async def get(self, key: str):
+        return await (await self.store.get_async(key)).bytes_async()
+
+
+class ToolboxStore:
+    """Stores of the Copernicus Marine toolbox, used in turn. The toolbox keeps its own login and requests."""
+
+    def __init__(self, stores: list, threads: int):
+        self.next_store = itertools.cycle(stores)
+        self.pool = ThreadPoolExecutor(threads)
+
+    async def get(self, key: str):
+        store = next(self.next_store)
+        return await asyncio.get_running_loop().run_in_executor(self.pool, store.__getitem__, key)
+
+
+@dataclass
+class RemoteArray:
+    store: object
+    path: str
+    metadata: dict
+    attributes: dict
+    dtype: numpy.dtype = field(init=False)
+
+    def __post_init__(self):
+        self.shape = tuple(self.metadata["shape"])
+        self.chunks = tuple(self.metadata["chunks"])
+        self.stored_dtype = numpy.dtype(self.metadata["dtype"])
+        self.dtype = self.stored_dtype
+        self.separator = self.metadata.get("dimension_separator", ".")
+        fill_value = self.metadata["fill_value"]
+        self.fill_value = numpy.nan if fill_value == "NaN" else fill_value
+        self.dimensions = self.attributes.get("_ARRAY_DIMENSIONS")
+
+    @property
+    def is_blosc_lz4(self) -> bool:
+        compressor = self.metadata["compressor"] or {}
+        return (
+            compressor.get("id") == "blosc"
+            and compressor.get("cname") == "lz4"
+            and compressor.get("shuffle") in (0, 1)
+            and not self.metadata.get("filters")
+        )
+
+    def key(self, chunk: tuple[int, ...]) -> str:
+        return f"{self.path}/{self.separator.join(map(str, chunk))}"
+
+
+def open_arrays(store) -> dict[str, RemoteArray]:
+    metadata = json.loads(bytes(asyncio.run(store.get(".zmetadata"))))["metadata"]
+    return {
+        key.removesuffix("/.zarray"): RemoteArray(
+            store, key.removesuffix("/.zarray"), value, metadata.get(key.replace(".zarray", ".zattrs"), {})
+        )
+        for key, value in metadata.items()
+        if key.endswith("/.zarray")
+    }
+
+
+@dataclass
+class PendingRead:
+    array: RemoteArray
+    selection: tuple[numpy.ndarray, ...]
+    chunks: list[tuple[int, ...]]
+    buffers: Future
+
+
+def _as_slice(positions: numpy.ndarray):
+    if len(positions) and (numpy.diff(positions) == 1).all():
+        return slice(int(positions[0]), int(positions[-1]) + 1)
+    return positions
+
+
+class ChunkReader:
+    """`request` starts reading in the background, `result` waits, decodes and puts the chunks together."""
+
+    def __init__(self, xp, requests_at_once: int = 96, threads: int | None = None):
+        self.xp = xp
+        self.is_gpu = xp.__name__ == "cupy"
+        self.gpu_decoder = GpuDecoder() if self.is_gpu else None
+        self.pool = ThreadPoolExecutor(threads or len(os.sched_getaffinity(0)))
+        self.loop = asyncio.new_event_loop()
+        self.requests_at_once = requests_at_once
+        self.free_requests = asyncio.Semaphore(requests_at_once)
+        self.received_bytes = 0
+        self.decoded_bytes = 0
+        self.requests = 0
+        self.waiting_seconds = 0.0
+        self.decoding_seconds = 0.0
+        numcodecs.blosc.use_threads = False
+        threading.Thread(target=self.loop.run_forever, daemon=True).start()
+
+    def request(self, array: RemoteArray, *selection) -> PendingRead:
+        """Each selection is a list of indexes along one dimension, or None for all of it."""
+        selection = tuple(
+            numpy.arange(size) if chosen is None else numpy.atleast_1d(numpy.asarray(chosen, dtype=numpy.int64))
+            for chosen, size in zip(selection, array.shape, strict=True)
+        )
+        chunks = list(
+            itertools.product(
+                *(numpy.unique(chosen // size).tolist() for chosen, size in zip(selection, array.chunks))
+            )
+        )
+        buffers = asyncio.run_coroutine_threadsafe(self._get_all(array, chunks), self.loop)
+        return PendingRead(array, selection, chunks, buffers)
+
+    async def _get_all(self, array: RemoteArray, chunks) -> list:
+        return await asyncio.gather(*(self._get(array, array.key(chunk)) for chunk in chunks))
+
+    async def _get(self, array: RemoteArray, key: str):
+        async with self.free_requests:
+            for attempt in range(TRIES):
+                try:
+                    buffer = await array.store.get(key)
+                    self.requests += 1
+                    self.received_bytes += len(buffer)
+                    return buffer
+                except (FileNotFoundError, KeyError):
+                    return None
+                except Exception:
+                    if attempt == TRIES - 1:
+                        raise
+                    await asyncio.sleep(2**attempt)
+
+    def result(self, pending: PendingRead):
+        xp, array = self.xp, pending.array
+        began = time.perf_counter()
+        buffers = pending.buffers.result()
+        self.waiting_seconds += time.perf_counter() - began
+        began = time.perf_counter()
+        fill = numpy.nan if array.fill_value is None and array.stored_dtype.kind == "f" else array.fill_value or 0
+        output = xp.empty([len(chosen) for chosen in pending.selection], dtype=array.stored_dtype)
+        chunk_bytes = int(numpy.prod(array.chunks)) * array.stored_dtype.itemsize
+        batch_size = max(1, DECODED_BYTES_AT_ONCE // chunk_bytes)
+        for begin in range(0, len(buffers), batch_size):
+            batch = range(begin, min(len(buffers), begin + batch_size))
+            present = [index for index in batch if buffers[index] is not None]
+            for index in set(batch) - set(present):
+                output[self._places(pending, index)[0]] = fill
+            if not present:
+                continue
+            decoded = self._decode(array, [buffers[index] for index in present], chunk_bytes)
+            self.decoded_bytes += chunk_bytes * len(present)
+            decoded = decoded.reshape((len(present), *array.chunks))
+            self._put(output, decoded, [self._places(pending, index) for index in present])
+        pending.buffers = None
+        output = self._to_physical_values(output, array)
+        if self.is_gpu:
+            xp.cuda.get_current_stream().synchronize()
+        self.decoding_seconds += time.perf_counter() - began
+        return output
+
+    def read(self, array: RemoteArray, *selection):
+        return self.result(self.request(array, *selection))
+
+    def _put(self, output, decoded, places) -> None:
+        def put(index: int) -> None:
+            target, source = places[index]
+            output[target] = decoded[index][source]
+
+        if self.is_gpu:
+            for index in range(len(places)):
+                put(index)
+        else:
+            list(self.pool.map(put, range(len(places))))
+
+    def _places(self, pending: PendingRead, index: int):
+        targets, sources = [], []
+        for chosen, size, chunk in zip(pending.selection, pending.array.chunks, pending.chunks[index]):
+            target = numpy.flatnonzero(chosen // size == chunk)
+            targets.append(target)
+            sources.append(chosen[target] - chunk * size)
+        return self._index(targets), self._index(sources)
+
+    def _index(self, positions: list[numpy.ndarray]):
+        slices = [_as_slice(position) for position in positions]
+        if sum(not isinstance(chosen, slice) for chosen in slices) <= 1:
+            return tuple(chosen if isinstance(chosen, slice) else self.xp.asarray(chosen) for chosen in slices)
+        return self.xp.ix_(*(self.xp.asarray(position) for position in positions))
+
+    def _decode(self, array: RemoteArray, buffers: list, chunk_bytes: int):
+        if array.is_blosc_lz4:
+            if self.is_gpu:
+                return self.gpu_decoder.decode(buffers, chunk_bytes, array.stored_dtype)
+            return decode_on_cpu(buffers, chunk_bytes, array.stored_dtype, self.pool)
+        compressor = numcodecs.get_codec(array.metadata["compressor"]) if array.metadata["compressor"] else None
+        filters = [numcodecs.get_codec(item) for item in array.metadata.get("filters") or []]
+
+        def decode(buffer) -> numpy.ndarray:
+            values = compressor.decode(bytes(buffer)) if compressor else buffer
+            for codec in reversed(filters):
+                values = codec.decode(values)
+            return numpy.frombuffer(values, dtype=array.stored_dtype)
+
+        return self.xp.asarray(numpy.stack(list(self.pool.map(decode, buffers))))
+
+    def _to_physical_values(self, values, array: RemoteArray):
+        """Same rule as xarray: the fill value is missing, then scale and offset."""
+        if values.dtype.kind not in "fiu" or values.dtype == array.dtype and values.dtype.kind != "f":
+            return values
+        is_missing = None
+        if array.fill_value is not None and not (
+            isinstance(array.fill_value, float) and numpy.isnan(array.fill_value)
+        ):
+            is_missing = values == array.fill_value
+        values = values.astype(array.dtype, copy=False)
+        if "scale_factor" in array.attributes:
+            values = values * array.dtype.type(array.attributes["scale_factor"])
+        if "add_offset" in array.attributes:
+            values = values + array.dtype.type(array.attributes["add_offset"])
+        if is_missing is not None:
+            values[is_missing] = numpy.nan
+        return values
