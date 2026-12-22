@@ -242,7 +242,7 @@ def _particle_positions_releasing_field_set(
     longitudes: numpy.ndarray,
 ) -> xarray.Dataset:
     if is_on_gpu(dataset):
-        return particle_positions(on_cpu(dataset), latitudes, longitudes)
+        return particle_positions(on_cpu(dataset.astype("f4")).compute(), latitudes, longitudes)
     positions = _get_all_particles_positions(dataset=dataset, latitudes=latitudes, longitudes=longitudes)
     gc.collect()
     return positions

@@ -22,6 +22,7 @@ from types import ModuleType
 from unittest.mock import patch
 
 import numpy
+import xarray.backends.zarr
 import xarray.coding.variables
 import xarray.core.duck_array_ops
 import xarray.core.indexing
@@ -188,6 +189,15 @@ def _wrap_array_of_gpu(original: Callable, adapter, array) -> None:
         original(adapter, array)
 
 
+def _variable_in_whole_fields(original: Callable, store, name: str) -> xarray.Variable:
+    """One Dask block holds the whole grid, so that the chunks of a field are read and decompressed together."""
+    variable = original(store, name)
+    if variable.ndim >= 3:
+        preferred_chunks = {**variable.encoding["preferred_chunks"], **dict(list(variable.sizes.items())[-2:])}
+        variable.encoding["preferred_chunks"] = preferred_chunks
+    return variable
+
+
 def _single_values_as_scalars(original: Callable, *arguments, **options):
     """CuPy takes scalars beside its arrays, but no NumPy array, even with one value."""
     values = original(*arguments, **options)
@@ -209,6 +219,7 @@ def reading_on_gpu() -> Iterator[None]:
     with (
         patch.object(custom_open_zarr, "CustomS3Store", _CopernicusStore),
         _replaced(zarr.core.Array, "_get_selection", _selection_on_gpu),
+        _replaced(xarray.backends.zarr.ZarrStore, "open_store_variable", _variable_in_whole_fields),
         _replaced(xarray.core.indexing.ImplicitToExplicitIndexingAdapter, "__getitem__", _values_of_lazy_array),
         _replaced(xarray.core.indexing.NumpyIndexingAdapter, "__init__", _wrap_array_of_gpu),
         _replaced(xarray.coding.variables, "_apply_mask", _apply_mask_on_gpu),
