@@ -96,6 +96,10 @@ function drawnOnce(field, key, make) {
   return drawings.get(field).drawn;
 }
 
+/** The comparison of the chosen models in each square, from the sums of the chosen lead day. */
+export const comparedSquares = ({ state: { a, b }, catalog }, { count, squared }) =>
+  madeOnce(squared[a], `closer/${b}`, () => compareModels(squared[a], squared[b], count, catalog.start_dates.length));
+
 async function closerView(context) {
   const { state, variable, catalog, models, label, theme } = context;
   const { layer, lead, a, b } = state;
@@ -109,7 +113,7 @@ async function closerView(context) {
   if (![a, b].every((name) => models.includes(name))) return { ...common, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
   const startCount = catalog.start_dates.length;
   const { count, squared } = await loadSums(variable.name, layer, lead, { squared: [a, b] });
-  const cells = madeOnce(squared[a], `closer/${b}`, () => compareModels(squared[a], squared[b], count, startCount));
+  const cells = comparedSquares(context, { count, squared });
   const uncertain = pixelColor(UNCERTAIN[theme]);
   return {
     ...common,

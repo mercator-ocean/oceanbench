@@ -5,7 +5,7 @@
 // Numbers, dates and sentences as they are shown. `context` is the one of pictures.js.
 
 import { needsMaps } from "./state.js";
-import { columnSums, MINIMUM_OBSERVATIONS, rankModels, total } from "./statistics.js";
+import { columnSums, FALSE_CALL_SHARE, MINIMUM_OBSERVATIONS, rankModels, total } from "./statistics.js";
 
 const DAY_MILLISECONDS = 86400000;
 const SATELLITES = {
@@ -74,8 +74,22 @@ export function titleOf({ state, variable, catalog }) {
   return `${variableText({ state, variable })}, ${when}`;
 }
 
-/** The errors of both models over the year in the chosen area as one sentence. `sums` are those of the chosen lead day, for each start date. */
-export function sentenceOf({ state, variable, catalog, area, models, label }, { count, squared }) {
+/** What "certain" means everywhere on the page. */
+export const CERTAIN_TEXT = `"Certain" means that at most about 1 in ${1 / FALSE_CALL_SHARE} of such calls is due to chance, tested on blocks of 4 weeks.`;
+
+// Says that a certain difference in an area is not one in most of its squares.
+function squaresText(squares) {
+  const known = squares.filter(Boolean);
+  const certain = known.filter((square) => square.certain).length;
+  if (known.length < 2 || 2 * certain >= known.length) return "";
+  return `${certain ? `Only ${countText(certain)}` : "None"} of its ${countText(known.length)} squares ${certain > 1 ? "are certain on their" : "is certain on its"} own.`;
+}
+
+/**
+ * The errors of both models over the year in the chosen area as one sentence. `sums` are those of the chosen lead day, for each
+ * start date, and `squares` the comparison of both models in each square.
+ */
+export function sentenceOf({ state, variable, catalog, area, models, label }, { count, squared }, squares) {
   const { a, b, lead } = state;
   const known = [a, b].filter((name) => models.includes(name));
   const place = `the ${["Whole ocean", "Drawn area"].includes(area.label) ? area.label.toLowerCase() : area.label.split(",")[0]}`;
@@ -91,7 +105,8 @@ export function sentenceOf({ state, variable, catalog, area, models, label }, { 
   const [first, second] = ranking;
   if (second.isCertain === null) return `${fewText(total(counts))} Error ${where}: ${errors}.`;
   const verdict = second.isCertain ? `${label(first.name)} is closer to observations` : `${known.map(label).join(" and ")} are too close to call`;
-  return `${verdict} ${where}. Error: ${errors}.`;
+  const inSquares = second.isCertain ? squaresText(area.cells.map((cell) => squares[cell])) : "";
+  return [`${verdict} ${where}.`, inSquares, `Error: ${errors}.`].filter(Boolean).join(" ");
 }
 
 /** What the view shows, behind the "?" of the card. */
@@ -108,9 +123,10 @@ export function helpOf({ state, variable, catalog, area }) {
     errors: state.time === "year"
       ? ["Each square of 5 degrees shows the errors of the whole year.", "\"Size\" is the typical distance to the observations. \"Too high or low\" is the average error with its sign."]
       : ["Each colour is a forecast minus what was observed. A square is an average. Zoom in to see every observation."],
-    closer: ["Each square of 5 degrees has the colour of the model with the smaller error over the year.", "\"Not certain\" means that the difference could be due to chance."],
+    closer: ["Each square of 5 degrees has the colour of the model with the smaller error over the year."],
   }[state.view];
   return `${paragraphs.filter(Boolean).map((text) => `<p>${text}</p>`).join("")}
+    ${state.time === "year" ? `<p>${CERTAIN_TEXT}</p>` : ""}
     ${state.time === "week" ? "<p>One week says little about which model is best.</p>" : ""}
     ${["temperature", "salinity"].includes(state.variable) && state.time === "week" ? "<p>A diamond is an Argo float. Click it to see its profile.</p>" : ""}
     ${area.ring ? `<p>For the year, a drawn area is made of the 5 degree squares whose middle is inside.${state.time === "week" ? " The line above the weeks uses its exact shape, the chart these squares." : ""}</p>` : ""}

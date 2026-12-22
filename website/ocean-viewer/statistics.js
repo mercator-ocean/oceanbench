@@ -7,7 +7,8 @@
 
 const STARTS_PER_BLOCK = 4;
 const MINIMUM_BLOCKS = 6;
-const FALSE_CALL_SHARE = 0.1;
+/** A difference is certain when at most this share of such calls is due to chance: one test for an area, all squares together for a map. */
+export const FALSE_CALL_SHARE = 0.05;
 const CANCELLED_SHARE = 0.2;
 export const MINIMUM_OBSERVATIONS = 10;
 
@@ -59,8 +60,8 @@ export function range({ mean, blocks, standardError }) {
 
 /**
  * Models from the smallest to the largest error. `squaredErrors` holds the sums per start date of each
- * model, `counts` the number of observations per start date. `gap` is the difference to the first model, and
- * `isCertain` its test, null with too few blocks or observations. The test is the one of the map cells. A range of the ratio of both
+ * model, `counts` the number of observations per start date. `isCertain` is the test of the difference to the first
+ * model, null with too few blocks or observations. The test is the one of the map cells. A range of the ratio of both
  * errors would not do: a few bad weeks of the first model make it so wide that no difference is ever certain.
  */
 export function rankModels(squaredErrors, counts) {
@@ -74,7 +75,7 @@ export function rankModels(squaredErrors, counts) {
   const ranked = models.sort((first, second) => first.error - second.error);
   return ranked.map((model) => {
     const limits = range(blockMean(model.blocks.map((value, block) => value - ranked[0].blocks[block]), countBlocks));
-    return { ...model, gap: model.error / ranked[0].error - 1, isCertain: limits && total(counts) >= MINIMUM_OBSERVATIONS ? limits[0] > 0 : null };
+    return { ...model, isCertain: limits && total(counts) >= MINIMUM_OBSERVATIONS ? limits[0] > 0 : null };
   });
 }
 
@@ -93,8 +94,14 @@ export function shareDifference(sums) {
   };
 }
 
+// How much smaller the smaller error is, negative when it is that of the first model. Both models count alike.
+function closerBy(first, second) {
+  const smaller = 1 - Math.sqrt(Math.min(first, second) / Math.max(first, second));
+  return first < second ? -smaller : smaller;
+}
+
 /**
- * For each cell, the error of the first model compared with the second (-0.1 is 10 % smaller) and
+ * For each cell, how much smaller the smaller error is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second) and
  * whether the difference is certain. `blocks` counts the blocks with observations, `isLongEnough` tells whether
  * they are enough for a test. Null where there are too few observations.
  */
@@ -107,7 +114,7 @@ export function compareModels(squaredFirst, squaredSecond, count, startCount) {
     const tested = isLongEnough && standardError > 0;
     return {
       blocks, isLongEnough,
-      difference: Math.sqrt(total(first) / total(second)) - 1,
+      difference: closerBy(total(first), total(second)),
       probability: tested ? studentProbability(mean / standardError, blocks - 1) : NaN,
     };
   });
@@ -155,12 +162,12 @@ export function studentProbability(t, degrees) {
   return swap ? 1 - (front * fraction) / a : (front * fraction) / a;
 }
 
-/** The t value passed with a probability of 5 %. */
+/** The t value passed with the probability of a false call. */
 export function studentLimit(degrees) {
   let [low, high] = [0, 100];
   while (high - low > 1e-6) {
     const middle = (low + high) / 2;
-    if (studentProbability(middle, degrees) > 0.05) low = middle;
+    if (studentProbability(middle, degrees) > FALSE_CALL_SHARE) low = middle;
     else high = middle;
   }
   return high;

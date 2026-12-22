@@ -55,6 +55,10 @@ def run_in_node(tmp_path):
     return run
 
 
+def _expected_difference(first: float, second: float) -> float:
+    return numpy.sqrt(first / second) - 1 if first < second else 1 - numpy.sqrt(second / first)
+
+
 def _expected_comparison(first: numpy.ndarray, second: numpy.ndarray, count: numpy.ndarray) -> tuple[float, float]:
     difference = (first - second).reshape(-1, 4).sum(axis=1)
     weights = count.reshape(-1, 4).sum(axis=1)
@@ -63,7 +67,7 @@ def _expected_comparison(first: numpy.ndarray, second: numpy.ndarray, count: num
     block_count = (weights > 0).sum()
     standard_error = numpy.sqrt((residuals**2).sum() * block_count / (block_count - 1)) / weights.sum()
     return (
-        numpy.sqrt(first.sum() / second.sum()) - 1,
+        _expected_difference(first.sum(), second.sum()),
         2 * stats.t.sf(abs(mean / standard_error), block_count - 1),
     )
 
@@ -119,7 +123,6 @@ def test_models_are_ranked_from_the_smallest_error(run_in_node):
     )
 
     assert [(model["name"], model["error"]) for model in ranked] == [("better", 1), ("worse", 2)]
-    assert ranked[1]["gap"] == pytest.approx(1)
     assert ranked[1]["range"] == pytest.approx([2, 2])
 
 
@@ -147,9 +150,80 @@ def test_the_gap_to_the_first_model_has_the_test_of_the_map_cells(run_in_node):
     assert [model["name"] for model in ranked] == ["first", "alike", "second"]
     assert expected["second"][1] < 0.05 < expected["alike"][1]
     for model in ranked[1:]:
-        gap, probability = expected[model["name"]]
-        assert model["gap"] == pytest.approx(gap)
-        assert model["isCertain"] == (probability < 0.05)
+        assert model["isCertain"] == (expected[model["name"]][1] < 0.05)
+
+
+def test_both_models_count_alike_when_they_are_swapped(run_in_node):
+    generator = numpy.random.default_rng(4)
+    count = numpy.full((CELL_COUNT, START_COUNT), 5.0)
+    first, second = (count * generator.gamma(4, scale, count.shape) for scale in (1.0, 1.3))
+    compared, swapped, colours = run_in_node(
+        "statistics.js",
+        "[api.compareModels(given.first, given.second, given.count, given.start_count),"
+        " api.compareModels(given.second, given.first, given.count, given.start_count),"
+        " await (async () => { const { scaleOf } = await import('./scales.js');"
+        " return ['light', 'dark'].flatMap((theme) => { const { colorOf } = scaleOf('closer', {}, theme);"
+        " return [0.01, 0.1, 0.2, 0.3].map((by) => [colorOf(-by), colorOf(by)]); }); })()]",
+        {
+            "first": first.ravel().tolist(),
+            "second": second.ravel().tolist(),
+            "count": count.ravel().tolist(),
+            "start_count": START_COUNT,
+        },
+    )
+
+    assert [cell["difference"] for cell in swapped] == [-cell["difference"] for cell in compared]
+    assert [cell["certain"] for cell in swapped] == [cell["certain"] for cell in compared]
+    for pair in colours:
+        assert _lightness(pair[0]) == pytest.approx(_lightness(pair[1]), abs=0.012)
+
+
+def _lightness(pixel: int) -> float:
+    """Lightness of a canvas pixel as it is seen (OKLab)."""
+    coded = numpy.array([pixel & 255, pixel >> 8 & 255, pixel >> 16 & 255]) / 255
+    linear = numpy.where(coded <= 0.04045, coded / 12.92, ((coded + 0.055) / 1.055) ** 2.4)
+    cones = numpy.array(
+        [
+            [0.4122214708, 0.5363325363, 0.0514459929],
+            [0.2119034982, 0.6806995451, 0.1073969566],
+            [0.0883024619, 0.2817188376, 0.6299787005],
+        ]
+    )
+    return float(numpy.cbrt(cones @ linear) @ [0.2104542553, 0.793617785, -0.0040720468])
+
+
+def test_a_sentence_with_a_winner_tells_when_few_squares_are_certain(run_in_node):
+    counts = [[5] * START_COUNT] * 3
+    sentences = run_in_node(
+        "texts.js",
+        "given.squares.map((squares) => api.sentenceOf("
+        "{ ...given.context, label: (name) => name }, given.sums, squares))",
+        {
+            "context": {
+                "state": {"a": "one", "b": "two", "lead": 5},
+                "variable": {"digits": 2, "unit": "m"},
+                "catalog": {"start_dates": ["2024-01-03"] * START_COUNT},
+                "area": {"label": "Whole ocean", "cells": [0, 1, 2]},
+                "models": ["one", "two"],
+            },
+            "sums": {
+                "count": sum(counts, []),
+                "squared": {"one": [5] * 3 * START_COUNT, "two": [20 + start % 4 for start in range(START_COUNT)] * 3},
+            },
+            "squares": [
+                [{"certain": False}, {"certain": False}, None],
+                [{"certain": True}, {"certain": False}, {"certain": False}],
+                [{"certain": True}, {"certain": True}, {"certain": False}],
+            ],
+        },
+    )
+
+    start = "one is closer to observations on day 5 in the whole ocean."
+    assert [sentence.replace("\u00a0", " ") for sentence in sentences] == [
+        f"{start} None of its 2 squares is certain on its own. Error: one 1.00 m, two 2.07 m.",
+        f"{start} Only 1 of its 3 squares is certain on its own. Error: one 1.00 m, two 2.07 m.",
+        f"{start} Error: one 1.00 m, two 2.07 m.",
+    ]
 
 
 def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):

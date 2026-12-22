@@ -9,7 +9,7 @@ import { chartTable, lineChart } from "./charts.js";
 import { loadSums } from "./data.js";
 import { addressOf } from "./state.js";
 import { MINIMUM_OBSERVATIONS, columnSums, rankModels, shareDifference, total } from "./statistics.js";
-import { dateText, depthText, fewText, observationsText, yearOf } from "./texts.js";
+import { CERTAIN_TEXT, dateText, depthText, fewText, observationsText, yearOf } from "./texts.js";
 import { areaOf } from "./variables.js";
 
 const DOWNLOAD_COLUMNS = ["section", "area", "variable", "layer", "lead_day", "start_date", "model", "quantity", "value", "low", "high", "observations", "unit"];
@@ -71,7 +71,7 @@ function rankingPart(context, sums, exact) {
   const notes = [
     isFew ? fewText(observations) : "", `Click a model to compare it with ${label(state.a)}.`,
     ranking.some(({ range: limits }) => limits) ? "Small numbers: 95 % range." : "",
-    ranking.slice(1).some(({ isCertain }) => isCertain === false) ? "\"Not certain\": the gap to the first model could be due to chance." : "",
+    ranking.slice(1).some(({ isCertain }) => isCertain === false) ? CERTAIN_TEXT : "",
     ...stopped, publishedText(context, ranking),
   ];
   keep("ranking", context, ranking.map(({ name, error, range: limits }) => ({

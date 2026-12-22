@@ -8,7 +8,7 @@
 import { loadCatalog, loadMatchups, loadSums } from "./data.js";
 import { download, drawerOf } from "./drawer.js";
 import { createMap } from "./maps.js";
-import { viewOf } from "./pictures.js";
+import { comparedSquares, viewOf } from "./pictures.js";
 import { LAND_COLORS } from "./scales.js";
 import { needsMaps, readAddress, validState, writeAddress } from "./state.js";
 import { errorsInside } from "./statistics.js";
@@ -143,7 +143,7 @@ async function showNumbers() {
     if (mine !== numbersTurn) return;
     const errors = sums ? weekErrors(sums, names, catalog.start_dates.length, context.area.cells) : [];
     time.showErrors(names.map((name, index) => ({ name, mark: name === state.a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact);
-    byId("sentence").textContent = sums && state.time === "year" ? sentenceOf(context, sums) : "";
+    byId("sentence").textContent = sums && state.time === "year" ? sentenceOf(context, sums, names.length > 1 ? comparedSquares(context, sums) : []) : "";
     if (!drawer.hidden) {
       const show = await drawerOf(context, exact);
       if (mine !== numbersTurn) return;
