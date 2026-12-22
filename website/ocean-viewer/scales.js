@@ -28,6 +28,8 @@ const STOPS = {
   },
 };
 export const LAND_COLORS = { light: "#d9dbd6", dark: "#3a414a" };
+/** The cells of a map without a forecast, most of them at the coast. */
+export const EMPTY_COLORS = { light: "#a3aaaf", dark: "#6f7882" };
 export const UNCERTAIN = { light: "#fbf7ee", dark: "#555c67" };
 /** The dots of the cells with few observations, as in style.css. */
 export const FEW_DOTS = "#8b9298";

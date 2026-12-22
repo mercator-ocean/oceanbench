@@ -3,8 +3,10 @@
 // SPDX-License-Identifier: EUPL-1.2
 
 // One map with a swipe between two pictures, or two maps beside each other that move together.
-// A picture is `{ name, coversLand, load, images, points, message }`:
-// - `images(degreesPerPixel, box)` returns `[{ image, box }]`, ready to be drawn. Nothing is computed while the map moves.
+// The land is the same filled shape above all pictures, from the first one on. The world repeats across the 180 degree line.
+// A picture is `{ name, load, images, emptyColor, points, message }`, and its boxes never cross that line:
+// - `emptyColor` fills the part of the world without images.
+// - `images(degreesPerPixel, box)` returns `[{ image, box, isSmooth }]`, ready to be drawn. Nothing is computed while the map moves.
 // - `load(degreesPerPixel, box)` reads what these images need.
 // - `points(degreesPerPixel)` is null, or `{ longitude, latitude, colorOf, width, spacing, ring, diamonds }`: `colorOf(index)`
 //   is the colour of a point, `ring` the one around it, `width` and `spacing` are in pixels. One point is drawn in each square of `spacing`.
@@ -12,11 +14,11 @@
 //   Where there are few points on the screen, they are drawn larger.
 // - `message` stands in the middle of the picture when it has nothing to show.
 
+import { readLand } from "./land.js";
 import {
-  Feature, Fill, GeoJSON, Layer, Map as OceanMap, MultiLineString, Stroke, Style, VectorLayer, VectorSource, View,
-  defaultInteractions,
+  Feature, Layer, Map as OceanMap, MultiLineString, Stroke, Style, VectorLayer, VectorSource, View, defaultInteractions,
 } from "./vendor/openlayers.js";
-import { LARGEST_CORNERS, WORLD, cellBox, cornersOf } from "./variables.js";
+import { LARGEST_CORNERS, WORLD, cornersOf, edgesOf, rowsOf } from "./variables.js";
 
 const LARGEST_GRID = 4e6;
 const REQUEST_MILLISECONDS = 100;
@@ -33,8 +35,6 @@ const STAMP_COLUMNS = 300;
 const [LABEL_ASIDE, LABEL_BELOW, LABEL_MARGIN] = [14, 10, 8];
 // Degrees per pixel at which the map is large enough to be moved on any screen.
 const ROOM_RESOLUTION = 0.17;
-// Under this size of a pixel, in degrees, the coast has more detail.
-const DETAILED_COAST = 0.12;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] };
 
 // Runs `action` at the next picture, once, however often it is asked.
@@ -46,6 +46,16 @@ function oncePerPicture(action) {
     requestAnimationFrame(() => { isAsked = false; action(); });
   };
 }
+
+// The parts of the world in a box that can cross the 180 degree line: `{ shift, box }`, `shift` degrees west of where they are drawn.
+function worldsIn([west, south, east, north]) {
+  const [first, last] = [west, east].map((longitude) => Math.floor((longitude + 180) / 360));
+  return Array.from({ length: last - first + 1 }, (_, index) => 360 * (first + index))
+    .map((shift) => ({ shift, box: [Math.max(-180, west - shift), south, Math.min(180, east - shift), north] }))
+    .filter(({ box }) => box[2] > box[0]);
+}
+
+const inWorld = ([longitude, latitude]) => [longitude - 360 * Math.floor((longitude + 180) / 360), latitude];
 
 // The first point of each square of the world. The choice is kept, and does not change when the map moves.
 const selections = new WeakMap();
@@ -69,10 +79,11 @@ function onePerSquare({ longitude, latitude }, wantedDegrees) {
 
 // The points on the screen and around it, and about how many are on the screen. They are kept until the map has moved by half its size.
 const nearby = new WeakMap();
-function pointsNear({ longitude, latitude }, indices, { west, north, width, height, degrees }) {
+function pointsNear({ longitude, latitude }, indices, { shift, west, north, width, height, degrees }) {
   const [wide, high] = [width * degrees, height * degrees];
   const [east, south] = [west + wide, north - high];
-  const kept = nearby.get(longitude);
+  if (!nearby.has(longitude)) nearby.set(longitude, new Map());
+  const kept = nearby.get(longitude).get(shift);
   if (kept?.indices === indices && kept.wide < 3 * wide && kept.west <= west && kept.east >= east && kept.south <= south && kept.north >= north) return kept;
   const near = { west: west - wide / 2, east: east + wide / 2, south: south - high / 2, north: north + high / 2 };
   const chosen = [];
@@ -81,8 +92,8 @@ function pointsNear({ longitude, latitude }, indices, { west, north, width, heig
   }
   const inWorld = (box) => (Math.min(box.east, 180) - Math.max(box.west, -180)) * (Math.min(box.north, 90) - Math.max(box.south, -90));
   const onScreen = chosen.length * (inWorld({ west, east, south, north }) / inWorld(near));
-  nearby.set(longitude, { ...near, wide, indices, chosen, onScreen });
-  return nearby.get(longitude);
+  nearby.get(longitude).set(shift, { ...near, wide, indices, chosen, onScreen });
+  return nearby.get(longitude).get(shift);
 }
 
 // Each shape is painted once for each colour, then copied to all the points of that colour. `rim` is the width of its ring.
@@ -123,29 +134,37 @@ function stampsOf(radius, side, ...ring) {
 }
 
 // All stamps are painted before the first copy: a browser copies the whole canvas of the stamps when it changes in between.
-function drawPoints(context, frame, points, [first, last]) {
-  const { height, west, north, degrees, ratio } = frame;
+function drawPoints(context, frames, points, [first, last]) {
+  const [{ height, north, degrees, ratio }] = frames;
   const { longitude, latitude, colorOf } = points;
   const indices = onePerSquare(points, points.spacing * ratio * degrees);
-  const { chosen, onScreen } = pointsNear(points, indices, frame);
+  const near = frames.map((frame) => pointsNear(points, indices, frame));
+  const onScreen = near.reduce((sum, part) => sum + part.onScreen, 0);
   const pointWidth = Math.max(points.width, (LARGE_POINTS.find(([count]) => onScreen < count) || [0, 0])[1]);
   const radius = (pointWidth * ratio) / 2;
   const side = 2 * Math.ceil(DIAMOND_SIZE * (radius + 1.5 * ratio)) + 2;
   const places = [];
   const colors = stampsOf(radius, side, ratio, points.ring);
-  for (const index of chosen) {
-    const x = Math.round((longitude[index] - west) / degrees - side / 2);
-    const y = Math.round((north - latitude[index]) / degrees - side / 2);
-    const color = x > first - side && y > -side && x < last && y < height ? colorOf(index) : 0;
-    if (color) places.push(colors.columnOf(color), index < points.diamonds ? side : 0, x, y);
-  }
+  near.forEach(({ chosen }, part) => {
+    for (const index of chosen) {
+      const x = Math.round((longitude[index] - frames[part].west) / degrees - side / 2);
+      const y = Math.round((north - latitude[index]) / degrees - side / 2);
+      const color = x > first - side && y > -side && x < last && y < height ? colorOf(index) : 0;
+      if (color) places.push(colors.columnOf(color), index < points.diamonds ? side : 0, x, y);
+    }
+  });
   for (let place = places.length - 4; place >= 0; place -= 4) {
     context.drawImage(colors.canvas, places[place], places[place + 1], side, side, places[place + 2], places[place + 3], side, side);
   }
 }
 
-function drawImages(context, { width, height, west, north, degrees }, images) {
-  images.forEach(({ image, box }) => {
+function drawImages(context, { width, height, west, north, degrees }, images, emptyColor) {
+  if (images.length && emptyColor) {
+    context.fillStyle = emptyColor;
+    context.fillRect(Math.round((-180 - west) / degrees), Math.round((north - 90) / degrees), Math.round(360 / degrees), Math.round(180 / degrees));
+  }
+  images.forEach(({ image, box, isSmooth = false }) => {
+    context.imageSmoothingEnabled = isSmooth;
     const [left, right] = [box[0], box[2]].map((longitude) => Math.round((longitude - west) / degrees));
     const [top, bottom] = [box[3], box[1]].map((latitude) => Math.round((north - latitude) / degrees));
     if (left < width && right > 0 && bottom > 0 && top < height) context.drawImage(image, left, top, right - left, bottom - top);
@@ -164,8 +183,8 @@ function drawVeil(context, { west, north, degrees }, { color, rings }) {
   context.fill("evenodd");
 }
 
-// The layer of the pictures of one map. `sides()` gives them with their part of the width, `[{ picture, from, to }]`.
-function createPictureLayer(sides, veil) {
+// A layer with a canvas. `paint(context, frames, resolution)` draws the parts of the world on the screen, one `frame` for each.
+function createCanvasLayer(paint) {
   // OpenLayers draws the next layers into a canvas that it gets, so it gets an element around this one.
   const container = Object.assign(document.createElement("div"), { className: "picture" });
   const canvas = container.appendChild(document.createElement("canvas"));
@@ -175,21 +194,9 @@ function createPictureLayer(sides, veil) {
     const { width, height, west, north, degrees, ratio } = frame;
     if (canvas.width !== width || canvas.height !== height) Object.assign(canvas, { width, height });
     const context = canvas.getContext("2d");
-    context.imageSmoothingEnabled = false;
     context.clearRect(0, 0, width, height);
-    const box = [west, north - height * degrees, west + width * degrees, north];
-    sides().forEach(({ picture, from, to }) => {
-      const [first, last] = [Math.round(from * width), Math.round(to * width)];
-      context.save();
-      context.beginPath();
-      context.rect(first, 0, last - first, height);
-      context.clip();
-      if (picture.images) drawImages(context, frame, picture.images(degrees * ratio, box));
-      const points = picture.points?.(degrees * ratio);
-      if (points) drawPoints(context, frame, points, [first, last]);
-      context.restore();
-    });
-    if (veil()) drawVeil(context, frame, veil());
+    const worlds = worldsIn([west, north - height * degrees, west + width * degrees, north]);
+    paint(context, worlds.map(({ shift, box }) => ({ ...frame, shift, box, west: west - shift })), degrees * ratio);
   };
   const layer = new Layer({
     render: ({ size, viewState: { center, resolution } }) => {
@@ -211,17 +218,41 @@ function lineOf(coordinates, color, width) {
 }
 
 // One map in `element`. Maps with the same `view` move together: the browser draws all of them in the same picture.
-function createPane(element, view, marks, sides, veil) {
-  const { layer, draw } = createPictureLayer(sides, veil);
-  const land = new VectorLayer({ className: "land" });
-  const coast = new VectorLayer({ className: "lines", zIndex: 1.5 });
+// `sides()` gives the pictures with their part of the width, `[{ picture, from, to }]`, and `drawLand(context, frame)` draws the land.
+function createPane(element, view, marks, sides, drawLand, veil) {
+  const onEachSide = (context, { width, height }, paint) => sides().forEach(({ picture, from, to }) => {
+    const limits = [from, to].map((share) => Math.round(share * width));
+    context.save();
+    context.beginPath();
+    context.rect(limits[0], 0, limits[1] - limits[0], height);
+    context.clip();
+    paint(picture, limits);
+    context.restore();
+  });
+  const { layer, draw } = createCanvasLayer((context, frames, resolution) => {
+    onEachSide(context, frames[0], (picture) => {
+      if (picture.images) frames.forEach((frame) => drawImages(context, frame, picture.images(resolution, frame.box), picture.emptyColor));
+    });
+    frames.forEach((frame) => drawLand(context, frame));
+    onEachSide(context, frames[0], (picture, limits) => {
+      const points = picture.points?.(resolution);
+      if (points) drawPoints(context, frames, points, limits);
+    });
+    if (veil()) frames.forEach((frame) => drawVeil(context, frame, veil()));
+  });
   const map = new OceanMap({
-    target: element, view, layers: [layer, land, coast, new VectorLayer({ source: marks, className: "lines", zIndex: 2 })],
+    target: element, view, layers: [layer, new VectorLayer({ source: marks, className: "lines" })],
     controls: [],
     interactions: defaultInteractions({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }),
   });
-  return { element, map, layer, draw, land, coast };
+  return { element, map, layer, draw };
 }
+
+// The pixels of the world at zoom 0 of OpenLayers.
+const WORLD_PIXELS = 256;
+const STACKING_GAIN = 1.4;
+// Where the middle of the maps can be. They go on around the world.
+const ROOM = [-Infinity, -75, Infinity, 75];
 
 /**
  * Creates the maps in `element`, which holds the `handle` of the swipe, two `.map` elements, and two `labels`,
@@ -229,12 +260,15 @@ function createPane(element, view, marks, sides, veil) {
  * when there is no room between them. `handlers` has `onLabel(longitude, latitude, isPinned)`, the content of a label,
  * a text or an element, `onPin(longitude, latitude)`, the position where a clicked label stays,
  * `onMove(position)` with "" for a fitted box,
- * `onWait(isWaiting)`, `onError(error)`, `keyStep(degreesPerPixel)`, the degrees of one arrow key, `margins(isForPair)`,
- * the pixels to leave free around a box, `onCorners(corners, isFull)` while a shape is drawn, and `onShape(corners)` when it is closed.
+ * `onWait(isWaiting)`, `onError(error)`, `keyStep(degreesPerPixel)`, the degrees of one arrow key, `margins(size)`,
+ * the pixels to leave free around a box in a map, `onCorners(corners, isFull)` while a shape is drawn, and `onShape(corners)` when it is closed.
  */
 export function createMap({ element, handle, labels, boxes, neighbours }, handlers) {
-  const newView = () => new View({ projection: "EPSG:4326", center: [0, 0], extent: WORLD, showFullExtent: true, resolution: 0.5, maxZoom: 9 });
-  const view = newView();
+  // The whole world is the smallest map.
+  const smallestZoom = ([width, height]) => Math.log2(360 / WORLD_PIXELS / Math.max(360 / width, 180 / height));
+  const newView = (size) => new View({ projection: "EPSG:4326", center: [0, 0], extent: ROOM, constrainOnlyCenter: true, zoom: 1, maxZoom: 9, minZoom: smallestZoom(size) });
+  const wholeSize = () => [element.clientWidth, element.clientHeight];
+  const view = newView(wholeSize());
   let pictures = [];
   let swipe = 0.5;
   let isSwipeMoved = false;
@@ -249,8 +283,11 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
   const contents = ["", ""];
   const sizes = labels.map(() => [0, 0]);
 
-  // Whether the two pictures have a map each.
+  let land = null;
+  let landColors = {};
+  // Whether the two pictures have a map each, and the box of the chosen area.
   let isPair = false;
+  let framed = WORLD;
   // The map of the label under the pointer, and that of the label that stays.
   const owners = [0, 0];
 
@@ -260,26 +297,21 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
     return pictures.slice(pane, pane + 1).map((picture) => ({ picture, from: 0, to: 1 }));
   };
   const empties = [0, 1].map(() => Object.assign(document.createElement("div"), { className: "empty" }));
-  const markSource = new VectorSource({ wrapX: false });
+  const markSource = new VectorSource();
   const panes = [...element.querySelectorAll(".map")]
-    .map((one, index) => createPane(one, view, markSource, () => sidesOf(index), () => (corners ? null : area.veil)));
+    .map((one, index) => createPane(one, view, markSource, () => sidesOf(index), (...frame) => land?.(...frame, landColors), () => (corners ? null : area.veil)));
   const [{ map }] = panes;
   const shownPanes = () => panes.slice(0, isPair ? 2 : 1);
-  const landOf = (shapes) => new VectorSource({ features: new GeoJSON().readFeatures(shapes), wrapX: false });
-  const lands = { world: null, detailed: null };
-
-  const chooseCoast = () => {
-    const source = (view.getResolution() < DETAILED_COAST && lands.detailed) || lands.world;
-    if (map.getLayers().item(1).getSource() !== source) panes.forEach(({ land, coast }) => [land, coast].forEach((layer) => layer.setSource(source)));
-  };
   const loadLand = async () => {
-    lands.world ||= landOf((await import("./vendor/land.js")).default);
-    chooseCoast();
+    if (land) return;
+    land = readLand((await import("./vendor/land.js")).default);
+    shownPanes().forEach(({ draw }) => draw());
   };
   const visibleBox = () => view.calculateExtent(map.getSize());
+  const inEachWorld = (box) => worldsIn(box).map((world) => world.box);
   const writeLabels = () => labels.forEach((label, index) => {
     const isKey = label.classList.contains("marked");
-    const ofPlace = () => (corners ? isKey && "Space sets a corner, Enter closes the shape" : handlers.onLabel(...places[index], index === 1)) || "";
+    const ofPlace = () => (corners ? isKey && "Space sets a corner, Enter closes the shape" : handlers.onLabel(...inWorld(places[index]), index === 1)) || "";
     const content = places[index] ? ofPlace() : "";
     if (contents[index] === content) return;
     contents[index] = content;
@@ -300,9 +332,25 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
     if (y + LABEL_ASIDE + tall + LABEL_MARGIN <= height) return [left, y + LABEL_ASIDE];
     return y - LABEL_ASIDE - tall >= LABEL_MARGIN ? [left, y - LABEL_ASIDE - tall] : null;
   };
-  const wholeSize = () => [element.clientWidth, element.clientHeight];
-  // On a phone the second map is below the first one.
-  const isStacked = () => getComputedStyle(element).flexDirection === "column";
+  // The second map is below the first one in a high window, and when that makes the chosen area much larger.
+  const isStackedFor = ([west, south, east, north]) => {
+    const [width, height] = wholeSize();
+    const degreesIn = (across, down) => Math.max((east - west) / across, (north - south) / down);
+    return width < height || degreesIn(width / 2, height) > STACKING_GAIN * degreesIn(width, height / 2);
+  };
+  const sizeFor = (isForPair, box) => {
+    const [width, height] = wholeSize();
+    if (!isForPair) return [width, height];
+    return isStackedFor(box) ? [width, height / 2] : [width / 2, height];
+  };
+  const isStacked = () => element.classList.contains("stacked");
+  const arrange = () => {
+    element.classList.toggle("stacked", isPair && isStackedFor(framed));
+    panes[1].element.hidden = !isPair;
+    view.setMinZoom(smallestZoom(sizeFor(isPair, framed)));
+    panes.forEach((pane) => pane.map.updateSize());
+  };
+  new ResizeObserver(arrange).observe(element);
   // From the corner of all maps to that of one of them.
   const cornerOf = (pane) => [panes[pane].element.offsetLeft, panes[pane].element.offsetTop];
   const pixelOf = (index) => map.getPixelFromCoordinate(places[index])?.map((value, axis) => value + cornerOf(owners[index])[axis]);
@@ -338,17 +386,16 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
   labels.forEach(({ lastElementChild }) => sizeObserver.observe(lastElementChild));
   const refreshLabels = oncePerPicture(() => { writeLabels(); place(); });
   // The maps draw once for each picture, also when they move at the same time.
-  const drawn = () => { shownPanes().forEach(({ layer }) => layer.changed()); refreshLabels(); };
+  const drawn = () => { shownPanes().forEach((pane) => pane.layer.changed()); refreshLabels(); };
 
   // Reads the files of the pictures for a place, or for the part of the world on the screen, "coarse" for a first sight of them, "first" for that without the points, "ahead" for later.
-  const load = async (wanted, purpose = "", { resolution, box } = { resolution: view.getResolution(), box: visibleBox() }) => {
+  const load = async (wanted, purpose = "", { resolution, boxes } = { resolution: view.getResolution(), boxes: inEachWorld(visibleBox()) }) => {
     const [isAhead, isFirst] = [purpose === "ahead", purpose === "first"];
     const isCoarse = isFirst || purpose === "coarse";
     if (!isAhead) { waiting += 1; handlers.onWait(true); }
     try {
-      // A coarse map of the forecasts comes before the coast.
-      await Promise.all([wanted.some(({ coversLand }) => !isCoarse || !coversLand) && loadLand(),
-        ...wanted.map((picture) => picture.load?.(resolution, box, isAhead ? () => {} : drawn, isCoarse, isFirst))]);
+      await Promise.all([loadLand(),
+        ...wanted.flatMap((picture) => boxes.map((box) => picture.load?.(resolution, box, isAhead ? () => {} : drawn, isCoarse, isFirst)))]);
     } finally {
       if (!isAhead) { waiting -= 1; if (!waiting) handlers.onWait(false); }
     }
@@ -359,16 +406,21 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
     timer = setTimeout(() => { timer = 0; load(pictures).then(drawn, handlers.onError); }, REQUEST_MILLISECONDS);
   };
 
+  // A shape stays in one world: its corners are at the place nearest to the first one, and not over the edge.
+  const besideCorners = ([longitude, latitude]) => {
+    const [[first] = inWorld([longitude])] = corners;
+    return [longitude - 360 * Math.round((longitude - first) / 360), latitude].map((value, axis) => Math.max(-180 / (axis + 1), Math.min(180 / (axis + 1), value)));
+  };
   // The lines of the shape that is drawn, up to the pointer, with a small square on each corner.
   const drawnLines = () => {
     const reach = 4 * view.getResolution();
     const squares = corners.map(([x, y]) => { const ring = cornersOf([x - reach, y - reach, x + reach, y + reach]); return [...ring, ring[0]]; });
-    return [[...corners, ...(places[0] ? [places[0]] : [])], ...squares].filter((line) => line.length > 1);
+    return [[...corners, ...(places[0] ? [besideCorners(places[0])] : [])], ...squares].filter((line) => line.length > 1);
   };
   const drawMarks = () => {
-    const shape = corners ? drawnLines() : (area.outlines || []).map((ring) => [...ring, ring[0]]);
+    const shape = corners ? drawnLines() : area.lines || [];
     markSource.clear();
-    markSource.addFeatures([lineOf(shape, inks.halo, 2.8), lineOf(shape, inks.ink, 1.4)]);
+    markSource.addFeatures([lineOf(shape, inks.halo, 2.6), lineOf(shape, inks.ink, 1)]);
     refreshLabels();
   };
 
@@ -453,14 +505,15 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
   const closeShape = () => { if (corners.length > 2) handlers.onShape(corners); };
   const isAt = (corner, coordinate) => corner && Math.hypot(corner[0] - coordinate[0], corner[1] - coordinate[1]) < CLOSE_PIXELS * view.getResolution();
   // The first corner closes the shape. The second click of a double click is no corner of its own.
-  const addCorner = (coordinate) => {
+  const addCorner = (clicked) => {
+    const coordinate = besideCorners(clicked);
     if (corners.length > 2 && isAt(corners[0], coordinate)) closeShape();
     else if (corners.length < LARGEST_CORNERS && !isAt(corners.at(-1), coordinate)) {
-      setCorners([...corners, coordinate.map((value, axis) => Number(Math.max(-180 / (axis + 1), Math.min(180 / (axis + 1), value)).toFixed(2)))]);
+      setCorners([...corners, coordinate.map((value) => Number(value.toFixed(2)))]);
     }
   };
-  const positionText = () => [...view.getCenter(), view.getZoom()].map((value) => value.toFixed(2)).join(",");
-  const aim = (ofView, box, size = map.getSize(), isForPair = isPair) => ofView.fit(box, { size, maxZoom: 7, padding: box[2] - box[0] === 360 ? [0, 0, 0, 0] : handlers.margins(isForPair) });
+  const positionText = () => [...inWorld(view.getCenter()), view.getZoom()].map((value) => value.toFixed(2)).join(",");
+  const aim = (ofView, box, size = map.getSize()) => ofView.fit(box, { size, maxZoom: 7, padding: handlers.margins(size).map((margin, side) => (side % 2 && box[2] - box[0] === 360 ? 0 : margin)) });
   const goTo = (ofView, position) => {
     const [longitude, latitude, zoom] = position.split(",").map(Number);
     ofView.setCenter([longitude, latitude]);
@@ -478,15 +531,13 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
     fitted = null;
     goTo(view, target);
   };
-  const placeOf = (target, isForPair) => {
-    const there = newView();
-    const [width, height] = wholeSize();
-    const [across, down] = isForPair ? (isStacked() ? [1, 2] : [2, 1]) : [1, 1];
-    const size = [width / across, height / down];
+  const placeOf = (target, isForPair, box = framed) => {
+    const size = sizeFor(isForPair, box);
+    const there = newView(size);
     there.setViewportSize(size);
     if (!target) there.setProperties({ center: view.getCenter(), resolution: view.getResolution() });
-    else (isPosition(target) ? goTo : aim)(there, target, size, isForPair);
-    return { resolution: there.getResolution(), box: there.calculateExtent(size) };
+    else (isPosition(target) ? goTo : aim)(there, target, size);
+    return { resolution: there.getResolution(), boxes: inEachWorld(there.calculateExtent(size)) };
   };
   const zoomBy = (step) => { view.cancelAnimations(); view.animate({ zoom: view.getZoom() + step, duration: ZOOM_MILLISECONDS }); };
 
@@ -496,7 +547,7 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
       const start = places[0] || places[1] || view.getCenter();
       const degrees = handlers.keyStep(view.getResolution());
       const moved = ARROWS[event.key].map((direction, axis) => start[axis] + direction * degrees);
-      const position = [Math.max(-179.99, Math.min(179.99, moved[0])), Math.max(-89.99, Math.min(89.99, moved[1]))];
+      const position = [moved[0], Math.max(-89.99, Math.min(89.99, moved[1]))];
       point(position, true, pane);
       const [west, south, east, north] = visibleBox();
       if (position[0] < west || position[0] > east || position[1] < south || position[1] > north) view.setCenter(position);
@@ -528,36 +579,29 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
     handlers.onMove(fitted ? "" : positionText());
   });
   map.on("postrender", () => { place(); loadSoon(); });
-  view.on("change:resolution", chooseCoast);
 
   return {
     load,
-    /** Shows one or two pictures at once, `isForPair` when each has its own map. */
-    show: (next, { land: landColor, coast: coastColor, ink, halo }, isForPair = false) => {
+    /** Shows one or two pictures at once, `isForPair` when each has its own map, in a layout for the `box` of the chosen area. */
+    show: (next, { land: landColor, coast, ink, halo }, isForPair = false, box = WORLD) => {
       pictures = next;
-      isPair = isForPair;
-      panes[1].element.hidden = !isPair;
-      panes.forEach((pane) => pane.map.updateSize());
+      [isPair, framed] = [isForPair, box];
+      arrange();
       empties.forEach((empty, index) => { empty.textContent = next[index]?.message || ""; panes[isPair ? index : 0].element.append(empty); });
       inks = { ink, halo };
       handle.hidden = !isSwipe();
       if (isSwipe()) handle.setAttribute("aria-label", `Swipe: ${next[0].name} on the left, ${next[1].name} on the right`);
-      panes.forEach(({ land, coast }) => {
-        land.setStyle(new Style({ fill: new Fill({ color: landColor }) }));
-        land.setZIndex(next[0]?.coversLand ? -1 : 1);
-        coast.setStyle(new Style({ stroke: new Stroke({ color: coastColor, width: 0.7 }) }));
-      });
+      landColors = { land: landColor, coast };
       drawn();
       setSwipe(swipe);
       loadSoon();
     },
     /**
-     * The chosen area, `{ cells, outlines, veil }`: only a drawn area has `outlines` to show. `veil` is the colour over the
-     * rest of the world, if any.
+     * The chosen area, `{ cells, outlines, veil }`, with a line around it. `veil` is the colour over the rest of the world, if any.
      */
     showArea: ({ veil, ...next }) => {
-      const rings = next.outlines || next.cells.map((cell) => cornersOf(cellBox(cell)));
-      area = { ...next, veil: veil && { color: veil, rings } };
+      const rings = next.outlines || rowsOf(next.cells).map(cornersOf);
+      area = { lines: edgesOf(next), veil: veil && { color: veil, rings } };
       drawMarks();
       drawn();
     },
@@ -570,12 +614,7 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
     isAtRest: () => !view.getInteracting() && !view.getAnimating(),
     /** Moves to a position, "longitude,latitude,zoom", or to a box. */
     moveTo,
-    /** The resolution and the box of the map, alone or in a pair, at a position, at a box or where it is, to load its pictures before they are shown. */
+    /** The resolution and the boxes of the map, alone or in a pair, at a position, at a box or where it is, to load its pictures before they are shown. */
     placeOf,
-    /** Reads the coast for a map that is zoomed in. */
-    loadCoast: async () => {
-      lands.detailed ||= landOf((await import("./vendor/land-detailed.js")).default);
-      chooseCoast();
-    },
   };
 }

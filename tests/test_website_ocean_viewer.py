@@ -679,6 +679,51 @@ def test_a_box_can_cross_the_date_line(run_in_node):
     assert crossing == [[-180, 0, -175, 5], [170, 0, 175, 5], [175, 0, 180, 5]]
 
 
+def test_the_line_around_an_area_has_no_side_between_its_cells(run_in_node):
+    lines = run_in_node("variables.js", "api.edgesOf({ cells: given })", [1610, 1611])
+
+    assert len(lines) == 6
+    assert [[-45, 20], [-45, 25]] not in lines
+
+
+def test_neighbours_in_a_row_of_cells_make_one_box(run_in_node):
+    boxes = run_in_node("variables.js", "api.rowsOf(given)", [1609, 1610, 1611, 1613, 1655, 1656])
+
+    assert boxes == [[-55, 20, -40, 25], [-35, 20, -30, 25], [175, 20, 180, 25], [-180, 25, -175, 30]]
+
+
+def test_the_land_seen_from_far_has_no_corners_close_together(run_in_node):
+    corners = [[0, 0], [0.1, 0], [0.6, 0], [0.7, 0.9], [180, 5], [180, 5.1], [0.6, 0.1]]
+
+    kept = run_in_node(
+        "land.js",
+        "given.steps.map((step) => api.thinned(given.corners, step))",
+        {"steps": [0, 0.5], "corners": corners},
+    )
+
+    assert kept == [corners, [corner for corner in corners if corner != [0.1, 0]]]
+
+
+def test_the_box_around_an_area_can_go_over_the_date_line(run_in_node):
+    boxes = run_in_node(
+        "variables.js",
+        "given.map(api.boxAround)",
+        [[[160, -10, 180, 0], [-180, -20, -170, 0]], [[-20, 0, 0, 10], [0, 0, 20, 10]], [[-180, -90, 180, 90]]],
+    )
+
+    assert boxes == [[160, -20, 190, 0], [-20, 0, 20, 10], [-180, -90, 180, 90]]
+
+
+def test_the_colours_fit_the_area_unless_it_is_a_small_part_of_the_screen(run_in_node):
+    parts = run_in_node(
+        "variables.js",
+        "given.screens.map((boxes) => api.partInside(boxes, given.area))",
+        {"area": {"boxes": [[0, 0, 20, 10]]}, "screens": [[[10, 0, 40, 10]], [[-180, -90, 180, 90]]]},
+    )
+
+    assert parts == [[[10, 0, 20, 10]], [[-180, -90, 180, 90]]]
+
+
 def test_the_areas_of_the_page_share_the_whole_ocean(run_in_node):
     cells = run_in_node(
         "variables.js",

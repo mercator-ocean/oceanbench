@@ -167,25 +167,23 @@ function valueIn(field, level, longitude, latitude) {
   return value === LAND ? NaN : value * field.scale + field.offset;
 }
 
-/** Values of a field that are spread evenly over a box, from a level that is coarse for it. */
-export async function valuesInside(field, box) {
-  const [west, south, east, north] = box.map((edge, side) => (side < 2 ? Math.max(edge, WORLD[side]) : Math.min(edge, WORLD[side])));
-  const level = levelOf(field, (east - west) / FEWEST_CELLS);
-  await Promise.all(tilesIn(field, level, box).map((tile) => requestTile(level, tile)));
-  const [rows, columns] = [north - south, east - west].map((size) => Math.ceil(Math.min(MOST_SAMPLES, (2 * size) / level.degrees)));
-  return Array.from({ length: rows * columns }, (_, cell) => valueIn(
-    field, level, west + (((cell % columns) + 0.5) * (east - west)) / columns, south + ((Math.floor(cell / columns) + 0.5) * (north - south)) / rows,
-  )).filter(Number.isFinite);
+/** Values of a field that are spread evenly over boxes with the same latitudes, from a level that is coarse for them. */
+export async function valuesInside(field, boxes) {
+  const widest = Math.max(...boxes.map(([west, , east]) => east - west));
+  const level = levelOf(field, widest / FEWEST_CELLS);
+  await Promise.all(boxes.flatMap((box) => tilesIn(field, level, box)).map((tile) => requestTile(level, tile)));
+  return boxes.flatMap(([west, bottom, east, top]) => {
+    const [south, north] = [Math.max(-90, bottom), Math.min(90, top)];
+    const [rows, columns] = [[north - south, MOST_SAMPLES], [east - west, (MOST_SAMPLES * (east - west)) / widest]]
+      .map(([size, most]) => Math.ceil(Math.min(most, (2 * size) / level.degrees)));
+    return Array.from({ length: rows * columns }, (_, cell) => valueIn(
+      field, level, west + (((cell % columns) + 0.5) * (east - west)) / columns, south + ((Math.floor(cell / columns) + 0.5) * (north - south)) / rows,
+    ));
+  }).filter(Number.isFinite);
 }
 
-/** Value of a field at a position, NaN on land and while its tile is not there. */
-export function fieldValue(field, degreesPerPixel, longitude, latitude) {
-  for (let index = field.levels.indexOf(levelOf(field, degreesPerPixel)); index < field.levels.length; index += 1) {
-    const value = valueIn(field, field.levels[index], longitude, latitude);
-    if (value !== undefined) return value;
-  }
-  return NaN;
-}
+/** Value of a field at a position, NaN on land and while its tile is not there: nothing is read from a coarser level. */
+export const fieldValue = (field, degreesPerPixel, longitude, latitude) => valueIn(field, levelOf(field, degreesPerPixel), longitude, latitude) ?? NaN;
 
 // The average of the field over a cell of `degrees`, from nine positions. Land does not count.
 function averageAround(field, level, longitude, latitude, degrees) {
@@ -260,12 +258,12 @@ function inTurn(work) {
 }
 
 /**
- * A field in the colours of `colorOf`. A cell without a value has the `landColor`. `load(degreesPerPixel, box, onTile, isCoarse)` reads and colours the tiles of a box, of the
+ * A field in the colours of `colorOf`. A cell without a value has the `emptyColor`. `load(degreesPerPixel, box, onTile, isCoarse)` reads and colours the tiles of a box, of the
  * coarsest level when `isCoarse` and the right ones are not there yet.
  * `images(degreesPerPixel, box)` gives those that are ready, `[{ image, box }]`, with coarser ones below while a tile is missing.
  */
-export function drawnField(field, colorOf, landColor) {
-  const colors = Uint32Array.from({ length: LAND + 1 }, (_, value) => (value === LAND ? landColor : colorOf(value * field.scale + field.offset)));
+export function drawnField(field, colorOf, emptyColor) {
+  const colors = Uint32Array.from({ length: LAND + 1 }, (_, value) => (value === LAND ? emptyColor : colorOf(value * field.scale + field.offset)));
   const images = new Map(field.levels.map((level) => [level, new Map()]));
   return {
     load: async (degreesPerPixel, box, onTile, isCoarse) => {
@@ -289,7 +287,7 @@ export function drawnField(field, colorOf, landColor) {
       const isComplete = tilesIn(field, wanted, box).every(({ number }) => images.get(wanted).has(number));
       const levels = isComplete ? [wanted] : [...field.levels].reverse();
       return levels.flatMap((level) => tilesIn(field, level, box).filter(({ number }) => images.get(level).has(number))
-        .map(({ number, box: tileBox }) => ({ image: images.get(level).get(number), box: tileBox })));
+        .map(({ number, box: tileBox }) => ({ image: images.get(level).get(number), box: tileBox, isSmooth: level !== wanted })));
     },
   };
 }

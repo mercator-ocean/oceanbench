@@ -14,7 +14,7 @@ import { askedIn, isAlone, isPair, needsMaps, periodOf, readAddress, validState,
 import { areaScores, errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { areaOffer, helpOf, modelText, refusalOf, sentenceOf, titleOf, variableText, worldOffer } from "./texts.js";
-import { REFERENCE_MAPS, VARIABLES, WORLD, areaOf, areasOf, hasYear, isInArea } from "./variables.js";
+import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, hasYear, isInArea, partInside } from "./variables.js";
 
 const COLORS = {
   light: { land: LAND_COLORS.light, coast: "#5d6567", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
@@ -126,18 +126,23 @@ function saveAddress(isDragged, isNewStep) {
 /**
  * Loads the wanted state, then shows all of it at once. Until then, and when it fails, the page stays as it is.
  * Only the first map of the page does not wait for its points and numbers. The promise ends when the state is on the screen.
- * The colours fit the box `fitted`, or the place where the camera goes.
+ * The colours fit the boxes `fitted`, or the place where the camera goes.
  */
 async function load(isDragged = false, isNewStep = true, fitted = seen) {
   turn += 1;
   const mine = turn;
   const isWanted = () => mine === turn;
   const [aim, isFirst] = [target, !shownView];
-  const place = map.placeOf(aim, isPair(wanted));
-  const context = { ...contextOf(wanted), seen: aim ? place.box : fitted };
+  const area = areaOf(wanted.area, catalog);
+  const frame = boxAround(area.boxes);
+  const place = map.placeOf(aim, isPair(wanted), frame);
+  const context = { ...contextOf(wanted), seen: aim ? partInside(place.boxes, area) : fitted };
   setWaiting(true);
   setNote("map", "");
-  if (isFirst) showState(context, aim);
+  if (isFirst) {
+    map.show([], COLORS[context.theme], isPair(wanted), frame);
+    showState(context, aim);
+  }
   const pictures = picturesOf(context, place, isWanted, isFirst);
   const numbers = (isFirst ? pictures.catch(() => {}) : Promise.resolve()).then(() => numbersOf(context)).catch((error) => ({ ...NO_NUMBERS, error }));
   try {
@@ -148,7 +153,8 @@ async function load(isDragged = false, isNewStep = true, fitted = seen) {
     shownTurn = mine;
     shownView = view;
     seen = context.seen;
-    map.show(view.pictures, COLORS[context.theme], isPair(context.state));
+    showArea();
+    map.show(view.pictures, COLORS[context.theme], isPair(context.state), frame);
     showScale(view);
     if (ready) showNumbers(context, ready);
     setWaiting(false);
@@ -171,9 +177,9 @@ async function fitColors() {
   const isFree = () => state.view === "forecasts" && turn === shownTurn && !time.isPlaying() && map.isAtRest();
   if (!isFree()) return;
   const context = contextOf(state);
-  const { box } = map.placeOf(null, isPair(state));
-  const [[low, high], ends] = await Promise.all([seen, box].map((one) => fieldEnds({ ...context, seen: one })));
-  if (isFree() && [low, high].some((end, index) => Math.abs(ends[index] - end) > COLOR_SLACK * (high - low))) load(false, false, box);
+  const boxes = partInside(map.placeOf(null, isPair(state)).boxes, context.area);
+  const [[low, high], ends] = await Promise.all([seen, boxes].map((one) => fieldEnds({ ...context, seen: one })));
+  if (isFree() && [low, high].some((end, index) => Math.abs(ends[index] - end) > COLOR_SLACK * (high - low))) load(false, false, boxes);
 }
 
 let fitTimer = 0;
@@ -295,19 +301,16 @@ function openDrawer(isOpen) {
 // The first words name an area, the map shows the rest.
 const shortLabel = ({ label }) => label.split(",")[0];
 
+// The rest is dimmed, but not when the colours fit it.
 function showArea() {
-  const { cells, outlines } = areaOf(state.area, catalog);
-  if (state.area === "whole-ocean") map.showArea({ cells: [] });
-  else map.showArea({ cells, outlines, veil: needsMaps(state.view) ? "" : COLORS[theme()].veil });
+  const area = areaOf(state.area, catalog);
+  const isFitted = seen.every((part) => area.boxes.some((box) => part.every((edge, side) => (side < 2 ? edge >= box[side] : edge <= box[side]))));
+  map.showArea({ ...area, veil: isFitted || state.view === "closer" ? COLORS[theme()].veil : null });
 }
 
 function cameraOf(ofState) {
   if (ofState.position) return ofState.position;
-  const { boxes, mapBox } = areaOf(ofState.area, catalog);
-  if (mapBox && needsMaps(ofState.view)) return mapBox;
-  const edge = (index, choose) => choose(...boxes.map((box) => box[index]));
-  const box = [edge(0, Math.min), edge(1, Math.min), edge(2, Math.max), edge(3, Math.max)];
-  return box[2] - box[0] === 360 ? WORLD : box;
+  return boxAround(areaOf(ofState.area, catalog).boxes);
 }
 
 const optionsOf = (choices) => choices.map(([value, text]) => `<option value="${value}">${text}</option>`).join("");
@@ -353,7 +356,6 @@ function showState(context, aim) {
   byId("help").innerHTML = helpOf(context);
   setOffer(refusal || areaOffer(context));
   time.show(context);
-  showArea();
   if (aim) map.moveTo(aim);
 }
 
@@ -468,9 +470,10 @@ function followAddress() {
 }
 
 // What the boxes over the map cover.
-const margins = (isForPair) => {
-  if (!isNarrow()) return [80, 16, 88, 16];
-  return isForPair ? [16, 8, 36, 8] : [120, 8, 62, 8];
+const margins = ([, height]) => {
+  const isHalf = height < 0.6 * byId("maps").clientHeight;
+  if (isNarrow()) return isHalf ? [16, 8, 36, 8] : [120, 8, 62, 8];
+  return isHalf ? [52, 16, 72, 16] : [80, 16, 88, 16];
 };
 
 async function begin() {
@@ -505,7 +508,6 @@ async function begin() {
   time = createTime({ bar: byId("time"), panel: byId("weeks") }, catalog.start_dates, change);
   connect();
   await followAddress();
-  map.loadCoast().catch(console.warn);
 }
 
 begin();

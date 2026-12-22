@@ -44,6 +44,7 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 #maps, #ocean-viewer .picture { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Two maps have a white line between them. */
 #maps { display: flex; gap: 3px; background: #fff; }
+#maps.stacked { flex-direction: column; }
 .map { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; background: var(--map); }
 .picture canvas { display: block; width: 100%; height: 100%; }
 #stage > :is(.box, #scale) { align-self: start; position: relative; z-index: 11; min-width: 0; }
@@ -219,7 +220,6 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #stage { grid-template: auto auto minmax(5.6rem, 1fr) repeat(4, auto) / auto 1fr auto; padding: 8px; }
   /* The maps end above the bars, so that both halves are as high. */
   #maps, #swipe { grid-row-end: 6; }
-  @media (orientation: portrait) { #maps { flex-direction: column; } }
   #place { grid-column: 1 / span 2; justify-self: start; padding: 8px 12px; }
   #place label span:nth-child(odd) { display: none; }
   #place label span:nth-child(even) { display: inline; }

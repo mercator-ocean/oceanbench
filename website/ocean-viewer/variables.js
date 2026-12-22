@@ -73,11 +73,11 @@ export const hasYear = ({ name }) => !Array.isArray(name);
 /** The depth layers with observations of a variable, from the catalog. */
 export const layersOf = (catalog, { name }) => catalog.layers[[name].flat()[0]];
 
-/** Well-known places inside the areas. They do not count in the sum of the areas. `mapBox` is the part that the maps show first. */
+/** Well-known places inside the areas. They do not count in the sum of the areas. */
 const PLACES = {
   "gulf-stream": { label: "Gulf Stream", boxes: [[-80, 30, -45, 45]] },
   kuroshio: { label: "Kuroshio", boxes: [[130, 25, 165, 40]] },
-  agulhas: { label: "South Africa", boxes: [[10, -45, 45, -30]], mapBox: [12.5, -45, 27.5, -33] },
+  agulhas: { label: "South Africa", boxes: [[10, -45, 45, -30]] },
 };
 
 /** The areas a reader can choose. Those of the catalog share the whole ocean between them. */
@@ -85,6 +85,7 @@ export const areasOf = (catalog) => ({ "whole-ocean": { label: "Whole ocean", bo
 
 /** The most corners of a drawn area. */
 export const LARGEST_CORNERS = 30;
+const SMALLEST_PART = 0.1;
 const CELL_DEGREES = 5;
 const CELL_COLUMNS = 360 / CELL_DEGREES;
 const CELL_ROWS = 180 / CELL_DEGREES;
@@ -102,6 +103,13 @@ export function cellBox(cell) {
   return [west, south, west + CELL_DEGREES, south + CELL_DEGREES];
 }
 
+/** The boxes of cells given in rising order, with neighbours in a row as one box. */
+export function rowsOf(cells) {
+  const starts = cells.filter((cell, index) => cell % CELL_COLUMNS === 0 || cells[index - 1] !== cell - 1);
+  const ends = cells.filter((cell, index) => (cell + 1) % CELL_COLUMNS === 0 || cells[index + 1] !== cell + 1);
+  return starts.map((cell, index) => [...cellBox(cell).slice(0, 2), ...cellBox(ends[index]).slice(2)]);
+}
+
 function isInside([west, south, east, north], longitude, latitude) {
   return longitude >= west && longitude < east && latitude >= south && latitude <= north;
 }
@@ -116,6 +124,38 @@ export function isInArea({ ring, boxes }, longitude, latitude) {
 }
 
 export const cornersOf = ([west, south, east, north]) => [[west, south], [east, south], [east, north], [west, north]];
+
+/** The lines around an area: its shape, or the sides of its cells that no other cell shares. */
+export function edgesOf({ cells, outlines }) {
+  if (outlines) return outlines.map((ring) => [...ring, ring[0]]);
+  const inside = new Set(cells);
+  return cells.flatMap((cell) => {
+    const [row, column] = [Math.floor(cell / CELL_COLUMNS), cell % CELL_COLUMNS];
+    const [southWest, southEast, northEast, northWest] = cornersOf(cellBox(cell));
+    const beside = (step) => row * CELL_COLUMNS + ((column + step + CELL_COLUMNS) % CELL_COLUMNS);
+    return [
+      [row > 0 && cell - CELL_COLUMNS, [southWest, southEast]], [row < CELL_ROWS - 1 && cell + CELL_COLUMNS, [northWest, northEast]],
+      [beside(-1), [southWest, northWest]], [beside(1), [southEast, northEast]],
+    ].filter(([neighbour]) => neighbour !== false && !inside.has(neighbour)).map(([, line]) => line);
+  });
+}
+
+/** The smallest box around several boxes. It goes over the 180 degree line when that makes it narrower. */
+export function boxAround(boxes) {
+  const [plain, across] = [0, 360].map((shift) => {
+    const moved = boxes.map(([west, south, east, north]) => (east <= 0 ? [west + shift, south, east + shift, north] : [west, south, east, north]));
+    return [Math.min, Math.min, Math.max, Math.max].map((choose, side) => choose(...moved.map((box) => box[side])));
+  });
+  return across[2] - across[0] < plain[2] - plain[0] ? across : plain;
+}
+
+/** The parts of `boxes` in an area, or `boxes` when the area is only a small part of them. */
+export function partInside(boxes, area) {
+  const sizeOf = (parts) => parts.reduce((sum, [west, south, east, north]) => sum + (east - west) * (north - south), 0);
+  const parts = boxes.flatMap((box) => area.boxes.map((other) => box.map((edge, side) => (side < 2 ? Math.max : Math.min)(edge, other[side]))))
+    .filter(([west, south, east, north]) => east > west && north > south);
+  return sizeOf(parts) > SMALLEST_PART * sizeOf(boxes) ? parts : boxes;
+}
 
 function drawnArea(numbers) {
   const label = "Drawn area";

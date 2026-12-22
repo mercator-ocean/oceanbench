@@ -5,11 +5,11 @@
 // One function for each view. It returns `{ pictures, scale, label }`: `pictures` are those of maps.js, `scale` is the legend, and `label(longitude, latitude, isPinned)` is the content of the label at a
 // position. `nearest(longitude, latitude)` is the position of the observation there, if there is one.
 // `context` is `{ state, variable, catalog, area, seen, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day
-// and `seen` the box that the colours of the forecasts have to fit.
+// and `seen` the boxes that the colours of the forecasts have to fit.
 
 import { differenceField, drawnField, fieldValue, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
-import { CLOSER_LIMIT, FEW_DOTS, LAND_COLORS, MODEL_COLORS, UNCERTAIN, imageOf, pixelColor, scaleOf } from "./scales.js";
+import { CLOSER_LIMIT, EMPTY_COLORS, FEW_DOTS, MODEL_COLORS, UNCERTAIN, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, compareModels, periodSums, total } from "./statistics.js";
 import { isAlone } from "./state.js";
 import { biasText, differenceOf, forecastAt, instrumentText, numberText, observationsText, periodText } from "./texts.js";
@@ -64,7 +64,7 @@ const stoppedText = ({ models, catalog, label }, names) => catalog.models
   .map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`).join(" ");
 
 /**
- * The ends of the colours of the forecasts in the box `seen`. They come from both models on the first day of the week, which every
+ * The ends of the colours of the forecasts in the boxes `seen`. They come from both models on the first day of the week, which every
  * model has, so that the colours stay the same on all days.
  */
 export async function fieldEnds({ state, variable, seen }) {
@@ -183,9 +183,9 @@ async function mapsView(context) {
     longitude: matchups.longitude, latitude: matchups.latitude, width: POINT_PIXELS, spacing: POINT_SPACING, ring: RING, diamonds: matchups.floatCount, colorOf: (index) => colorOf(index, degrees),
   } : null);
   const pictureOf = (name, field, colorOf, message) => {
-    const drawn = field && drawnOnce(field, `${theme}/${scale.minimum}/${scale.maximum}`, () => drawnField(field, scale.colorOf, pixelColor(LAND_COLORS[theme])));
+    const drawn = field && drawnOnce(field, `${theme}/${scale.minimum}/${scale.maximum}`, () => drawnField(field, scale.colorOf, pixelColor(EMPTY_COLORS[theme])));
     return {
-      name, message: field ? "" : message, coversLand: true, images: drawn?.images, points: pointsOf(colorOf),
+      name, message: field ? "" : message, images: drawn?.images, emptyColor: EMPTY_COLORS[theme], points: pointsOf(colorOf),
       load: (degrees, box, onTile, isCoarse, isFirst) => Promise.all([drawn?.load(degrees, box, onTile, isCoarse), isFirst || loadObservations().then(onTile)]),
     };
   };
