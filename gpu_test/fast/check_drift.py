@@ -81,7 +81,9 @@ if __name__ == "__main__":
         import cupy as array_module
     else:
         array_module = numpy
-    print("global")
-    check(array_module, numpy.arange(-78, 90, 1.0), numpy.arange(-180, 180, 1.0), True)
-    print("region")
-    check(array_module, numpy.arange(20, 50, 0.25), numpy.arange(-60, 0, 0.25), False)
+    for Drift.with_library in (True, False) if "gpu" in sys.argv else (True,):
+        for attempt in ("first", "second") if "gpu" in sys.argv else ("only",):
+            print(f"global, {'library' if Drift.with_library else 'own kernel'}, {attempt} call")
+            check(array_module, numpy.arange(-78, 90, 1.0), numpy.arange(-180, 180, 1.0), True)
+        print("region")
+        check(array_module, numpy.arange(20, 50, 0.25), numpy.arange(-60, 0, 0.25), False)
