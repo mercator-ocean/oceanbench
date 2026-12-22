@@ -94,7 +94,6 @@ SCORED_DEPTHS = [level.value for level in DepthLevel]
 MIXED_LAYER_DEPTH_LIMIT = 600.0
 COORDINATE_TOLERANCE = 1e-4
 PARTICLE_SEED = 123
-TASKS_READ_AHEAD = 4
 STARTS_PREPARED_AHEAD = 2
 # No observation is scored below these depths, so the levels to read are known before the observations are.
 DEEPEST_OBSERVATION = {
@@ -256,8 +255,9 @@ class Model:
 
 
 class Evaluation:
-    def __init__(self, xp, reader: ChunkReader, models: list[Model], mask, cache: Path | None):
+    def __init__(self, xp, reader: ChunkReader, models: list[Model], mask, cache: Path | None, tasks_read_ahead: int):
         self.xp, self.reader, self.models, self.cache = xp, reader, models, cache
+        self.tasks_read_ahead = tasks_read_ahead
         self.starts, self.leads = models[0].starts, models[0].leads
         for model in models:
             if model.resolution != models[0].resolution or list(model.starts) != list(self.starts):
@@ -312,7 +312,7 @@ class Evaluation:
                 )
                 for prepare in waiting_tasks:
                     waiting.append(prepare())
-                    if len(waiting) > TASKS_READ_AHEAD:
+                    if len(waiting) > self.tasks_read_ahead:
                         self._finish(waiting.popleft())
         while waiting:
             self._finish(waiting.popleft())
@@ -582,6 +582,7 @@ def main() -> None:
     parser.add_argument("--cache", type=Path)
     parser.add_argument("--requests", type=int, default=96)
     parser.add_argument("--threads", type=int)
+    parser.add_argument("--ahead", type=int, default=4, help="Number of tasks read ahead. Fewer take less memory.")
     arguments = parser.parse_args()
     if arguments.gpu:
         import cupy as xp
@@ -595,7 +596,7 @@ def main() -> None:
     reader = ChunkReader(xp, requests_at_once=arguments.requests, threads=arguments.threads)
     mask = ocean_mask()
     models = [Model(xp, reader, path, selection, mask) for path in arguments.challengers]
-    evaluation = Evaluation(xp, reader, models, mask, arguments.cache)
+    evaluation = Evaluation(xp, reader, models, mask, arguments.cache, arguments.ahead)
     evaluation._count("prepare", began)
     began_starts = time.perf_counter()
     evaluation.run()

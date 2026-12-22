@@ -4,21 +4,33 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# Checks, whole evaluations on the GPU compared with the normal scores, then the reading speed.
+# Whole evaluations on the GPU, compared with the normal scores where they are there.
 
 results="https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/julien-test-gpu"
 commit="$(git -C "$REPOSITORY" rev-parse --short=8 HEAD)"
 cd "$TESTS" || exit 1
 
-run() { # run OUTPUT_NAME MODEL EXPECTED_SCORES
-    local output="$WORK/gpu-$1"
-    echo "== $1"
-    python fast/where.py "$output" --gpu --threads "$CPUS" "$REPOSITORY/challenger_datasets/$2.py" || return 1
-    python fast/compare.py "$results/$3" "$output/$2.json" | awk 'NR == 1 || $NF + 0 > 1e-7'
-    cp "$output/$2.json" "$output/$1.json"
-    python upload.py "$RUN/$commit" "$output/$1.json"
+run() { # run OUTPUT_NAME AHEAD OPTIONS MODEL=EXPECTED_SCORES...
+    local name="$1" ahead="$2" options="$3" output="$WORK/gpu-$1" files=()
+    shift 3
+    echo "== $name, $(date -u +%H:%M:%S)"
+    for pair in "$@"; do files+=("$REPOSITORY/challenger_datasets/${pair%%=*}.py"); done
+    python fast/evaluate.py "$output" --gpu --threads "$CPUS" --ahead "$ahead" $options "${files[@]}" || return 1
+    for pair in "$@"; do
+        local model="${pair%%=*}"
+        echo "-- $model"
+        python fast/compare.py "$results/${pair#*=}" "$output/$model.json" | awk 'NR == 1 || $NF + 0 > 1e-7'
+        cp "$output/$model.json" "$output/$name-$model.json"
+        python upload.py "$RUN/$commit" "$output/$name-$model.json"
+    done
 }
 
 nvidia-smi --query-gpu=name,memory.used,utilization.gpu --format=csv
 export OCEANBENCH_START_DATES=2024-01-03
-run glo12-1 glo12 profile-1/glo12-default-scores.json
+run glonet-1 4 "" glonet=profile-1/glonet-default-scores.json
+run two-quarter-1 4 "" glonet=profile-1/glonet-default-scores.json hclimrep=normal-1/hclimrep-1-start.json
+run glo12-1 2 "" glo12=profile-1/glo12-default-scores.json
+export OCEANBENCH_START_DATES=2024-01-03,2024-04-03,2024-07-03,2024-10-02
+run glonet-4 4 "--cache $WORK/cache" glonet=normal-1/glonet-4-starts.json
+run glonet-4-again 4 "--cache $WORK/cache" glonet=normal-1/glonet-4-starts.json
+run glo12-4 2 "" glo12=normal-1/glo12-4-starts.json
