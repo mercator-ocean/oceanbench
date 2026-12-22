@@ -122,8 +122,8 @@ function stampsOf(kind, radius, side, ...ring) {
 
 // The rings come first, so that they never cover a colour. Points with a spacing do not touch, and take their ring along.
 // All stamps are painted before the first copy: a browser copies the whole canvas of the stamps when it changes in between.
-function drawPoints(context, frame, points) {
-  const { width, height, west, north, degrees, ratio } = frame;
+function drawPoints(context, frame, points, [first, last]) {
+  const { height, west, north, degrees, ratio } = frame;
   const { longitude, latitude, colorOf } = points;
   const indices = points.spacing ? onePerSquare(points, points.spacing * ratio * degrees) : null;
   const { chosen, onScreen } = pointsNear(points, indices, frame);
@@ -135,7 +135,7 @@ function drawPoints(context, frame, points) {
   for (const index of chosen) {
     const x = Math.round((longitude[index] - west) / degrees - side / 2);
     const y = Math.round((north - latitude[index]) / degrees - side / 2);
-    const color = x > -side && y > -side && x < width && y < height ? colorOf(index) : 0;
+    const color = x > first - side && y > -side && x < last && y < height ? colorOf(index) : 0;
     if (color) places.push(colors.columnOf(color), index < points.diamonds ? side : 0, x, y);
   }
   const stamp = ({ canvas }, ringColumn) => {
@@ -192,7 +192,7 @@ function createPictureLayer(sides, veil) {
       context.clip();
       if (picture.images) drawImages(context, frame, picture.images(degrees * ratio, box));
       const points = picture.points?.(degrees * ratio);
-      if (points) drawPoints(context, frame, points);
+      if (points) drawPoints(context, frame, points, [first, last]);
       context.restore();
     });
     if (veil()) drawVeil(context, frame, veil());
@@ -314,7 +314,7 @@ export function createMap({ element, handle, names, labels }, handlers) {
   const place = () => {
     const [width, height] = map.getSize() || [0, 0];
     labels.forEach((label, index) => {
-      const pixel = !label.hidden && map.getPixelFromCoordinate(places[index]);
+      const pixel = places[index] && !label.hidden && map.getPixelFromCoordinate(places[index]);
       if (!pixel) return;
       label.style.transform = `translate(${pixel[0]}px, ${pixel[1]}px)`;
       const [left, top] = labelCorner(pixel, sizes[index], [width, height]) || [LABEL_MARGIN, LABEL_MARGIN];

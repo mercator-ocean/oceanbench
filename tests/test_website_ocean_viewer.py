@@ -160,20 +160,24 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         {"view": "date", "dateMap": "difference"},
         {"area": "baltic"},
         {"area": "atlantis"},
+        {"view": "year", "yearMap": "bias"},
+        {"view": "errors", "area": "-60,30,-50,30,-55,40"},
     ]
-    opening, below_the_surface, repaired, removed, named, unknown = run_in_node(
+    opening, below_the_surface, repaired, removed, named, unknown, sign, drawn = run_in_node(
         "state.js",
         "given.addresses.map((address) => api.validState(address, given.catalog))",
         {"addresses": addresses, "catalog": CATALOG},
     )
 
-    assert (opening["view"], opening["a"], opening["b"], opening["lead"]) == ("year", "glonet", "glo12", 5)
-    assert opening["dateMap"] == "side"
-    assert (below_the_surface["dateMap"], below_the_surface["lead"]) == ("points", 5)
-    assert removed["dateMap"] == "side"
+    assert (opening["view"], opening["a"], opening["b"], opening["lead"]) == ("forecasts", "glonet", "glo12", 5)
+    assert (opening["time"], opening["area"], opening["start"]) == ("week", "gulf-stream", CATALOG["start_dates"][-1])
+    assert [below_the_surface[key] for key in ("view", "time", "lead")] == ["errors", "week", 5]
+    assert (removed["view"], removed["time"]) == ("forecasts", "week")
+    assert [sign[key] for key in ("view", "time", "errors")] == ["errors", "year", "sign"]
+    assert drawn["area"] == "-60,30,-50,30,-55,40"
     assert (named["area"], unknown["area"]) == ("baltic", "whole-ocean")
     assert (repaired["a"], repaired["b"], repaired["area"]) == ("glo12", "glonet", "-15,30,5,45")
-    assert (repaired["cell"], repaired["start"]) == ("", "2024-01-03")
+    assert repaired["start"] == "2024-01-03"
 
 
 def test_cells_of_a_box_hold_the_positions_inside_it(run_in_node):
@@ -186,6 +190,18 @@ def test_cells_of_a_box_hold_the_positions_inside_it(run_in_node):
     assert cells == [1610, 1611]
     assert number == 1610
     assert box == [-50, 20, -45, 25]
+
+
+def test_a_drawn_area_holds_what_is_inside_its_corners(run_in_node):
+    cells, inside = run_in_node(
+        "variables.js",
+        "((area) => [area.cells.map(api.cellBox), given.positions.map(([x, y]) => api.isInArea(area, x, y))])"
+        "(api.areaOf(given.area, given.catalog))",
+        {"area": "-60,30,-50,30,-60,40", "positions": [[-59, 31], [-51, 39], [-61, 31]], "catalog": CATALOG},
+    )
+
+    assert cells == [[-60, 30, -55, 35]]
+    assert inside == [True, False, False]
 
 
 def test_a_box_can_cross_the_date_line(run_in_node):
@@ -209,7 +225,7 @@ def test_the_areas_of_the_page_share_the_whole_ocean(run_in_node):
     )
     parts = [cell for name in AREAS for cell in cells[name]]
 
-    assert list(cells) == ["whole-ocean", *AREAS]
+    assert list(cells) == ["whole-ocean", *AREAS, "gulf-stream", "kuroshio", "agulhas"]
     assert cells["whole-ocean"] == list(range(36 * 72))
     assert len(parts) == len(set(parts))
     for name, area in AREAS.items():

@@ -79,10 +79,11 @@ export function openField(dataset, variable, startDate, leadDay) {
     const cellDegrees = 360 / manifest.levels[0].longitude_size;
     const levels = await Promise.all(
       manifest.levels.map(async ({ level, latitude_size: rows, longitude_size: columns }) => {
-        const folder = `${mapsOf(dataset)}${dataset}.zarr/level/${level}/${variable}/`;
-        const { chunks } = await fetchJson(`${folder}.zarray`);
+        const folder = (name) => `${mapsOf(dataset)}${dataset}.zarr/level/${level}/${name}/`;
+        // The tiles of a level have the same size for all variables, so a new variable needs no new description.
+        const { chunks } = await fetchJson(`${folder(Object.keys(manifest.variables)[0])}.zarray`);
         const [tileRows, tileColumns] = chunks.slice(2);
-        const address = (row, column) => `${folder}${start}.${lead}.${row}.${column}`;
+        const address = (row, column) => `${folder(variable)}${start}.${lead}.${row}.${column}`;
         return { degrees: cellDegrees * 2 ** level, rows, columns, tileRows, tileColumns, address, tiles: new Map() };
       }),
     );
@@ -185,12 +186,14 @@ export async function differenceField(first, second, limit, isCentered) {
     const box = [west, south, west + level.tileColumns * level.degrees, south + level.tileRows * level.degrees];
     const values = await requestTile(level, { row, column, number: row * level.columns + column });
     await Promise.all(tilesIn(other, fine, box).map((tile) => requestTile(fine, tile)));
-    return Float32Array.from({ length: values ? values.length : 0 }, (_, cell) => {
-      if (values[cell] === LAND) return NaN;
+    const result = new Float32Array(values ? values.length : 0).fill(NaN);
+    for (let cell = 0; cell < result.length; cell += 1) {
+      if (values[cell] === LAND) continue;
       const longitude = west + ((cell % level.tileColumns) + 0.5) * level.degrees;
       const latitude = south + (Math.floor(cell / level.tileColumns) + 0.5) * level.degrees;
-      return sign * (values[cell] * grid.scale + grid.offset - averageAround(other, fine, longitude, latitude, level.degrees));
-    });
+      result[cell] = sign * (values[cell] * grid.scale + grid.offset - averageAround(other, fine, longitude, latitude, level.degrees));
+    }
+    return result;
   };
   const average = async () => {
     const level = grid.levels[grid.levels.length - 1];
@@ -207,8 +210,14 @@ export async function differenceField(first, second, limit, isCentered) {
     return weights ? sum / weights : 0;
   };
   const removed = isCentered ? await average() : 0;
-  const read = (level) => async (_, row, column) => Uint16Array.from(await differences(level, row, column), (value) => (
-    Number.isNaN(value) ? LAND : Math.max(0, Math.min(LAND - 1, Math.round((value - removed - offset) / scale)))));
+  const read = (level) => async (_, row, column) => {
+    const values = await differences(level, row, column);
+    const steps = new Uint16Array(values.length).fill(LAND);
+    for (let cell = 0; cell < values.length; cell += 1) {
+      if (!Number.isNaN(values[cell])) steps[cell] = Math.max(0, Math.min(LAND - 1, Math.round((values[cell] - removed - offset) / scale)));
+    }
+    return steps;
+  };
   const valuesAt = (degreesPerPixel, longitude, latitude) => {
     const level = levelOf(grid, degreesPerPixel);
     const [east, north] = [[longitude, grid.west], [latitude, grid.south]].map(([position, edge]) => edge + (Math.floor((position - edge) / level.degrees) + 0.5) * level.degrees);
@@ -285,7 +294,12 @@ async function readPart(address, variable, leadDay, layer, columns) {
     },
   });
   const steps = description.steps;
-  const inUnits = ([name, column]) => [name, steps[name] ? Float32Array.from(column, (value) => (value === null ? NaN : value * steps[name])) : column];
+  const inUnits = ([name, column]) => {
+    if (!steps[name]) return [name, column];
+    const numbers = new Float32Array(rows).fill(NaN);
+    column.forEach((value, index) => { if (value !== null) numbers[index] = value * steps[name]; });
+    return [name, numbers];
+  };
   return { rows, checksum, ...Object.fromEntries(Object.entries(values).map(inUnits)) };
 }
 

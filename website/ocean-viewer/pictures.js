@@ -106,7 +106,7 @@ async function closerView(context) {
   if (![a, b].every((name) => models.includes(name))) return { ...common, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
   const startCount = catalog.start_dates.length;
   const { count, squared } = await loadSums(variable.name, layer, lead, { squared: [a, b] });
-  const cells = compareModels(squared[a], squared[b], count, startCount);
+  const cells = madeOnce(squared[a], `closer/${b}`, () => compareModels(squared[a], squared[b], count, startCount));
   const uncertain = pixelColor(UNCERTAIN[theme]);
   return {
     ...common,
@@ -219,7 +219,7 @@ async function mapsView(context) {
   return {
     canShowObservations: compared.length === 2 || (!isDifference && compared.length === 1),
     pictures: isDifference ? [pictureOf("", difference, closerColor, [a, b].map(missingText).join(" ").trim())]
-      : [a, b].map((name) => pictureOf(label(name), fields[name], forecastColor(name), missingText(name))),
+      : [a, b].map((name) => pictureOf(shortLabel(label, name), fields[name], forecastColor(name), missingText(name))),
     scale: {
       name: isDifference ? `${shortA} minus ${shortB}` : variable.label, gradient: scale.gradient,
       ends: isDifference ? orMore(variable.lessMore.map((word) => `${shortA} ${word}`), scale, variable)

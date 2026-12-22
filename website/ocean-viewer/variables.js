@@ -58,7 +58,7 @@ export const REFERENCE_MAPS = {
 };
 
 /** Well-known places inside the areas. They do not count in the sum of the areas. */
-export const PLACES = {
+const PLACES = {
   "gulf-stream": { label: "Gulf Stream", boxes: [[-80, 30, -45, 45]] },
   kuroshio: { label: "Kuroshio", boxes: [[130, 25, 165, 40]] },
   agulhas: { label: "Agulhas", boxes: [[10, -45, 45, -30]] },

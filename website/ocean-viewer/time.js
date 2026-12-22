@@ -59,9 +59,13 @@ export function createTime({ weeks, days }, starts, onChoose) {
   const chosenWeek = () => starts.indexOf(shown.state.start);
   const showHint = (index) => {
     const week = index < 0 || index === chosenWeek() ? "Error" : `${dateText(starts[index], 0, { day: "numeric", month: "short" })}, error`;
-    const errors = series.map(({ name, mark, label, errors: ofWeeks }) => `<i class="mark ${mark}"></i>${label} ${numberText((index === chosenWeek() && exact ? exact.errors : ofWeeks)[index === chosenWeek() && exact ? name : index], shown.variable)}`);
-    const count = index === chosenWeek() && exact ? ` (${observationsText(exact.count)})` : "";
-    hint.innerHTML = index < 0 || !errors.length ? "" : `${week} on day ${shown.state.lead}: ${errors.join(", ")}${count}`;
+    const errors = series.map(({ name, mark, label, errors: ofWeeks }) => {
+      const text = numberText((index === chosenWeek() && exact ? exact.errors : ofWeeks)[index === chosenWeek() && exact ? name : index], shown.variable);
+      // A phone has room for the unit once.
+      return `<i class="mark ${mark}"></i>${label} ${mark === "a" && series.length > 1 ? text.replace(/\u00a0.+/, "<em>$&</em>") : text}`;
+    });
+    const count = index === chosenWeek() && exact ? `<em> (${observationsText(exact.count)})</em>` : "";
+    hint.innerHTML = index < 0 || !errors.length ? "" : `${week}<em> on day ${shown.state.lead}</em>: ${errors.join(", ")}${count}`;
   };
   const showChart = () => { svg.innerHTML = chartOf(series, isYear() ? -1 : chosenWeek()); showHint(isYear() ? -1 : chosenWeek()); };
   const chooseWeek = (index, isDragged) => onChoose({ time: "week", start: starts[Math.max(0, Math.min(starts.length - 1, index))] }, isDragged);

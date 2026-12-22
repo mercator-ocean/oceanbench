@@ -68,7 +68,8 @@ function rankingPart(context, sums, exact) {
   const stopped = catalog.models.filter(({ name }) => !models.includes(name)).map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`);
   const notes = [
     `${observationsText(observations)}. Click a model to compare it with ${label(state.a)}.`,
-    ranking.some(({ range: limits }) => limits) ? "Small numbers: 95 % range. \"Not certain\": the gap to the first model could be due to chance." : "",
+    ranking.some(({ range: limits }) => limits) ? "Small numbers: 95 % range." : "",
+    ranking.slice(1).some(({ isCertain }) => isCertain === false) ? "\"Not certain\": the gap to the first model could be due to chance." : "",
     ...stopped, publishedText(context, ranking),
   ];
   keep("ranking", context, ranking.map(({ name, error, range: limits }) => ({
@@ -99,7 +100,7 @@ function areasPart(context, { count, squared }) {
   const largest = Math.max(...areas.map(({ share }) => Math.abs(share)));
   const row = ({ name, text, first, second, share, count: observations }) => {
     const closer = markOf(first < second ? a : b, state);
-    const bar = name === "whole-ocean" ? "" : `<span class="share"><i class="${closer}" style="width:${(50 * Math.abs(share)) / largest}%"></i></span>`;
+    const bar = name === "whole-ocean" ? "" : `<span class="share" role="img" aria-label="${(100 * share).toFixed(0)} %" title="${(100 * share).toFixed(0)} %"><i class="${closer}" style="width:${(50 * Math.abs(share)) / largest}%"></i></span>`;
     const [shortName] = text.split(",");
     const linked = name ? `<a href="${addressOf({ ...state, area: name, position: "" })}" ${name === state.area ? 'aria-current="true"' : ""}>${shortName}</a>` : shortName;
     return `<tr>${[linked, errorOf(first, observations), errorOf(second, observations), bar].map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
@@ -142,7 +143,7 @@ export async function drawerOf(context, exact) {
     const chart = leadDaysChart(context, ofYear);
     const depth = state.layer === variable.mapLayer ? "" : `, ${depthText(state.layer)}`;
     element.innerHTML = `<p>${variable.label}${depth}, day ${state.lead}, ${periodText(context)}</p>
-      <section id="ranking"><h3>All models, ${area.label.split(",")[0]}</h3>${rankingPart(context, ofDay, exact)}</section>
+      <section id="ranking"><h3>${area.ring ? "Drawn area" : area.label.split(",")[0]}, all models</h3>${rankingPart(context, ofDay, exact)}</section>
       <section id="lead-days"><h3>Error by forecast day, all ${yearOf(catalog)} (${variable.unit})</h3>
         ${area.ring ? '<p class="note">On the 5 degree squares whose middle is in the drawn area.</p>' : ""}
         <details><summary>As a table</summary><div>${chartTable(chart)}</div></details></section>

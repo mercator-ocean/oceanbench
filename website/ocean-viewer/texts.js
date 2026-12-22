@@ -11,7 +11,7 @@ const SATELLITES = {
   alg: "SARAL AltiKa", c2n: "CryoSat-2", h2b: "Haiyang-2B", s3a: "Sentinel-3A", s3b: "Sentinel-3B", s6a: "Sentinel-6A", swon: "SWOT nadir",
 };
 
-export const countText = (count) => Math.round(count).toLocaleString("en");
+const countText = (count) => Math.round(count).toLocaleString("en");
 export const observationsText = (count) => `${countText(count)} observation${count === 1 ? "" : "s"}`;
 export const numberText = (value, { digits, unit }) => (Number.isFinite(value) ? `${value.toFixed(digits)}\u00a0${unit}` : "no value");
 

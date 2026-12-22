@@ -14,7 +14,7 @@ import { needsMaps, readAddress, validState, writeAddress } from "./state.js";
 import { errorsInside } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { depthText, helpOf, sentenceOf, titleOf } from "./texts.js";
-import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf, isInArea } from "./variables.js";
+import { REFERENCE_MAPS, VARIABLES, areaAt, areaOf, areasOf, cellBox, isInArea } from "./variables.js";
 
 const COLORS = {
   light: { land: LAND_COLORS.light, coast: "#5d6567", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
@@ -159,19 +159,21 @@ function openDrawer(isOpen) {
   if (isOpen) { drawer.querySelector("[value=close]").focus(); showNumbers(); } else byId("all-numbers").focus();
 }
 
-// The map has room for the first words only.
+// The first words name an area, its outline shows the rest.
 const shortArea = (name) => { const area = areaOf(name, catalog); return { name, ...area, label: area.label.split(",")[0] }; };
 
 function showArea() {
   const { cells, ring, label, corner } = shortArea(state.area);
+  const isNamed = state.area in areasOf(catalog);
   if (state.area === "whole-ocean") { map.showArea({ cells: [], label: "" }); return; }
   // The numbers of the year come from whole squares, so these are shown.
-  map.showArea({ cells, ring: state.time === "year" ? null : ring, label, corner, veil: needsMaps(state.view) ? "" : COLORS[theme()].veil });
+  map.showArea({ cells, ring: state.time === "year" && cells.length ? null : ring, label: isNamed ? label : "", corner, veil: needsMaps(state.view) ? "" : COLORS[theme()].veil });
 }
 
 function moveMap() {
   if (state.position) { map.goTo(state.position); return; }
-  const { boxes } = areaOf(state.area, catalog);
+  const area = areaOf(state.area, catalog);
+  const boxes = [...area.boxes, ...(area.ring && state.time === "year" ? area.cells.map(cellBox) : [])];
   const edge = (index, choose) => choose(...boxes.map((box) => box[index]));
   const box = [edge(0, Math.min), edge(1, Math.min), edge(2, Math.max), edge(3, Math.max)];
   map.zoomTo(box[2] - box[0] === 360 ? WORLD : box);
@@ -202,7 +204,7 @@ function showControls() {
   root.querySelector("[name=observations]").checked = state.observations === "on";
   byId("errors-choice").hidden = !(state.view === "errors" && state.time === "year");
   byId("observations").hidden = !needsMaps(state.view);
-  areaMenu.querySelector("summary").textContent = areaOf(state.area, catalog).label;
+  areaMenu.querySelector("summary").textContent = shortArea(state.area).label;
   areaMenu.querySelectorAll("nav button").forEach((button) => button.setAttribute("aria-pressed", button.value === state.area));
   const context = contextOf(state);
   byId("map-title").textContent = titleOf(context);
@@ -284,7 +286,7 @@ function pointArea(name) {
 function connectAreas() {
   const names = Object.keys(areasOf(catalog));
   const nav = areaMenu.querySelector("nav");
-  nav.innerHTML = names.map((name) => `<button type="button" value="${name}">${areasOf(catalog)[name].label}</button>`).join("") + "<button type=\"button\">Draw an area</button>";
+  nav.innerHTML = names.map((name) => `<button type="button" value="${name}" title="${areasOf(catalog)[name].label}">${shortArea(name).label}</button>`).join("") + "<button type=\"button\">Draw an area</button>";
   nav.addEventListener("click", ({ target }) => { if (target.value) chooseArea(target.value); else if (target.matches("button")) drawArea(true); });
   byId("drawing").addEventListener("click", ({ target: { value } }) => {
     if (value === "close") map.closeShape();
@@ -354,7 +356,7 @@ function showAll() {
   return showMap();
 }
 
-const cardMargins = () => (isNarrow.matches ? [56, 8, 90, 8] : [16, 16, 16, 16]);
+const cardMargins = () => (isNarrow.matches ? [84, 8, 90, 8] : [16, 16, 16, 16]);
 
 async function begin() {
   setNote("map", "");

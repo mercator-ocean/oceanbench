@@ -7,12 +7,12 @@
 import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areasOf, cellBox, snappedBox } from "./variables.js";
 
 /** What a visitor sees first, on the last week of the year: no week is picked for a model. */
-export const OPENING = {
+const OPENING = {
   view: "forecasts", time: "week", variable: "temperature", layer: "surface", lead: "5", a: "glonet", b: "glo12",
   area: "gulf-stream", start: "", errors: "size", observations: "", position: "",
 };
 // The times that have a meaning for a view. The first one is chosen when the present one has none.
-export const TIMES = { forecasts: ["week"], difference: ["week"], errors: ["week", "year"], closer: ["year"] };
+const TIMES = { forecasts: ["week"], difference: ["week"], errors: ["week", "year"], closer: ["year"] };
 const CHOICES = { view: Object.keys(TIMES), errors: ["size", "sign"], observations: ["", "on"] };
 
 /** Whether a view shows the maps of the models. The other views only need observations. */

@@ -25,7 +25,7 @@ body #ocean-viewer { padding: 0; }
   --thumb: 16px;
   --float: 0 1px 6px rgb(0 30 50 / 22%);
   display: grid;
-  grid-template: auto minmax(0, 1fr) auto / minmax(0, 1fr) auto;
+  grid-template: auto minmax(280px, 1fr) auto / minmax(0, 1fr) auto;
   height: 100%;
   font-size: 0.9rem;
 }
@@ -54,6 +54,7 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 
 /* The row on top */
 #controls { grid-area: 1 / 1 / auto / span 2; }
+#controls:not(:has(option)), #legend:not(:has(#scale > *)) { visibility: hidden; }
 #stage { grid-area: 2 / 1; }
 #time { grid-area: 3 / 1 / auto / span 2; }
 #controls { position: relative; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 10px; padding: 9px 20px; }
@@ -62,8 +63,8 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 #controls .model select { padding-left: 29px; }
 #controls :is(select, .menu) { max-width: 100%; margin: 0; field-sizing: content; }
 #controls label { margin: 0; }
-.menu summary { display: flex; align-items: center; gap: 0.5rem; list-style: none; }
-.menu summary::after { content: ""; width: 6px; height: 6px; margin-top: -3px; border: solid currentcolor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
+#ocean-viewer .menu summary { position: relative; overflow: hidden; padding-right: 1.7rem; line-height: 32px; text-overflow: ellipsis; white-space: nowrap; list-style: none; }
+.menu summary::after { content: ""; position: absolute; top: 11px; right: 0.8rem; width: 6px; height: 6px; border: solid currentcolor; border-width: 0 1.5px 1.5px 0; rotate: 45deg; }
 .menu > div {
   position: absolute;
   z-index: 30;
@@ -139,7 +140,8 @@ body.quarto-dark .switch :checked + span { background: #4b5663; }
 #swipe b { align-self: start; justify-self: start; margin: 14px 6px 0; padding: 2px 9px; border: 2px solid #fff; border-radius: 6px; background: var(--series-b); color: #fff; font-size: 0.82rem; line-height: 1.3; white-space: nowrap; box-shadow: var(--float); }
 #swipe b:first-child { justify-self: end; background: var(--series-a); }
 
-.map .empty { position: absolute; z-index: 4; top: 0; bottom: 0; display: grid; place-items: center; padding: 0 24px; overflow: hidden; font-size: 1rem; font-weight: 600; text-align: center; text-shadow: 0 0 5px var(--map), 0 0 5px var(--map); pointer-events: none; }
+.map .empty:empty { display: none; }
+.map .empty:not(:empty) { position: absolute; z-index: 4; top: 0; bottom: 0; display: grid; place-items: center; padding: 0 24px; overflow: hidden; font-size: 1rem; font-weight: 600; text-align: center; text-shadow: 0 0 5px var(--map), 0 0 5px var(--map); pointer-events: none; }
 
 #names b { position: absolute; z-index: 5; top: 0; left: 0; padding: 1px 8px; border-radius: 6px; background: color-mix(in srgb, var(--ob-surface-raised) 88%, transparent); font-size: 0.8rem; white-space: nowrap; pointer-events: none; }
 #names .pointed { z-index: 6; background: var(--ob-accent); color: var(--ob-accent-contrast); }
@@ -231,6 +233,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #time p b { min-width: 12.6rem; }
 #time p span { overflow: hidden; color: var(--ob-muted); font-size: 0.82rem; font-variant-numeric: tabular-nums; text-overflow: ellipsis; }
 #time p span .mark { margin: 0 4px; vertical-align: -1px; }
+#time em { font-style: normal; }
 #all-year { margin-left: auto; }
 #ocean-viewer button[aria-pressed="true"]#all-year { border-color: var(--ob-accent); background: var(--ob-accent); color: var(--ob-accent-contrast); }
 #ocean-viewer #play { width: 84px; }
@@ -276,6 +279,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #card { top: 8px; left: 8px; width: auto; max-width: none; right: 8px; padding: 7px 12px; }
   #sentence { min-height: 3em; }
   #card h1 { overflow: hidden; padding-right: 20px; font-size: 1rem; text-overflow: ellipsis; white-space: nowrap; }
+  #card[open] { z-index: 12; }
   #card[open] h1 { white-space: normal; }
   #card summary::after { content: ""; position: absolute; top: 13px; right: 14px; width: 7px; height: 7px; border: solid currentcolor; border-width: 0 2px 2px 0; rotate: 45deg; }
   #legend { right: 8px; bottom: 8px; left: 8px; width: auto; padding: 6px 12px; }
@@ -293,8 +297,10 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #stage .profile :is(tbody, tr, td) { display: block; text-align: left; }
   #stage .profile td { min-height: 1.5em; padding-left: 18px; }
   #drawer { position: fixed; z-index: 40; inset: 18dvh 0 0; width: auto; border: 0; border-radius: 14px 14px 0 0; box-shadow: 0 0 0 100vmax rgb(0 0 0 / 35%); }
-  #time { grid-template-columns: 1fr; gap: 2px; padding: 4px 8px; }
+  #time { grid-template-columns: minmax(0, 1fr); gap: 2px; padding: 4px 8px; }
+  #time em { display: none; }
+  #time p span { font-size: 0.78rem; }
   #days { order: -1; }
-  #time p b { min-width: 0; }
+  #time p b { flex: 1 1 0; overflow: hidden; min-width: 0; text-overflow: ellipsis; }
   #time .track { height: 28px; }
 }
