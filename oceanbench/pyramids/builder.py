@@ -30,10 +30,13 @@ from oceanbench.pyramids.quantization import (
 
 START_DATE_DIMENSION = "start_date"
 LEAD_DAY_DIMENSION = "lead_day"
-# A native 1/12 degree tile of 1024 cells is about 1 MB compressed, one browser-friendly fetch,
+# A native 1/12 degree tile of about 1024 cells is under 1 MB compressed, one browser-friendly fetch,
 # and the coarse levels collapse to a single tile. The pyramid is zarr v2 since zarr 2 cannot write shards.
 DEFAULT_TILE_SIZE = 1024
 _DEFLATE_COMPRESSION_LEVEL = 6
+# Neighbouring cells have close values: their differences compress better.
+# The zarrita library decodes this filter in the browser.
+TILE_FILTERS = [numcodecs.Delta(dtype="<u2")]
 # The one-day units do not depend on the first start, so stores written apart have the same start encoding.
 START_DATE_ENCODING = {"units": "days since 1970-01-01", "dtype": "int64", "chunks": (1,)}
 # The display range of a layer is the 2nd-98th percentile of its coarsest level, so a few outliers do not
@@ -63,12 +66,17 @@ class PyramidResult:
     level_count: int
 
 
+def _fitted_tile_size(grid_size: int, tile_size: int) -> int:
+    tile_count = max(1, round(grid_size / tile_size))
+    return math.ceil(grid_size / tile_count)
+
+
 def _tile_chunks(latitude_size: int, longitude_size: int, tile_size: int) -> dict[str, int]:
     return {
         START_DATE_DIMENSION: 1,
         LEAD_DAY_DIMENSION: 1,
-        Dimension.LATITUDE.key(): min(tile_size, latitude_size),
-        Dimension.LONGITUDE.key(): min(tile_size, longitude_size),
+        Dimension.LATITUDE.key(): _fitted_tile_size(latitude_size, tile_size),
+        Dimension.LONGITUDE.key(): _fitted_tile_size(longitude_size, tile_size),
     }
 
 
@@ -141,7 +149,7 @@ def _write_level(
         tiled_layers[variable_name].encoding = {}
     compressor = deflate_compressor()
     encoding = {
-        variable_name: zarr_encoding(quantizations[variable_name], compressor)
+        variable_name: zarr_encoding(quantizations[variable_name], compressor) | {"filters": TILE_FILTERS}
         for variable_name in tiled_layers.data_vars
     }
     coordinate_names = set(tiled_layers.variables) - set(tiled_layers.data_vars)
@@ -277,7 +285,8 @@ def build_pyramid(
 
     ``layers`` has dims ``(start_date, lead_day, latitude, longitude)`` and one float variable per
     viewer layer, stored as quantized uint16 tiles in groups ``level/<k>`` from the native grid up to
-    about one degree. ``has_columns`` tells the viewer whether a water-column store sits beside it.
+    about one degree. The tiles of a level divide its grid evenly, in pieces of about ``tile_size`` cells.
+    ``has_columns`` tells the viewer whether a water-column store sits beside it.
     ``kind`` (``model``, ``baseline`` or ``reference``) and ``description`` say what the dataset is.
     """
     missing_specs = set(layers.data_vars) - set(specs)

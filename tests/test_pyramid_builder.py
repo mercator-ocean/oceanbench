@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import logging
+import zlib
 
 import numpy
 import pytest
@@ -124,6 +125,24 @@ def test_round_trip_error_within_quantization_step_and_land_preserved(tmp_path):
         finite = numpy.isfinite(original)
         assert numpy.abs(decoded_values[finite] - original[finite]).max() <= step
         assert numpy.all(numpy.isnan(decoded_values[~finite]))
+
+
+@pytest.mark.parametrize(
+    ("grid_size", "tile_size"), [(4320, 1080), (2160, 1080), (2041, 1021), (1440, 1440), (360, 360), (1537, 769)]
+)
+def test_tiles_divide_the_grid_evenly(grid_size, tile_size):
+    assert builder_module._fitted_tile_size(grid_size, builder_module.DEFAULT_TILE_SIZE) == tile_size
+
+
+def test_tiles_are_stored_as_differences(tmp_path):
+    result = build_pyramid(_synthetic_layers(), _specs(), output_path=str(tmp_path / "synthetic.zarr"), tile_size=16)
+    salinity = zarr.open_group(result.zarr_path, mode="r")["level/0/sea_water_salinity"]
+    raw = (tmp_path / "synthetic.zarr/level/0/sea_water_salinity/0.0.0.0").read_bytes()
+
+    differences = numpy.frombuffer(zlib.decompress(raw), dtype="<u2")
+    values = numpy.cumsum(differences, dtype="uint16").reshape(16, 16)
+
+    numpy.testing.assert_array_equal(values, salinity[0, 0, :16, :16])
 
 
 def test_land_mask_preserved_at_every_level(tmp_path):

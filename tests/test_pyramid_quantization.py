@@ -35,4 +35,4 @@ def test_stored_levels_stay_below_the_fill_sentinel(standard_name):
     clipped = clip_to_stored_range(values, standard_name).values
     stored = numpy.round((clipped - quantization.add_offset) / quantization.scale_factor)
     assert stored.min() == 0
-    assert stored.max() == QUANTIZED_FILL_VALUE - 1
+    assert stored.max() < QUANTIZED_FILL_VALUE

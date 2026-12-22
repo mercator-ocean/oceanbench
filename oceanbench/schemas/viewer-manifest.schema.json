@@ -66,7 +66,7 @@
       }
     },
     "tile_size": {
-      "description": "Square spatial tile edge in cells.",
+      "description": "Aimed spatial tile edge in cells. The tiles of a level divide its grid evenly, so their exact size is the chunk shape of the level's arrays.",
       "type": "integer",
       "minimum": 1
     },
@@ -189,7 +189,7 @@
           }
         },
         "data_range": {
-          "description": "True [minimum, maximum] of the layer over all starts and lead days, in decoded units; the quantization spans it.",
+          "description": "True [minimum, maximum] of the layer over all starts and lead days, in decoded units.",
           "type": "array",
           "minItems": 2,
           "maxItems": 2,
