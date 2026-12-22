@@ -20,6 +20,8 @@ readonly TOKEN_CLIENT_ID="edito"
 readonly HEALTH_CHECK_ATTEMPTS="${HEALTH_CHECK_ATTEMPTS:-60}"
 readonly HEALTH_CHECK_INTERVAL_SECONDS="${HEALTH_CHECK_INTERVAL_SECONDS:-10}"
 readonly SERVICE_NAME_MAXIMUM_LENGTH=40
+readonly NAME_HASH_LENGTH=6
+readonly DELETE_WAIT_ATTEMPTS=18
 
 readonly BRANCH="${BRANCH:-$(git branch --show-current)}"
 readonly SERVICE_BRANCH="${SERVICE_BRANCH:-${BRANCH}}"
@@ -32,13 +34,18 @@ readonly CPU_REQUEST="${CPU_REQUEST:-1000m}"
 readonly MEMORY_REQUEST="${MEMORY_REQUEST:-1Gi}"
 readonly CPU_LIMIT="${CPU_LIMIT:-8000m}"
 readonly MEMORY_LIMIT="${MEMORY_LIMIT:-32Gi}"
+readonly REPORTS_PREFIX="${REPORTS_PREFIX:-}"
+readonly DEFAULT_REPORTS_PREFIX="public/evaluation-reports"
 
 branch_service_name() {
-  echo "${MAIN_SERVICE_NAME}-${SERVICE_BRANCH}" |
-    tr '[:upper:]' '[:lower:]' |
-    tr -c 'a-z0-9\n' '-' |
-    cut -c1-"${SERVICE_NAME_MAXIMUM_LENGTH}" |
-    sed 's/-*$//'
+  local name hash
+  name="$(echo "${MAIN_SERVICE_NAME}-${SERVICE_BRANCH}" | tr '[:upper:]' '[:lower:]' | tr -c 'a-z0-9\n' '-')"
+  if [ "${#name}" -le "${SERVICE_NAME_MAXIMUM_LENGTH}" ]; then
+    echo "${name}" | sed 's/-*$//'
+    return
+  fi
+  hash="$(printf '%s' "${SERVICE_BRANCH}" | sha1sum | cut -c1-"${NAME_HASH_LENGTH}")"
+  echo "$(echo "${name}" | cut -c1-"$((SERVICE_NAME_MAXIMUM_LENGTH - NAME_HASH_LENGTH - 1))" | sed 's/-*$//')-${hash}"
 }
 
 default_service_name() {
@@ -62,6 +69,12 @@ access_token_from_offline_token() {
     jq -r '.access_token'
 }
 
+mask() {
+  if [ "${GITHUB_ACTIONS:-}" = "true" ]; then
+    echo "::add-mask::$1" >&2
+  fi
+}
+
 access_token() {
   case "${EDITO_ACCESS_TOKEN}:${EDITO_OFFLINE_TOKEN}" in
   ":")
@@ -71,6 +84,16 @@ access_token() {
   ":"*) access_token_from_offline_token ;;
   *) echo "${EDITO_ACCESS_TOKEN}" ;;
   esac
+}
+
+onyxia_api() {
+  local method="$1" path="$2" token="$3"
+  shift 3
+  curl --fail-with-body -sS -X "${method}" "${API_URL}${path}" \
+    -H "Authorization: Bearer ${token}" \
+    -H "ONYXIA-PROJECT: ${ONYXIA_PROJECT}" \
+    -H "ONYXIA-REGION: ${ONYXIA_REGION}" \
+    "$@"
 }
 
 launch_request_body() {
@@ -89,6 +112,7 @@ launch_request_body() {
     --arg memoryRequest "${MEMORY_REQUEST}" \
     --arg cpuLimit "${CPU_LIMIT}" \
     --arg memoryLimit "${MEMORY_LIMIT}" \
+    --arg reportsPrefix "${REPORTS_PREFIX}" \
     '{
             catalogId: $catalogId,
             packageName: $packageName,
@@ -102,7 +126,7 @@ launch_request_body() {
                 website: {source: ""},
                 automated_update: {enabled: true},
                 ingress: {enabled: true, hostname: $hostname},
-                environment_variables: [],
+                environment_variables: (if $reportsPrefix == "" then [] else [{name: "OCEANBENCH_REPORTS_PREFIX", value: $reportsPrefix}] end),
                 build: {scriptPath: $buildScriptPath, args: ""},
                 catalogType: "Service"
             },
@@ -111,21 +135,43 @@ launch_request_body() {
 }
 
 launch_service() {
-  local token="$1"
-  curl --fail-with-body -sS -X PUT "${API_URL}/my-lab/app" \
-    -H "Authorization: Bearer ${token}" \
-    -H "ONYXIA-PROJECT: ${ONYXIA_PROJECT}" \
-    -H "ONYXIA-REGION: ${ONYXIA_REGION}" \
-    -H "Content-Type: application/json" \
-    -d "$(launch_request_body)"
-  echo
+  onyxia_api PUT /my-lab/app "$1" -H "Content-Type: application/json" -d "$(launch_request_body)" >/dev/null ||
+    { echo "Creating ${SERVICE_NAME} failed" >&2 && return 1; }
+}
+
+edito_token() {
+  local token
+  token="$(access_token)"
+  mask "${token}"
+  echo "${token}"
 }
 
 create_service() {
   local token
-  token="$(access_token)"
+  token="$(edito_token)"
   echo "Creating ${SERVICE_NAME} on branch ${BRANCH}"
   launch_service "${token}"
+}
+
+is_main_site() {
+  [ "${SERVICE_NAME}" = "${MAIN_SERVICE_NAME}" ] || [ "${SERVICE_BRANCH}" = "${MAIN_BRANCH}" ] ||
+    [ "${BRANCH}" = "${MAIN_BRANCH}" ]
+}
+
+refuse_a_reports_prefix_on_the_main_site() {
+  if [ -n "${REPORTS_PREFIX}" ] && is_main_site; then
+    echo "Refused: the main site ${SERVICE_NAME} reads the production scores, not ${REPORTS_PREFIX}" >&2
+    exit 1
+  fi
+}
+
+site_must_be_recreated() {
+  local served_prefix="${1:-${DEFAULT_REPORTS_PREFIX}}"
+  ! is_main_site && [ "${served_prefix}" != "${REPORTS_PREFIX:-${DEFAULT_REPORTS_PREFIX}}" ]
+}
+
+served_reports_prefix() {
+  curl -fsS --max-time 10 "${SERVICE_URL}/reports-prefix.txt" 2>/dev/null || true
 }
 
 service_exists() {
@@ -134,17 +180,35 @@ service_exists() {
   [ "${status}" != "404" ]
 }
 
-create_service_if_missing() {
-  if service_exists; then
-    echo "${SERVICE_NAME} exists and refreshes itself"
-    return 0
-  fi
-  create_service
+delete_service() {
+  local token attempt
+  token="$(edito_token)"
+  echo "Deleting ${SERVICE_NAME}: it reads its scores from another prefix than ${REPORTS_PREFIX:-${DEFAULT_REPORTS_PREFIX}}"
+  onyxia_api DELETE "/my-lab/app?path=${SERVICE_NAME}" "${token}" >/dev/null
+  for attempt in $(seq 1 "${DELETE_WAIT_ATTEMPTS}"); do
+    if ! service_exists; then
+      return 0
+    fi
+    echo "Attempt ${attempt}/${DELETE_WAIT_ATTEMPTS}: ${SERVICE_URL} still answers"
+    sleep "${HEALTH_CHECK_INTERVAL_SECONDS}"
+  done
+  echo "${SERVICE_URL} still answers after its deletion" >&2
+  return 1
 }
 
 serves_expected_content() {
   local page
   page="$(curl -fsS --max-time 10 "${SERVICE_URL}/" 2>/dev/null)" && grep -qF -- "${EXPECTED_CONTENT}" <<<"${page}"
+}
+
+create_service_if_missing() {
+  if serves_expected_content && site_must_be_recreated "$(served_reports_prefix)"; then
+    delete_service
+  elif service_exists; then
+    echo "${SERVICE_NAME} exists and refreshes itself"
+    return 0
+  fi
+  create_service
 }
 
 serves_latest_commit() {
@@ -168,5 +232,6 @@ wait_until_healthy() {
   return 1
 }
 
+refuse_a_reports_prefix_on_the_main_site
 create_service_if_missing
 wait_until_healthy

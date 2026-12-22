@@ -16,6 +16,7 @@ from oceanbench.core.dataset_utils import (
 )
 
 MAXIMUM_MIXED_LAYER_DEPTH = 600.0
+ALGORITHM_VERSION = 2
 
 
 def compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
