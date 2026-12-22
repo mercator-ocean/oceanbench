@@ -28,6 +28,7 @@ nvidia-smi --query-gpu=name,memory.used,utilization.gpu --format=csv
 cd "$REPOSITORY" && python -m pytest -q -p no:cacheprovider tests/test_gpu_decoding.py tests/test_gpu_evaluation.py \
     tests/test_seawater_density.py --tb=short --show-capture=no 2>&1 | tail -60
 
+python "$TESTS/decode_cost.py" 2>&1 | tail -40
 pip install --quiet py-spy
 export OCEANBENCH_START_DATES=2024-01-03
 profiler="py-spy record --gil --rate 200 --format raw --output lock.txt --"

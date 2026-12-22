@@ -269,6 +269,8 @@ def _selected_observations_dataset(
             f"Remote dataset opened without expected variable {time_key!r} during observation dataset open. "
             f"Available variables: {sorted(observations_dataset.variables)}"
         )
+    if len(first_day_datetimes) == 1:
+        observations_dataset = observations_dataset.load()
     observations_dataset = observations_dataset.rename({source_observation_dimension_key: observation_dimension_key})
     observations_dataset = _assign_standard_names(observations_dataset)
 

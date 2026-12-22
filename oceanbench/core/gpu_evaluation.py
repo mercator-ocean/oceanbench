@@ -81,14 +81,10 @@ def _fields_of_lead_days(
             name: subset_dataset_to_region(reference_of(start_dataset), region)
             for name, reference_of in _REFERENCES.items()
         }
-        fields = {name: _fields_to_read(dataset, mixed_layer_depths) for name, dataset in datasets.items()}
         for lead_day in range(regional_dataset.sizes[lead_day_key]):
             yield {
-                name: {
-                    quantity: dataset.isel({lead_day_key: slice(lead_day, lead_day + 1)})
-                    for quantity, dataset in datasets.items()
-                }
-                for name, datasets in fields.items()
+                name: _fields_to_read(dataset.isel({lead_day_key: slice(lead_day, lead_day + 1)}), mixed_layer_depths)
+                for name, dataset in datasets.items()
             }
 
 

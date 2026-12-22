@@ -8,14 +8,14 @@ The gsw package computes on the CPU only. The polynomials and their numbers are 
 CT_from_pt and sigma0. The salinity anomaly still comes from gsw, once for each grid.
 """
 
+from concurrent.futures import ThreadPoolExecutor
 from functools import lru_cache, partial, reduce
 
-import dask
-import dask.array
 import gsw
 import numpy
 import xarray
 
+from oceanbench.core.arrays import is_on_gpu, on_gpu
 from oceanbench.core.dataset_utils import Dimension
 
 _SALINITY_SCALE = 0.0248826675584615
@@ -96,7 +96,8 @@ def _polynomial_of_two_variables(coefficients, row_variable, column_variable):
     return _polynomial([_polynomial(row, column_variable) for row in coefficients], row_variable)
 
 
-def _density_formula(array_module, practical_salinity, salinity_anomaly, salinity_offset, temperature):
+def _density_formula(array_module, *fields):
+    practical_salinity, salinity_anomaly, salinity_offset, temperature = (field.astype("f8") for field in fields)
     absolute_salinity = practical_salinity * _REFERENCE_SALINITY_RATIO * (1 + salinity_anomaly) + salinity_offset
     scaled_salinity = _SALINITY_SCALE * array_module.maximum(absolute_salinity, 0.0)
     scaled_enthalpy = _polynomial_of_two_variables(
@@ -117,14 +118,6 @@ def _density_formula_on_gpu():
     return cupy.fuse(kernel_name="potential_density")(partial(_density_formula, cupy))
 
 
-def _potential_density_of_block(practical_salinity, salinity_anomaly, salinity_offset, temperature):
-    is_numpy = isinstance(practical_salinity, numpy.ndarray)
-    formula = partial(_density_formula, numpy) if is_numpy else _density_formula_on_gpu()
-    return formula(
-        *(array.astype("f8") for array in (practical_salinity, salinity_anomaly, salinity_offset, temperature))
-    )
-
-
 def _salinity_offset(latitudes: numpy.ndarray, longitudes: numpy.ndarray) -> numpy.ndarray:
     """Absolute salinity of fresh water, zero outside the Baltic Sea."""
     return gsw.SA_from_SP(0.0, 0.0, longitudes, latitudes[:, None])
@@ -138,41 +131,28 @@ def _salinity_anomaly(depth: float, latitudes: numpy.ndarray, longitudes: numpy.
     return difference / (35.0 * _REFERENCE_SALINITY_RATIO) - 1
 
 
-@lru_cache(maxsize=64)
-def _field_beside(function, like_type: type, latitudes: bytes, longitudes: bytes, *arguments):
-    field = function(*arguments, numpy.frombuffer(latitudes), numpy.frombuffer(longitudes)).astype("f4")
-    if like_type is numpy.ndarray:
-        return field
-    import cupy
+@lru_cache(maxsize=3)
+def _salinity_fields(depths: tuple, latitudes: bytes, longitudes: bytes, is_on_gpu: bool) -> tuple:
+    """The salinity anomalies of all the depths and the salinity offset of one grid."""
+    grid = numpy.frombuffer(latitudes), numpy.frombuffer(longitudes)
+    with ThreadPoolExecutor() as threads:
+        anomalies = list(threads.map(lambda depth: _salinity_anomaly(depth, *grid).astype("f4"), depths))
+    fields = numpy.stack(anomalies), _salinity_offset(*grid).astype("f4")
+    return tuple(map(on_gpu, fields)) if is_on_gpu else fields
 
-    return cupy.asarray(field)
 
-
-def potential_density(
-    practical_salinity: xarray.DataArray,
-    temperature: xarray.DataArray,
-) -> xarray.DataArray:
+def potential_density(practical_salinity: xarray.DataArray, temperature: xarray.DataArray) -> xarray.DataArray:
     """Same values as gsw.sigma0 after gsw.SA_from_SP and gsw.CT_from_pt, where the fields are, CPU or GPU."""
-    depth, latitude, longitude = Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()
-    meta = practical_salinity.data._meta
-    grid = [practical_salinity[name].values.astype("f8") for name in (latitude, longitude)]
-
-    def field(function, *arguments) -> dask.array.Array:
-        delayed_field = dask.delayed(_field_beside, pure=True)(
-            function, type(meta), *(values.tobytes() for values in grid), *arguments
-        )
-        return dask.array.from_delayed(
-            delayed_field, [values.size for values in grid], meta=meta.reshape(0, 0).astype("f4")
-        )
-
-    depths = practical_salinity[depth].values.tolist()
-    anomaly = dask.array.stack([field(_salinity_anomaly, value) for value in depths])
+    grid_dimensions = [Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
+    depths, latitudes, longitudes = (practical_salinity[name].values.astype("f8") for name in grid_dimensions)
+    is_salinity_on_gpu = is_on_gpu(practical_salinity)
+    salinity_anomalies, salinity_offset = _salinity_fields(
+        tuple(depths.tolist()), latitudes.tobytes(), longitudes.tobytes(), is_salinity_on_gpu
+    )
     return xarray.apply_ufunc(
-        _potential_density_of_block,
+        _density_formula_on_gpu() if is_salinity_on_gpu else partial(_density_formula, numpy),
         practical_salinity,
-        xarray.DataArray(anomaly, dims=(depth, latitude, longitude)),
-        xarray.DataArray(field(_salinity_offset), dims=(latitude, longitude)),
+        xarray.DataArray(salinity_anomalies, dims=grid_dimensions),
+        xarray.DataArray(salinity_offset, dims=grid_dimensions[1:]),
         temperature,
-        dask="parallelized",
-        dask_gufunc_kwargs={"meta": meta.astype("f8")},
     )

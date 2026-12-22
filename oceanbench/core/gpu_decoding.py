@@ -10,6 +10,7 @@ shuffle is undone. No library reads Blosc on the GPU, nvCOMP decodes the LZ4 str
 """
 
 from functools import lru_cache
+from threading import get_ident
 from typing import NamedTuple
 
 import numpy
@@ -162,6 +163,13 @@ def _copy_stored_streams(source, target, streams: Streams) -> None:
     )
 
 
+@lru_cache(maxsize=64)
+def _codec_of_thread(thread: int, command_queue: int):
+    from nvidia import nvcomp
+
+    return nvcomp.Codec(algorithm="LZ4", bitstream_kind=nvcomp.BitstreamKind.RAW, cuda_stream=command_queue)
+
+
 def _decompress_streams(source, target, streams: Streams) -> None:
     import cupy
     from nvidia import nvcomp
@@ -169,10 +177,9 @@ def _decompress_streams(source, target, streams: Streams) -> None:
     if len(streams.source_bytes) == 0:
         return
     command_queue = cupy.cuda.get_current_stream().ptr
-    codec = nvcomp.Codec(algorithm="LZ4", bitstream_kind=nvcomp.BitstreamKind.RAW, cuda_stream=command_queue)
     compressed = nvcomp.as_arrays(source, streams.source_starts.tolist(), streams.source_bytes.tolist(), command_queue)
     outputs = nvcomp.as_arrays(target, streams.target_starts.tolist(), streams.target_bytes.tolist(), command_queue)
-    codec.decode(compressed, out=outputs)
+    _codec_of_thread(get_ident(), command_queue).decode(compressed, out=outputs)
 
 
 def _joined_in_pinned_memory(chunks: list[bytes], starts: numpy.ndarray, total_bytes: int):

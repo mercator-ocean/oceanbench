@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-import dask.array
 import numpy
 import xarray
 
@@ -19,8 +18,7 @@ def _field(values: numpy.ndarray) -> xarray.DataArray:
         Dimension.LONGITUDE.key(): numpy.arange(-180, 180, 1.0),
     }
     shape = [len(coordinate) for coordinate in coordinates.values()]
-    data = dask.array.from_array(values.reshape(shape).astype("f4"), chunks=(1, -1, -1))
-    return xarray.DataArray(data, coords=coordinates, dims=list(coordinates))
+    return xarray.DataArray(values.reshape(shape).astype("f4"), coords=coordinates, dims=list(coordinates))
 
 
 def test_potential_density_is_the_one_of_gsw():
