@@ -305,6 +305,41 @@ def test_a_place_with_few_certain_squares_offers_the_whole_world(run_in_node):
     assert offers == [{"area": "whole-ocean", "position": ""}, None, None, None]
 
 
+def test_the_speed_of_the_current_keeps_the_observations_without_a_time(run_in_node):
+    speed, other = run_in_node(
+        "data.js",
+        "[[0, Number.NaN], [0, 60]].map((time) => {"
+        "  try { return api.speedMatchups([{ ...given.east, time: [0, Number.NaN] }, { ...given.north, time }]); }"
+        "  catch (error) { return error.message; } })",
+        {
+            "east": {
+                "rows": 2,
+                "latitude": [1, 2],
+                "longitude": [3, 4],
+                "observation": [3, 0],
+                "errors": {"one": [0, 1]},
+            },
+            "north": {
+                "rows": 2,
+                "latitude": [1, 2],
+                "longitude": [3, 4],
+                "observation": [4, 1],
+                "errors": {"one": [0, -1]},
+            },
+        },
+    )
+
+    assert speed["observation"] == [5, 1]
+    assert speed["errors"] == {"one": [0, 0]}
+    assert other == "The two components of the current have different observations."
+
+
+def test_an_observation_without_a_time_says_so(run_in_node):
+    texts = run_in_node("texts.js", "[3600, Number.NaN].map((seconds) => api.timeText(given, seconds))", "2024-11-13")
+
+    assert texts == ["2024-11-13 01:00 UTC", "time not known"]
+
+
 def test_the_line_under_a_model_says_what_it_is_and_how_far_off(run_in_node):
     lines = run_in_node(
         "texts.js",

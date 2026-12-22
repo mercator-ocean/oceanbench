@@ -55,8 +55,9 @@ export function instrumentText(instrument, platform) {
   return `Satellite ${SATELLITES[satellite] || satellite.toUpperCase()}${pass ? `, track ${pass[2]}` : ""}`;
 }
 
-/** Date and hour of an observation, `seconds` after the start date. */
+/** Date and hour of an observation, `seconds` after the start date. A few observations come without a time. */
 export function timeText(start, seconds) {
+  if (!Number.isFinite(seconds)) return "time not known";
   return `${new Date(Date.parse(start) + seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 

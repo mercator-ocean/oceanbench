@@ -331,7 +331,7 @@ async function readPart(address, variable, leadDay, layer, columns) {
 /** Observed speeds and the errors of the forecast speeds, from the two components at the same observations. */
 export function speedMatchups([east, north]) {
   if (!east || !north) return null;
-  if (east.rows !== north.rows || ["latitude", "longitude", "time"].some((name) => east[name].some((value, row) => value !== north[name][row]))) {
+  if (east.rows !== north.rows || ["latitude", "longitude", "time"].some((name) => east[name].some((value, row) => !Object.is(value, north[name][row])))) {
     throw new Error("The two components of the current have different observations.");
   }
   const observation = east.observation.map((value, row) => Math.hypot(value, north.observation[row]));
