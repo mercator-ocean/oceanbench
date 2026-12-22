@@ -33,8 +33,9 @@ export const LAND_COLORS = { light: "#d9dbd6", dark: "#3a414a" };
 /** The cells of a map without a forecast, most of them at the coast. */
 export const EMPTY_COLORS = { light: "#a3aaaf", dark: "#6f7882" };
 export const UNCERTAIN = { light: "#fbf7ee", dark: "#555c67" };
-/** The dots of the cells with few observations, as in style.css. */
-export const FEW_DOTS = "#8b9298";
+const FEW_DOTS = "#8b9298";
+// The distance of the dots in pixels of the page. The legend has the same ones in style.css.
+const DOT_STEP = 7;
 /** Colours of the first and of the second model, those of the marks in style.css. */
 export const MODEL_COLORS = { light: ["#257de0", "#f47230"], dark: ["#338ced", "#e76624"] };
 
@@ -53,6 +54,19 @@ export function pointsAt(degrees) {
 export function pixelColor(hex) {
   const [red, green, blue] = channels(hex);
   return ((255 << 24) | (blue << 16) | (green << 8) | red) >>> 0;
+}
+
+/** What stands under the cells with few observations: dots that keep their size at every zoom and move with the map. */
+export function fewPattern(context, ratio, left, top) {
+  const side = Math.round(DOT_STEP * ratio);
+  const canvas = Object.assign(document.createElement("canvas"), { width: side, height: side });
+  const dot = canvas.getContext("2d");
+  dot.fillStyle = FEW_DOTS;
+  dot.arc(side / 2, side / 2, 1.1 * ratio, 0, 2 * Math.PI);
+  dot.fill();
+  const pattern = context.createPattern(canvas, "repeat");
+  pattern.setTransform(new DOMMatrix([1, 0, 0, 1, left, top]));
+  return pattern;
 }
 
 /** Canvas with one pixel for each cell. The first row of cells is the southern one, as in the files. */
@@ -82,6 +96,7 @@ function scale(minimum, maximum, parts) {
   return {
     minimum,
     maximum,
+    endColors: [parts[0][0], parts.at(-1).at(-1)],
     // Transparent when there is no value.
     colorOf: (value) => {
       if (Number.isNaN(value)) return 0;

@@ -4,8 +4,8 @@
 
 // One map with a swipe between two pictures, or two maps beside each other that move together.
 // The land is the same filled shape above all pictures, from the first one on. The world repeats across the 180 degree line.
-// A picture is `{ name, load, images, emptyColor, points, message }`, and its boxes never cross that line:
-// - `emptyColor` fills the part of the world without images.
+// A picture is `{ name, load, images, empty, points, message }`, and its boxes never cross that line:
+// - `empty` fills the part of the world without images, a colour or `empty(context, ratio, left, top)`, which makes a pattern.
 // - `images(degreesPerPixel, box)` returns `[{ image, box, isSmooth }]`, ready to be drawn. Nothing is computed while the map moves.
 // - `load(degreesPerPixel, box)` reads what these images need.
 // - `points(degreesPerPixel)` is null, or `{ longitude, latitude, colorOf, width, spacing, ring, diamonds }`: `colorOf(index)`
@@ -160,10 +160,11 @@ function drawPoints(context, frames, points, [first, last]) {
   }
 }
 
-function drawImages(context, { width, height, west, north, degrees }, images, emptyColor) {
-  if (images.length && emptyColor) {
-    context.fillStyle = emptyColor;
-    context.fillRect(Math.round((-180 - west) / degrees), Math.round((north - 90) / degrees), Math.round(360 / degrees), Math.round(180 / degrees));
+function drawImages(context, { width, height, west, north, degrees, ratio }, images, empty) {
+  if (images.length && empty) {
+    const corner = [(-180 - west) / degrees, (north - 90) / degrees].map(Math.round);
+    context.fillStyle = typeof empty === "string" ? empty : empty(context, ratio, ...corner);
+    context.fillRect(...corner, Math.round(360 / degrees), Math.round(180 / degrees));
   }
   images.forEach(({ image, box, isSmooth = false }) => {
     context.imageSmoothingEnabled = isSmooth;
@@ -233,7 +234,7 @@ function createPane(element, view, marks, sides, drawLand, veil) {
   });
   const { layer, draw } = createCanvasLayer((context, frames, resolution) => {
     onEachSide(context, frames[0], (picture) => {
-      if (picture.images) frames.forEach((frame) => drawImages(context, frame, picture.images(resolution, frame.box), picture.emptyColor));
+      if (picture.images) frames.forEach((frame) => drawImages(context, frame, picture.images(resolution, frame.box), picture.empty));
     });
     frames.forEach((frame) => drawLand(context, frame));
     onEachSide(context, frames[0], (picture, limits) => {

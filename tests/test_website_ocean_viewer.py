@@ -760,6 +760,24 @@ def _is_in_boxes(cell: int, boxes: list) -> bool:
     return any(west < longitude < east and south < latitude < north for west, south, east, north in boxes)
 
 
+def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colours(run_in_node):
+    legend = run_in_node(
+        "legend.js",
+        "api.legendOf({ title: 'Salinity', scale: { minimum: 33.1, maximum: 36.2, gradient: 'ramp', endColors: ['low', 'high'] },"
+        " isBeyond: [false, true], marks: [['diamond', 'Argo float'], ['patch', 'Land', 'grey']] })",
+        None,
+    )
+
+    assert [value.split("<")[0] for value in legend.split('%">')[1:]] == [
+        "34",
+        "35",
+        "36",
+    ]
+    assert "background: low" not in legend and "background: high" in legend
+    assert '<i class="diamond"></i>Argo float' in legend
+    assert '<i class="patch" style="background: grey"></i>Land' in legend
+
+
 def test_the_shares_of_the_areas_add_up_to_the_whole_difference(run_in_node):
     sums = [
         {"name": "large", "count": 10, "first": 9, "second": 3},

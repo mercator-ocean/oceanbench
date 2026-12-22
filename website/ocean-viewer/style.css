@@ -100,13 +100,25 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #ocean-viewer #drawing button { margin: 8px 8px 0 0; }
 #stage:has(#drawing:not([hidden])) :is(.model, #swipe, #scale, #sentence) { visibility: hidden !important; }
 
-#scale { grid-area: 4 / 1 / auto / -1; justify-self: end; display: flex; flex-wrap: wrap; align-items: center; justify-content: end; gap: 4px 18px; padding: 4px 0; font-size: 0.82rem; }
-#scale .ramp { display: inline-block; width: 120px; height: 8px; margin: 0 8px; border-radius: 4px; }
-#scale .ring { display: inline-block; width: 14px; height: 14px; margin-right: 8px; border: 2px solid currentcolor; border-radius: 50%; vertical-align: -2px; }
-#scale .patch { display: inline-block; width: 0.8rem; height: 0.8rem; margin-right: 6px; border: 1px solid var(--ob-border); vertical-align: -1px; background: var(--map); }
-#scale .patch.few { width: 1.1rem; background-image: radial-gradient(#8b9298 1px, transparent 1.4px); background-size: 5px 5px; }
-[data-view="forecasts"] #scale { color: #fff; text-shadow: 0 0 3px #000, 0 0 3px #000, 0 1px 6px #000; pointer-events: none; }
-#stage:not([data-view="forecasts"]) #scale { padding: 7px 14px; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+#scale { grid-area: 4 / 1 / auto / -1; justify-self: end; display: flex; align-items: center; gap: 8px 20px; padding: 6px 14px; font-size: 0.8rem; line-height: 1.3; }
+#scale .title { display: flex; justify-content: space-between; gap: 6px; text-align: center; }
+#scale .colors { width: 14rem; }
+.ramp { display: flex; margin: 3px 0 1px; }
+.ramp i { height: 9px; }
+.ramp i:nth-child(2) { flex: 1; }
+.ramp i:nth-child(odd) { width: 9px; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.ramp i:last-child { rotate: 180deg; }
+.values { position: relative; height: 1.3em; margin: 0 9px; font-variant-numeric: tabular-nums; }
+.values span { position: absolute; translate: -50%; white-space: nowrap; }
+.values span::before { content: ""; position: absolute; left: 50%; top: -4px; height: 4px; border-left: 1px solid; }
+.marks { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; gap: 2px 14px; }
+.marks span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.marks i { flex: none; box-sizing: border-box; width: 12px; height: 12px; border: 2px solid; }
+.marks .circle { border-radius: 50%; }
+.marks .diamond { width: 10px; height: 10px; margin: 1px; rotate: 45deg; }
+.marks .track { width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; }
+.marks .patch { border: 1px solid color-mix(in srgb, currentcolor 45%, transparent); }
+.marks .few { background: radial-gradient(#8b9298 1.1px, transparent 1.5px) 0 0 / 5px 5px; }
 #scale:empty { visibility: hidden; }
 /* It lies over the map and takes no room, so that nothing moves when it comes and goes. */
 #stage > #status { grid-area: 3 / 1 / auto / -1; place-self: end center; font-weight: 600; }
@@ -213,12 +225,11 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 @media (max-height: 27rem) and (orientation: landscape) {
   #ocean-viewer #stage { --open: 3rem; padding: 8px; }
   #ocean-viewer #sentence { grid-row: 2 / span 3; max-width: 14rem; margin: 0 !important; }
-  #scale { max-width: calc(100cqi - 16rem); }
 }
 
 /* The widths count in letters, so that large text gets this layout too. The same limit is in page.js. */
 @container (max-width: 46rem) {
-  #stage { grid-template: auto auto minmax(5.6rem, 1fr) repeat(4, auto) / auto 1fr auto; padding: 8px; }
+  #stage { grid-template: auto auto minmax(5.6rem, 1fr) repeat(5, auto) / auto 1fr auto; padding: 8px; }
   /* The maps end above the bars, so that both halves are as high. */
   #maps, #swipe { grid-row-end: 6; }
   #place { grid-column: 1 / span 2; justify-self: start; padding: 8px 12px; }
@@ -231,14 +242,18 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   .model b { font-size: 1rem; }
   .model .basis span { position: absolute; clip-path: inset(50%); }
   .model .basis b::before { content: ""; display: inline-block; width: 0.6rem; height: 0.6rem; margin-right: 4px; border: 1.5px solid; border-radius: 50%; }
-  #scale { grid-row: 4; justify-self: start; justify-content: start; gap: 4px 22px; padding: 4px 8px; }
-  #scale .ramp { width: 84px; }
+  /* It has its own place below the maps, as high before the first map as after it. */
+  /* The title may take two lines, and the maps keep their size. */
+  #scale { grid-row: 6; justify-self: stretch; min-height: 4.6rem; gap: 12px; padding: 4px 12px; }
+  #scale .colors { flex: 1; width: auto; }
+  .marks { column-gap: 10px; }
+  .marks:not(:has(:nth-child(4))) { grid-template-rows: repeat(3, auto); }
   #stage:has(#weeks:not([hidden])) > #status { margin-top: 3.2rem; }
   #sentence { grid-area: 5 / 1 / auto / -1; justify-self: stretch; max-width: none; }
   #stage:has(.low) #sentence { margin-top: 0; }
-  #views { grid-area: 6 / 1 / auto / -1; }
+  #views { grid-area: 7 / 1 / auto / -1; }
   #weeks { padding: 8px 12px; }
-  #time { grid-row: 7; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; padding: 4px 14px; }
+  #time { grid-row: 8; display: grid; grid-template-columns: auto 1fr; gap: 0 14px; padding: 4px 14px; }
   #play { grid-row: 1 / span 2; }
   #ocean-viewer #time #date { min-height: 28px; }
   #date .valid { display: inline; }

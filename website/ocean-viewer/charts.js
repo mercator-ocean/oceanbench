@@ -13,11 +13,11 @@ export const linePath = (values, x, y) => values.reduce((drawn, value, index) =>
 /** The digits that the levels of an axis need. */
 export const tickDigits = ([first, second]) => Math.max(0, -Math.floor(Math.log10(second - first) + 1e-9));
 
-/** Round numbers that cover the values. */
-export function ticks(minimum, maximum) {
-  const rough = (maximum - minimum) / 4;
+/** Round numbers that cover the values, at most `count` steps apart. */
+export function ticks(minimum, maximum, count = 4) {
+  const rough = (maximum - minimum) / count;
   const power = 10 ** Math.floor(Math.log10(rough));
-  const step = [1, 2, 5, 10].find((factor) => factor * power >= rough) * power;
+  const step = [1, 2, 4, 5, 10].find((factor) => factor * power >= rough) * power;
   const first = Math.floor(minimum / step);
   return Array.from({ length: Math.ceil(maximum / step) - first + 1 }, (_, index) => (first + index) * step);
 }

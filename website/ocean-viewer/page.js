@@ -9,6 +9,7 @@ import { loadCatalog, loadMatchups, loadSums } from "./data.js";
 import { download, drawerOf } from "./drawer.js";
 import { createMap } from "./maps.js";
 import { comparedSquares, fieldEnds, viewOf } from "./pictures.js";
+import { legendOf } from "./legend.js";
 import { LAND_COLORS } from "./scales.js";
 import { followed, isAlone, isPair, needsMaps, periodOf, readAddress, stateOf, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside } from "./statistics.js";
@@ -155,7 +156,7 @@ async function load(isDragged = false, isNewStep = true, fitted = seen) {
     seen = context.seen;
     showArea();
     map.show(view.pictures, COLORS[context.theme], isPair(context.state), frame);
-    showScale(view);
+    byId("scale").innerHTML = legendOf(view.legend);
     if (ready) showNumbers(context, ready);
     setWaiting(false);
     saveAddress(isDragged, isNewStep);
@@ -178,7 +179,7 @@ async function fitColors() {
   if (!isFree()) return;
   const context = contextOf(state);
   const boxes = partInside(map.placeOf(null, isPair(state)).boxes, context.area);
-  const [[low, high], ends] = await Promise.all([seen, boxes].map((one) => fieldEnds({ ...context, seen: one })));
+  const [{ ends: [low, high] }, { ends }] = await Promise.all([seen, boxes].map((one) => fieldEnds({ ...context, seen: one })));
   if (isFree() && [low, high].some((end, index) => Math.abs(ends[index] - end) > COLOR_SLACK * (high - low))) load(false, false, boxes);
 }
 
@@ -209,14 +210,6 @@ async function loadAhead(isWanted) {
       if (isWanted()) await numbersOf(context);
     } catch { return; }
   }
-}
-
-// The colours of the map in one line, and what its marks are.
-function showScale({ scale: { name = "", gradient, ends: [low, high], patches = [] } }) {
-  const isMeasured = needsMaps(state.view) && state.observations === "on";
-  const marks = [...patches.map(([color, text]) => [`patch ${color ? "" : "few"}`, color, text]), ...(isMeasured ? [["ring", "", "measured at sea"]] : [])];
-  byId("scale").innerHTML = `${name ? `<b>${name}</b>` : ""}<span>${low}<i class="ramp" style="background: ${gradient}"></i>${high}</span>
-    ${marks.map(([kind, color, text]) => `<span><i class="${kind}" style="${color ? `background: ${color}` : ""}"></i>${text}</span>`).join("")}`;
 }
 
 // The numbers that the sums of cells do not have, from the observations of one week: those of a drawn area and of the speed of a current.
@@ -469,7 +462,7 @@ function followAddress() {
 // What the boxes over the map cover.
 const margins = ([, height]) => {
   const isHalf = height < 0.6 * byId("maps").clientHeight;
-  if (isNarrow()) return isHalf ? [16, 8, 36, 8] : [120, 8, 62, 8];
+  if (isNarrow()) return isHalf ? [16, 8, 16, 8] : [120, 8, 16, 8];
   return isHalf ? [52, 16, 72, 16] : [80, 16, 88, 16];
 };
 

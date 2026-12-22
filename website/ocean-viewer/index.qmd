@@ -47,14 +47,14 @@ SPDX-License-Identifier: EUPL-1.2
       <label><input type="radio" name="maps" value="side"> Two maps</label>
       <label><input type="radio" name="maps" value="swipe"> Swipe</label>
       <label><input type="radio" name="maps" value="one"> One model</label>
-      <label><input type="checkbox" name="observations"> Measured at sea</label>
+      <label><input type="checkbox" name="observations"> Observations</label>
       <button type="button" id="all-numbers" aria-expanded="false" aria-controls="drawer">All numbers</button>
       <button type="button" id="copy">Copy link</button>
       <button type="button" popovertarget="help">Help</button>
     </nav></details>
     <p id="sentence" class="box" hidden><span></span> <button type="button" hidden></button></p>
     <div id="drawing" class="box" role="group" aria-label="Draw an area" hidden><p></p><button type="button" value="close">Done</button><button type="button" value="undo">Undo</button><button type="button" value="cancel">Cancel</button></div>
-    <div id="scale"></div>
+    <div id="scale" class="box"></div>
     <div id="status" class="box" role="status"><span></span><button type="button" hidden>Try again</button></div>
     <section id="weeks" class="box" aria-label="Start date" hidden>
       <header><h2></h2><button type="button" id="all-year"></button><button type="button" value="close" aria-label="Close">×</button></header>
