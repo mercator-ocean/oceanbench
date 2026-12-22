@@ -5,13 +5,16 @@
 """Launch the EDITO jobs that score ensembles, and say how they are doing. Service settings are never printed."""
 
 import argparse
+import json
 import os
 import sys
+import urllib.parse
 
 import pandas
 from edito_client import JOB_CPU, JOB_MEMORY, Edito, own_events, read_service_state, without_secrets
 
 _NAME = "julien-test-ensembles"
+_SHOWN_LOG_LINES = 12
 _WEDNESDAYS = pandas.date_range("2024-01-03", "2024-12-25", freq="7D").strftime("%Y-%m-%d").tolist()
 PARTS = {
     "one-start": _WEDNESDAYS[:1],
@@ -81,6 +84,21 @@ def _launch(edito: Edito, parts: list[str], run_number: str) -> None:
             sys.exit(f"{name} was not launched")
 
 
+def _show_pods(edito: Edito, name: str) -> None:
+    service_query = urllib.parse.urlencode({"serviceId": name})
+    status, service = edito.call("GET", f"/my-lab/app?{service_query}")
+    tasks = service.get("tasks") or [] if status == 200 and isinstance(service, dict) else []
+    print(f"  service HTTP {status}, {len(tasks)} pods")
+    for task in tasks:
+        pod_state = without_secrets([json.dumps(task.get("status"))])[0]
+        print(f"  pod {task.get('id')}: {pod_state[:500]}")
+        task_query = urllib.parse.urlencode({"serviceId": name, "taskId": task.get("id")})
+        log_status, log = edito.call("GET", f"/my-lab/app/logs?{task_query}")
+        lines = str(log).splitlines()[-_SHOWN_LOG_LINES:] if log_status == 200 else []
+        print(f"  log HTTP {log_status}")
+        print("\n".join(f"    {line[:200]}" for line in without_secrets(lines)))
+
+
 def _show_state(edito: Edito) -> None:
     _show_room(edito)
     names = sorted(
@@ -93,6 +111,7 @@ def _show_state(edito: Edito) -> None:
         print(f"{name}: {read_service_state(edito, name)}")
         reasons = [f"{event.get('reason')}: {event.get('message')}" for event in own_events(events, name)]
         print("\n".join(f"  {line}" for line in without_secrets(reasons)))
+        _show_pods(edito, name)
 
 
 def main() -> None:

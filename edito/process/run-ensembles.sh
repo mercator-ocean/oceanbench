@@ -28,8 +28,6 @@ if [ -z "${AWS_SESSION_TOKEN:-}" ]; then
 fi
 
 upload() {
-    echo "peak memory in bytes: $(cat /sys/fs/cgroup/memory.peak 2>/dev/null || echo unknown)"
-    python3 -c "import boto3" || python3 -m pip install --quiet boto3
     sleep 2
     python3 "$process_directory/upload_results.py" "$OUTPUT_PREFIX" \
         --log "$work_directory/job.log" --results-directory "$results_directory"
@@ -37,9 +35,9 @@ upload() {
 
 mkdir -p "$results_directory"
 exec > >(tee "$work_directory/job.log") 2>&1
-trap upload EXIT
 python3 "$repository_directory/helper_scripts/lock_constraints.py" "$repository_directory/poetry.lock" >"$work_directory/constraints.txt"
 python3 -m pip install --no-cache-dir --progress-bar off --constraint "$work_directory/constraints.txt" "$repository_directory"
+trap upload EXIT
 
 cd "$repository_directory"
 python3 "$process_directory/upload_results.py" --check-only "$OUTPUT_PREFIX"
