@@ -108,6 +108,8 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #scale:empty { visibility: hidden; }
 /* It lies over the map and takes no room, so that nothing moves when it comes and goes. */
 #stage > #status { grid-area: 3 / 1 / auto / -1; place-self: end center; font-weight: 600; }
+/* The year curve covers the lower part of the map, so the line goes above it. */
+#stage:has(#weeks:not([hidden])) > #status { z-index: 13; align-self: start; }
 #stage #status:has(span:empty) { position: absolute; clip-path: inset(50%); }
 #status button { margin-left: 10px; }
 #stage::after { content: ""; position: absolute; z-index: 20; top: 0; left: 0; width: 30%; height: 3px; background: var(--ob-accent); opacity: 0; }
@@ -228,6 +230,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   .model b { font-size: 1rem; }
   #scale { grid-row: 4; justify-self: start; justify-content: start; gap: 4px 22px; padding: 4px 8px; }
   #scale .ramp { width: 84px; }
+  #stage:has(#weeks:not([hidden])) > #status { margin-top: 3.2rem; }
   #sentence { grid-area: 5 / 1 / auto / -1; justify-self: stretch; max-width: none; }
   #stage:has(.low) #sentence { margin-top: 0; }
   #views { grid-area: 6 / 1 / auto / -1; }
