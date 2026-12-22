@@ -6,7 +6,6 @@
 
 import { linePath, tickDigits, ticks } from "./charts.js";
 import { needsMaps, timeChanges } from "./state.js";
-import { columnSums } from "./statistics.js";
 import { NO_YEAR_TEXT, dateText, dayText, numberText, observationsText, periodText, placeText, yearOf } from "./texts.js";
 
 const PLAY_MILLISECONDS = 900;
@@ -27,11 +26,8 @@ const capital = (text) => text[0].toUpperCase() + text.slice(1);
 const ordered = (weeks) => [Math.min(...weeks), Math.max(...weeks)];
 const monthText = (start) => dateText(start, 0, { month: "short" });
 
-/** The error of each model for each week in the cells of the area. */
-export function weekErrors({ count, squared }, names, startCount, cells) {
-  const counts = columnSums(count, startCount, cells);
-  return names.map((name) => columnSums(squared[name], startCount, cells).map((sum, index) => (counts[index] ? Math.sqrt(sum / counts[index]) : NaN)));
-}
+/** The error of each model for each week, from the sums of `sumsIn`. */
+export const weekErrors = ({ count, squared }, names) => names.map((name) => squared[name].map((sum, index) => (count[index] ? Math.sqrt(sum / count[index]) : NaN)));
 
 /** The year and its quarters, as names with the places of their first and last start dates. */
 export function periodChoices(starts) {
@@ -71,6 +67,9 @@ export function createTime({ bar, panel }, starts, onChoose) {
   const [title, hint, periods] = ["small", "p", ".periods"].map((selector) => panel.querySelector(selector));
   const choices = periodChoices(starts);
   let shown = null;
+  let width = chart.clientWidth;
+  // Whether the errors of the chosen weeks are still on their way.
+  let isEarly = false;
   let series = [];
   let exact = null;
   let playing = 0;
@@ -89,13 +88,13 @@ export function createTime({ bar, panel }, starts, onChoose) {
     const isExact = Boolean(exact) && week === shown.period[0];
     const errors = series.map(({ name, mark, label, errors: ofWeeks }) => [mark, label, isExact ? exact.errors[name] : ofWeeks[week]]);
     const when = capital(periodText({ catalog: shown.catalog, period: isPeriod ? [first, last] : [week, week] }));
-    const texts = isPeriod ? [] : errors.filter(([, , error]) => Number.isFinite(error)).map(([mark, label, error]) => `<span><i class="mark ${mark}"></i>${label} ${numberText(error, shown.variable)}</span>`);
-    hint.innerHTML = [`<b>${when}</b>`, ...texts, isExact && !isPeriod ? observationsText(exact.count) : "", shown.hasPeriods ? "" : NO_YEAR_TEXT].join(" ");
+    const texts = isPeriod || isEarly ? [] : errors.filter(([, , error]) => Number.isFinite(error)).map(([mark, label, error]) => `<span><i class="mark ${mark}"></i>${label} ${numberText(error, shown.variable)}</span>`);
+    hint.innerHTML = [`<b>${when}</b>`, ...texts, isExact && !isPeriod && !isEarly ? observationsText(exact.count) : "", shown.hasPeriods ? "" : NO_YEAR_TEXT].join(" ");
   };
   const draw = () => {
     if (!shown) return;
     const chosen = isDragging() ? ordered([anchor, pointed]) : shown.period;
-    chart.innerHTML = curveOf({ series, starts, chosen, pointed, width: chart.clientWidth });
+    chart.innerHTML = curveOf({ series, starts, chosen, pointed, width });
     if (!panel.hidden) showHint(chosen);
   };
   const weekAt = ({ clientX }) => {
@@ -177,7 +176,7 @@ export function createTime({ bar, panel }, starts, onChoose) {
     const next = (week) => Math.max(0, Math.min(starts.length - 1, week + step));
     choose(event.shiftKey && shown.hasPeriods ? [first, Math.max(first, next(last))] : [next(first), next(first)]);
   });
-  new ResizeObserver(draw).observe(chart);
+  new ResizeObserver(() => { width = chart.clientWidth; draw(); }).observe(chart);
   date.addEventListener("click", () => show(panel.hidden || !isKept, true));
   document.addEventListener("pointerdown", (event) => { if (!event.composedPath().some(({ id }) => ["weeks", "time", "status"].includes(id))) show(false); });
   periods.addEventListener("click", ({ target: { value } }) => {
@@ -206,9 +205,9 @@ export function createTime({ bar, panel }, starts, onChoose) {
       show(false);
       return true;
     },
-    /** Shows the chosen weeks and the day at once. The curve keeps the errors it has. */
-    show: (context) => {
-      shown = context;
+    /** Shows the chosen weeks and the day at once. The curve keeps the errors it has, `isWaiting` when they are those of the choice before. */
+    show: (context, isWaiting = false) => {
+      [shown, isEarly] = [context, isWaiting];
       const { state: { view, lead, start: shownStart }, period: [first, last], variable, area, catalog } = context;
       const period = capital(periodText(context));
       const when = first === last || needsMaps(view) ? dayText(shownStart, lead) : "";

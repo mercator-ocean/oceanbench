@@ -61,8 +61,11 @@ export function timeText(start, seconds) {
   return `${new Date(Date.parse(start) + seconds * 1000).toISOString().slice(0, 16).replace("T", " ")} UTC`;
 }
 
+const dateFormats = new Map();
 export function dateText(start, daysLater = 0, parts = { day: "numeric", month: "long", year: "numeric" }) {
-  return new Date(Date.parse(start) + daysLater * DAY_MILLISECONDS).toLocaleDateString("en-GB", { ...parts, timeZone: "UTC" });
+  const key = JSON.stringify(parts);
+  if (!dateFormats.has(key)) dateFormats.set(key, new Intl.DateTimeFormat("en-GB", { ...parts, timeZone: "UTC" }));
+  return dateFormats.get(key).format(Date.parse(start) + daysLater * DAY_MILLISECONDS);
 }
 
 /** A day of a forecast. */

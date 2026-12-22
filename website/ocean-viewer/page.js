@@ -11,7 +11,7 @@ import { fieldEnds, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
 import { LAND_COLORS } from "./scales.js";
 import { hasPeriods, isAlone, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
-import { areaScores, errorsInside } from "./statistics.js";
+import { areaScores, errorsInside, sumsIn } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { GLOSSES, basisText, helpOf, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
 import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
@@ -27,8 +27,10 @@ const COLOR_SLACK = 0.15;
 // How long new colours are marked in the legend.
 const NEW_COLORS_MILLISECONDS = 1500;
 const LATE_MILLISECONDS = 1000;
+const HIDDEN_MILLISECONDS = 100;
 const KEY_PIXELS = 10;
 const CELL_DEGREES = 5;
+const NEAR_DAYS = 3;
 const LATE_TEXT = "Loading. Still showing the choice before.";
 const NO_NUMBERS = { series: [], exact: null, scores: null };
 
@@ -124,6 +126,12 @@ function saveAddress(isDragged, isNewStep) {
   else writeAddress(state, isNewStep);
 }
 
+// A page in the background draws nothing, so it does not wait for its picture.
+const nextPicture = () => new Promise((resolve) => {
+  requestAnimationFrame(() => setTimeout(resolve));
+  setTimeout(resolve, HIDDEN_MILLISECONDS);
+});
+
 /**
  * Loads the wanted state, then shows all of it at once. Until then, and when it fails, the page stays as it is.
  * Only the first map of the page does not wait for its points and numbers. The promise ends when the state is on the screen.
@@ -143,7 +151,8 @@ async function load(isDragged = false, isNewStep = true) {
   if (isFirst) {
     map.show([], COLORS[context.theme], isPair(wanted), frame);
     showState(context, aim);
-  }
+  } else await nextPicture();
+  if (!isWanted()) return;
   const pictures = picturesOf(context, place, isWanted, isFirst);
   const numbers = (isFirst ? pictures.catch(() => {}) : Promise.resolve()).then(() => numbersOf(context)).catch((error) => ({ ...NO_NUMBERS, error }));
   try {
@@ -218,14 +227,25 @@ function giveUp(error, context, aim) {
   fail("map", error, () => { [wanted, target] = [context.state, aim]; return load(); });
 }
 
-// The days next to the chosen one, so that the day slider answers at once.
+// The neighbours of the choice, so that the next one answers at once: the nearest days in full, then the other view, the other days and the other models at a glance.
+function neighbours({ lead, view, a, b }) {
+  const days = Array.from({ length: 10 }, (_, index) => index + 1).filter((day) => day !== Number(lead))
+    .sort((one, two) => Math.abs(one - lead) - Math.abs(two - lead) || two - one);
+  const models = catalog.models.map(({ name }) => name).filter((name) => ![a, b].includes(name));
+  return [
+    ...days.slice(0, NEAR_DAYS).map((day) => [{ lead: day }, "ahead"]),
+    [{ view: view === "forecasts" ? "errors" : "forecasts", colors: "" }, "glance"],
+    ...days.slice(NEAR_DAYS).map((day) => [{ lead: day }, "glance"]),
+    ...models.map((name) => [{ b: name, colors: "" }, "glance"]),
+  ];
+}
+
 async function loadAhead(isWanted) {
-  const lead = Number(state.lead);
-  for (const near of [lead + 1, lead - 1, lead + 2].filter((day) => day >= 1 && day <= 10)) {
+  for (const [changes, purpose] of neighbours(state)) {
     if (!isWanted()) return;
     try {
-      const context = contextOf({ ...state, lead: near });
-      await map.load((await viewOf(context)).pictures, "ahead");
+      const context = contextOf({ ...state, ...changes });
+      await map.load((await viewOf(context)).pictures, purpose);
       if (isWanted()) await numbersOf(context);
     } catch { return; }
   }
@@ -241,12 +261,12 @@ async function exactErrors({ hasPeriods: isSummed, period: [first], state: { lay
 async function numbersOf(context) {
   const { state: { a, b, lead }, models, area } = context;
   const names = [a, b].filter((name) => models.includes(name));
-  const sums = names.length && context.hasPeriods ? await loadAreaSums(context, Number(lead), names) : null;
+  const sums = names.length && context.hasPeriods ? sumsIn(await loadAreaSums(context, Number(lead), names), catalog.start_dates.length, area.cells) : null;
   const exact = await exactErrors(context);
-  const errors = sums ? weekErrors(sums, names, catalog.start_dates.length, area.cells) : names.map(() => []);
+  const errors = sums ? weekErrors(sums, names) : names.map(() => []);
   return {
     series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact,
-    scores: areaScores(context, names, sums, exact),
+    scores: areaScores(context.period, names, sums, exact),
   };
 }
 
@@ -320,7 +340,7 @@ function setOptions(select, options, value) {
   select.value = value;
 }
 
-// The menus answer at once. The rest of the page follows when the choice is loaded.
+// The menus and the time answer at once. The rest of the page follows when the choice is loaded.
 function showChoice({ view, a, b, variable, layer, area }) {
   const kinds = [...new Set(catalog.models.map(({ name }) => methodText(methods[name])))];
   const forecasts = kinds.map((kind) => groupOf(kind, optionsOf(catalog.models.filter(({ name }) => methodText(methods[name]) === kind).map(({ name }) => [name, labelOf(name)]))));
@@ -391,6 +411,8 @@ function change(changes, isDragged = false, isPlayed = false) {
   // Another view can have maps of another size, so the area is fitted again unless the reader has moved them.
   if ("area" in changes || (wanted.view !== before.view && !wanted.position)) target = cameraOf(wanted);
   showChoice(wanted);
+  // While the days play, the day in words waits for its map.
+  if (!isPlayed) time.show(contextOf(wanted), true);
   return load(isDragged);
 }
 

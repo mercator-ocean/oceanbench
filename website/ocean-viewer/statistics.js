@@ -24,8 +24,25 @@ export function columnSums(table, columnCount, cells) {
   return sums;
 }
 
-/** Sum of some cells for each start date of a period. `period` is the first and the last start date, both included. */
-export const periodSums = (table, startCount, cells, [first, last]) => columnSums(table, startCount, cells).slice(first, last + 1);
+/** The sums over some cells of the tables of `loadSums`, one number for each start date. */
+export const sumsIn = ({ count, squared }, startCount, cells) => ({
+  count: columnSums(count, startCount, cells),
+  squared: Object.fromEntries(Object.entries(squared).map(([name, table]) => [name, columnSums(table, startCount, cells)])),
+});
+
+/**
+ * The sums of a [cell][start date] table over a period, as [cell][group] with `groupSize` start dates in each group, by default all.
+ * `period` is the first and the last start date, both included.
+ */
+export function periodSums(table, startCount, [first, last], groupSize = last - first + 1) {
+  const cellCount = table.length / startCount;
+  const groupCount = Math.ceil((last - first + 1) / groupSize);
+  const sums = new Float64Array(cellCount * groupCount);
+  for (let cell = 0; cell < cellCount; cell += 1) {
+    for (let start = first; start <= last; start += 1) sums[cell * groupCount + Math.floor((start - first) / groupSize)] += table[cell * startCount + start];
+  }
+  return sums;
+}
 
 /** The error of each model over the observations of one week in an area, where every model has a value. */
 export function errorsInside({ longitude, latitude, errors }, isWanted) {
@@ -130,18 +147,16 @@ export function scoresOf(squaredErrors, counts, [first, last] = [0, counts.lengt
 }
 
 /**
- * The scores of some models in an area over a period, null without numbers. `sums` has the squared errors of the cells, and `exact`
+ * The scores of some models over a period, null without numbers. `sums` are those of the area from `sumsIn`, and `exact` has
  * the errors over the observations of one week when there are no sums.
  */
-export function areaScores({ area, catalog, period }, names, sums, exact) {
+export function areaScores(period, names, sums, exact) {
   if (exact) {
     const models = names.filter((name) => exact.count && Number.isFinite(exact.errors[name])).map((name) => ({ name, error: exact.errors[name] }));
     const reason = exact.count < MINIMUM_OBSERVATIONS ? "observations" : "weeks";
     return { observations: exact.count, weeks: 1, reason, winner: null, models: models.sort((first, second) => first.error - second.error) };
   }
-  if (!sums) return null;
-  const sumsOf = (table) => columnSums(table, catalog.start_dates.length, area.cells);
-  return scoresOf(Object.fromEntries(names.map((name) => [name, sumsOf(sums.squared[name])])), sumsOf(sums.count), period);
+  return sums && scoresOf(Object.fromEntries(names.map((name) => [name, sums.squared[name]])), sums.count, period);
 }
 
 // How much smaller the smaller error is, negative when it is that of the first model. Both models count alike.
@@ -151,17 +166,22 @@ function closerBy(first, second) {
 }
 
 /**
- * For each cell, how much smaller the smaller error is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second) and
+ * For each cell, both errors, how much smaller the smaller one is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second) and
  * whether the difference is certain. Null where there are too few observations. `period` is the first and the last start
  * date, both included, the whole year by default.
  */
 export function compareModels(squaredFirst, squaredSecond, count, startCount, period = [0, startCount - 1]) {
-  const compared = Array.from({ length: count.length / startCount }, (_, cell) => {
-    const [first, second, counts] = [squaredFirst, squaredSecond, count].map((table) => periodSums(table, startCount, [cell], period));
-    if (total(counts) < MINIMUM_OBSERVATIONS) return null;
-    const { mean, blocks, standardError } = blockMean(blockSums(first.map((value, start) => value - second[start])), blockSums(counts));
+  const cellCount = count.length / startCount;
+  const tables = [count, squaredFirst, squaredSecond].map((table) => periodSums(table, startCount, period, STARTS_PER_BLOCK));
+  const blockCount = tables[0].length / cellCount;
+  const compared = Array.from({ length: cellCount }, (_, cell) => {
+    const [counts, first, second] = tables.map((table) => table.subarray(cell * blockCount, (cell + 1) * blockCount));
+    const [observations, ...squares] = [counts, first, second].map(total);
+    if (observations < MINIMUM_OBSERVATIONS) return null;
+    const { mean, blocks, standardError } = blockMean(first.map((value, block) => value - second[block]), counts);
     const isTested = blocks >= MINIMUM_BLOCKS && standardError > 0;
-    return { difference: closerBy(total(first), total(second)), probability: isTested ? studentProbability(mean / standardError, blocks - 1) : NaN };
+    const probability = isTested ? studentProbability(mean / standardError, blocks - 1) : NaN;
+    return { errors: squares.map((sum) => Math.sqrt(sum / observations)), difference: closerBy(...squares), probability };
   });
   const certain = benjaminiHochberg(compared.map((cell) => (cell ? cell.probability : NaN)), FALSE_CALL_SHARE);
   return compared.map((cell, number) => cell && { ...cell, certain: certain[number] });
@@ -172,10 +192,9 @@ export function compareModels(squaredFirst, squaredSecond, count, startCount, pe
  * the single observations of a period. Null where nothing was measured.
  */
 export function cellErrors(squared, errors, count, startCount, period) {
-  return Array.from({ length: count.length / startCount }, (_, cell) => {
-    const [squares, sum, observations] = [squared, errors, count].map((table) => total(periodSums(table, startCount, [cell], period)));
-    return observations ? { observations, size: Math.sqrt(squares / observations), direction: sum / observations } : null;
-  });
+  const [squares, sums, counts] = [squared, errors, count].map((table) => periodSums(table, startCount, period));
+  return Array.from(counts, (observations, cell) => (
+    observations ? { observations, size: Math.sqrt(squares[cell] / observations), direction: sums[cell] / observations } : null));
 }
 
 /** Which probabilities to keep so that the expected share of false ones among them stays at `share`. */

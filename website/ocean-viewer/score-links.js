@@ -29,7 +29,7 @@ export function cellAddress({ state, variable, catalog, period: [first, last] },
   const scores = catalog.layers[variable.name]?.[state.layer];
   const published = scores?.published[model]?.[scores.lead_days.indexOf(Number(state.lead))];
   const isWholeYear = first === 0 && last === catalog.start_dates.length - 1;
-  if (!published || !isWholeYear || state.area !== "whole-ocean" || published.error.toFixed(variable.digits) !== error.toFixed(variable.digits)) return "";
+  if (!published || !isWholeYear || state.area !== "whole-ocean" || Math.abs(published.error - error) > 2 * 10 ** -variable.digits) return "";
   const other = model === state.a ? state.b : state.a;
   const baseline = model.endsWith("_persistence") ? model : other;
   const asked = new URLSearchParams({ lead_days: "all", baseline, cell: [model, state.layer, variable.name, state.lead].join() });

@@ -197,12 +197,19 @@ function drawnArea(numbers) {
   return { label, ring, outlines: [ring], boxes: [[Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]] };
 }
 
+// The area that was asked last. It is asked many times in a row.
+let last = {};
 /**
  * Boxes, cells and label of the area of an address: a name, the corners of a drawn area as
  * "longitude,latitude,longitude,...", which are its `ring`, or a box as "west,south,east,north". An area whose edges do not
  * follow the cells has the `outlines` of its shape, and `cutCells`, the ones of its `cells` that are only partly inside.
  */
 export function areaOf(text, catalog) {
+  if (last.text !== text || last.catalog !== catalog) last = { text, catalog, area: madeArea(text, catalog) };
+  return last.area;
+}
+
+function madeArea(text, catalog) {
   const named = areasOf(catalog);
   const isDrawn = !Object.hasOwn(named, text);
   const area = isDrawn ? drawnArea(text.split(",").map(Number)) : named[text];

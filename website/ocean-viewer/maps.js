@@ -24,6 +24,8 @@ import { LARGEST_CORNERS, WORLD, areaAt, boxAround, cornersOf, edgesOf, rowsOf }
 const LARGEST_GRID = 4e6;
 const REQUEST_MILLISECONDS = 100;
 const ZOOM_MILLISECONDS = 200;
+// How far the wheel turns for one step of the zoom, on a touch pad with two fingers apart too. The unit of a wheel is pixels or lines.
+const [WHEEL_PIXELS, PINCH_PIXELS, LINE_PIXELS] = [300, 100, 40];
 const SWIPE_STEP = 0.02;
 // Pixels from the line to the box of a model, and from there to the side of the map or to another box.
 const [BOX_GAP, BOX_MARGIN] = [10, 8];
@@ -296,7 +298,7 @@ function createPane(element, view, marks, sides, drawLand, veil, choice) {
   const map = new OceanMap({
     target: element, view, layers: [layer, new VectorLayer({ source: marks, className: "lines" })],
     controls: [],
-    interactions: defaultInteractions({ keyboard: false, altShiftDragRotate: false, pinchRotate: false }),
+    interactions: defaultInteractions({ keyboard: false, altShiftDragRotate: false, pinchRotate: false, mouseWheelZoom: false }),
   });
   return { element, map, layer, draw };
 }
@@ -496,10 +498,11 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
   // The maps draw once for each picture, also when they move at the same time.
   const drawn = () => { shownPanes().forEach((pane) => pane.layer.changed()); refreshLabels(); };
 
-  // Reads the files of the pictures for a place, or for the part of the world on the screen, "coarse" for a first sight of them, "first" for that without the points, "ahead" for later.
+  // Reads the files of the pictures for a place, or for the part of the world on the screen, "coarse" for a first sight of them, "first" for that without the points, "ahead" for later, "glance" for a first sight for later.
   const load = async (wanted, purpose = "", { resolution, boxes } = { resolution: view.getResolution(), boxes: inEachWorld(visibleBox()) }) => {
-    const [isAhead, isFirst] = [purpose === "ahead", purpose === "first"];
-    const isCoarse = isFirst || purpose === "coarse";
+    const isAhead = ["ahead", "glance"].includes(purpose);
+    const isFirst = purpose === "first";
+    const isCoarse = isFirst || ["coarse", "glance"].includes(purpose);
     if (!isAhead) { waiting += 1; handlers.onWait(true); }
     try {
       await Promise.all([loadLand(),
@@ -512,6 +515,14 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
   const loadSoon = () => {
     if (timer) return;
     timer = setTimeout(() => { timer = 0; load(pictures).then(drawn, handlers.onError); }, REQUEST_MILLISECONDS);
+  };
+  // A map that is drawn again at the same place needs no other files.
+  let loadedPlace = "";
+  const loadMoved = () => {
+    const place = [...view.getCenter(), view.getResolution(), ...map.getSize()].join();
+    if (place === loadedPlace) return;
+    loadedPlace = place;
+    loadSoon();
   };
 
   // A shape stays in one world: its corners are at the place nearest to the first one, and not over the edge.
@@ -663,7 +674,20 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     else (isPosition(target) ? goTo : aim)(there, target, size);
     return { resolution: there.getResolution(), boxes: inEachWorld(there.calculateExtent(size)) };
   };
-  const zoomBy = (step) => { view.cancelAnimations(); view.animate({ zoom: view.getZoom() + step, duration: ZOOM_MILLISECONDS }); };
+  // Steps that come fast add up. The first picture already moves.
+  let aimedZoom = 0;
+  const zoomBy = (step, anchor) => {
+    const next = (view.getAnimating() && aimedZoom ? aimedZoom : view.getZoom()) + step;
+    aimedZoom = Math.max(view.getMinZoom(), Math.min(view.getMaxZoom(), next));
+    view.cancelAnimations();
+    view.animate({ zoom: aimedZoom, anchor, duration: ZOOM_MILLISECONDS, easing: (share) => 1 - (1 - share) ** 3 }, (isDone) => { if (isDone) aimedZoom = 0; });
+  };
+  // The wheel of OpenLayers waits before it moves the map.
+  const turnWheel = (event, pane) => {
+    event.preventDefault();
+    const step = (-event.deltaY * (event.deltaMode ? LINE_PIXELS : 1)) / (event.ctrlKey ? PINCH_PIXELS : WHEEL_PIXELS);
+    zoomBy(Math.max(-1, Math.min(1, step)), pane.map.getEventCoordinate(event));
+  };
 
   const pressKey = (event, pane) => {
     const zoomStep = { "+": 1, "=": 1, "-": -1 }[event.key];
@@ -706,6 +730,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     });
     pane.map.on("dblclick", () => { if (corners) closeShape(); return !corners; });
     pane.element.addEventListener("pointerleave", ({ pointerType }) => { if (pointerType !== "touch") point(null); });
+    pane.element.addEventListener("wheel", (event) => turnWheel(event, pane), { passive: false });
     pane.element.addEventListener("keydown", (event) => { if (event.target === pane.element) pressKey(event, index); });
   });
   map.on("change:size", () => { if (fitted && map.getSize()?.[0]) zoomTo(fitted.box); setSwipe(swipe); });
@@ -713,7 +738,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     if (fitted?.position !== positionText()) fitted = null;
     handlers.onMove(before ? null : fitted ? "" : positionText());
   });
-  map.on("postrender", () => { place(); loadSoon(); });
+  map.on("postrender", () => { place(); loadMoved(); });
 
   return {
     load,

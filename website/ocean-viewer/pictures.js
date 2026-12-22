@@ -10,7 +10,7 @@
 import { drawnField, fieldValue, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, faded, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
-import { MINIMUM_OBSERVATIONS, cellErrors, compareModels, periodSums, total } from "./statistics.js";
+import { MINIMUM_OBSERVATIONS, cellErrors, compareModels, periodSums, sumsIn } from "./statistics.js";
 import { canShow, isAlone, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
 import { UNKNOWN_SOURCE, biasText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
@@ -38,7 +38,11 @@ function rowsOf(rows, note = "") {
 // The cells of 5 degrees. Those with few observations have no colour, only the dots below. Those without any have the colour of the sea.
 const cellPicture = (name, theme, countOf, colorOfCell) => {
   const nothing = pixelColor(SEA_COLORS[theme]);
-  const colorOf = (number) => (countOf(number) ? (countOf(number) < MINIMUM_OBSERVATIONS ? 0 : colorOfCell(number)) : nothing);
+  const colorOf = (number) => {
+    const observations = countOf(number);
+    if (!observations) return nothing;
+    return observations < MINIMUM_OBSERVATIONS ? 0 : colorOfCell(number);
+  };
   const image = imageOf(CELL_ROWS, CELL_COLUMNS, colorOf);
   return { name, images: () => [{ image, box: WORLD }], empty: fewPattern, isCells: true };
 };
@@ -49,7 +53,7 @@ const CLOSE_BUTTON = '<button type="button" class="close" aria-label="Close">×<
 function squareDetail({ state, catalog: { areas, start_dates: starts } }, sums, names, number, numbers) {
   const [west, south] = cellBox(number);
   const [name, { label }] = Object.entries(areas).find(([, area]) => isInArea(area, west + 1, south + 1));
-  const series = weekErrors(sums, names, starts.length, [number]).map((errors, index) => ({ mark: names[index] === state.a ? "a" : "b", errors }));
+  const series = weekErrors(sumsIn(sums, starts.length, [number]), names).map((errors, index) => ({ mark: names[index] === state.a ? "a" : "b", errors }));
   const forecasts = canShow({ ...state, view: "forecasts" }) ? `<button type="button" value="${name}">Forecasts, ${label}</button>` : "";
   return `${CLOSE_BUTTON}<b>Square of 5 degrees</b>${numbers}<div class="chart">${curveOf({ series, starts, width: SQUARE_CURVE_WIDTH })}</div>${forecasts}`;
 }
@@ -115,14 +119,13 @@ async function closerView(context) {
     },
   };
   if (![a, b].every((name) => models.includes(name))) return { ...common, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
-  const startCount = catalog.start_dates.length;
   const { count, squared } = await loadSums(variable.name, layer, lead, { squared: [a, b] });
   const cells = comparedSquares(context, { count, squared });
-  const countOf = (number) => total(periodSums(count, startCount, [number], period));
+  const counts = periodSums(count, catalog.start_dates.length, period);
   return {
     ...common,
     pictures: [{
-      ...cellPicture("", theme, countOf, (number) => {
+      ...cellPicture("", theme, (number) => counts[number], (number) => {
         const { difference, certain } = cells[number];
         return certain ? scale.colorOf(difference) : faded(scale.colorOf(difference), pixelColor(SEA_COLORS[theme]));
       }),
@@ -130,11 +133,10 @@ async function closerView(context) {
     label: (longitude, latitude, isObservation, isDetail) => {
       const number = cellNumber(longitude, latitude);
       const cell = cells[number];
-      if (!cell) return isDetail ? "" : rowsOf([], fewText(countOf(number)));
-      const observations = countOf(number);
-      const row = (mark, name) => [mark, label(name), numberText(Math.sqrt(total(periodSums(squared[name], startCount, [number], period)) / observations), variable)];
+      if (!cell) return isDetail ? "" : rowsOf([], fewText(counts[number]));
+      const row = (mark, name, error) => [mark, label(name), numberText(error, variable)];
       const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : "Not certain";
-      const numbers = rowsOf([row("a", a), row("b", b)], `${verdict}. ${observationsText(observations)}, ${periodText(context)}.`);
+      const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])], `${verdict}. ${observationsText(counts[number])}, ${periodText(context)}.`);
       return isDetail ? squareDetail(context, { count, squared }, [a, b], number, numbers) : numbers;
     },
   };

@@ -325,6 +325,19 @@ def test_the_errors_of_a_square_come_from_its_single_observations(run_in_node):
         assert shown[cell]["direction"] == pytest.approx(inside.mean())
 
 
+def test_the_sums_of_a_period_keep_its_last_short_block(run_in_node):
+    table = numpy.arange(12)
+
+    whole, blocks = run_in_node(
+        "statistics.js",
+        "[api.periodSums(given, 6, [1, 5]), api.periodSums(given, 6, [1, 5], 2)].map((sums) => Array.from(sums))",
+        table.tolist(),
+    )
+
+    assert whole == [15, 45]
+    assert blocks == [3, 7, 5, 15, 19, 11]
+
+
 def test_the_speed_of_the_current_keeps_the_observations_without_a_time(run_in_node):
     speed, other = run_in_node(
         "data.js",

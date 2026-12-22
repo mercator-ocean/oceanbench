@@ -2,8 +2,9 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 
-// Reads the public files: yearly sums (build_viewer_data.py), match-ups and maps.
+// Where the public files are and what is in them: yearly sums (build_viewer_data.py), match-ups and maps.
 
+import { fetchFile, once, readers } from "./read.js";
 import { imageOf } from "./scales.js";
 import { sumsInside } from "./statistics.js";
 import { isInArea, layersOf } from "./variables.js";
@@ -24,60 +25,36 @@ const mapsOf = (dataset) => `${BENCHMARK}viewer-v2/julien-test-viewer-next/${MAP
 
 const LAND = 65535;
 const LARGEST_SPEED = 10;
-const PARQUET_FOOTER_BYTES = 60000;
-const kept = new Map();
 
-// Runs `read` once for each key. A failed read is forgotten, so that it can be tried again.
-function once(key, read) {
-  if (!kept.has(key)) {
-    const result = read();
-    kept.set(key, result);
-    result.catch(() => kept.delete(key));
-  }
-  return kept.get(key);
+const worker = globalThis.Worker && new Worker(new URL("./read.js", import.meta.url), { type: "module" });
+const asked = [];
+if (worker) {
+  worker.onmessage = ({ data: [number, value, problem] }) => {
+    if (problem) asked[number].reject(new Error(problem)); else asked[number].resolve(value);
+    delete asked[number];
+  };
 }
 
-async function fetchFile(address, options) {
-  const response = await fetch(address, options);
-  if (!response.ok) throw new Error(`${address} answered ${response.status}.`);
-  return response;
-}
+// One of the `readers` in the worker, or here without one.
+const read = (name, ...given) => (!worker ? readers[name](...given) : new Promise((resolve, reject) => {
+  worker.postMessage([asked.push({ resolve, reject }) - 1, name, given]);
+}));
 
 const fetchJson = (address) => once(address, async () => (await fetchFile(address)).json());
 
-async function decompressed(response, format) {
-  return new Response(response.body.pipeThrough(new DecompressionStream(format))).arrayBuffer();
-}
-
 export const loadCatalog = () => fetchJson(`${YEARLY_ROOT}catalog.json`);
 
-const loadFloats = (address) => once(address, async () => {
-  const bytes = new Uint8Array(await decompressed(await fetchFile(address), "gzip"));
-  // The file holds the first byte of every number, then the second byte of every number, and so on.
-  const values = new Float32Array(bytes.length / 4);
-  const target = new Uint8Array(values.buffer);
-  for (let index = 0; index < bytes.length; index += 1) {
-    target[(index % values.length) * 4 + Math.floor(index / values.length)] = bytes[index];
-  }
-  return values;
-});
+const loadFloats = (address) => once(address, () => read("floats", address));
 
 /**
  * Tables of some models: `{ count, squared: { model: table }, error: { model: table } }`, as [cell][start date], or as
  * [cell][lead day] when `part` is "year".
  */
 export async function loadSums(variable, layer, part, { squared = [], error = [] }) {
-  const read = (table) => loadFloats(`${YEARLY_ROOT}${variable}/${layer}/${part}/${table}.bin`);
-  const readAll = async (kind, models) => Object.fromEntries(await Promise.all(models.map(async (name) => [name, await read(`${kind}.${name}`)])));
-  const [count, squaredTables, errorTables] = await Promise.all([read("count"), readAll("squared", squared), readAll("error", error)]);
+  const readTable = (table) => loadFloats(`${YEARLY_ROOT}${variable}/${layer}/${part}/${table}.bin`);
+  const readAll = async (kind, models) => Object.fromEntries(await Promise.all(models.map(async (name) => [name, await readTable(`${kind}.${name}`)])));
+  const [count, squaredTables, errorTables] = await Promise.all([readTable("count"), readAll("squared", squared), readAll("error", error)]);
   return { count, squared: squaredTables, error: errorTables };
-}
-
-async function columnsOf(block, count) {
-  const bytes = new Uint8Array(await decompressed(new Response(block), "gzip"));
-  const rows = bytes.length / count / 2;
-  // Each column has the low bytes of its numbers, then their high bytes.
-  return Array.from({ length: count }, (_, column) => Uint16Array.from({ length: rows }, (__, row) => bytes[2 * column * rows + row] + 256 * bytes[(2 * column + 1) * rows + row]));
 }
 
 // The columns of some cells in a file with one compressed block for each cell. `lengthOf` gives the bytes of a block.
@@ -92,7 +69,7 @@ async function loadBlocks(address, lengthOf, cells, columnCount) {
     const start = starts[group[0]];
     const response = await fetchFile(address, { headers: { Range: `bytes=${start}-${endOf(group.at(-1)) - 1}` }, cache: "no-store" });
     const bytes = await response.arrayBuffer();
-    return Promise.all(group.map((cell) => columnsOf(bytes.slice(starts[cell] - start, endOf(cell) - start), columnCount)));
+    return Promise.all(group.map((cell) => read("columns", bytes.slice(starts[cell] - start, endOf(cell) - start), columnCount)));
   })));
   return blocks.flat();
 }
@@ -103,9 +80,9 @@ async function loadPositions(folder, models, allModels, cells) {
   const width = allModels.length + 1;
   const measured = cells.filter((cell) => lengths[cell * width] > 0);
   if (!measured.length) return [];
-  const read = (table, place, columnCount) => loadBlocks(`${folder}${table}.bin`, (cell) => lengths[cell * width + place], measured, columnCount);
+  const readBlocks = (table, place, columnCount) => loadBlocks(`${folder}${table}.bin`, (cell) => lengths[cell * width + place], measured, columnCount);
   const [positions, ...errors] = await Promise.all([
-    read("positions", 0, POSITION_COLUMNS), ...models.map((model) => read(`error.${model}`, allModels.indexOf(model) + 1, 1)),
+    readBlocks("positions", 0, POSITION_COLUMNS), ...models.map((model) => readBlocks(`error.${model}`, allModels.indexOf(model) + 1, 1)),
   ]);
   return measured.map((cell, index) => ({
     cell, columns: positions[index], errors: Object.fromEntries(models.map((model, number) => [model, errors[number][index][0]])),
@@ -175,15 +152,7 @@ export function speedField([east, north]) {
   return { ...east, levels, scale, offset: 0 };
 }
 
-async function readTile(level, { row, column }) {
-  const response = await fetch(level.address(row, column));
-  if (response.status === 403 || response.status === 404) return null;
-  if (!response.ok) throw new Error(`${response.url} answered ${response.status}.`);
-  const values = new Uint16Array(await decompressed(response, "deflate"));
-  // The files hold the steps from one value to the next.
-  for (let index = 1; index < values.length; index += 1) values[index] += values[index - 1];
-  return values;
-}
+const readTile = (level, { row, column }) => read("tile", level.address(row, column));
 
 // The coarsest level that is fine enough.
 const levelOf = (field, degreesPerPixel) => field.levels[Math.max(0, field.levels.filter((level) => level.degrees <= degreesPerPixel).length - 1)];
@@ -270,8 +239,9 @@ export function drawnField(field, colorOf, emptyColor) {
           if (images.get(level).has(tile.number)) return;
           // The last tiles go over the edge of the grid.
           const [rows, columns] = [level.rows - tile.row * level.tileRows, level.columns - tile.column * level.tileColumns];
-          images.get(level).set(tile.number, imageOf(level.tileRows, level.tileColumns, (cell) => (
-            Math.floor(cell / level.tileColumns) < rows && cell % level.tileColumns < columns ? colors[values?.length ? values[cell] : LAND] : 0)));
+          const hasValues = values?.length > 0;
+          images.get(level).set(tile.number, imageOf(level.tileRows, level.tileColumns, (cell, row, column) => (
+            row < rows && column < columns ? colors[hasValues ? values[cell] : LAND] : 0)));
         });
         onTile();
       }));
@@ -284,40 +254,6 @@ export function drawnField(field, colorOf, emptyColor) {
         .map(({ number, box: tileBox }) => ({ image: images.get(level).get(number), box: tileBox, isSmooth: level !== wanted })));
     },
   };
-}
-
-async function openParquet(address) {
-  const { asyncBufferFromUrl, parquetMetadataAsync } = await import("./vendor/hyparquet.js");
-  // A browser can keep a cut answer of a page that was left too early, and give it to the next page.
-  const file = await asyncBufferFromUrl({ url: address, requestInit: { cache: "no-store" } });
-  const metadata = await parquetMetadataAsync(file, { initialFetchSize: PARQUET_FOOTER_BYTES });
-  const description = JSON.parse(metadata.key_value_metadata.find(({ key }) => key === "oceanbench").value);
-  return { file, metadata, description };
-}
-
-async function readPart(address, variable, leadDay, layer, columns) {
-  const { decompressZstandard, parquetRead } = await import("./vendor/hyparquet.js");
-  const { file, metadata, description } = await once(address, () => openParquet(address));
-  const number = description.parts.findIndex((part) => part.lead_day === leadDay && part.layer === layer);
-  if (number < 0) return null;
-  const rowStart = metadata.row_groups.slice(0, number).reduce((rows, group) => rows + Number(group.num_rows), 0);
-  const { rows, checksum } = description.parts[number];
-  const values = Object.fromEntries(columns.map((name) => [name, new Array(rows)]));
-  await parquetRead({
-    file, metadata, columns, rowStart, rowEnd: rowStart + rows,
-    compressors: { ZSTD: (input, length) => decompressZstandard(input, new Uint8Array(length)) },
-    onChunk: ({ columnName, columnData, rowStart: first }) => {
-      columnData.forEach((value, index) => { values[columnName][first - rowStart + index] = value; });
-    },
-  });
-  const steps = description.steps;
-  const inUnits = ([name, column]) => {
-    if (!steps[name]) return [name, column];
-    const numbers = new Float32Array(rows).fill(NaN);
-    column.forEach((value, index) => { if (value !== null) numbers[index] = value * steps[name]; });
-    return [name, numbers];
-  };
-  return { rows, checksum, ...Object.fromEntries(Object.entries(values).map(inUnits)) };
 }
 
 /** Observed speeds and the errors of the forecast speeds, from the two components at the same observations. */
@@ -335,13 +271,13 @@ export function speedMatchups([east, north]) {
 /** Observations of one start date, lead day and layer, with the errors of each model, or null without any. */
 export async function loadMatchups(models, variable, layer, startDate, leadDay) {
   if (Array.isArray(variable)) return speedMatchups(await Promise.all(variable.map((name) => loadMatchups(models, name, layer, startDate, leadDay))));
-  const read = (folder, columns) => {
+  const readPart = (folder, columns) => {
     const address = `${MATCHUPS_ROOT}${folder}/${startDate}/${variable}.parquet`;
-    return once(`${address}/${leadDay}/${layer}`, () => readPart(address, variable, leadDay, layer, columns));
+    return once(`${address}/${leadDay}/${layer}`, () => read("matchups", address, leadDay, layer, columns));
   };
   const [observations, ...errors] = await Promise.all([
-    read("observations", ["latitude", "longitude", "depth", "time", "observation", "platform", "instrument"]),
-    ...models.map((model) => read(`errors/${model}`, ["error"])),
+    readPart("observations", ["latitude", "longitude", "depth", "time", "observation", "platform", "instrument"]),
+    ...models.map((model) => readPart(`errors/${model}`, ["error"])),
   ]);
   if (!observations) return null;
   if (errors.some((part) => part && part.checksum !== observations.checksum)) {

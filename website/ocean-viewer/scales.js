@@ -74,14 +74,14 @@ export function fewPattern(context, ratio, left, top) {
   return pattern;
 }
 
-/** Canvas with one pixel for each cell. The first row of cells is the southern one, as in the files. */
+/** Canvas with one pixel for each cell, in the colour of `colorOfCell(number, row, column)`. The first row of cells is the southern one, as in the files. */
 export function imageOf(rows, columns, colorOfCell) {
   const canvas = Object.assign(document.createElement("canvas"), { width: columns, height: rows });
   const context = canvas.getContext("2d");
   const image = context.createImageData(columns, rows);
   const pixels = new Uint32Array(image.data.buffer);
   for (let row = 0; row < rows; row += 1) {
-    for (let column = 0; column < columns; column += 1) pixels[(rows - 1 - row) * columns + column] = colorOfCell(row * columns + column);
+    for (let column = 0; column < columns; column += 1) pixels[(rows - 1 - row) * columns + column] = colorOfCell(row * columns + column, row, column);
   }
   context.putImageData(image, 0, 0);
   return canvas;

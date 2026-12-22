@@ -114,6 +114,7 @@ Only the observations where every model has a value are kept, so models are alwa
 The areas are in `website/helpers/ocean_areas.py`. Every ocean cell belongs to exactly one of them.
 `website/ocean-viewer/statistics.js` computes from these sums everything the page shows over one year or a part of it in whole weeks.
 The position files, in the `positions` folder of the output, hold the place and the errors of each observation, sorted by 5 degree cell and start date. The page reads from them only the cells under the edge of a drawn area, and takes the cells inside from the yearly files.
+`website/ocean-viewer/read.js` reads and unpacks the files in a worker, so that the page keeps answering meanwhile.
 `website/ocean-viewer/score-links.js` gives the score table its links to the viewer. A score gets a link only when the viewer shows the same number.
 
 ## Development guidelines and conventions
