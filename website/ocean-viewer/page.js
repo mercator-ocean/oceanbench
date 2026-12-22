@@ -35,7 +35,7 @@ const root = document.getElementById("ocean-viewer");
 const byId = (id) => document.getElementById(id);
 const stage = byId("stage");
 const status = byId("status");
-const areaMenu = byId("area");
+const areaButton = byId("area");
 const more = byId("more");
 const drawer = byId("drawer");
 // Whether the page has the layout of a phone, with the limit of style.css in letters.
@@ -178,7 +178,8 @@ async function fitColors() {
   const isFree = () => state.view === "forecasts" && turn === shownTurn && !time.isPlaying() && map.isAtRest();
   if (!isFree()) return;
   const context = contextOf(state);
-  const boxes = partInside(map.placeOf(null, isPair(state)).boxes, context.area);
+  const { boxes: shown } = map.placeOf(null, isPair(state));
+  const boxes = isChoosing() ? shown : partInside(shown, context.area);
   const [{ ends: [low, high] }, { ends }] = await Promise.all([seen, boxes].map((one) => fieldEnds({ ...context, seen: one })));
   if (isFree() && [low, high].some((end, index) => Math.abs(ends[index] - end) > COLOR_SLACK * (high - low))) load(false, false, boxes);
 }
@@ -194,7 +195,7 @@ function giveUp(error, context, aim) {
   if (shownView) {
     [wanted, target] = [state, null];
     showState(contextOf(state), null);
-    if (aim) map.moveTo(cameraOf(state));
+    if (aim) moveTo(cameraOf(state));
   } else map.show([], COLORS[context.theme]);
   fail("map", error, () => { [wanted, target] = [context.state, aim]; return load(); });
 }
@@ -328,8 +329,7 @@ function showChoice({ view, a, b, variable, layer, area }) {
   const what = variableText({ state: { layer }, variable: VARIABLES[variable] });
   const shortWhat = what.replace(/^Surface (.)/, (_, letter) => letter.toUpperCase());
   byId("place").querySelector("b").innerHTML = `<span>${what}</span><span>${shortWhat}</span>`;
-  areaMenu.querySelector("summary").textContent = shortLabel(areaOf(area, catalog));
-  areaMenu.querySelectorAll("nav button").forEach((button) => button.setAttribute("aria-pressed", button.value === area));
+  areaButton.textContent = shortLabel(areaOf(area, catalog));
 }
 
 // All that is known without a file. The camera stays where the reader left it when it has no aim.
@@ -347,12 +347,13 @@ function showState(context, aim) {
   byId("help").innerHTML = helpOf(context);
   setOffer(areaOffer(context));
   time.show(context);
-  if (aim) map.moveTo(aim);
+  if (aim) moveTo(aim);
 }
 
 /** Applies a choice, in the view that can show it. Returns a promise that ends when the choice is on the screen. */
 function change(changes, isDragged = false, isPlayed = false) {
   if (!isPlayed) time.stop();
+  if (!("area" in changes)) closeAreas();
   const { view } = wanted;
   const choice = followed(wanted, changes, kept);
   kept = choice.kept;
@@ -369,14 +370,32 @@ function chooseModel(side, name) {
   return change({ [side]: name, ...(wanted[other] === name ? { [other]: wanted[side] } : {}) });
 }
 
-const chooseArea = (area) => { areaMenu.open = false; change({ area, position: "" }); };
+const chooseArea = (area) => change({ area, position: "" });
 
-// While an area is drawn, a click on the map sets a corner.
-function drawArea(isDrawing) {
-  if (byId("drawing").hidden === !isDrawing) return;
-  areaMenu.open = false;
-  byId("drawing").hidden = !isDrawing;
-  map.drawShape(isDrawing);
+// The areas stand on the maps, which show the world until one is chosen or drawn.
+const isChoosing = () => areaButton.getAttribute("aria-expanded") === "true";
+function showBoxes(isOpen, isDrawing = false) {
+  areaButton.setAttribute("aria-expanded", isOpen);
+  byId("choosing").hidden = !isOpen || isDrawing;
+  byId("drawing").hidden = !isOpen || !isDrawing;
+}
+
+function openAreas() {
+  time.stop();
+  time.close();
+  showBoxes(true);
+  map.chooseArea(state.area);
+}
+
+function closeAreas() {
+  if (!isChoosing()) return;
+  showBoxes(false);
+  map.goBack();
+}
+
+function moveTo(aim) {
+  showBoxes(false);
+  map.moveTo(aim);
 }
 
 function showCorners(corners, isFull) {
@@ -388,14 +407,14 @@ function showCorners(corners, isFull) {
 }
 
 function connectAreas() {
-  const areas = Object.entries(areasOf(catalog));
-  const nav = areaMenu.querySelector("nav");
-  nav.innerHTML = areas.map(([name, area]) => `<button type="button" value="${name}" title="${area.label}">${shortLabel(area)}</button>`).join("") + "<button type=\"button\">Draw an area</button>";
-  nav.addEventListener("click", ({ target }) => { if (target.value) chooseArea(target.value); else if (target.matches("button")) drawArea(true); });
+  areaButton.addEventListener("click", () => { if (isChoosing()) closeAreas(); else openAreas(); });
+  byId("choosing").addEventListener("click", ({ target: { value } }) => {
+    if (value === "draw") { showBoxes(true, true); map.drawShape(); } else if (value) chooseArea(value);
+  });
   byId("drawing").addEventListener("click", ({ target: { value } }) => {
     if (value === "close") map.closeShape();
     if (value === "undo") map.undoCorner();
-    if (value === "cancel") drawArea(false);
+    if (value === "cancel") closeAreas();
   });
 }
 
@@ -433,14 +452,10 @@ function connect() {
   stage.addEventListener("submit", (event) => event.preventDefault());
   document.addEventListener("keydown", ({ key }) => {
     if (key !== "Escape") return;
-    const menu = [areaMenu, more].find(({ open }) => open);
     if (time.close()) return;
-    if (menu) { menu.open = false; menu.querySelector("summary").focus(); } else if (!byId("drawing").hidden) drawArea(false); else if (drawer.contains(document.activeElement)) openDrawer(false); else map.closeLabel();
+    if (more.open) { more.open = false; more.querySelector("summary").focus(); } else if (isChoosing()) { closeAreas(); areaButton.focus(); } else if (drawer.contains(document.activeElement)) openDrawer(false); else map.closeLabel();
   });
-  document.addEventListener("pointerdown", ({ target }) => {
-    if (!more.contains(target)) more.open = false;
-    if (!areaMenu.contains(target)) areaMenu.open = false;
-  });
+  document.addEventListener("pointerdown", ({ target }) => { if (!more.contains(target)) more.open = false; });
   // On a phone the drawer covers the page, so a touch beside it closes it.
   document.addEventListener("click", ({ target }) => { if (!drawer.hidden && isNarrow() && target.closest("#stage, header") && !drawer.contains(target)) openDrawer(false); }, true);
   window.addEventListener("hashchange", followAddress);
@@ -450,7 +465,6 @@ function connect() {
 
 function followAddress() {
   time.stop();
-  drawArea(false);
   wanted = stateOf(readAddress(), catalog);
   kept = null;
   target = cameraOf(wanted);
@@ -460,7 +474,7 @@ function followAddress() {
 // What the boxes over the map cover.
 const margins = ([, height]) => {
   const isHalf = height < 0.6 * byId("maps").clientHeight;
-  if (isNarrow()) return isHalf ? [16, 8, 16, 8] : [120, 8, 16, 8];
+  if (isNarrow()) return isHalf ? [52, 8, 8, 8] : [120, 8, 16, 8];
   return isHalf ? [52, 16, 72, 16] : [80, 16, 88, 16];
 };
 
@@ -477,16 +491,19 @@ async function begin() {
   map = createMap({
     element: byId("maps"), handle: byId("swipe"), labels: [...stage.querySelectorAll(".tip")].reverse(),
     boxes: [...stage.querySelectorAll(".model")], neighbours: [byId("place"), byId("views"), more],
+    areas: Object.keys(areasOf(catalog)).filter((name) => name !== "whole-ocean").map((name) => ({ name, ...areaOf(name, catalog) }))
+      .map((area) => ({ ...area, label: shortLabel(area) })),
   }, {
     onLabel: (...asked) => shownView?.label(...asked) || "",
-    onPin: (longitude, latitude) => shownView?.nearest?.(longitude, latitude) || [longitude, latitude],
+    onArea: chooseArea,
     onCorners: showCorners,
-    onShape: (corners) => { drawArea(false); chooseArea(corners.flat().join(",")); },
+    onShape: (corners) => { byId("drawing").hidden = true; chooseArea(corners.flat().join(",")); },
     onMove: (position) => {
+      fitColorsSoon();
+      if (position === null) return;
       state = { ...state, position };
       if (!target) wanted = { ...wanted, position };
       writeAddress(state, false);
-      fitColorsSoon();
     },
     onWait: (isWaiting) => stage.classList.toggle("loading", isWaiting),
     onError: (error) => fail("map", error, load),

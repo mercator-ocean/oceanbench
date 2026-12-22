@@ -740,6 +740,31 @@ def test_the_colours_fit_the_area_unless_it_is_a_small_part_of_the_screen(run_in
     assert parts == [[[10, 0, 20, 10]], [[-180, -90, 180, 90]]]
 
 
+@pytest.mark.parametrize(
+    "place, reach, expected",
+    [
+        ([22, -38], 1, "agulhas"),
+        ([-30, -30], 1, "south-atlantic"),
+        ([20, 58], 1, "baltic"),
+        ([4, 58], 1, "north-atlantic"),
+        ([4, 58], 40, "baltic"),
+        ([0, -89], 1, "southern-ocean"),
+    ],
+)
+def test_the_smallest_area_under_the_pointer_is_chosen_and_a_small_one_is_easier_to_reach(
+    run_in_node, place, reach, expected
+):
+    chosen = run_in_node(
+        "variables.js",
+        "api.areaAt(Object.keys(api.areasOf(given.catalog)).filter((name) => name !== 'whole-ocean')"
+        ".map((name) => ({ name, ...api.areaOf(name, given.catalog) }))"
+        ".sort((one, other) => one.cells.length - other.cells.length), given.place, given.reach)?.name",
+        {"catalog": CATALOG, "place": place, "reach": reach},
+    )
+
+    assert chosen == expected
+
+
 def test_the_areas_of_the_page_share_the_whole_ocean(run_in_node):
     cells = run_in_node(
         "variables.js",

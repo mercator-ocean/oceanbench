@@ -68,7 +68,7 @@ function drawing(depths, marks) {
   return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
     ${levels.map((level) => `<line class="grid" x1="${x(level)}" x2="${x(level)}" y1="${BOX.top}" y2="${HEIGHT - BOX.bottom}"/><text x="${x(level)}" y="14" text-anchor="middle">${level.toFixed(digits)}</text>`).join("")}
     ${ticks(0, endOf(depths)).slice(0, -1).map((depth) => [depth, depthPosition(depth, depths)]).map(([depth, y]) => `<line class="grid" x1="${BOX.left}" x2="${WIDTH - BOX.right}" y1="${y}" y2="${y}"/><text x="${BOX.left - 6}" y="${y + 4}" text-anchor="end">${depth || "0 m"}</text>`).join("")}
-    ${marks.map((mark, side) => `<path class="${mark}" d="${path(side)}"/>`).join("")}<line class="cursor" x1="${BOX.left}" x2="${WIDTH - BOX.right}" visibility="hidden"/></svg>`;
+    ${marks.map((mark, side) => `<path class="${mark}" d="${path(side)}"/>`).join("")}<line class="cursor" x1="${BOX.left}" x2="${WIDTH - BOX.right}"/></svg>`;
 }
 
 /** The profile of the dive at `index` of the places. The element fills itself when the files are there. */
@@ -89,18 +89,17 @@ export function profileOf({ state, models, label }, places, index) {
   let shown = "";
 
   const read = (one) => {
-    depthRead.textContent = one ? `At ${one.depth.toFixed(1)} m` : "Point at a depth";
-    values.forEach((cell, side) => { cell.textContent = one ? numberText(one.values[side], VARIABLES[shown]) : ""; });
+    depthRead.textContent = `At ${one.depth.toFixed(1)} m`;
+    values.forEach((cell, side) => { cell.textContent = numberText(one.values[side], VARIABLES[shown]); });
     const cursor = plot.querySelector(".cursor");
-    cursor?.setAttribute("visibility", one ? "visible" : "hidden");
-    if (one) ["y1", "y2"].forEach((side) => cursor.setAttribute(side, depthPosition(one.depth, depthsFor[shown])));
+    ["y1", "y2"].forEach((side) => cursor.setAttribute(side, depthPosition(one.depth, depthsFor[shown])));
   };
   const show = (name) => {
     shown = name;
     element.querySelector(`[value=${name}]`).checked = true;
     plot.innerHTML = drawing(depthsFor[name], marks);
     element.querySelector(".note").textContent = `Last scored depth: ${depthsFor[name].at(-1).depth.toFixed(0)} m. Nothing is scored below ${DEEPEST} m.`;
-    read(null);
+    read(depthsFor[name][0]);
   };
   const load = (name) => depthsOf(VARIABLES[name], known, state, dive).then((depths) => {
     depthsFor[name] = depths;
@@ -114,7 +113,7 @@ export function profileOf({ state, models, label }, places, index) {
 
   element.addEventListener("change", ({ target }) => show(target.value));
   plot.addEventListener("click", ({ target }) => { if (target.matches("button")) loadAll(); });
-  plot.addEventListener("pointerleave", ({ pointerType }) => { if (shown && pointerType === "mouse") read(null); });
+  plot.addEventListener("pointerleave", ({ pointerType }) => { if (shown && pointerType === "mouse") read(depthsFor[shown][0]); });
   ["pointerdown", "pointermove"].forEach((kind) => plot.addEventListener(kind, ({ clientY }) => {
     if (!shown) return;
     const { top, height } = plot.getBoundingClientRect();

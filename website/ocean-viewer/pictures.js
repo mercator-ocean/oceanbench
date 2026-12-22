@@ -2,8 +2,8 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 
-// One function for each view. It returns `{ pictures, legend, label }`: `pictures` are those of maps.js, `legend` is that of legend.js, and `label(longitude, latitude, isPinned)` is the content of the label at a
-// position. `nearest(longitude, latitude)` is the position of the observation there, if there is one.
+// One function for each view. It returns `{ pictures, legend, label }`: `pictures` are those of maps.js, `legend` is that of legend.js, and `label(longitude, latitude, isObservation, isDetail)` is the content of the label at a
+// position, which is exactly that of an observation or not. An observation also has a label with all its details.
 // `context` is `{ state, variable, catalog, area, seen, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day
 // and `seen` the boxes that the colours of the forecasts have to fit.
 
@@ -12,13 +12,12 @@ import { placesOf, profileOf } from "./floats.js";
 import { CLOSER_LIMIT, EMPTY_COLORS, LAND_COLORS, MODEL_COLORS, UNCERTAIN, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, compareModels, periodSums, total } from "./statistics.js";
 import { isAlone } from "./state.js";
-import { biasText, differenceOf, forecastAt, instrumentText, numberText, observationsText, periodText, variableText } from "./texts.js";
+import { biasText, differenceOf, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
 import { REFERENCE_MAPS, WORLD, cellNumber } from "./variables.js";
 
 const [CELL_ROWS, CELL_COLUMNS] = [36, 72];
 // Satellites measure along lines, so their points are small and close.
 const [POINTS, TRACKS] = [{ width: 11, spacing: 26 }, { width: 6, spacing: 10, isTrack: true }];
-const NEAR_PIXELS = 11;
 const RING = pixelColor("#1f2529");
 const SMALLEST_DIFFERENCES = 10;
 // The forecasts have colours for this share of the values on the screen, and for no fewer values than `SMALLEST_SAMPLE`.
@@ -126,25 +125,15 @@ async function closerView(context) {
   };
 }
 
-// The number of the observation under the pointer, or -1.
-function nearestTo({ longitude: longitudes, latitude: latitudes }, longitude, latitude, degreesPerPixel, count = longitudes.length) {
-  let best = -1;
-  let smallest = (NEAR_PIXELS * degreesPerPixel) ** 2;
-  for (let index = 0; index < count; index += 1) {
-    const distance = (longitudes[index] - longitude) ** 2 + (latitudes[index] - latitude) ** 2;
-    if (distance <= smallest) {
-      best = index;
-      smallest = distance;
-    }
-  }
-  return best;
-}
+// The number of the observation at a position, or -1.
+const SAME_DEGREES = 1e-6;
+const indexAt = ({ longitude: longitudes, latitude: latitudes }, longitude, latitude) => longitudes
+  .findIndex((value, index) => Math.abs(value - longitude) < SAME_DEGREES && Math.abs(latitudes[index] - latitude) < SAME_DEGREES);
 
-const sourceText = (places, index) => instrumentText(places.instrument[index], places.platform[index]);
+const detailOf = (context, places, index, numbers) => `<button type="button" class="close" aria-label="Close">×</button>
+  <b>${instrumentText(places.instrument[index], places.platform[index])}</b><small>${timeText(context.state.start, places.time[index])}</small>${numbers}`;
 const placesOnce = (matchups) => matchups && madeOnce(matchups.latitude, `places/${Object.keys(matchups.errors)}`, () => placesOf(matchups));
 const profileOnce = (context, places, index) => madeOnce(places, `profile/${index}/${context.state.a}`, () => profileOf(context, places, index));
-const positionOf = (places, index) => (index < 0 ? null : [places.longitude[index], places.latitude[index]]);
-const PROFILE_HINT = "Click for its profile.";
 
 // Maps of the forecasts, or of their difference, with the observations when the reader asks for them.
 async function mapsView(context) {
@@ -191,13 +180,12 @@ async function mapsView(context) {
       title: `<span><b>${isDifference ? `${shortLabel(label, a)} minus ${shortLabel(label, b)}` : variableText(context)}</b> (${variable.unit})</span>`, scale, isBeyond: fitted?.isBeyond,
       marks: [...(wantsObservations ? measured : []), ["patch", "Land", LAND_COLORS[theme]], ["patch", "No forecast", EMPTY_COLORS[theme]]],
     },
-    nearest: (...position) => matchups && positionOf(matchups, nearestTo(matchups, ...position, degreesPerPixel())),
-    label: (longitude, latitude, isPinned) => {
+    label: (longitude, latitude, isObservation, isDetail) => {
       const degrees = degreesPerPixel();
-      const index = matchups ? nearestTo(matchups, longitude, latitude, degrees) : -1;
-      const isFloat = index >= 0 && index < matchups.floatCount;
-      if (isFloat && isPinned) return profileOnce(context, matchups, index);
-      const place = index < 0 ? [longitude, latitude] : [matchups.longitude[index], matchups.latitude[index]];
+      const index = matchups && isObservation ? indexAt(matchups, longitude, latitude) : -1;
+      if (isDetail && index < 0) return "";
+      if (isDetail && index < matchups.floatCount) return profileOnce(context, matchups, index);
+      const place = [longitude, latitude];
       const onMap = difference ? difference.valuesAt(degrees, ...place) : [first, second].map((field) => (field ? fieldValue(field, degrees, ...place) : NaN));
       const errors = [a, b].map((name) => (index < 0 ? NaN : matchups.errors[name]?.[index] ?? NaN));
       // All numbers come from the observation when there is one. Sea level has no common zero with it, so its numbers come from the map.
@@ -211,11 +199,9 @@ async function mapsView(context) {
       if (index < 0 && values.every(Number.isNaN)) return "";
       const gapRow = isDifference ? [["", "Difference", numberText(differenceOf(values, difference?.removed, variable), variable)]] : [];
       const observation = isObserved ? [["dot", "Measured at sea", numberText(matchups.observation[index], variable)]] : [];
-      return rowsOf([...observation, ...rows, ...gapRow], [
-        index >= 0 ? sourceText(matchups, index) : "",
-        isFloat ? PROFILE_HINT : "",
-        difference?.removed ? `Without the average difference of ${numberText(Math.abs(difference.removed), variable)}` : "",
-      ].filter(Boolean).join(". "));
+      const numbers = rowsOf([...observation, ...rows, ...gapRow],
+        difference?.removed ? `Without the average difference of ${numberText(Math.abs(difference.removed), variable)}` : "");
+      return isDetail ? detailOf(context, matchups, index, numbers) : numbers;
     },
   };
 }

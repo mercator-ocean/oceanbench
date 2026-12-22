@@ -158,6 +158,23 @@ export function partInside(boxes, area) {
   return sizeOf(parts) > SMALLEST_PART * sizeOf(boxes) ? parts : boxes;
 }
 
+/**
+ * The one of `areas` at a position, or null. The smallest area wins, and one that is narrower than `reach` degrees
+ * can be chosen anywhere in a box of that size around its middle. `areas` go from the smallest to the largest.
+ */
+export function areaAt(areas, [longitude, latitude], reach) {
+  const isExact = (area) => isInArea(area, longitude, latitude);
+  const small = areas.map((area) => ({ area, box: boxAround(area.boxes) }))
+    .filter(({ box: [west, south, east, north] }) => Math.min(east - west, north - south) < reach);
+  const distances = small.map(({ box: [west, south, east, north] }) => {
+    const [across, along] = [Math.abs(longitude - (west + east) / 2), Math.abs(latitude - (south + north) / 2)];
+    return 2 * across <= Math.max(reach, east - west) && 2 * along <= Math.max(reach, north - south) ? Math.hypot(across, along) : Infinity;
+  });
+  const nearest = Math.min(...distances);
+  const near = Number.isFinite(nearest) ? small[distances.indexOf(nearest)].area : null;
+  return small.map(({ area }) => area).find(isExact) || near || areas.find(isExact) || null;
+}
+
 function drawnArea(numbers) {
   const label = "Drawn area";
   if (numbers.length === 4) {

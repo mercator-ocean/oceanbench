@@ -166,7 +166,7 @@ export function helpOf({ state, variable, catalog, area }) {
   const paragraphs = {
     forecasts: [{ side: "Both maps show the same place at the same time.", swipe: "Drag the line to go from one forecast to the other.", one: "" }[state.maps],
       "The colours follow the values of both models in the area on the first day of the forecast. They stay the same on all days.",
-      "A circle is a measurement at sea, in the colours of the map. A circle that stands out is an error. Click it to see how far off each forecast is."],
+      "A circle is a measurement at sea, in the colours of the map. A circle that stands out is an error. Click it for its details."],
     difference: [
       "This is the first forecast minus the second. It does not say which one is right.",
       variable.hasOwnZero ? "Each model has its own zero for sea level, so the average difference is taken out." : "",
