@@ -149,12 +149,16 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
         core_metrics.gridded_metric_with_start_scores,
         core_metrics.lagrangian_metric_with_start_deviations,
     ]
+    metric_functions_taking_several_challengers = [
+        core_metrics.ensemble_sums_compared_to_observations,
+        core_metrics.ensemble_scores_compared_to_observations,
+    ]
     metric_functions = [
         function
         for name, function in inspect.getmembers(core_metrics, inspect.isfunction)
         if function.__module__ == core_metrics.__name__
         and not name.startswith("_")
-        and function not in metric_functions_taking_a_name
+        and function not in metric_functions_taking_a_name + metric_functions_taking_several_challengers
     ]
     for metric_function in metric_functions:
         metric_function(challenger_namespace["challenger_dataset"])

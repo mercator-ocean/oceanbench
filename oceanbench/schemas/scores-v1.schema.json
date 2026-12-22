@@ -91,6 +91,11 @@
       },
       "minItems": 1
     },
+    "ensemble_member_count": {
+      "description": "Number of scored members, 1 for a single forecast. Only in the files of the ensemble scores, named <challenger>.<region>.ensemble.scores.json.",
+      "type": "integer",
+      "minimum": 1
+    },
     "challenger_code": {
       "type": "string"
     },
@@ -130,7 +135,11 @@
             "rmsd_of_variables",
             "rmsd_of_mixed_layer_depth",
             "rmsd_of_geostrophic_currents",
-            "deviation_of_lagrangian_trajectories"
+            "deviation_of_lagrangian_trajectories",
+            "crps_of_variables",
+            "rmsd_of_ensemble_mean",
+            "rmsd_of_single_members",
+            "spread_over_error"
           ]
         },
         "reference": {

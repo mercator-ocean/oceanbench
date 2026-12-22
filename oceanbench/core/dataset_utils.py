@@ -39,6 +39,7 @@ class Dimension(Enum):
     TIME = StandardDimension.TIME
     LEAD_DAY_INDEX = "lead_day_index"
     FIRST_DAY_DATETIME = "first_day_datetime"
+    ENSEMBLE_MEMBER = "ensemble_member"
 
     def key(self) -> str:
         return self.value.value if isinstance(self.value, StandardDimension) else self.value

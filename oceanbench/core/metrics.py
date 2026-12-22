@@ -10,8 +10,9 @@ import pandas
 import xarray
 
 from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
-from oceanbench.core.dataset_utils import Variable
+from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
+from oceanbench.core.ensemble import ensemble_sums_by_start, ensemble_tables_from_sums
 from oceanbench.core.lagrangian_trajectory import (
     LagrangianStartDeviations,
     deviation_of_lagrangian_trajectories,
@@ -179,6 +180,38 @@ def rmsd_of_variables_compared_to_observations(
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
     return _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0]
+
+
+def ensemble_sums_compared_to_observations(
+    challenger_datasets: dict[str, xarray.Dataset],
+    region: RegionLike = GLOBAL_REGION_NAME,
+    last_start_date: date | None = None,
+) -> pandas.DataFrame:
+    regional_datasets = {
+        name: subset_dataset_to_region(dataset, region) for name, dataset in challenger_datasets.items()
+    }
+    first_dataset = next(iter(regional_datasets.values()))
+    if not has_increasing_start_dates(first_dataset):
+        raise ValueError("The start dates of the challengers must be increasing")
+    start_observations = _StartObservationsInRegion(observations_by_start(first_dataset, last_start_date), region)
+    sums = ensemble_sums_by_start(
+        challenger_datasets=regional_datasets,
+        start_observations_datasets=start_observations,
+        ocean_mask=ocean_mask(),
+        variables=_CLASS4_VARIABLES,
+    )
+    start_observations.raise_if_none_overlaps()
+    return sums
+
+
+def ensemble_scores_compared_to_observations(
+    challenger_datasets: dict[str, xarray.Dataset],
+    region: RegionLike = GLOBAL_REGION_NAME,
+) -> dict[str, dict[str, pandas.DataFrame]]:
+    lead_days_count = next(iter(challenger_datasets.values())).sizes[Dimension.LEAD_DAY_INDEX.key()]
+    return ensemble_tables_from_sums(
+        ensemble_sums_compared_to_observations(challenger_datasets, region), lead_days_count
+    )
 
 
 def rmsd_of_variables_compared_to_glorys_reanalysis(

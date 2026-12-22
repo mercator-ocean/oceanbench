@@ -451,10 +451,11 @@ def _assign_model_values_for_first_day(
     first_day_index: int,
     lead_day_to_index: dict[object, int],
     model_depths: numpy.ndarray,
+    read_whole_start: bool,
 ) -> None:
     first_day_block = (
         model_data.isel({Dimension.FIRST_DAY_DATETIME.key(): first_day_index}).compute()
-        if current_runtime_configuration().class4_fast_interpolation
+        if read_whole_start or current_runtime_configuration().class4_fast_interpolation
         else None
     )
     lead_day_groups = list(first_day_group.groupby("lead_day", sort=False))
@@ -507,6 +508,7 @@ def _model_data_down_to_observed_depths(
 def _interpolate_model_to_observations(
     model_data: xarray.DataArray,
     observations_dataframe: pandas.DataFrame,
+    read_whole_start: bool = False,
 ) -> numpy.ndarray:
     observations_dataframe = observations_dataframe.reset_index(drop=True)
     model_data = _model_data_down_to_observed_depths(
@@ -526,6 +528,7 @@ def _interpolate_model_to_observations(
             first_day_to_index[pandas.Timestamp(first_day)],
             lead_day_to_index,
             model_depths,
+            read_whole_start,
         )
     return model_values
 
@@ -533,8 +536,9 @@ def _interpolate_model_to_observations(
 def interpolate_class4_model_to_observations(
     model_data: xarray.DataArray,
     observations_dataframe: pandas.DataFrame,
+    read_whole_start: bool = False,
 ) -> numpy.ndarray:
-    return _interpolate_model_to_observations(model_data, observations_dataframe)
+    return _interpolate_model_to_observations(model_data, observations_dataframe, read_whole_start)
 
 
 def _coarse_cells_are_wet(is_wet: numpy.ndarray) -> numpy.ndarray:

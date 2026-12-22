@@ -35,6 +35,7 @@ and the affected reports are re-published (never silently overwritten).
 
 - `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates. The scores file then lists them in `selected_start_dates` ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
 - The EDITO evaluation can split an evaluation by start dates and merge the parts into the scores file of one evaluation. This adds no public command ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
+- `oceanbench.metrics.ensemble_scores_compared_to_observations` scores ensembles, with an `ensemble_member` dimension, and single forecasts on the same observations: fair CRPS, RMSD of the ensemble mean, RMSD of the single members and spread over error. It is not part of `oceanbench evaluate`.
 
 ### Fixed
 

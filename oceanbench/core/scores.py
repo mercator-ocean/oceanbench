@@ -31,6 +31,7 @@ from oceanbench.core.version import __version__
 SCORES_SCHEMA_VERSION = 1
 CLASS4_METRIC_FUNCTION_NAME = "rmsd_of_variables_compared_to_observations"
 SELECTED_START_DATES_FIELD = "selected_start_dates"
+ENSEMBLE_MEMBER_COUNT_FIELD = "ensemble_member_count"
 METRIC_FUNCTION_NAMES = [
     "rmsd_of_variables_compared_to_glorys_reanalysis",
     "rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis",
@@ -61,6 +62,10 @@ _ROW_COLUMN_FIELDS = {
 
 def scores_file_name(challenger_name: str, region: RegionSpec) -> str:
     return f"{challenger_name}.{region.id}.scores.json"
+
+
+def ensemble_scores_file_name(challenger_name: str, region: RegionSpec) -> str:
+    return f"{challenger_name}.{region.id}.ensemble.scores.json"
 
 
 def _json_number(value, number_type: type) -> float | int | None:
@@ -123,6 +128,7 @@ def scores_document(
     tables: dict[str, pandas.DataFrame],
     timings: dict[str, float],
     selection: StartDateSelection = StartDateSelection(),
+    ensemble_member_count: int | None = None,
 ) -> dict:
     document = {
         "schema_version": SCORES_SCHEMA_VERSION,
@@ -131,6 +137,7 @@ def scores_document(
         "region": region_to_dict(region),
         "lead_days_count": challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()],
         **selected_start_dates_field(challenger_dataset, selection),
+        **({} if ensemble_member_count is None else {ENSEMBLE_MEMBER_COUNT_FIELD: ensemble_member_count}),
         "challenger_code": challenger_python_code,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "timings": timings,

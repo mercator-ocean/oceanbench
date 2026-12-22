@@ -139,7 +139,20 @@ def _prepared_ahead(
         yield from itertools.takewhile(lambda table: table is not end_of_tables, tables_read_ahead)
 
 
-def _model_variables(challenger_dataset: xarray.Dataset, variable_keys: list[str]) -> dict[str, ModelVariable]:
+def class4_observations_by_start_and_variable(
+    start_observations_datasets: Iterable[xarray.Dataset],
+    variable_keys: list[str],
+    lead_days_count: int,
+    population_layers: Class4PopulationLayers,
+) -> Iterator[tuple[str, pandas.DataFrame | None]]:
+    return _prepared_ahead(
+        _observations_by_start_and_variable(
+            start_observations_datasets, variable_keys, lead_days_count, population_layers
+        )
+    )
+
+
+def class4_model_variables(challenger_dataset: xarray.Dataset, variable_keys: list[str]) -> dict[str, ModelVariable]:
     challenger = rename_dataset_with_standard_names(challenger_dataset)
     prepared: dict[str, xarray.DataArray] = {}
 
@@ -206,10 +219,10 @@ def _class4_sums_by_start(
     model_variables: dict[str, ModelVariable],
 ) -> pandas.DataFrame:
     sums = []
-    prepared_observations = _observations_by_start_and_variable(
+    prepared_observations = class4_observations_by_start_and_variable(
         start_observations_datasets, variable_keys, lead_days_count, population_layers
     )
-    for variable_key, observations_dataframe in _prepared_ahead(prepared_observations):
+    for variable_key, observations_dataframe in prepared_observations:
         observations_dataframe = _with_model_values(observations_dataframe, model_variables[variable_key])
         if observations_dataframe is not None:
             sums.append(_class4_start_sums(observations_dataframe, variable_key))
@@ -254,7 +267,7 @@ def class4_rmsd_and_sums(
     lead_days_count = rename_dataset_with_standard_names(challenger_dataset).sizes[Dimension.LEAD_DAY_INDEX.key()]
     population_layers = class4_population_layers(ocean_mask)
     variable_keys = [variable.key() for variable in variables]
-    model_variables = _model_variables(challenger_dataset, variable_keys)
+    model_variables = class4_model_variables(challenger_dataset, variable_keys)
     if keep_sums:
         start_slices = _start_observation_slices(reference_dataset)
         sums = _class4_sums_by_start(
@@ -288,6 +301,6 @@ def class4_rmsd_and_sums_by_start(
         variable_keys,
         lead_days_count,
         class4_population_layers(ocean_mask),
-        _model_variables(challenger_dataset, variable_keys),
+        class4_model_variables(challenger_dataset, variable_keys),
     )
     return class4_table_from_sums(sums, lead_days_count), (sums if keep_sums else None)

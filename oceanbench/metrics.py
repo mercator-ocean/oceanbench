@@ -40,6 +40,37 @@ def rmsd_of_variables_compared_to_observations(
     )
 
 
+def ensemble_scores_compared_to_observations(
+    challenger_datasets: dict[str, xarray.Dataset],
+    region: RegionLike = "global",
+) -> dict[str, dict[str, DataFrame]]:
+    """
+    Score ensemble forecasts and single forecasts together against the same observations.
+
+    An ensemble has a dimension named ``ensemble_member``. A dataset without it is a single forecast.
+    An observation is scored only when every member of every forecast has a value there.
+
+    Parameters
+    ----------
+    challenger_datasets : dict[str, xarray.Dataset]
+        The challenger datasets by name. They must have the same start dates and the same number of lead days.
+    region : str, optional
+        The OceanBench region to evaluate on.
+
+    Returns
+    -------
+    dict[str, dict[str, DataFrame]]
+        For each challenger name, the score tables by metric name. Every forecast has the continuous ranked
+        probability score, which is the mean absolute error of a single forecast, and the RMSD of its ensemble mean.
+        Ensembles also have the RMSD of their single members and the spread over error ratio.
+    """
+
+    return metrics.ensemble_scores_compared_to_observations(
+        challenger_datasets=challenger_datasets,
+        region=region,
+    )
+
+
 def rmsd_of_variables_compared_to_glorys_reanalysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = "global",

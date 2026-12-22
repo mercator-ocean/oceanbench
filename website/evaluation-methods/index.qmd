@@ -40,6 +40,19 @@ Class IV scores the same observations for every challenger, whatever its grid. A
 
 `Observations` gives the number of these observations at the first lead day, and `Missing` how many of them the challenger has no value for; those are left out of the RMSD.
 
+### Ensemble scores compared to observations
+
+[`oceanbench.metrics.ensemble_scores_compared_to_observations`](/documentation/api/metrics/index.qmd) scores ensembles and single forecasts together. They are not among the published scores.
+
+It uses the same observations, depth bins and interpolation as the RMSD above, with two stricter rules. All challengers must have the same start dates and lead days. An observation is scored only when every member of every challenger has a value there, and `Missing` counts the others. Errors are averaged over all the scored observations.
+
+-   **Continuous ranked probability score (CRPS).** OceanBench uses the fair estimator, which does not depend on the number of members on average: the mean absolute difference between the members and the observation, minus half the mean absolute difference between two different members ([Zamo and Naveau, 2018](https://doi.org/10.1007/s11004-017-9709-7)). For a single forecast it is the mean absolute error. Lower is better.
+-   **RMSD of the ensemble mean.** For a single forecast it is its RMSD. The mean of an ensemble is smooth, and its lower RMSD is partly due to that.
+-   **RMSD of the single members.** The square root of the squared error averaged over all the members and observations: what one member is worth on average, to compare with the mean and with single forecasts.
+-   **Spread over error.** The square root of (M + 1) / M times the mean variance of the M members plus the variance of the observation error, divided by the RMSD of the ensemble mean. It is 1 when the members differ from each other as much as they miss the observations, and below 1 when they are too close to each other or share the same error.
+
+The observation error is **provisional**. It is one number per variable and depth bin, and only the spread over error uses it. It joins the instrument error and what a quarter degree grid cannot hold, taken as the variability of the GLORYS12 reanalysis (1/12 degree) inside quarter degree cells, over 480 days from 2015 to 2024. It does not vary in space or time, does not suit a finer grid, and the instrument part is likely too small for salinity and currents. Vertical interpolation between few depths is not included, so an ensemble with few depths looks too narrow below the surface.
+
 ## Comparison to reanalysis {#evaluation-methods-reanalysis}
 
 ### Root Mean Square Deviation (RMSD) of variables compared to GLORYS reanalysis
