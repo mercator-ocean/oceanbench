@@ -8,8 +8,8 @@
 import { chartTable, lineChart } from "./charts.js";
 import { loadSums } from "./data.js";
 import { addressOf } from "./state.js";
-import { areaScores, columnSums, periodSums, shareDifference, total } from "./statistics.js";
-import { CERTAIN_TEXT, NO_YEAR_TEXT, areaOffer, depthText, fewText, observationsText, periodText, yearOf } from "./texts.js";
+import { areaScores, columnSums } from "./statistics.js";
+import { CERTAIN_TEXT, NO_YEAR_TEXT, areaOffer, fewText, measuredText, observationsText, periodText, shortLabel, variableText, yearOf } from "./texts.js";
 import { areaOf, hasYear, layersOf } from "./variables.js";
 
 const DOWNLOAD_COLUMNS = ["section", "area", "variable", "layer", "lead_day", "start_date", "model", "quantity", "value", "low", "high", "observations", "unit"];
@@ -36,66 +36,60 @@ function rankingPart(context, sums, exact) {
   const { state, variable, catalog, models, label, period: [firstWeek, lastWeek] } = context;
   const scores = areaScores(context, models, sums, exact);
   if (!scores && areaOffer(context)) return `<p>${areaOffer(context).text}</p>`;
-  const { observations, reason, models: ranking } = scores || {};
+  const { observations, reason, models: known } = scores || {};
   if (!observations) return "<p>There is no observation in this area.</p>";
+  // Without a test the order would look like a ranking, so the models keep the order of the catalogue.
+  const ranking = reason ? models.map((model) => known.find(({ name }) => name === model)).filter(Boolean) : known;
   const number = (value) => value.toFixed(variable.digits);
-  const largest = Math.max(...ranking.map(({ error }) => error));
-  // One week is never enough for the test, so there only the number of observations counts.
-  const isFew = reason === "observations" || (firstWeek < lastWeek && reason === "weeks");
-  const rows = ranking.map(({ name, error, range: limits, isCertain }, index) => {
-    const isUncertain = index > 0 && isCertain === false;
-    const bar = isFew ? "" : `<span class="bar ${markOf(name, state)} ${isUncertain ? "uncertain" : ""}" style="width:${(100 * error) / largest}%"></span>${isUncertain ? "<small>not certain</small>" : ""}`;
-    const button = `<button type="button" value="${name}" aria-pressed="${[state.a, state.b].includes(name)}">${named(name, context)}</button>`;
-    return `<tr><td>${button}</td><td>${bar}</td><td>${number(error)}${limits ? `<small>${limits.map(number).join(" to ")}</small>` : ""}</td></tr>`;
+  const largest = Math.max(...ranking.map(({ error, range: limits }) => limits?.[1] ?? error));
+  const part = (value) => `${(100 * value) / largest}%`;
+  const isTied = ranking.slice(1).some(({ isCertain }) => isCertain === false);
+  const barOf = ({ name, error, range: limits }) => {
+    const [low, high] = limits || [];
+    const range = limits ? `--low:${part(low)};--range:${part(high - low)}` : "";
+    return reason === "observations" ? "" : `<span class="bar ${markOf(name, state)} ${limits ? "range" : ""}" style="--error:${part(error)};${range}"></span>`;
+  };
+  const rows = ranking.map((model, index) => {
+    const { name, error, range: limits, isCertain } = model;
+    const button = `<button type="button" value="${name}" title="Compare with ${label(state.a)}" aria-pressed="${[state.a, state.b].includes(name)}">${named(name, context)}</button>`;
+    return `<tr ${isTied && (index === 0 || isCertain === false) ? 'class="tied"' : ""}><td>${button}</td><td>${barOf(model)}</td><td>${number(error)}${limits ? `<small>${limits.map(number).join(" to ")}</small>` : ""}</td></tr>`;
   });
   const stopped = catalog.models.filter(({ name }) => !models.includes(name)).map(({ name, last_lead_day: last }) => `${label(name)} stops at day ${last}.`);
   const notes = [
-    isFew ? fewText(scores) : "", `Click a model to compare it with ${label(state.a)}.`,
-    ranking.some(({ range: limits }) => limits) ? "Small numbers: 95 % range." : "",
-    ranking.slice(1).some(({ isCertain }) => isCertain === false) ? CERTAIN_TEXT : "",
+    reason === "observations" || firstWeek < lastWeek ? fewText(scores) : "",
+    ranking.some(({ range: limits }) => limits) ? '<i class="bar range"></i>95 % range' : "",
+    isTied ? `<i class="tied"></i>Too close to call. ${CERTAIN_TEXT}` : "",
     ...stopped, publishedText(context, ranking),
   ];
   keep("ranking", context, ranking.map(({ name, error, range: limits }) => ({
     model: name, quantity: "error", value: error, low: limits?.[0], high: limits?.[1], observations, start_date: [...new Set([firstWeek, lastWeek])].map((week) => catalog.start_dates[week]).join(" to "),
   })));
-  return `<table><thead><tr><th>Model</th><th colspan="2">Error (RMSE), ${variable.unit}, ${observationsText(observations)}</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+  return `<table><caption>${observationsText(observations)}</caption><tbody>${rows.join("")}</tbody></table>
     ${notes.filter(Boolean).map((note) => `<p class="note">${note}</p>`).join("")}`;
 }
 
-// The part of each area in the difference between both models, always over the whole ocean.
-function areasPart(context, { count, squared }) {
-  const { state, catalog, label, variable, models, period } = context;
-  const { a, b } = state;
-  if (![a, b].every((name) => models.includes(name))) return "<p>Choose two forecasts that reach this day.</p>";
-  const sumsOf = (cells) => {
-    const [observations, first, second] = [count, squared[a], squared[b]].map((sums) => total(periodSums(sums, catalog.start_dates.length, cells, period)));
-    return { count: observations, first, second };
+/** The errors of both models in every area. The smaller one is marked where the difference is certain. */
+export function areasTable(context, sums) {
+  const { state, catalog, variable, models, period } = context;
+  const pair = [state.a, state.b];
+  if (!pair.every((name) => models.includes(name))) return "<p>Choose two forecasts that reach this day.</p>";
+  const areas = ["whole-ocean", ...Object.keys(catalog.areas)].map((name) => {
+    const area = areaOf(name, catalog);
+    const { observations, winner, models: scores } = areaScores({ area, catalog, period }, pair, sums);
+    return { name, text: shortLabel(area), observations, winner, errors: pair.map((model) => scores.find((score) => score.name === model)?.error) };
+  });
+  keep("areas", context, areas.flatMap(({ text, observations, errors }) => (
+    errors.map((error, index) => ({ area: text, model: pair[index], quantity: "error", value: error, observations })))));
+  const errorText = (error, index, winner) => {
+    const text = Number.isFinite(error) ? error.toFixed(variable.digits) : "";
+    return winner === pair[index] ? `<b class="${markOf(winner, state)}">${text}</b>` : text;
   };
-  const parts = Object.entries(catalog.areas).map(([name, { label: text }]) => ({ name, text, cells: areaOf(name, catalog).cells }));
-  const taken = new Set(parts.flatMap(({ cells }) => cells));
-  const allCells = areaOf("whole-ocean", catalog).cells;
-  // Every observation is in one area today. This row keeps the sum at 100 % if a later one is not.
-  const elsewhere = { name: "", text: "Elsewhere", cells: allCells.filter((cell) => !taken.has(cell)) };
-  const whole = { ...sumsOf(allCells), name: "whole-ocean", text: "Whole ocean", share: 1 };
-  if (!whole.count) return "<p>There is no observation.</p>";
-  const { areas, cancels } = shareDifference([...parts, elsewhere].map((part) => ({ ...part, ...sumsOf(part.cells) })));
-  const errorOf = (squares, observations) => root(squares, observations).toFixed(variable.digits);
-  const largest = Math.max(...areas.map(({ share }) => Math.abs(share)));
-  const row = ({ name, text, first, second, share, count: observations }) => {
-    const closer = markOf(first < second ? a : b, state);
-    const bar = name === "whole-ocean" ? "" : `<span class="share" role="img" aria-label="${(100 * share).toFixed(0)} %" title="${(100 * share).toFixed(0)} %"><i class="${closer}" style="width:${(50 * Math.abs(share)) / largest}%"></i></span>`;
-    const [shortName] = text.split(",");
-    const linked = name ? `<a href="${addressOf({ ...state, area: name, position: "" })}" ${name === state.area ? 'aria-current="true"' : ""}>${shortName}</a>` : shortName;
-    return `<tr>${[linked, errorOf(first, observations), errorOf(second, observations), bar].map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
-  };
-  keep("areas", context, [...areas, whole].flatMap(({ text, count: observations, first, second, share }) => [
-    { area: text, model: a, quantity: "error", value: root(first, observations), observations },
-    { area: text, model: b, quantity: "error", value: root(second, observations), observations },
-    { area: text, quantity: `share of the squared error difference, ${label(a)} and ${label(b)}`, value: 100 * share, observations, unit: "%" },
-  ]));
-  return `<table><thead><tr><th></th><th>${named(a, context)}</th><th>${named(b, context)}</th><th>Part of the gap</th></tr></thead>
-    <tbody>${[...areas, whole].map(row).join("")}</tbody></table>
-    <p class="note">Error (RMSE), ${variable.unit}. The bars show how much each area adds to the gap between the two models, on the side of the closer one.${cancels ? " Here the areas almost cancel out." : ""}</p>`;
+  const rows = areas.map(({ name, text, observations, winner, errors }) => {
+    const link = `<a href="${addressOf({ ...state, area: name, position: "" })}" ${name === state.area ? 'aria-current="true"' : ""}>${text}</a>`;
+    return `<tr>${[link, ...errors.map((error, index) => errorText(error, index, winner)), observations.toLocaleString("en")].map((cell) => `<td>${cell}</td>`).join("")}</tr>`;
+  });
+  return `<table><thead><tr><th></th>${pair.map((name) => `<th>${named(name, context)}</th>`).join("")}<th>Observations</th></tr></thead><tbody>${rows.join("")}</tbody></table>
+    <p class="note">${areas.some(({ winner }) => winner) ? "<b>Marked</b>: the difference is certain." : "No difference is certain here."}</p>`;
 }
 
 // Error of every model for each forecast day, over the year.
@@ -127,11 +121,13 @@ export async function drawerOf(context, exact) {
   return (element) => {
     downloadRows.clear();
     const chart = ofYear && leadDaysChart(context, ofYear);
-    element.innerHTML = `<p>${variable.label}${variable.mapDepth ? `, ${depthText(state.layer)}` : ""}, day ${state.lead}, ${periodText(context)}</p>
-      <section id="ranking"><h3>${area.label.split(",")[0]}, all models</h3>${rankingPart(context, ofDay, exact)}</section>
-      <section id="lead-days"><h3>Error by forecast day, all ${yearOf(catalog)} (${variable.unit})</h3>
+    element.innerHTML = `<h3>How far off the forecasts are, in ${variable.unit}</h3>
+      <p class="note">Typical error against measurements ${measuredText(variable)} (RMSE). Smaller is better.</p>
+      <p>${variableText(context)}, day ${state.lead}, ${periodText(context)}</p>
+      <section id="ranking"><h4>${shortLabel(area)}</h4>${rankingPart(context, ofDay, exact)}</section>
+      <section id="where"><h4>By area</h4>${ofDay ? areasTable(context, ofDay) : `<p>${NO_YEAR_TEXT}</p>`}</section>
+      <section id="lead-days"><h4>By forecast day, all ${yearOf(catalog)}</h4>
         ${chart ? `<details><summary>As a table</summary><div>${chartTable(chart)}</div></details>` : `<p>${ofDay ? "Not here yet for a drawn area." : NO_YEAR_TEXT}</p>`}</section>
-      <section id="where"><h3>Areas, ${periodText(context)}</h3>${ofDay ? areasPart(context, ofDay) : `<p>${NO_YEAR_TEXT}</p>`}</section>
       <button type="button" value="download">Download these numbers</button>`;
     if (chart) element.querySelector("details").before(lineChart(chart));
   };

@@ -9,7 +9,6 @@ const STARTS_PER_BLOCK = 4;
 const MINIMUM_BLOCKS = 6;
 /** A difference is certain when at most this share of such calls is due to chance: one test for an area, all squares together for a map. */
 export const FALSE_CALL_SHARE = 0.05;
-const CANCELLED_SHARE = 0.2;
 export const MINIMUM_OBSERVATIONS = 10;
 
 /** Sum of some cells of a [cell][column] table, one number per column. */
@@ -116,21 +115,6 @@ export function areaScores({ area, catalog, period }, names, sums, exact) {
   if (!sums || area.outlines) return null;
   const sumsOf = (table) => columnSums(table, catalog.start_dates.length, area.cells);
   return scoresOf(Object.fromEntries(names.map((name) => [name, sumsOf(sums.squared[name])])), sumsOf(sums.count), period);
-}
-
-/**
- * The part of each area in the squared-error difference of two models over all areas. `sums` is
- * `[{ name, count, first, second }]`, with the sums of squared errors. The shares add up to 1.
- * `cancels` tells that the areas pull in both directions, so that little is left of the difference.
- */
-export function shareDifference(sums) {
-  const known = sums.filter(({ count }) => count > 0).map((area) => ({ ...area, difference: area.first - area.second }));
-  const difference = total(known.map((area) => area.difference));
-  const areas = known.map((area) => ({ ...area, share: area.difference / difference }));
-  return {
-    areas: areas.sort((one, other) => other.share - one.share),
-    cancels: Math.abs(difference) < CANCELLED_SHARE * total(known.map((area) => Math.abs(area.difference))),
-  };
 }
 
 // How much smaller the smaller error is, negative when it is that of the first model. Both models count alike.

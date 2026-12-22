@@ -292,8 +292,6 @@ function openDrawer(isOpen) {
   if (shownView) showDrawer();
 }
 
-// The first words name an area, the map shows the rest.
-
 // The rest is dimmed, but not when the colours fit it.
 function showArea() {
   const area = areaOf(state.area, catalog);

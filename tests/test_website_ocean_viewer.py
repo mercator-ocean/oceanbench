@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import json
+import re
 import shutil
 import subprocess
 import sys
@@ -763,40 +764,39 @@ def _is_in_boxes(cell: int, boxes: list) -> bool:
 def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colours(run_in_node):
     legend = run_in_node(
         "legend.js",
-        "api.legendOf({ title: 'Salinity', scale: { minimum: 33.1, maximum: 36.2, gradient: 'ramp', endColors: ['low', 'high'] },"
+        "api.legendOf({ title: 'Salinity',"
+        " scale: { minimum: 33.1, maximum: 36.2, gradient: 'ramp', endColors: ['low', 'high'] },"
         " isBeyond: [false, true], marks: [['diamond', 'Argo float'], ['patch', 'Land', 'grey']] })",
         None,
     )
 
-    assert [value.split("<")[0] for value in legend.split('%">')[1:]] == [
-        "34",
-        "35",
-        "36",
-    ]
+    assert re.findall(r'%">(\d+)<', legend) == ["34", "35", "36"]
     assert "background: low" not in legend and "background: high" in legend
     assert '<i class="diamond"></i>Argo float' in legend
     assert '<i class="patch" style="background: grey"></i>Land' in legend
 
 
-def test_the_shares_of_the_areas_add_up_to_the_whole_difference(run_in_node):
-    sums = [
-        {"name": "large", "count": 10, "first": 9, "second": 3},
-        {"name": "empty", "count": 0, "first": 0, "second": 0},
-        {"name": "other", "count": 90, "first": 5, "second": 7},
-        {"name": "same", "count": 5, "first": 1, "second": 1},
-    ]
-    shared, balanced = run_in_node(
-        "statistics.js",
-        "[api.shareDifference(given), api.shareDifference(given.map((area) => "
-        "area.name === 'other' ? { ...area, second: 10.9 } : area))]",
-        sums,
+def test_the_table_of_the_areas_marks_an_error_only_where_the_difference_is_certain(run_in_node):
+    starts = [f"start {number}" for number in range(52)]
+    clear, unclear = 100, 200
+    count = [10 if cell in (clear, unclear) else 0 for cell in range(2592) for _ in starts]
+    # The first model is always better in one cell. In the other one the better model changes every four weeks.
+    worse = [30 if cell == clear else 19 if start // 4 % 2 else 1 for cell in range(2592) for start in range(52)]
+    table = run_in_node(
+        "drawer.js",
+        "api.areasTable({ state: { a: 'one', b: 'two', layer: 'surface', lead: '1', view: 'closer' },"
+        " variable: { digits: 2, unit: '°C', label: 'Temperature' }, models: ['one', 'two'], label: (name) => name,"
+        " period: [0, 51], area: { label: 'Whole ocean' }, catalog: { start_dates: given.starts, areas: {"
+        " clear: { label: 'Clear', boxes: [[-40, -85, -35, -80]] },"
+        " unclear: { label: 'Unclear', boxes: [[100, -80, 105, -75]] } } } },"
+        " { count: given.count, squared: { one: given.count, two: given.worse } })",
+        {"starts": starts, "count": count, "worse": worse},
     )
-    shares = {area["name"]: area["share"] for area in shared["areas"]}
+    rows = {re.search(r">([^<]+)</a>", row)[1]: row for row in table.split("</tr>")[1:-1]}
 
-    assert shares == pytest.approx({"large": 1.5, "same": 0, "other": -0.5})
-    assert [area["name"] for area in shared["areas"]] == ["large", "same", "other"]
-    assert (shared["cancels"], balanced["cancels"]) == (False, True)
-    assert sum(area["share"] for area in balanced["areas"]) == pytest.approx(1)
+    assert '<b class="a">1.00</b>' in rows["Clear"]
+    assert "<b" not in rows["Unclear"] and "1.00" in rows["Unclear"]
+    assert "520" in rows["Unclear"]
 
 
 def test_the_layers_have_the_names_of_the_score_table(run_in_node):

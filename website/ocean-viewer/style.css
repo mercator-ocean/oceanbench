@@ -179,24 +179,29 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #weeks p .mark { margin: 0 4px 0 8px; vertical-align: -1px; }
 
 /* All numbers, beside the map */
-#drawer { position: relative; width: 430px; overflow: auto; padding: 0 18px 18px; border-left: 1px solid var(--ob-border); background: var(--ob-surface-raised); }
+#drawer { position: relative; contain: size; width: 430px; overflow: auto; padding: 0 18px 18px; border-left: 1px solid var(--ob-border); background: var(--ob-surface-raised); }
 #drawer header { position: sticky; z-index: 2; top: 0; margin: 0 -18px; padding: 8px 10px 6px 18px; background: var(--ob-surface-raised); }
-#drawer h3 { margin: 22px 0 6px; font-size: 0.95rem; }
+#drawer h3 { margin: 6px 0 0; font-size: 1.05rem; }
+#drawer h4 { margin: 22px 0 6px; font-size: 0.95rem; }
+#drawer caption { padding: 0 0 4px; color: var(--ob-muted); font-size: 0.82rem; text-align: left; caption-side: top; }
 #drawer table { width: 100%; font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 #drawer :is(th, td) { padding: 3px 6px 3px 0; border-bottom: 1px solid var(--ob-border); }
 #drawer th { color: var(--ob-muted); font-weight: 400; vertical-align: bottom; }
 #drawer :is(th, td):not(:first-child) { text-align: right; }
-#drawer small { display: block; color: var(--ob-muted); }
-#ocean-viewer #ranking td button { min-height: 30px; padding: 0; border: 0; background: none; text-align: left; white-space: nowrap; }
-#ocean-viewer #ranking td button:hover { text-decoration: underline; }
+#drawer small { display: block; color: var(--ob-muted); white-space: nowrap; }
+#ocean-viewer #ranking td button { min-height: 30px; padding: 0 10px 0 8px; border-color: var(--ob-border); text-align: left; white-space: nowrap; }
+#ocean-viewer #ranking td button:hover { border-color: var(--ob-muted); }
+#ocean-viewer #ranking td button[aria-pressed="true"] { border-color: var(--series); }
 #ranking button[aria-pressed="true"], #where [aria-current] { font-weight: 700; }
 #drawer .mark { margin-right: 6px; }
 #ranking td:nth-child(2) { width: 38%; text-align: left; }
-.bar { display: block; height: 8px; border-radius: 2px; background: var(--series); }
-.bar.uncertain { opacity: 0.5; }
-.share { display: block; position: relative; height: 10px; min-width: 90px; background: linear-gradient(var(--ob-muted), var(--ob-muted)) center / 1px 100% no-repeat; }
-.share i { position: absolute; left: 50%; height: 100%; background: var(--series); }
-.share .a { right: 50%; left: auto; }
+#drawer .tied { background: color-mix(in srgb, var(--ob-muted) 14%, transparent); }
+#where b { padding: 1px 5px; border-radius: 3px; background: color-mix(in srgb, var(--series) 28%, transparent); }
+.bar { display: block; position: relative; height: 12px; }
+.bar::before { content: ""; position: absolute; inset: 2px auto 2px 0; width: var(--error); border-radius: 2px; background: var(--series); }
+/* The 95 % range, a line with an end on both sides */
+.bar.range::after { content: ""; position: absolute; left: var(--low); width: var(--range); height: 100%; border: solid currentColor; border-width: 0 1.5px; background: linear-gradient(currentColor, currentColor) center / 100% 1.5px no-repeat; }
+.note i { --error: 0; --low: 0; --range: 100%; display: inline-block; width: 24px; height: 12px; margin-right: 6px; vertical-align: -1px; }
 #ocean-viewer #drawer .note { margin-top: 6px; color: var(--ob-muted); font-size: 0.82rem; }
 #ocean-viewer #drawer details summary { display: inline-block; color: var(--ob-muted); font-size: 0.82rem; text-decoration: underline; list-style: none; cursor: pointer; }
 #drawer details > div { overflow-x: auto; }

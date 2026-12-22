@@ -74,7 +74,7 @@ export function dayText(start, lead, month = "short") {
 
 export const yearOf = ({ start_dates: starts }) => starts[0].slice(0, 4);
 
-export const depthText = (layer) => layer.replace("-", " to ").replace("m", "\u00a0m");
+const depthText = (layer) => layer.replace("-", " to ").replace("m", "\u00a0m");
 
 /** The variable with its depth, by the name of the map for the observations that are compared with it. Sea level has none. */
 export function variableText({ state: { layer }, variable: { label, mapDepth, mapLayer } }) {
@@ -118,7 +118,7 @@ export function basisOf(name, { area, models }, scores) {
 }
 
 /** What "certain" means everywhere on the page. */
-export const CERTAIN_TEXT = `"Certain" means that at most about 1 in ${1 / FALSE_CALL_SHARE} of such calls is due to chance, tested on blocks of 4 weeks.`;
+export const CERTAIN_TEXT = `"Certain" means that at most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance, tested on blocks of 4 weeks.`;
 
 // Says that a certain difference in an area is not one in most of its squares.
 function squaresText(squares) {
@@ -151,6 +151,9 @@ export function worldOffer({ state, area }, squares) {
 
 /** Why the speed of a current has no numbers over many weeks. */
 export const NO_YEAR_TEXT = "Current speed is not in the published scores. It has numbers for one week, not for a longer period.";
+
+/** What the forecasts of a variable are compared with. */
+export const measuredText = ({ measuredBy: [[mark]] }) => (mark === "track" ? "by satellite" : "at sea");
 
 /** What an area cannot show yet: `text` says it, `choice` names the `changes` that show the nearest thing. Null when nothing lacks. */
 export function areaOffer({ state, area, period: [first, last] }) {
