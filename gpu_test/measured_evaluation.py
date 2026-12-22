@@ -101,12 +101,19 @@ def counters():
     processor = int(Path("/sys/fs/cgroup/cpu.stat").read_text().split()[1]) / 1e6
     received = sum(int(line.split()[1]) for line in Path("/proc/net/dev").read_text().splitlines()[2:])
     card = subprocess.run(
-        ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"],
+        ["nvidia-smi", "--query-gpu=utilization.gpu", "--format=csv,noheader,nounits"],
         capture_output=True,
         text=True,
     ).stdout.split(",")
     memory = int(Path("/sys/fs/cgroup/memory.current").read_text()) / 1e9
-    return time.perf_counter(), processor, received / 1e6, float(card[0]), float(card[1]) / 1e3, memory
+    return (
+        time.perf_counter(),
+        processor,
+        received / 1e6,
+        float(card[0]),
+        cupy.get_default_memory_pool().used_bytes() / 1e9,
+        memory,
+    )
 
 
 def sample(stop):
@@ -115,7 +122,7 @@ def sample(stop):
 
 
 def print_samples(rows=16):
-    print("  from s  cores  MB/s  card busy %  card GB  pod GB")
+    print("  from s  cores  MB/s  card busy %  card GB (in use)  pod GB")
     step = max(1, len(SAMPLES) // rows)
     for first, last in zip(SAMPLES[::step], SAMPLES[step::step]):
         seconds = last[0] - first[0]
@@ -162,7 +169,8 @@ def main():
         f" received {(last[2] - first[2]) / 1e3:.1f} GB"
     )
     print(f"peak host {resource.getrusage(resource.RUSAGE_SELF).ru_maxrss * 1024 / 1e9:.1f} GB,", end=" ")
-    print(f"card pool {cupy.get_default_memory_pool().total_bytes() / 1e9:.1f} GB")
+    print(f"card {max(row[4] for row in SAMPLES):.1f} GB in use at most,", end=" ")
+    print(f"pool {cupy.get_default_memory_pool().total_bytes() / 1e9:.1f} GB")
     for kind in sorted({interval[0] for interval in INTERVALS}):
         lengths = [end - begin for name, begin, end in INTERVALS if name == kind]
         bounds = [bound for name, *times in INTERVALS if name == kind for bound in times]

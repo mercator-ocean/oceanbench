@@ -186,21 +186,21 @@ def rmsd_of_variables_compared_to_glorys_reanalysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return rmsd(**_variables_rmsd_arguments(challenger_dataset, region, glorys_reanalysis_dataset))
+    return rmsd(**_variables_rmsd_arguments(challenger_dataset, region, _glorys_reanalysis_reference))
 
 
 def rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return rmsd(**_mixed_layer_depth_rmsd_arguments(challenger_dataset, region, glorys_reanalysis_dataset))
+    return rmsd(**_mixed_layer_depth_rmsd_arguments(challenger_dataset, region, _glorys_reanalysis_reference))
 
 
 def rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return rmsd(**_geostrophic_currents_rmsd_arguments(challenger_dataset, region, glorys_reanalysis_dataset))
+    return rmsd(**_geostrophic_currents_rmsd_arguments(challenger_dataset, region, _glorys_reanalysis_reference))
 
 
 def deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis(
@@ -209,7 +209,7 @@ def deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis(
     surface_ocean_mask: xarray.DataArray | None = None,
 ) -> pandas.DataFrame:
     return deviation_of_lagrangian_trajectories(
-        **_lagrangian_deviation_arguments(challenger_dataset, region, glorys_reanalysis_dataset, surface_ocean_mask)
+        **_lagrangian_deviation_arguments(challenger_dataset, region, _glorys_reanalysis_reference, surface_ocean_mask)
     )
 
 
@@ -217,21 +217,21 @@ def rmsd_of_variables_compared_to_glo12_analysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return rmsd(**_variables_rmsd_arguments(challenger_dataset, region, glo12_analysis_dataset))
+    return rmsd(**_variables_rmsd_arguments(challenger_dataset, region, _glo12_analysis_reference))
 
 
 def rmsd_of_mixed_layer_depth_compared_to_glo12_analysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return rmsd(**_mixed_layer_depth_rmsd_arguments(challenger_dataset, region, glo12_analysis_dataset))
+    return rmsd(**_mixed_layer_depth_rmsd_arguments(challenger_dataset, region, _glo12_analysis_reference))
 
 
 def rmsd_of_geostrophic_currents_compared_to_glo12_analysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return rmsd(**_geostrophic_currents_rmsd_arguments(challenger_dataset, region, glo12_analysis_dataset))
+    return rmsd(**_geostrophic_currents_rmsd_arguments(challenger_dataset, region, _glo12_analysis_reference))
 
 
 def deviation_of_lagrangian_trajectories_compared_to_glo12_analysis(
@@ -240,7 +240,7 @@ def deviation_of_lagrangian_trajectories_compared_to_glo12_analysis(
     surface_ocean_mask: xarray.DataArray | None = None,
 ) -> pandas.DataFrame:
     return deviation_of_lagrangian_trajectories(
-        **_lagrangian_deviation_arguments(challenger_dataset, region, glo12_analysis_dataset, surface_ocean_mask)
+        **_lagrangian_deviation_arguments(challenger_dataset, region, _glo12_analysis_reference, surface_ocean_mask)
     )
 
 

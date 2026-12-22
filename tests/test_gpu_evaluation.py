@@ -2,12 +2,15 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+from contextlib import nullcontext
+
 import pandas
 import pytest
 
 import oceanbench.core.metrics as core_metrics
 from oceanbench.core import gpu_evaluation
 from oceanbench.core.evaluate import evaluate_metrics
+from oceanbench.core.gpu_reading import reading_on_gpu
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.scores import METRIC_FUNCTION_NAMES
 from tests import synthetic_class4, synthetic_sharding
@@ -34,7 +37,8 @@ def test_the_gpu_evaluation_gives_the_scores_of_the_usual_evaluation(
     challenger = synthetic_sharding.challenger_dataset()
 
     expected_tables = evaluate_metrics(challenger, region, {}).tables
-    tables = gpu_evaluation.metric_tables_on_gpu(challenger, region)
+    with reading_on_gpu() if is_on_gpu else nullcontext():
+        tables = gpu_evaluation.metric_tables_on_gpu(challenger, region)
 
     assert list(tables) == METRIC_FUNCTION_NAMES
     for name, expected_table in expected_tables.items():
