@@ -8,8 +8,8 @@ SPDX-License-Identifier: EUPL-1.2
 title: "Cleaning the observations used for scoring"
 pagetitle: "OceanBench observation cleaning"
 resources:
+  - drifter_bands.png
   - removed_map.png
-  - woa23_distance.png
   - woa23_example_fault.png
   - woa23_example_kuroshio.png
 ---
@@ -26,6 +26,9 @@ resources:
 }
 .observation-fixes-map img {
   max-width: 620px;
+}
+.observation-fixes-bands img {
+  max-width: 540px;
 }
 .observation-fixes-examples {
   display: flex;
@@ -50,16 +53,16 @@ They apply after the quality flags of the Copernicus in situ files.
 |---|---|---:|
 | One profile per Argo dive | On 35 days the files repeat the same dive (1.7 % of the float values of the year) | 3,206,095 |
 | Eight instruments on a [list](#details) | Each has a documented problem | 6,502 |
-| Drifters more than 5 standard deviations from the [World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas), south of 66° N | 5 % of those compared are within 1 °C of the satellite temperature | 1,024 |
+| Drifters more than 5 standard deviations from the [World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas), south of 66° N | 5 % of those compared are within 1 °C of the satellite temperature (13 % without the listed drifters) | 1,024 |
 | Drifters above 2 °C where sea ice covers at least 80 % | Covers the Arctic, where the atlas limit is not applied and would miss 250 of these. Water under ice stays near freezing | 1,144 |
-
-Argo floats have no atlas limit in this proposal.
 
 <figure class="observation-fixes-figure observation-fixes-map"><img src="removed_map.png" alt="World map and Arctic map of the values removed in 2024: the list along a few tracks, the atlas mostly in the tropics and subtropics, the ice rule in the Arctic Ocean"><figcaption>Values removed in 2024, without the repeated Argo profiles.</figcaption></figure>
 
 ## Distance from the atlas
 
-<figure class="observation-fixes-figure"><img src="woa23_distance.png" alt="Agreement with the reference by distance from the World Ocean Atlas: above 91 percent for floats at every distance, 18 percent at 5 to 6 standard deviations for drifters"><figcaption>Drifters: share within 1 °C of the satellite temperature. Floats: share flagged good in the Argo delayed-mode files. Neither reference is perfect.</figcaption></figure>
+<figure class="observation-fixes-figure observation-fixes-bands"><img src="drifter_bands.png" alt="Share of the drifter temperatures within 1 °C, 1 to 3 °C and more than 3 °C from the satellite. Within 1 °C: 96 percent at 0 to 2 standard deviations from the atlas, 35 percent at 4 to 5, 18 percent at 5 to 6 and none over 8. Values beyond 5 are removed"><figcaption>Satellite: ESA CCI, same day and place. The percentages use only the drifter values that have a satellite value (60 %). Of the 1,941 values beyond 5, 897 come from drifters on the list.</figcaption></figure>
+
+**Argo floats.** Beyond 5 deviations, the Argo experts still flag 100 % of the judged temperatures and 96 % of the judged salinities as good, so the atlas limit is not used for them.
 
 <div class="observation-fixes-examples">
 <figure><img class="img-fluid" src="woa23_example_fault.png" alt="Drifter 5201811 falls to 0.7 degrees while its neighbours measure about 28 to 29.5"><figcaption>Drifter 5201811. Five drifters nearby measure 28 to 29.5 °C. Beyond 5: blanked.</figcaption></figure>
@@ -79,7 +82,7 @@ Lowest to highest over 14 published models and 10 lead days, against the Coperni
 | Salinity, 5 to 100 m | -2.0 to +2.3 % |
 | Salinity, 100 to 600 m | -0.8 to +0.4 % |
 
-**Ranking.** The order changes in 24 of 90 tables for GLO12, GLO12 persistence, GLONET, HClimRep, LangYa, WenHai and XiHe, and in 28 of 90 for their 1° versions with a climatology.
+**Ranking.** The order changes in 24 of 90 tables for GLO12, GLO12 persistence, GLONET, HClimRep, LangYa, WenHai and XiHe. The models that swap are at most 1.1 % apart before cleaning, and the first place changes in 1 table. For their 1° versions with a climatology, the order changes in 28 of 90 tables, with at most 5.6 % between the models that swap, and the first place changes in 10.
 
 ## Questions
 
