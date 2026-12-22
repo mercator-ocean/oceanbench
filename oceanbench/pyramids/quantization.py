@@ -10,7 +10,6 @@ from oceanbench.core.dataset_utils import Variable
 
 # Viewer fields are stored as uint16 with a per-variable scale and offset, land as an explicit fill value.
 QUANTIZED_FILL_VALUE = 65535
-_QUANTIZED_MAXIMUM_LEVEL = 65534
 # Every dataset and every start is stored with the same scale, so the starts of one dataset can be written
 # apart and their chunks put together afterwards. Values outside of a range are stored as its bound.
 STORED_VALUE_RANGES = {
@@ -19,6 +18,14 @@ STORED_VALUE_RANGES = {
     Variable.SEA_WATER_SALINITY.key(): (-5.0, 50.0),
     Variable.EASTWARD_SEA_WATER_VELOCITY.key(): (-5.0, 5.0),
     Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): (-5.0, 5.0),
+}
+# 1 mm, 0.01 °C, 0.001 PSU and 1 mm/s: finer than a map shows, and coarser steps compress better.
+STORED_VALUE_STEPS = {
+    Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(): 0.001,
+    Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(): 0.01,
+    Variable.SEA_WATER_SALINITY.key(): 0.001,
+    Variable.EASTWARD_SEA_WATER_VELOCITY.key(): 0.001,
+    Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): 0.001,
 }
 
 
@@ -37,11 +44,9 @@ class Quantization:
 
 
 def variable_quantization(standard_name: str) -> Quantization:
-    """The uint16 quantization of a variable, which spans its stored value range."""
-    minimum_value, maximum_value = STORED_VALUE_RANGES[standard_name]
+    """The uint16 quantization of a variable, a fixed step from the lower bound of its stored value range."""
     return Quantization(
-        scale_factor=(maximum_value - minimum_value) / _QUANTIZED_MAXIMUM_LEVEL,
-        add_offset=minimum_value,
+        scale_factor=STORED_VALUE_STEPS[standard_name], add_offset=STORED_VALUE_RANGES[standard_name][0]
     )
 
 

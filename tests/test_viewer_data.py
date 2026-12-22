@@ -150,7 +150,10 @@ def test_global_viewer_data_holds_the_maps_the_insights_and_the_indexes(tmp_path
     matchups = _frame([("sea_surface_height_above_geoid", "surface")], start_dates, [0, 1], 20)
     document_rows = score_rows("rmsd_of_variables_compared_to_glorys_reanalysis", _gridded_metric(dataset, GLOBAL))
 
-    viewer_build.build_viewer_data(str(tmp_path), "your_model", dataset, GLOBAL, matchups, document_rows)
+    viewer_parts = ("maps", "columns", "eddies", "matchups", "scores")
+    viewer_build.build_viewer_data(
+        str(tmp_path), "your_model", dataset, GLOBAL, matchups, document_rows, viewer_parts=viewer_parts
+    )
 
     assert sorted(path.name for path in tmp_path.iterdir()) == [
         "datasets.json",
@@ -196,7 +199,9 @@ def test_a_native_challenger_reads_the_column_store_of_its_one_degree_twin(tmp_p
     matchups = _frame([("sea_surface_height_above_geoid", "surface")], start_dates, [0, 1], 20)
     document_rows = score_rows("rmsd_of_variables_compared_to_glorys_reanalysis", _gridded_metric(dataset, GLOBAL))
 
-    viewer_build.build_viewer_data(str(tmp_path), "glo12", dataset, GLOBAL, matchups, document_rows)
+    viewer_build.build_viewer_data(
+        str(tmp_path), "glo12", dataset, GLOBAL, matchups, document_rows, viewer_parts=("maps", "columns", "scores")
+    )
 
     assert not (tmp_path / "glo12.columns.zarr").exists()
     assert (tmp_path / "glo12.zarr").is_dir()
