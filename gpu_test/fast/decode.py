@@ -9,6 +9,9 @@ item, because the bytes were shuffled before. The streams of all the chunks are 
 the shuffle is undone with one transpose.
 """
 
+import ctypes
+import threading
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 
@@ -21,6 +24,8 @@ COPIED = 0x2
 BIT_SHUFFLED = 0x4
 NOT_SPLIT = 0x10
 LZ4_FORMAT = 1
+STREAM_ALIGNMENT = 4
+PINNED_STEP = 64 * 2**20
 
 
 @dataclass
@@ -125,8 +130,32 @@ def decode_on_cpu(buffers: list, chunk_bytes: int, dtype, pool: ThreadPoolExecut
     return decoded.view(dtype)
 
 
+class DecompressOptions(ctypes.Structure):
+    """nvcompBatchedLZ4DecompressOpts_t of nvCOMP 6. All zeros are the default options."""
+
+    _fields_ = [(name, ctypes.c_int) for name in ("backend", "sort_before", "data_type", "bitshuffle")] + [
+        ("reserved", ctypes.c_char * 48)
+    ]
+
+
+@dataclass
+class PackedChunks:
+    """Compressed chunks side by side in memory that the card can read fast, and where their streams are."""
+
+    memory: object
+    host: numpy.ndarray
+    count: int
+    streams: Streams
+    groups: list[ShuffledGroup]
+
+
 class GpuDecoder:
-    """Decode batches of chunks into card memory. Streams stored as they are go through one small copy kernel."""
+    """Decode batches of chunks into card memory.
+
+    `pack` works on the host only and can run in any thread. `decode_packed` uses the card. The C functions of nvCOMP
+    are called because the Python ones need one Python object for each stream, and there are millions of them.
+    Streams stored as they are go through one small copy kernel.
+    """
 
     _COPY_KERNEL = """
     extern "C" __global__ void copy_streams(
@@ -150,30 +179,51 @@ class GpuDecoder:
 
     def __init__(self):
         import cupy
-        from nvidia import nvcomp
+        from nvidia import libnvcomp
 
         self.xp = cupy
-        self.nvcomp = nvcomp
-        self.codec = nvcomp.Codec(algorithm="LZ4", bitstream_kind=nvcomp.BitstreamKind.RAW)
+        self.library = libnvcomp.load_library()
+        size, pointer = ctypes.c_size_t, ctypes.c_void_p
+        self.library.nvcompBatchedLZ4DecompressGetTempSize.argtypes = [
+            *(size, size, DecompressOptions, ctypes.POINTER(size), size, pointer)
+        ]
+        self.library.nvcompBatchedLZ4DecompressAsync.argtypes = [
+            *(pointer, pointer, pointer, pointer, size, pointer, size, pointer, DecompressOptions, pointer, pointer)
+        ]
         self.copy_streams = cupy.RawKernel(self._COPY_KERNEL, "copy_streams")
+        self.packing_seconds = 0.0
+        self.lock = threading.Lock()
 
     def decode(self, buffers: list, chunk_bytes: int, dtype):
-        cupy = self.xp
+        return self.decode_packed(self.pack(buffers, chunk_bytes), chunk_bytes, dtype)
+
+    def pack(self, buffers: list, chunk_bytes: int) -> PackedChunks:
+        began = time.perf_counter()
         sizes = numpy.array([len(buffer) for buffer in buffers], dtype=numpy.int64)
         starts = numpy.concatenate([[0], numpy.cumsum(sizes)[:-1]])
-        pinned = cupy.cuda.alloc_pinned_memory(int(sizes.sum()))
-        host = numpy.frombuffer(pinned, dtype=numpy.uint8, count=int(sizes.sum()))
+        total = int(sizes.sum())
+        # Few different sizes, so that the memory pool can use the same memory again. Asking for new memory is slow.
+        memory = self.xp.cuda.alloc_pinned_memory(-(-total // PINNED_STEP) * PINNED_STEP)
+        host = numpy.frombuffer(memory, dtype=numpy.uint8, count=total)
         for buffer, start, size in zip(buffers, starts, sizes):
             host[start : start + size] = numpy.frombuffer(buffer, dtype=numpy.uint8)
-        streams, groups = blosc_streams(host, starts, chunk_bytes)
-        source = cupy.empty(len(host), dtype=cupy.uint8)
-        source.set(host)
-        decoded = cupy.empty((len(buffers), chunk_bytes), dtype=cupy.uint8)
+        packed = PackedChunks(memory, host, len(buffers), *blosc_streams(host, starts, chunk_bytes))
+        with self.lock:
+            self.packing_seconds += time.perf_counter() - began
+        return packed
+
+    def decode_packed(self, packed: PackedChunks, chunk_bytes: int, dtype):
+        cupy, streams = self.xp, packed.streams
+        source = cupy.empty(len(packed.host), dtype=cupy.uint8)
+        source.set(packed.host)
+        decoded = cupy.empty((packed.count, chunk_bytes), dtype=cupy.uint8)
         flat = decoded.reshape(-1)
         is_copy = streams.source_bytes == streams.target_bytes
         self._copy(source, flat, streams, is_copy)
         self._decompress(source, flat, streams, ~is_copy)
-        undo_shuffle(cupy, decoded, groups, chunk_bytes)
+        undo_shuffle(cupy, decoded, packed.groups, chunk_bytes)
+        # The host memory goes back to the pool after this line, so the copy to the card must be over.
+        cupy.cuda.get_current_stream().synchronize()
         return decoded.view(dtype)
 
     def _copy(self, source, target, streams: Streams, selected: numpy.ndarray) -> None:
@@ -200,19 +250,46 @@ class GpuDecoder:
         if not selected.any():
             return
         cupy = self.xp
-        source_bytes = streams.source_bytes[selected]
-        source_starts = streams.source[selected]
-        needed = self.codec.get_required_decompression_alignment()
-        if (source_starts % needed).any():
-            aligned_bytes = -(-source_bytes // needed) * needed
+        source_bytes, source_starts = streams.source_bytes[selected], streams.source[selected]
+        target_bytes = streams.target_bytes[selected]
+        if (source_starts % STREAM_ALIGNMENT).any():
+            aligned_bytes = -(-source_bytes // STREAM_ALIGNMENT) * STREAM_ALIGNMENT
             aligned_starts = numpy.concatenate([[0], numpy.cumsum(aligned_bytes)[:-1]])
             aligned = cupy.empty(int(aligned_bytes.sum()), dtype=cupy.uint8)
             everything = numpy.ones(len(source_bytes), dtype=bool)
             self._copy(source, aligned, Streams(source_starts, source_bytes, aligned_starts, source_bytes), everything)
             source, source_starts = aligned, aligned_starts
-        stream = cupy.cuda.get_current_stream().ptr
-        compressed = self.nvcomp.as_arrays(source, source_starts.tolist(), source_bytes.tolist(), stream)
-        outputs = self.nvcomp.as_arrays(
-            target, streams.target[selected].tolist(), streams.target_bytes[selected].tolist(), stream
+        count, stream, options = len(source_bytes), cupy.cuda.get_current_stream().ptr, DecompressOptions()
+        work_bytes = ctypes.c_size_t()
+        self._check(
+            self.library.nvcompBatchedLZ4DecompressGetTempSize(
+                count, int(target_bytes.max()), options, ctypes.byref(work_bytes), int(target_bytes.sum()), stream
+            )
         )
-        self.codec.decode(compressed, out=outputs)
+        work = cupy.empty(max(work_bytes.value, 8), dtype=cupy.uint8)
+        table = cupy.asarray(
+            numpy.stack(
+                [
+                    source_starts + source.data.ptr,
+                    source_bytes,
+                    target_bytes,
+                    numpy.zeros(count, dtype=numpy.int64),
+                    streams.target[selected] + target.data.ptr,
+                ]
+            )
+        )
+        statuses = cupy.zeros(count, dtype=cupy.int32)
+        sources, sizes, capacities, written, targets = (row.data.ptr for row in table)
+        self._check(
+            self.library.nvcompBatchedLZ4DecompressAsync(
+                *(sources, sizes, capacities, written, count, work.data.ptr, work.size, targets, options),
+                *(statuses.data.ptr, stream),
+            )
+        )
+        if int((statuses != 0).sum()) or int((table[3] != table[2]).sum()):
+            raise ValueError("nvCOMP could not decompress every stream")
+
+    @staticmethod
+    def _check(status: int) -> None:
+        if status != 0:
+            raise RuntimeError(f"nvCOMP answered with status {status}")

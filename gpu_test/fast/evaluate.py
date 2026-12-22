@@ -17,7 +17,7 @@ import pickle
 import resource
 import time
 from collections import deque
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
 
 import numpy
@@ -37,7 +37,8 @@ from fast.datasets import (
     nearest,
 )
 from fast.drift import Drift, mean_distance
-from fast.observations import ObservationScores, load_prepared, needed_levels, prepare_start, save_prepared
+from fast.observation_days import ObservationDays
+from fast.observations import ObservationScores, load_prepared, needed_levels, save_prepared
 from fast.reader import ChunkReader
 from fast.scores import (
     GeostrophicCurrents,
@@ -48,9 +49,19 @@ from fast.scores import (
 )
 
 from oceanbench.core.classIV import class4_table_from_sums
-from oceanbench.core.classIV_support import _convert_forecast_ssh_to_sla, class4_population_layers
+from oceanbench.core.classIV_support import (
+    VELOCITY_TARGET_DEPTH_METERS,
+    _convert_forecast_ssh_to_sla,
+    class4_population_layers,
+)
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
-from oceanbench.core.dataset_utils import DepthLevel, Dimension, Variable, is_global_longitude_grid
+from oceanbench.core.dataset_utils import (
+    DEPTH_BINS_DEFAULT,
+    DepthLevel,
+    Dimension,
+    Variable,
+    is_global_longitude_grid,
+)
 from oceanbench.core.evaluate import (
     open_challenger_dataset,
     read_challenger_python_code,
@@ -61,7 +72,6 @@ from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
 from oceanbench.core.lagrangian_trajectory import _get_random_ocean_points_from_file, lagrangian_score_table
 from oceanbench.core.metrics import _lagrangian_particle_count
 from oceanbench.core.ocean_mask import ocean_mask
-from oceanbench.core.references.observations import observations_by_start
 from oceanbench.core.resolution import get_dataset_resolution
 from oceanbench.core.rmsd import DEPTH_LABELS, _ocean_mask_on_challenger_grid, _to_pretty_dataframe
 from oceanbench.core.runtime_configuration import runtime_configuration_from_environment, set_runtime_configuration
@@ -85,6 +95,14 @@ MIXED_LAYER_DEPTH_LIMIT = 600.0
 COORDINATE_TOLERANCE = 1e-4
 PARTICLE_SEED = 123
 TASKS_READ_AHEAD = 4
+STARTS_PREPARED_AHEAD = 2
+# No observation is scored below these depths, so the levels to read are known before the observations are.
+DEEPEST_OBSERVATION = {
+    TEMPERATURE: max(bottom for _, bottom in DEPTH_BINS_DEFAULT.values()),
+    SALINITY: max(bottom for _, bottom in DEPTH_BINS_DEFAULT.values()),
+    NORTHWARD: VELOCITY_TARGET_DEPTH_METERS,
+    EASTWARD: VELOCITY_TARGET_DEPTH_METERS,
+}
 
 
 def pick(values, wanted, read):
@@ -158,8 +176,8 @@ class Model:
                 self.xp, self.latitude, self.longitude, depths, self.is_global, observations, leads
             )
 
-    def observed_levels(self, prepared, key: str) -> int:
-        return needed_levels(self.depths, prepared[key].depth) if key in prepared else 1
+    def observed_levels(self, key: str) -> int:
+        return needed_levels(self.depths, numpy.array(DEEPEST_OBSERVATION[key]))
 
     def find_seeds(self, height) -> None:
         """Same random points as the normal evaluation, from the points with a height on the first day."""
@@ -246,10 +264,12 @@ class Evaluation:
                 raise ValueError("The models of one run need the same grid spacing and the same start dates")
         self.is_twelfth = models[0].resolution == "twelfth_degree"
         self.leads_at_once = 1 if self.is_twelfth else self.leads
-        self.population = class4_population_layers(mask)
+        self.observation_days = ObservationDays(
+            VARIABLE_KEYS, self.leads, self.starts, class4_population_layers(mask)
+        )
         self.helpers = {}
         self.seconds = {}
-        self.observation_thread = ThreadPoolExecutor(1)
+        self.observation_thread, self.conversion_thread = ThreadPoolExecutor(1), ThreadPoolExecutor(1)
         last_day = self.starts[-1] + numpy.timedelta64(self.leads - 1, "D")
         self.references = {
             name: TwelfthDegreeReference(reader, name, self.starts[0], last_day)
@@ -260,35 +280,38 @@ class Evaluation:
         if cache:
             cache.mkdir(parents=True, exist_ok=True)
 
-    def prepared_observations(self) -> list:
-        """One future for each start, prepared one after the other in the background."""
-        remaining = observations_by_start(self.models[0].challenger)
+    def prepared_observations(self, start_index: int) -> Future:
+        """The observations of one start, prepared in the background or taken from the cache."""
+        start = self.starts[start_index]
+        path = self.cache / f"observations-{str(start)[:10]}-{self.leads}.npz" if self.cache else None
+        if path and path.exists():
+            return self.observation_thread.submit(load_prepared, path)
+        prepared = self.observation_days.start(start)
 
-        def next_start(start):
-            path = self.cache / f"observations-{str(start)[:10]}-{self.leads}.npz" if self.cache else None
-            observations = next(remaining)
-            if path and path.exists():
-                return load_prepared(path)
-            prepared = prepare_start(observations, VARIABLE_KEYS, self.leads, self.population)
-            if path:
-                save_prepared(path, prepared)
-            return prepared
+        def save():
+            save_prepared(path, prepared.result())
+            return prepared.result()
 
-        return [self.observation_thread.submit(next_start, start) for start in self.starts]
+        return self.observation_thread.submit(save) if path else prepared
 
     def run(self) -> None:
-        observations = self.prepared_observations()
-        waiting = deque()
+        observations, waiting = deque(), deque()
         for start_index in range(len(self.starts)):
-            began = time.perf_counter()
-            prepared = observations[start_index].result()
-            self._count("observations", began)
-            observations[start_index] = None
+            for coming in range(start_index + len(observations), min(len(self.starts), start_index + STARTS_PREPARED_AHEAD)):
+                observations.append(self.prepared_observations(coming))
+            prepared = observations.popleft()
             files = self._open(start_index)
+            if start_index == 0:
+                self._prepare_mixed_layers(files)
             for first_lead in range(0, self.leads, self.leads_at_once):
                 leads = numpy.arange(first_lead, min(self.leads, first_lead + self.leads_at_once))
-                for prepare in (self._heights, self._tracers, self._currents):
-                    waiting.append(prepare(start_index, leads, files, prepared))
+                waiting_tasks = (
+                    lambda: self._heights(start_index, leads, files, prepared),
+                    lambda: self._tracers(start_index, leads, files),
+                    lambda: self._currents(start_index, leads, files),
+                )
+                for prepare in waiting_tasks:
+                    waiting.append(prepare())
                     if len(waiting) > TASKS_READ_AHEAD:
                         self._finish(waiting.popleft())
         while waiting:
@@ -347,7 +370,10 @@ class Evaluation:
                 height = self._result(pending, place)
                 height = height.reshape(len(leads), *height.shape[-2:])
                 if leads[0] == 0:
-                    model.start_observations(prepared, self.leads)
+                    began = time.perf_counter()
+                    observations = prepared.result()
+                    self._count("waiting for observations", began)
+                    model.start_observations(observations, self.leads)
                 if model.seeds is None:
                     model.find_seeds(height[0])
                 currents = self._geostrophic(model, height)
@@ -360,7 +386,7 @@ class Evaluation:
                             currents[component], reference_currents[component], model.is_ocean[0][rows, :]
                         )
                         model.geostrophic_sums[name][start_index, leads, component] = self._to_host(sums)
-                if HEIGHT in prepared:
+                if HEIGHT in model.at_observations:
                     for place_of_lead, lead in enumerate(leads):
                         anomaly = height[place_of_lead] + model.sea_level_anomaly_shift
                         model.at_observations[HEIGHT].add(int(lead), anomaly[None])
@@ -397,14 +423,28 @@ class Evaluation:
             by_lead = list(self.reader.pool.map(of_lead, height))
         return [self.xp.stack([item[component] for item in by_lead]) for component in range(2)]
 
-    def _mixed_layer_helper(self, grid, levels) -> MixedLayerDepth:
+    def _salinity_conversion(self, grid, levels) -> tuple:
+        """The conversion of a grid, computed once in the background. It takes long on a 1/12 degree grid."""
         depths = grid.depths[levels]
-        key = ("mixed layer", depths.tobytes(), grid.latitude.tobytes(), grid.longitude.tobytes())
+        key = ("salinity", depths.tobytes(), grid.latitude.tobytes(), grid.longitude.tobytes())
         if key not in self.helpers:
+            self.helpers[key] = self.conversion_thread.submit(
+                SalinityConversion, depths, grid.latitude, grid.longitude, self.reader.pool
+            )
+        return key, self.helpers[key]
+
+    def _prepare_mixed_layers(self, files) -> None:
+        for model in self.models:
+            self._salinity_conversion(model, model.mixed_layer_levels)
+            for name in REFERENCES:
+                self._salinity_conversion(files[name], list(model.reference_levels[name]["mixed_layer"]))
+
+    def _mixed_layer_helper(self, grid, levels) -> MixedLayerDepth:
+        key, conversion = self._salinity_conversion(grid, levels)
+        if not isinstance(conversion, MixedLayerDepth):
             began = time.perf_counter()
-            conversion = SalinityConversion(depths, grid.latitude, grid.longitude, self.reader.pool)
-            self.helpers[key] = MixedLayerDepth(self.xp, depths, conversion, self.reader.pool)
-            self._count("salinity conversion", began)
+            self.helpers[key] = MixedLayerDepth(self.xp, grid.depths[levels], conversion.result(), self.reader.pool)
+            self._count("waiting for salinity conversion", began)
         return self.helpers[key]
 
     def _mixed_layer_path(self, start_index: int, lead, name: str, levels) -> Path:
@@ -412,7 +452,7 @@ class Evaluation:
         label = hashlib.sha256(numpy.asarray(levels).tobytes()).hexdigest()[:10]
         return self.cache / f"mixed-layer-{name}-{self.models[0].resolution}-{label}-{day}.npy"
 
-    def _tracers(self, start_index: int, leads, files, prepared):
+    def _tracers(self, start_index: int, leads, files):
         levels, kept = {}, {}
         for name in REFERENCES:
             wanted = [model.reference_levels[name]["scored"] for model in self.models]
@@ -424,7 +464,7 @@ class Evaluation:
                     wanted.append(chosen)
             levels[name] = numpy.unique(numpy.concatenate(wanted))
         for place, model in enumerate(self.models):
-            observed = max(model.observed_levels(prepared, key) for key in (TEMPERATURE, SALINITY))
+            observed = max(model.observed_levels(key) for key in (TEMPERATURE, SALINITY))
             levels[place] = numpy.unique(
                 numpy.concatenate([model.scored_levels, model.mixed_layer_levels, numpy.arange(observed)])
             )
@@ -468,7 +508,7 @@ class Evaluation:
 
         return "tracers", compute
 
-    def _currents(self, start_index: int, leads, files, prepared):
+    def _currents(self, start_index: int, leads, files):
         levels = {}
         for name in REFERENCES:
             wanted = [model.reference_levels[name]["scored"] for model in self.models]
@@ -476,7 +516,7 @@ class Evaluation:
                 numpy.concatenate([*wanted, [model.reference_levels[name]["surface"] for model in self.models]])
             )
         for place, model in enumerate(self.models):
-            observed = max(model.observed_levels(prepared, key) for key in (NORTHWARD, EASTWARD))
+            observed = max(model.observed_levels(key) for key in (NORTHWARD, EASTWARD))
             levels[place] = numpy.unique(numpy.concatenate([model.scored_levels, numpy.arange(observed)]))
         keys = (NORTHWARD, EASTWARD)
         pending = {key: self._request(start_index, leads, files, key, levels) for key in keys}
@@ -581,6 +621,7 @@ def main() -> None:
         "decoding_seconds": reader.decoding_seconds,
     }
     if arguments.gpu:
+        report["packing_seconds"] = reader.gpu_decoder.packing_seconds
         report["gpu_memory_gb"] = xp.get_default_memory_pool().total_bytes() / 1e9
     (arguments.output / "report.json").write_text(json.dumps(report, indent=1))
     print(json.dumps(report, indent=1), flush=True)

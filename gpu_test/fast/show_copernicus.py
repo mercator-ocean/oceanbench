@@ -36,7 +36,7 @@ def main() -> None:
             selection[1] = [0, 1]
         before = reader.received_bytes
         began = time.perf_counter()
-        reader.request(field, *selection).buffers.result()
+        [batch.result() for batch in reader.request(field, *selection).batches]
         seconds = time.perf_counter() - began
         megabytes = (reader.received_bytes - before) / 1e6
         print(f"  read {megabytes:.0f} MB in {seconds:.1f} s, {megabytes / seconds:.0f} MB/s", flush=True)

@@ -96,8 +96,16 @@ def open_arrays(store) -> dict[str, RemoteArray]:
 class PendingRead:
     array: RemoteArray
     selection: tuple[numpy.ndarray, ...]
-    chunks: list[tuple[int, ...]]
-    buffers: Future
+    batches: list[Future]
+
+
+@dataclass
+class ReadBatch:
+    """Chunks of the store, the ones that are not there, and the content of the others."""
+
+    present: list[tuple[int, ...]]
+    missing: list[tuple[int, ...]]
+    content: object
 
 
 def _as_slice(positions: numpy.ndarray):
@@ -114,6 +122,7 @@ class ChunkReader:
         self.is_gpu = xp.__name__ == "cupy"
         self.gpu_decoder = GpuDecoder() if self.is_gpu else None
         self.pool = ThreadPoolExecutor(threads or len(os.sched_getaffinity(0)))
+        self.packing_pool = ThreadPoolExecutor(4)
         self.loop = asyncio.new_event_loop()
         self.requests_at_once = requests_at_once
         self.free_requests = asyncio.Semaphore(requests_at_once)
@@ -136,11 +145,27 @@ class ChunkReader:
                 *(numpy.unique(chosen // size).tolist() for chosen, size in zip(selection, array.chunks))
             )
         )
-        buffers = asyncio.run_coroutine_threadsafe(self._get_all(array, chunks), self.loop)
-        return PendingRead(array, selection, chunks, buffers)
+        size = max(1, DECODED_BYTES_AT_ONCE // self._chunk_bytes(array))
+        batches = [
+            asyncio.run_coroutine_threadsafe(self._get_batch(array, chunks[begin : begin + size]), self.loop)
+            for begin in range(0, len(chunks), size)
+        ]
+        return PendingRead(array, selection, batches)
 
-    async def _get_all(self, array: RemoteArray, chunks) -> list:
-        return await asyncio.gather(*(self._get(array, array.key(chunk)) for chunk in chunks))
+    @staticmethod
+    def _chunk_bytes(array: RemoteArray) -> int:
+        return int(numpy.prod(array.chunks)) * array.stored_dtype.itemsize
+
+    async def _get_batch(self, array: RemoteArray, chunks) -> ReadBatch:
+        buffers = await asyncio.gather(*(self._get(array, array.key(chunk)) for chunk in chunks))
+        present = [chunk for chunk, buffer in zip(chunks, buffers) if buffer is not None]
+        missing = [chunk for chunk, buffer in zip(chunks, buffers) if buffer is None]
+        content = [buffer for buffer in buffers if buffer is not None]
+        if self.is_gpu and array.is_blosc_lz4 and content:
+            content = await self.loop.run_in_executor(
+                self.packing_pool, self.gpu_decoder.pack, content, self._chunk_bytes(array)
+            )
+        return ReadBatch(present, missing, content)
 
     async def _get(self, array: RemoteArray, key: str):
         async with self.free_requests:
@@ -159,30 +184,26 @@ class ChunkReader:
 
     def result(self, pending: PendingRead):
         xp, array = self.xp, pending.array
-        began = time.perf_counter()
-        buffers = pending.buffers.result()
-        self.waiting_seconds += time.perf_counter() - began
-        began = time.perf_counter()
+        began, waited = time.perf_counter(), self.waiting_seconds
         fill = numpy.nan if array.fill_value is None and array.stored_dtype.kind == "f" else array.fill_value or 0
         output = xp.empty([len(chosen) for chosen in pending.selection], dtype=array.stored_dtype)
-        chunk_bytes = int(numpy.prod(array.chunks)) * array.stored_dtype.itemsize
-        batch_size = max(1, DECODED_BYTES_AT_ONCE // chunk_bytes)
-        for begin in range(0, len(buffers), batch_size):
-            batch = range(begin, min(len(buffers), begin + batch_size))
-            present = [index for index in batch if buffers[index] is not None]
-            for index in set(batch) - set(present):
-                output[self._places(pending, index)[0]] = fill
-            if not present:
-                continue
-            decoded = self._decode(array, [buffers[index] for index in present], chunk_bytes)
-            self.decoded_bytes += chunk_bytes * len(present)
-            decoded = decoded.reshape((len(present), *array.chunks))
-            self._put(output, decoded, [self._places(pending, index) for index in present])
-        pending.buffers = None
+        chunk_bytes = self._chunk_bytes(array)
+        for place, future in enumerate(pending.batches):
+            began_waiting = time.perf_counter()
+            batch = future.result()
+            self.waiting_seconds += time.perf_counter() - began_waiting
+            pending.batches[place] = future = None
+            for chunk in batch.missing:
+                output[self._places(pending, chunk)[0]] = fill
+            if batch.present:
+                decoded = self._decode(array, batch.content, chunk_bytes)
+                self.decoded_bytes += chunk_bytes * len(batch.present)
+                decoded = decoded.reshape((len(batch.present), *array.chunks))
+                self._put(output, decoded, [self._places(pending, chunk) for chunk in batch.present])
         output = self._to_physical_values(output, array)
         if self.is_gpu:
             xp.cuda.get_current_stream().synchronize()
-        self.decoding_seconds += time.perf_counter() - began
+        self.decoding_seconds += time.perf_counter() - began - (self.waiting_seconds - waited)
         return output
 
     def read(self, array: RemoteArray, *selection):
@@ -199,12 +220,12 @@ class ChunkReader:
         else:
             list(self.pool.map(put, range(len(places))))
 
-    def _places(self, pending: PendingRead, index: int):
+    def _places(self, pending: PendingRead, chunk: tuple[int, ...]):
         targets, sources = [], []
-        for chosen, size, chunk in zip(pending.selection, pending.array.chunks, pending.chunks[index]):
-            target = numpy.flatnonzero(chosen // size == chunk)
+        for chosen, size, index in zip(pending.selection, pending.array.chunks, chunk):
+            target = numpy.flatnonzero(chosen // size == index)
             targets.append(target)
-            sources.append(chosen[target] - chunk * size)
+            sources.append(chosen[target] - index * size)
         return self._index(targets), self._index(sources)
 
     def _index(self, positions: list[numpy.ndarray]):
@@ -213,10 +234,10 @@ class ChunkReader:
             return tuple(chosen if isinstance(chosen, slice) else self.xp.asarray(chosen) for chosen in slices)
         return self.xp.ix_(*(self.xp.asarray(position) for position in positions))
 
-    def _decode(self, array: RemoteArray, buffers: list, chunk_bytes: int):
+    def _decode(self, array: RemoteArray, buffers, chunk_bytes: int):
         if array.is_blosc_lz4:
             if self.is_gpu:
-                return self.gpu_decoder.decode(buffers, chunk_bytes, array.stored_dtype)
+                return self.gpu_decoder.decode_packed(buffers, chunk_bytes, array.stored_dtype)
             return decode_on_cpu(buffers, chunk_bytes, array.stored_dtype, self.pool)
         compressor = numcodecs.get_codec(array.metadata["compressor"]) if array.metadata["compressor"] else None
         filters = [numcodecs.get_codec(item) for item in array.metadata.get("filters") or []]
