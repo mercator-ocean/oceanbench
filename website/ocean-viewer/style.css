@@ -153,7 +153,8 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 :is(#weeks, #drawer) h2 { margin: 0; padding: 0; border: 0; font-size: 1.05rem; }
 #weeks h2 { margin-right: auto; font-size: 0.94rem; }
 #ocean-viewer header button[value="close"] { min-width: 34px; padding: 0; border: 0; font-size: 1.3rem; }
-#weeks .chart { cursor: pointer; touch-action: none; }
+#weeks .chart { margin: 5px 0; cursor: pointer; touch-action: none; }
+#all-year { white-space: nowrap; }
 #weeks p { min-height: 1.5em; color: var(--ob-muted); font-size: 0.85rem; font-variant-numeric: tabular-nums; }
 #weeks p .mark { margin: 0 4px 0 8px; vertical-align: -1px; }
 

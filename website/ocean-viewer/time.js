@@ -37,7 +37,8 @@ function curveOf({ series, starts, chosen: [first, last], pointed, width }) {
   const step = (right - BOX.left) / (starts.length - 1);
   const x = (week) => BOX.left + week * step;
   const y = (error) => bottom - ((error - lowest) / (highest - lowest)) * (bottom - BOX.top);
-  const isMonth = (start, week) => week && start.slice(0, 7) !== starts[week - 1].slice(0, 7);
+  const monthsPerName = step < 8 ? 2 : 1;
+  const isMonth = (start, week) => week && start.slice(0, 7) !== starts[week - 1].slice(0, 7) && Number(start.slice(5, 7)) % monthsPerName === 0;
   const months = starts.map((start, week) => (isMonth(start, week) ? `<text x="${x(week)}" y="${HEIGHT - 6}">${dateText(start, 0, { month: "short" })}</text>` : ""));
   const lines = known.length ? levels.map((level) => `<line class="grid" x1="${BOX.left}" x2="${right}" y1="${y(level)}" y2="${y(level)}"/>
     <text x="${BOX.left - 6}" y="${y(level) + 4}" text-anchor="end">${level.toFixed(tickDigits(levels))}</text>`) : [];
