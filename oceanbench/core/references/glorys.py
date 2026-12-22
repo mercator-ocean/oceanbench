@@ -9,7 +9,7 @@ from xarray import Dataset, concat
 import logging
 import copernicusmarine
 from oceanbench.core.resolution import get_dataset_resolution
-from oceanbench.core.dataset_utils import Dimension, chunked_by_field
+from oceanbench.core.dataset_utils import Dimension, cached_for_the_last_dataset, chunked_by_field
 from oceanbench.core.climate_forecast_standard_names import StandardVariable
 from oceanbench.core.reference_depths import (
     reference_depth_grid_stage_variant,
@@ -24,8 +24,6 @@ logger.setLevel(level=logging.WARNING)
 GLORYS_TWELFTH_DEGREE_DATASET_IDENTIFIER = "cmems_mod_glo_phy_my_0.083deg_P1D-m"
 BENCHMARK_FIRST_DAY = "2024-01-01"
 BENCHMARK_LAST_DAY = "2024-12-31"
-
-_GLORYS_REANALYSIS_DATASET_CACHE: dict[int, Dataset] = {}
 
 
 def _glorys_1_4_path(first_day_datetime: numpy.datetime64) -> str:
@@ -162,27 +160,18 @@ def _glorys_reanalysis_dataset_1_degree(challenger_dataset: Dataset) -> Dataset:
     )
 
 
+@cached_for_the_last_dataset
 def glorys_reanalysis_dataset(challenger_dataset: Dataset) -> Dataset:
-    cache_key = id(challenger_dataset)
-    cached_dataset = _GLORYS_REANALYSIS_DATASET_CACHE.get(cache_key)
-    if cached_dataset is not None:
-        return cached_dataset
+    resolution = get_dataset_resolution(challenger_dataset)
 
-    def open_dataset() -> Dataset:
-        resolution = get_dataset_resolution(challenger_dataset)
-
-        if resolution == "quarter_degree":
-            return _glorys_reanalysis_dataset_1_4(challenger_dataset)
-        elif resolution == "twelfth_degree":
-            return _glorys_reanalysis_dataset_1_12(challenger_dataset)
-        elif resolution == "one_degree":
-            return _glorys_reanalysis_dataset_1_degree(challenger_dataset)
-        else:
-            raise ValueError(f"Unsupported resolution: {resolution}")
-
-    reference_dataset = open_dataset()
-    _GLORYS_REANALYSIS_DATASET_CACHE[cache_key] = reference_dataset
-    return reference_dataset
+    if resolution == "quarter_degree":
+        return _glorys_reanalysis_dataset_1_4(challenger_dataset)
+    elif resolution == "twelfth_degree":
+        return _glorys_reanalysis_dataset_1_12(challenger_dataset)
+    elif resolution == "one_degree":
+        return _glorys_reanalysis_dataset_1_degree(challenger_dataset)
+    else:
+        raise ValueError(f"Unsupported resolution: {resolution}")
 
 
 def open_glorys_twelfth_degree_reanalysis(first_day: str, last_day: str) -> Dataset:

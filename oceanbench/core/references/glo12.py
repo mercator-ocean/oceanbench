@@ -7,7 +7,7 @@ import numpy
 import pandas
 from xarray import Dataset, merge, concat
 import logging
-from oceanbench.core.dataset_utils import Dimension, chunked_by_field
+from oceanbench.core.dataset_utils import Dimension, cached_for_the_last_dataset, chunked_by_field
 from oceanbench.core.resolution import get_dataset_resolution
 import copernicusmarine
 from oceanbench.core.climate_forecast_standard_names import StandardVariable
@@ -20,8 +20,6 @@ from oceanbench.core.weekly_stage import maybe_stage_weekly_dataset, prepare_ref
 
 logger = logging.getLogger("copernicusmarine")
 logger.setLevel(level=logging.WARNING)
-
-_GLO12_ANALYSIS_DATASET_CACHE: dict[int, Dataset] = {}
 
 
 def _glo12_1_4_path(first_day_datetime: numpy.datetime64) -> str:
@@ -192,27 +190,18 @@ def _glo12_analysis_dataset_1_degree(challenger_dataset: Dataset) -> Dataset:
     )
 
 
+@cached_for_the_last_dataset
 def glo12_analysis_dataset(challenger_dataset: Dataset) -> Dataset:
-    cache_key = id(challenger_dataset)
-    cached_dataset = _GLO12_ANALYSIS_DATASET_CACHE.get(cache_key)
-    if cached_dataset is not None:
-        return cached_dataset
+    resolution = get_dataset_resolution(challenger_dataset)
 
-    def open_dataset() -> Dataset:
-        resolution = get_dataset_resolution(challenger_dataset)
-
-        if resolution == "quarter_degree":
-            return _glo12_analysis_dataset_1_4(challenger_dataset)
-        elif resolution == "twelfth_degree":
-            return _glo12_analysis_dataset_1_12(challenger_dataset)
-        elif resolution == "one_degree":
-            return _glo12_analysis_dataset_1_degree(challenger_dataset)
-        else:
-            raise ValueError(f"Unsupported resolution: {resolution}")
-
-    reference_dataset = open_dataset()
-    _GLO12_ANALYSIS_DATASET_CACHE[cache_key] = reference_dataset
-    return reference_dataset
+    if resolution == "quarter_degree":
+        return _glo12_analysis_dataset_1_4(challenger_dataset)
+    elif resolution == "twelfth_degree":
+        return _glo12_analysis_dataset_1_12(challenger_dataset)
+    elif resolution == "one_degree":
+        return _glo12_analysis_dataset_1_degree(challenger_dataset)
+    else:
+        raise ValueError(f"Unsupported resolution: {resolution}")
 
 
 _GLO12_ANALYSIS_VARIABLES_BY_DATASET_IDENTIFIER = {
