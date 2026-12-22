@@ -8,6 +8,7 @@ import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
 
+import fast.reader
 import numcodecs
 import numpy
 
@@ -62,6 +63,48 @@ def check_streams(xp) -> None:
     print("CHECK streams equal", xp.__name__)
 
 
+class MemoryStore:
+    def __init__(self, content: dict):
+        self.content = content
+
+    async def get(self, key: str) -> bytes:
+        return self.content[key]
+
+
+def check_selections(xp) -> None:
+    """Positions in any order, and chunks that are not in the store."""
+    import zarr
+
+    generator = numpy.random.default_rng(2)
+    values = generator.normal(size=(5, 7, 40, 50)).astype("f4")
+    content = {}
+    group = zarr.open_group(content, mode="w")
+    codec = numcodecs.Blosc("lz4", 5, numcodecs.Blosc.SHUFFLE)
+    group.create_dataset("field", data=values, chunks=(2, 3, 16, 16), compressor=codec, fill_value=numpy.nan)
+    for key in ("field/0.1.0.2", "field/1.0.2.3", "field/2.2.1.0"):
+        del content[key]
+    zarr.consolidate_metadata(content)
+    expected = zarr.open_group(content, mode="r")["field"]
+    array = open_arrays(MemoryStore(content))["field"]
+    selections = (
+        (None, None, None, None),
+        ([4, 0, 3], [6, 1], None, numpy.arange(30, 50)),
+        ([1], [2, 3, 5], numpy.arange(3, 37), generator.permutation(50)[:20]),
+    )
+    for chunks_at_once in (1, 7, 10000):
+        fast.reader.DECODED_BYTES_AT_ONCE = chunks_at_once * 2 * 3 * 16 * 16 * 4
+        for whole_batches in {True, xp is not numpy}:
+            reader = ChunkReader(xp)
+            reader.whole_batches = whole_batches
+            for selection in selections:
+                found = reader.read(array, *selection)
+                found = found if xp is numpy else found.get()
+                every = tuple(numpy.arange(size) if one is None else one for one, size in zip(selection, values.shape))
+                assert numpy.array_equal(found, expected.oindex[every], equal_nan=True), (chunks_at_once, whole_batches)
+    fast.reader.DECODED_BYTES_AT_ONCE = 2_000_000_000
+    print("CHECK selections equal", xp.__name__)
+
+
 def check_remote(xp) -> None:
     import zarr
 
@@ -91,4 +134,5 @@ if __name__ == "__main__":
     if "gpu" in sys.argv:
         import cupy as array_module
     check_streams(array_module)
+    check_selections(array_module)
     check_remote(array_module)

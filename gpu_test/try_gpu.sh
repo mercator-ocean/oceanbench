@@ -4,7 +4,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# Where the time of one 1/12 degree start goes on the GPU.
+# Checks, whole evaluations on the GPU compared with the normal scores, then the reading speed.
 
 results="https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/julien-test-gpu"
 commit="$(git -C "$REPOSITORY" rev-parse --short=8 HEAD)"
@@ -17,10 +17,11 @@ run() { # run OUTPUT_NAME MODEL EXPECTED_SCORES
     python fast/compare.py "$results/$3" "$output/$2.json" | awk 'NR == 1 || $NF + 0 > 1e-7'
     cp "$output/$2.json" "$output/$1.json"
     python upload.py "$RUN/$commit" "$output/$1.json"
-    grep "throttled\|nr_periods" /sys/fs/cgroup/cpu.stat
 }
 
 nvidia-smi --query-gpu=name,memory.used,utilization.gpu --format=csv
-grep "throttled\|nr_periods" /sys/fs/cgroup/cpu.stat
+python fast/check_reader.py gpu
 export OCEANBENCH_START_DATES=2024-01-03
 run glo12-1 glo12 profile-1/glo12-default-scores.json
+run glonet-1 glonet profile-1/glonet-default-scores.json
+python fast/read_processes.py
