@@ -6,7 +6,7 @@
 // keys all work. The weeks have a small chart of the errors of both models behind the slider.
 
 import { columnSums } from "./statistics.js";
-import { dateText, numberText, observationsText, yearOf } from "./texts.js";
+import { dateText, dayText, numberText, observationsText, yearOf } from "./texts.js";
 
 const PLAY_MILLISECONDS = 900;
 const WEEK_WIDTH = 10;
@@ -114,7 +114,7 @@ export function createTime({ weeks, days }, starts, onChoose) {
       weekSlider.setAttribute("aria-valuetext", `Forecast from ${dateText(state.start)}`);
       weeks.querySelector("p b").textContent = isYear() ? `All ${yearOf(catalog)}` : `Forecast from ${dateText(state.start, 0, { day: "numeric", month: "short", year: "numeric" })}`;
       daySlider.value = state.lead;
-      const day = isYear() ? `Day ${state.lead}` : `Day ${state.lead}, ${dateText(state.start, state.lead - 1, { day: "numeric", month: "long" })}`;
+      const day = isYear() ? `Day ${state.lead}` : `Day ${state.lead}, ${dayText(state.start, state.lead)}`;
       daySlider.setAttribute("aria-valuetext", day);
       days.querySelector("p b").textContent = day;
       showChart();

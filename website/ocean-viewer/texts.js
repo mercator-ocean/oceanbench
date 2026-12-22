@@ -4,6 +4,7 @@
 
 // Numbers, dates and sentences as they are shown. `context` is the one of pictures.js.
 
+import { needsMaps } from "./state.js";
 import { columnSums, MINIMUM_OBSERVATIONS, rankModels, total } from "./statistics.js";
 
 const DAY_MILLISECONDS = 86400000;
@@ -50,15 +51,27 @@ export function dateText(start, daysLater = 0, parts = { day: "numeric", month: 
   return new Date(Date.parse(start) + daysLater * DAY_MILLISECONDS).toLocaleDateString("en-GB", { ...parts, timeZone: "UTC" });
 }
 
+/** A day of a forecast, with its year when the forecast started in another one. */
+export function dayText(start, lead, month = "long") {
+  const day = dateText(start, lead - 1, { day: "numeric", month });
+  const year = dateText(start, lead - 1, { year: "numeric" });
+  return year === start.slice(0, 4) ? day : `${day} ${year}`;
+}
+
 export const yearOf = ({ start_dates: starts }) => starts[0].slice(0, 4);
 
 export const depthText = (layer) => layer.replace("-", " to ").replace("m", "\u00a0m");
 
+/** The variable with its depth, that of the forecast maps or that of the observations behind the errors. Sea level has none. */
+export function variableText({ state, variable }) {
+  if (!variable.mapDepth) return variable.label;
+  return `${variable.label}, ${depthText(needsMaps(state.view) ? variable.mapDepth : state.layer)}`;
+}
+
 /** The title of the map, known before its files are there. The view, the models and the year stand elsewhere on the page. */
 export function titleOf({ state, variable, catalog }) {
-  const depth = state.layer === variable.mapLayer ? "" : ` ${depthText(state.layer)}`;
-  const when = state.time === "year" ? `all ${yearOf(catalog)}` : dateText(state.start, state.lead - 1, { day: "numeric", month: "short" });
-  return `${variable.label}${depth}, ${when}`;
+  const when = state.time === "year" ? `all ${yearOf(catalog)}` : dayText(state.start, state.lead, "short");
+  return `${variableText({ state, variable })}, ${when}`;
 }
 
 /** The errors of both models over the year in the chosen area as one sentence. `sums` are those of the chosen lead day, for each start date. */

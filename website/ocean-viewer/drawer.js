@@ -143,8 +143,7 @@ export async function drawerOf(context, exact) {
   return (element) => {
     downloadRows.clear();
     const chart = leadDaysChart(context, ofYear);
-    const depth = state.layer === variable.mapLayer ? "" : `, ${depthText(state.layer)}`;
-    element.innerHTML = `<p>${variable.label}${depth}, day ${state.lead}, ${periodText(context)}</p>
+    element.innerHTML = `<p>${variable.label}${variable.mapDepth ? `, ${depthText(state.layer)}` : ""}, day ${state.lead}, ${periodText(context)}</p>
       <section id="ranking"><h3>${area.ring ? "Drawn area" : area.label.split(",")[0]}, all models</h3>${rankingPart(context, ofDay, exact)}</section>
       <section id="lead-days"><h3>Error by forecast day, all ${yearOf(catalog)} (${variable.unit})</h3>
         ${area.ring ? '<p class="note">On the 5 degree squares whose middle is in the drawn area.</p>' : ""}

@@ -14,7 +14,7 @@ const FLOAT_LAYERS = {
 const DRIFTER_LAYERS = { "15m": "15m (drifters)" };
 
 // The layers have the names of the score table. `name` is the name in the data files, `mapName` the one in the map files.
-// Maps exist for `mapLayer` only.
+// Maps exist for `mapLayer` only, `mapDepth` is the depth of the forecast maps.
 // `error`, `bias`, `gap` and `field` are the ends of the colour scales, `gap` serves single errors.
 // `lessMore` says what a lower and a higher value are.
 export const VARIABLES = {
@@ -26,26 +26,26 @@ export const VARIABLES = {
   },
   temperature: {
     label: "Temperature", unit: "°C", digits: 2,
-    name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface",
+    name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface", mapDepth: "surface",
     // The first metre is a layer of its own for temperature only.
     layers: { surface: "Surface (0 to 1 m, drifters and floats)", ...FLOAT_LAYERS, "0-5m": "0-5m (only 1 to 5 m, floats)" },
     error: 1.5, bias: 1, gap: 2, field: [-2, 32], fieldColors: "warmth", lessMore: ["colder", "warmer"],
   },
   salinity: {
     label: "Salinity", unit: "psu", digits: 3,
-    name: "sea_water_salinity", mapName: "sea_water_salinity", mapLayer: "0-5m",
+    name: "sea_water_salinity", mapName: "sea_water_salinity", mapLayer: "0-5m", mapDepth: "surface",
     layers: FLOAT_LAYERS,
     error: 0.4, bias: 0.2, gap: 0.5, field: [31, 38], fieldColors: "salt", lessMore: ["fresher", "saltier"],
   },
   "eastward-current": {
     label: "Eastward current", unit: "m/s", digits: 3,
-    name: "eastward_sea_water_velocity", mapName: "eastward_sea_water_velocity_15m", mapLayer: "15m",
+    name: "eastward_sea_water_velocity", mapName: "eastward_sea_water_velocity_15m", mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
     error: 0.3, bias: 0.15, gap: 0.5, field: [-1, 1], fieldColors: "signed", lessMore: ["more to the west", "more to the east"],
   },
   "northward-current": {
     label: "Northward current", unit: "m/s", digits: 3,
-    name: "northward_sea_water_velocity", mapName: "northward_sea_water_velocity_15m", mapLayer: "15m",
+    name: "northward_sea_water_velocity", mapName: "northward_sea_water_velocity_15m", mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
     error: 0.3, bias: 0.15, gap: 0.5, field: [-1, 1], fieldColors: "signed", lessMore: ["more to the south", "more to the north"],
   },

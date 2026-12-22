@@ -218,6 +218,30 @@ def test_an_observation_without_a_source_is_a_place_of_its_own(run_in_node):
     assert source == "Source not known"
 
 
+def test_a_title_has_the_depth_and_the_year_of_a_day_in_another_year(run_in_node):
+    titles = run_in_node(
+        "texts.js",
+        "await (async () => { const { VARIABLES } = await import('./variables.js');"
+        " return given.map((state) => api.titleOf({ state, variable: VARIABLES[state.variable], catalog: {} })); })()",
+        [
+            {"variable": name, "view": view, "layer": layer, "time": "week", "start": "2024-12-25", "lead": lead}
+            for name, view, layer, lead in [
+                ("salinity", "forecasts", "0-5m", 7),
+                ("salinity", "errors", "0-5m", 8),
+                ("eastward-current", "difference", "15m", 10),
+                ("sea-level", "forecasts", "surface", 1),
+            ]
+        ],
+    )
+
+    assert [title.replace("\u00a0", " ") for title in titles] == [
+        "Salinity, surface, 31 Dec",
+        "Salinity, 0 to 5 m, 1 Jan 2025",
+        "Eastward current, 15 m, 3 Jan 2025",
+        "Sea level, 25 Dec",
+    ]
+
+
 def test_cells_of_a_box_hold_the_positions_inside_it(run_in_node):
     cells, number, box = run_in_node(
         "variables.js",
