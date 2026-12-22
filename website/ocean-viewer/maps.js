@@ -340,14 +340,15 @@ export function createMap({ element, handle, labels, boxes, neighbours }, handle
   // The maps draw once for each picture, also when they move at the same time.
   const drawn = () => { shownPanes().forEach(({ layer }) => layer.changed()); refreshLabels(); };
 
-  // Reads the files of the pictures for a place, or for the part of the world on the screen, "coarse" for a first sight of them, "ahead" for later.
+  // Reads the files of the pictures for a place, or for the part of the world on the screen, "coarse" for a first sight of them, "first" for that without the points, "ahead" for later.
   const load = async (wanted, purpose = "", { resolution, box } = { resolution: view.getResolution(), box: visibleBox() }) => {
-    const [isAhead, isCoarse] = [purpose === "ahead", purpose === "coarse"];
+    const [isAhead, isFirst] = [purpose === "ahead", purpose === "first"];
+    const isCoarse = isFirst || purpose === "coarse";
     if (!isAhead) { waiting += 1; handlers.onWait(true); }
     try {
       // A coarse map of the forecasts comes before the coast.
       await Promise.all([wanted.some(({ coversLand }) => !isCoarse || !coversLand) && loadLand(),
-        ...wanted.map((picture) => picture.load?.(resolution, box, isAhead ? () => {} : drawn, isCoarse))]);
+        ...wanted.map((picture) => picture.load?.(resolution, box, isAhead ? () => {} : drawn, isCoarse, isFirst))]);
     } finally {
       if (!isAhead) { waiting -= 1; if (!waiting) handlers.onWait(false); }
     }

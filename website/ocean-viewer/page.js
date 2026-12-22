@@ -101,10 +101,10 @@ function setWaiting(isWaiting) {
 }
 
 // The pictures of a state for the part of the world where they will be shown. On a slow line they are coarse at first.
-async function picturesOf(context, place, isWanted) {
+async function picturesOf(context, place, isWanted, isFirst) {
   const view = await viewOf(context);
   if (!isWanted()) return { view };
-  await map.load(view.pictures, "coarse", place);
+  await map.load(view.pictures, isFirst ? "first" : "coarse", place);
   if (!isWanted()) return { view };
   const sharp = map.load(view.pictures, "", place);
   sharp.catch(() => {});
@@ -121,7 +121,7 @@ function saveAddress(isDragged, isNewStep) {
 
 /**
  * Loads the wanted state, then shows all of it at once. Until then, and when it fails, the page stays as it is.
- * Only the first map of the page does not wait for its numbers. The promise ends when the state is on the screen.
+ * Only the first map of the page does not wait for its points and numbers. The promise ends when the state is on the screen.
  */
 async function load(isDragged = false, isNewStep = true) {
   turn += 1;
@@ -131,7 +131,7 @@ async function load(isDragged = false, isNewStep = true) {
   setWaiting(true);
   setNote("map", "");
   if (isFirst) showState(context, aim);
-  const pictures = picturesOf(context, map.placeOf(aim, isPair(context.state)), isWanted);
+  const pictures = picturesOf(context, map.placeOf(aim, isPair(context.state)), isWanted, isFirst);
   const numbers = (isFirst ? pictures.catch(() => {}) : Promise.resolve()).then(() => numbersOf(context)).catch((error) => ({ ...NO_NUMBERS, error }));
   try {
     const { view, sharp } = await pictures;
