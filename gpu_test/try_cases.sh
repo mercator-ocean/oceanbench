@@ -4,7 +4,6 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# The memory of the host over many starts.
+# Where the gain comes from.
 
-run glonet-global-16 glonet-global-16
-run glonet-global-52 glonet-global-52
+bash "$TESTS/try_gain.sh"
