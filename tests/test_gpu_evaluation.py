@@ -17,8 +17,8 @@ from numcodecs.blosc import Blosc
 
 import oceanbench.core.metrics as core_metrics
 from oceanbench.core import classIV_support, gpu_evaluation
-from oceanbench.core.arrays import check_gpu
-from oceanbench.core.dataset_utils import Dimension, Variable
+from oceanbench.core.arrays import check_gpu, on_gpu
+from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.evaluate import evaluate_metrics
 from oceanbench.core.gpu_reading import reading_on_gpu
 from oceanbench.core.regions import resolve_region
@@ -95,15 +95,36 @@ def test_the_processes_do_not_run_the_main_script_again(tmp_path):
     assert result.stdout.split() == ["evaluation", "1", "2"]
 
 
-def test_the_profiles_are_interpolated_as_without_a_gpu(numpy_as_cupy):
-    temperature = synthetic_sharding.challenger_dataset()[Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()]
-    field = temperature.isel({FIRST_DAY_KEY: 0, Dimension.LEAD_DAY_INDEX.key(): 0})
-    latitudes, longitudes = numpy.random.default_rng(0).uniform(9.5, 14.5, (2, 200))
-    numpy.testing.assert_allclose(
-        classIV_support._linearly_interpolated_profiles_on_gpu(field, latitudes, longitudes),
-        classIV_support._linearly_interpolated_profiles(field, latitudes, longitudes),
-        rtol=1e-12,
+def test_the_observations_are_reached_as_without_a_gpu(numpy_as_cupy):
+    """Descending latitudes, blocks smaller than a field, and observations after the last longitude and the last row."""
+    generator = numpy.random.default_rng(0)
+    first_days = pandas.to_datetime(["2024-01-03", "2024-01-10"])
+    coordinates = {
+        FIRST_DAY_KEY: first_days,
+        Dimension.LEAD_DAY_INDEX.key(): range(3),
+        Dimension.DEPTH.key(): [0.5, 10.0, 50.0, 100.0],
+        Dimension.LATITUDE.key(): numpy.arange(80.0, -81.0, -10.0),
+        Dimension.LONGITUDE.key(): numpy.arange(-180.0, 180.0, 10.0),
+    }
+    values = generator.normal(size=[len(positions) for positions in coordinates.values()])
+    model_data = xarray.DataArray(numpy.where(values > 2, numpy.nan, values), coordinates, list(coordinates))
+    count = 500
+    observations = pandas.DataFrame(
+        {
+            "first_day": first_days[generator.integers(0, 2, count)],
+            "lead_day": generator.integers(0, 3, count),
+            Dimension.DEPTH.key(): generator.uniform(0, 90, count),
+            Dimension.LATITUDE.key(): generator.uniform(-85, 85, count),
+            Dimension.LONGITUDE.key(): generator.uniform(-180, 180, count),
+        }
     )
+    blocks = model_data.chunk(
+        {Dimension.LEAD_DAY_INDEX.key(): 2, Dimension.LATITUDE.key(): 5, Dimension.DEPTH.key(): 1}
+    )
+    model_values = classIV_support.interpolate_class4_model_to_observations(on_gpu(blocks), observations)
+    expected = classIV_support.interpolate_class4_model_to_observations(model_data, observations)
+    assert 0.5 < numpy.isfinite(expected).mean() < 1
+    numpy.testing.assert_allclose(model_values, expected, rtol=1e-9, atol=1e-12)
 
 
 def test_a_computer_without_a_gpu_gets_a_clear_message(monkeypatch):

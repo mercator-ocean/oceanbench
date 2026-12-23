@@ -7,11 +7,12 @@ from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from typing import NamedTuple, TypeVar
 
+import dask
 import numpy
 import pandas
 import xarray
 
-from oceanbench.core.arrays import beside, is_on_gpu, on_cpu
+from oceanbench.core.arrays import beside, is_on_gpu, on_cpu, on_gpu
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import (
     DEPTH_BINS_DEFAULT,
@@ -374,49 +375,11 @@ def _model_data_with_depth_dimension(model_data: xarray.DataArray) -> xarray.Dat
     return model_data.expand_dims({depth_key: [0.0]})
 
 
-def _cells_and_weights(grid: numpy.ndarray, positions: numpy.ndarray):
-    import cupy
-
-    grid, positions = cupy.asarray(grid, "f8"), cupy.asarray(positions, "f8")
-    cells = cupy.clip(cupy.searchsorted(grid, positions, side="right") - 1, 0, grid.size - 2)
-    weights = (positions - grid[cells]) / (grid[cells + 1] - grid[cells])
-    return cells, cupy.where((weights >= 0) & (weights <= 1), weights, cupy.nan)
-
-
-def _linearly_interpolated_profiles_on_gpu(
-    data: xarray.DataArray,
-    latitudes: numpy.ndarray,
-    longitudes: numpy.ndarray,
-) -> numpy.ndarray:
-    latitude_key, longitude_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()
-    data = data.sortby([latitude_key, longitude_key])
-    rows, row_weights = _cells_and_weights(data[latitude_key].values, latitudes)
-    columns, column_weights = _cells_and_weights(data[longitude_key].values, longitudes)
-
-    def interpolated(fields):
-        def along_row(row):
-            return fields[..., row, columns] * (1 - column_weights) + fields[..., row, columns + 1] * column_weights
-
-        return on_cpu(along_row(rows) * (1 - row_weights) + along_row(rows + 1) * row_weights)
-
-    return xarray.apply_ufunc(
-        interpolated,
-        data,
-        input_core_dims=[[latitude_key, longitude_key]],
-        output_core_dims=[["observation"]],
-        dask="parallelized",
-        output_dtypes=["f8"],
-        dask_gufunc_kwargs={"output_sizes": {"observation": latitudes.size}, "allow_rechunk": True},
-    ).values
-
-
 def _linearly_interpolated_profiles(
     data: xarray.DataArray,
     latitudes: numpy.ndarray,
     longitudes: numpy.ndarray,
 ) -> numpy.ndarray:
-    if is_on_gpu(data):
-        return _linearly_interpolated_profiles_on_gpu(data, latitudes, longitudes)
     is_sorted = all(
         data.indexes[coordinate_name].is_monotonic_increasing
         for coordinate_name in (Dimension.LATITUDE.key(), Dimension.LONGITUDE.key())
@@ -521,6 +484,66 @@ def _assign_model_values_for_first_day(
         del time_slice
 
 
+def _cells_and_weights(grid: numpy.ndarray, positions: numpy.ndarray) -> tuple:
+    cells = numpy.clip(numpy.searchsorted(grid, positions, side="right") - 1, 0, grid.size - 2)
+    weights = (positions - grid[cells]) / (grid[cells + 1] - grid[cells])
+    return on_gpu(cells), on_gpu(numpy.where((weights >= 0) & (weights <= 1), weights, numpy.nan))
+
+
+def _lazy_profiles_on_gpu(data: xarray.DataArray, observation_group: pandas.DataFrame) -> xarray.DataArray:
+    """Each field is interpolated when it is read, because all the depths of a few lead days can fill the GPU."""
+    latitude_key, longitude_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()
+    grid_longitudes, longitudes = data[longitude_key].values, observation_group[longitude_key].values
+    if is_global_longitude_grid(grid_longitudes):
+        first_longitude, last_longitude = grid_longitudes[0], grid_longitudes[-1]
+        is_on_grid = (longitudes >= first_longitude) & (longitudes <= last_longitude)
+        longitudes = numpy.where(is_on_grid, longitudes, first_longitude + (longitudes - first_longitude) % 360)
+        grid_longitudes = numpy.append(grid_longitudes, first_longitude + 360)
+    rows, row_weights = _cells_and_weights(data[latitude_key].values, observation_group[latitude_key].values)
+    columns, column_weights = _cells_and_weights(grid_longitudes, longitudes)
+    next_columns = (columns + 1) % data.sizes[longitude_key]
+
+    def interpolated(fields):
+        def along_row(row):
+            return fields[..., row, columns] * (1 - column_weights) + fields[..., row, next_columns] * column_weights
+
+        return on_cpu(along_row(rows) * (1 - row_weights) + along_row(rows + 1) * row_weights)
+
+    return xarray.apply_ufunc(
+        interpolated,
+        data,
+        input_core_dims=[[latitude_key, longitude_key]],
+        output_core_dims=[["observation"]],
+        dask="parallelized",
+        output_dtypes=["f8"],
+        dask_gufunc_kwargs={"output_sizes": {"observation": len(observation_group)}, "allow_rechunk": True},
+    )
+
+
+def _assign_model_values_for_first_day_on_gpu(
+    model_values: numpy.ndarray,
+    model_data: xarray.DataArray,
+    first_day_group: pandas.DataFrame,
+    first_day_index: int,
+    lead_day_to_index: dict[object, int],
+    model_depths: numpy.ndarray,
+) -> None:
+    lead_day_groups = list(first_day_group.groupby("lead_day", sort=False))
+    first_day_data = model_data.isel({Dimension.FIRST_DAY_DATETIME.key(): first_day_index}).sortby(
+        [Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
+    )
+    lazy_profiles = [
+        _lazy_profiles_on_gpu(
+            first_day_data.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]}), observation_group
+        )
+        for lead_day, observation_group in lead_day_groups
+    ]
+    for profiles, (_, observation_group) in zip(dask.compute(*lazy_profiles), lead_day_groups):
+        model_values[observation_group.index.values] = _interpolate_vertically_bracket(
+            profiles.values, model_depths, observation_group[Dimension.DEPTH.key()].values
+        )
+
+
 def _model_data_down_to_observed_depths(
     model_data: xarray.DataArray,
     observation_depths: numpy.ndarray,
@@ -557,8 +580,11 @@ def _interpolate_model_to_observations(
     first_day_to_index = {pandas.Timestamp(first_day): index for index, first_day in enumerate(first_days)}
     lead_day_to_index = {lead_day: index for index, lead_day in enumerate(lead_days)}
     model_values = numpy.full(len(observations_dataframe), numpy.nan)
+    assign_model_values_for_first_day = (
+        _assign_model_values_for_first_day_on_gpu if is_on_gpu(model_data) else _assign_model_values_for_first_day
+    )
     for first_day, first_day_group in observations_dataframe.groupby("first_day", sort=False):
-        _assign_model_values_for_first_day(
+        assign_model_values_for_first_day(
             model_values,
             model_data,
             first_day_group,
