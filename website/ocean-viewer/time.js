@@ -287,6 +287,6 @@ export function createTime({ bar, panel }, starts, onChoose) {
      */
     showErrors: (next, ofChosen = null, madeBy = "") => { [series, exact, sources] = [next, ofChosen, madeBy]; draw(); },
     /** The errors of each forecast day of one choice, for the curve above the slider. */
-    showDays: (context, next) => { [ofDays, daysOf] = [next, choiceOf(context)]; draw(); },
+    showDays: (context, next) => { if (ofDays.length && daysOf === choiceOf(context)) return; [ofDays, daysOf] = [next, choiceOf(context)]; draw(); },
   };
 }
