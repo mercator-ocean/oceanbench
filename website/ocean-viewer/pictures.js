@@ -13,7 +13,7 @@ import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, fewPattern, imageOf, modelTints,
 import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, closerBy, periodSums, sharedSums, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
-import { UNKNOWN_SOURCE, biasText, dayText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
+import { biasText, dayText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
 import { REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasYear, isInArea } from "./variables.js";
 
 const [CELL_ROWS, CELL_COLUMNS] = [36, 72];
@@ -30,6 +30,9 @@ const [LOWEST_SHARE, HIGHEST_SHARE, SMALLEST_SAMPLE] = [0.02, 0.98, 10];
 
 const NOTHING_TEXT = "Nothing measured here";
 const fewText = (observations) => (observations ? `Only ${observationsText(observations)} here` : NOTHING_TEXT);
+
+// The observations in a square, with their instruments once the page has these.
+const squareText = (context, number, observations) => `${observationsText(observations)}${context.sourcesIn?.({ cells: [number], cutCells: [] }) || ""}`;
 
 const shortLabel = (label, name) => label(name).split(" (")[0];
 
@@ -203,7 +206,7 @@ async function closerView(context) {
       if (!cell) return isDetail ? "" : rowsOf([], fewText(counts[number]));
       const row = (mark, name, error) => [mark, label(name), numberText(error, variable)];
       const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : "Not certain";
-      const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])], `${verdict}. ${observationsText(counts[number])}, ${periodText(context)}.`);
+      const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])], `${verdict}. ${squareText(context, number, counts[number])}, ${periodText(context)}.`);
       return isDetail ? squareDetail(context, sums, [a, b], number, numbers) : numbers;
     },
   };
@@ -256,7 +259,7 @@ async function cellErrorsView(context) {
         const texts = [["size", `average error ${numberText(size, variable)}`], ["direction", `bias ${biasText(direction, variable)}`]];
         return [name === a ? "a" : "b", label(name), texts.filter(([one]) => one === kind || (isDetail && one === "size")).map(([, text]) => text).join(", ")];
       };
-      const numbers = rowsOf(measured.map(row), `${observationsText(cells[measured[0]][number].observations)}, ${periodText(context)}`);
+      const numbers = rowsOf(measured.map(row), `${squareText(context, number, cells[measured[0]][number].observations)}, ${periodText(context)}`);
       return isDetail ? squareDetail(context, sums, measured, number, numbers) : numbers;
     },
   };
@@ -271,14 +274,6 @@ const detailOf = (context, places, index, numbers) => `${CLOSE_BUTTON}
   <b>${instrumentText(places.instrument[index], places.platform[index])}</b><small>${timeText(context.state.start, places.time[index])}</small>${numbers}`;
 const placesOnce = (matchups) => matchups && madeOnce(matchups.latitude, `places/${Object.keys(matchups.errors)}`, () => placesOf(matchups));
 const profileOnce = (context, places, index) => madeOnce(places, `profile/${index}/${context.state.a}`, () => profileOf(context, places, index));
-
-// How many observations of one forecast are in an area, where every model has a value, and how many instruments made them, 0 when one is not known.
-function sourcesInside({ longitude, latitude, instrument, platform, errors }, area) {
-  const known = Object.values(errors).filter(Boolean);
-  const inside = [...instrument.keys()].filter((row) => !known.some((values) => Number.isNaN(values[row])) && isInArea(area, longitude[row], latitude[row]));
-  const names = new Set(inside.map((row) => instrumentText(instrument[row], platform[row])));
-  return { observations: inside.length, instruments: names.has(UNKNOWN_SOURCE) ? 0 : names.size };
-}
 
 // Maps of the forecasts with the observations when the reader asks for them, or the errors of one forecast at the observations.
 async function mapsView(context) {
@@ -324,10 +319,6 @@ async function mapsView(context) {
       title: isErrors ? lowHigh("Error", variable) : `<span><b>${variableText(context)}</b> (${variable.unit})</span>`, scale,
       isBeyond: fitted?.isBeyond || [1, -1].map((sign) => compared.some((name) => errorsOf(name).some((error) => sign * error < -variable.gap))),
       marks: [...(wantsObservations ? variable.measuredBy : []), ["patch", "Land", LAND_COLORS[theme]], ...(isErrors ? [] : [["patch", "No forecast", EMPTY_COLORS[theme]]])],
-    },
-    sourcesIn: async (area) => {
-      const rows = wantsObservations && !isSeaLevel && await loadMatchups(compared, variable.name, layer, start, lead);
-      return rows ? sourcesInside(rows, area) : null;
     },
     label: (longitude, latitude, isObservation, isDetail) => {
       const degrees = degreesPerPixel();

@@ -74,6 +74,7 @@ export function createTime({ bar, panel }, starts, onChoose) {
   let isEarly = false;
   let series = [];
   let exact = null;
+  let sources = "";
   let playing = 0;
   // The week where the press began or the other end of the period, and the place of the pointer then.
   let anchor = null;
@@ -96,7 +97,7 @@ export function createTime({ bar, panel }, starts, onChoose) {
     const errors = series.map(({ name, mark, label, errors: ofWeeks }) => [mark, label, isExact ? exact.errors[name] : ofWeeks[week]]);
     const when = capital(periodText({ catalog: shown.catalog, period: isPeriod ? [first, last] : [week, week] }));
     const texts = isPeriod || isEarly ? [] : errors.filter(([, , error]) => Number.isFinite(error)).map(([mark, label, error]) => `<span><i class="mark ${mark}"></i>${label} ${numberText(error, shown.variable)}</span>`);
-    hint.innerHTML = [`<b>${when}</b>`, !isPeriod && week === mapWeek() ? "on the maps" : "", ...texts, isExact && !isPeriod && !isEarly ? observationsText(exact.count) : "", shown.hasPeriods ? "" : NO_YEAR_TEXT].join(" ");
+    hint.innerHTML = [`<b>${when}</b>`, !isPeriod && week === mapWeek() ? "on the maps" : "", ...texts, isExact && !isPeriod && !isEarly ? `${observationsText(exact.count)}${sources}` : "", shown.hasPeriods ? "" : NO_YEAR_TEXT].join(" ");
   };
   const draw = () => {
     if (!shown) return;
@@ -251,6 +252,6 @@ export function createTime({ bar, panel }, starts, onChoose) {
      * The errors of the weeks, `[{ name, mark, label, errors }]`. The speed of a current has none, but
      * `ofChosen`, `{ count, errors: { name: error } }`, holds those of the chosen week.
      */
-    showErrors: (next, ofChosen = null) => { [series, exact] = [next, ofChosen]; draw(); },
+    showErrors: (next, ofChosen = null, madeBy = "") => { [series, exact, sources] = [next, ofChosen, madeBy]; draw(); },
   };
 }

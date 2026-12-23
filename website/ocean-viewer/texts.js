@@ -118,12 +118,17 @@ export function placeText({ label }) {
 /** What makes the forecasts of a model, from the method in the table of the models. */
 export const methodText = (method = "") => ({ "ML-based": "AI model", "Physics-based": "Physical model" })[method] || method;
 
-export const UNKNOWN_SOURCE = "Source not known";
+const UNKNOWN_SOURCE = "Source not known";
+const DRIFTER_LAYERS = ["surface", "0-5m", "15m"];
 
-/** What made the observations of one forecast, from the marks of the variable. */
-export function sourcesText(count, { measuredBy }) {
-  const [[, name]] = measuredBy;
-  return count ? ` from ${countOf(count, measuredBy.length > 1 ? "instrument" : name.split(" ").at(-1).toLowerCase())}` : "";
+// The kinds of instruments of a layer. Drifters measure near the surface only.
+const kindsOf = ({ state: { layer }, variable: { measuredBy } }) => measuredBy.map(([, name]) => name)
+  .filter((name) => name !== "Drifter" || DRIFTER_LAYERS.includes(layer));
+
+/** How many instruments made some observations. */
+export function sourcesText(count, context) {
+  const kinds = kindsOf(context);
+  return count ? ` from ${countOf(count, kinds.length > 1 ? "instrument" : kinds[0].split(" ").at(-1).toLowerCase())}` : "";
 }
 
 const errorOf = (name, scores) => scores?.models.find((model) => model.name === name)?.error;
@@ -137,22 +142,19 @@ export function modelText(name, { state: { lead }, variable, models }, scores) {
   return `<b>${numberText(error, variable)}</b> <span>average error</span>`;
 }
 
-/** What made the observations of a period. Drifters measure at the surface only. */
-export function kindsText({ state: { layer }, variable: { mapLayer, measuredBy } }) {
-  const kinds = layer === mapLayer ? measuredBy : measuredBy.slice(-1);
-  return ` by ${kinds.map(([, name]) => `${name[0] === "A" ? name : name.toLowerCase()}s`).join(" and ")}`;
-}
+/** What made some observations, when their instruments have no count. */
+const kindsText = (context) => ` by ${kindsOf(context).map((name) => `${name[0] === "A" ? name : name.toLowerCase()}s`).join(" and ")}`;
 
 /** Whether the choice compares two models over a period, which one sentence sums up. */
 export const hasAnswer = ({ hasPeriods, period: [first, last], models, state: { a, b } }) => hasPeriods && first !== last && [a, b].every((name) => models.includes(name));
 
 /** What the numbers of a period say in one sentence, and on which `shares` of the surface each model is closer for certain. */
-export function answerText(context, scores) {
+export function answerText(context, scores, sources = "") {
   const { state: { a, b }, label } = context;
   const { winner, observations } = scores;
   if (!observations) return "<b>Nothing was measured here</b>";
   const answer = winner ? `${label(winner)} is closer to real measurements` : `No certain difference between ${label(a)} and ${label(b)}`;
-  return `<b>${fewText(scores) || answer}</b><small>Past forecasts, ${periodText(context)}, ${countOf(observations, "measurement")}</small>`;
+  return `<b>${fewText(scores) || answer}</b><small>Past forecasts, ${periodText(context)}, ${countOf(observations, "measurement")}${sources}</small>`;
 }
 
 /** How many observations are behind the numbers. */
@@ -217,7 +219,7 @@ export const GLOSSES = {
 /** How the numbers are made, as a help text. */
 export function helpOf({ state: { view }, variable }) {
   const paragraphs = [
-    "<b>Average error</b>: the typical distance between forecast and measurement (RMSE). Smaller is better. All models are compared at the same measurements, which have errors of their own.",
+    "<b>Average error</b>: the typical distance between forecast and measurement (RMSE). Smaller is better. Two models are compared at the measurements they share, which have errors of their own.",
     view === "errors" ? `<b>Bias</b>: the mean of the errors with their sign. Too high and too low can cancel, so a square with little bias can still have large errors.${variable.hasOwnZero ? " All models get the same shift to the zero of the satellites. A model with another zero is too high or too low everywhere, and its errors contain that." : ""}` : "",
     `<b>Certain</b>: the test looks at the difference between both models at the same measurements, in blocks of 4 weeks. At most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance. Two ranges that overlap can still have a certain winner, because the test is on the difference itself. It needs ${NEEDED_WEEKS} weeks with observations.`,
   ];

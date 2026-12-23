@@ -6,14 +6,14 @@
 
 import { fetchFile, once, readers } from "./read.js";
 import { imageOf } from "./scales.js";
-import { sumsInside } from "./statistics.js";
+import { instrumentsIn, sumsInside } from "./statistics.js";
 import { cellBox, isInArea, layersOf } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/yearly/`;
 const POSITIONS_ROOT = `${BENCHMARK}viewer-v2/site-positions-2024-v2.1.0/`;
 // As in position_errors.py.
-const [POSITION_STEP, ERROR_STEP, POSITION_COLUMNS] = [0.0001, 0.001, 4];
+const [POSITION_STEP, ERROR_STEP, POSITION_COLUMNS, INSTRUMENT_COLUMNS] = [0.0001, 0.001, 5, 3];
 // The bytes of cells that are this close in a file are read together.
 const SMALL_GAP_BYTES = 30000;
 // The values of a box come from at least this many cells across, and from no more than this many positions.
@@ -97,7 +97,7 @@ async function loadPositions(catalog, folder, lead, names, cells) {
   }));
 }
 
-const folderOf = (variable, layer, lead) => `${POSITIONS_ROOT}${variable.name}/${layer}/${lead}/`;
+const folderOf = (variable, layer, lead) => `${POSITIONS_ROOT}${[variable.name].flat()[0]}/${layer}/${lead}/`;
 
 /**
  * The measurements of a period in some cells: `{ longitude, latitude, start, count, errors: { model: values } }`, one for each place
@@ -127,6 +127,28 @@ export async function loadAreaSums(context, models) {
   const positions = blocks.map(({ cell, columns: [start, latitude, longitude, count], errors }) => ({ cell, start, latitude, longitude, count, errors }));
   return sumsInside(sums, catalog.start_dates.length, area.cutCells, positions, { position: POSITION_STEP, error: ERROR_STEP },
     (longitude, latitude) => isInArea(area, longitude, latitude));
+}
+
+/**
+ * Gives the function that counts the instruments of a period in `cells`, with those that the edge of the area cuts in `cutCells`.
+ * The files of the satellites name their tracks, so they have no count.
+ */
+export async function openInstruments({ catalog, variable, area, state: { layer, lead }, period }) {
+  if (variable.hasOwnZero) return null;
+  const folder = folderOf(variable, layer, lead);
+  const [[cell, start, number], blocks] = await Promise.all([
+    once(`${folder}instruments`, async () => read("columns", await (await fetchFile(`${folder}instruments.bin`)).arrayBuffer(), INSTRUMENT_COLUMNS)),
+    area.cutCells.length ? loadPositions(catalog, folder, lead, [], area.cutCells) : [],
+  ]);
+  return ({ cells, cutCells }) => {
+    const whole = new Set(cells.filter((one) => !cutCells.includes(one)));
+    const found = instrumentsIn({ start, number }, period, (row) => whole.has(cell[row]));
+    const cut = blocks.filter((block) => cutCells.includes(block.cell)).flatMap((block) => {
+      const [[west, south], [starts, latitudes, longitudes, , numbers]] = [cellBox(block.cell), block.columns];
+      return instrumentsIn({ start: starts, number: numbers }, period, (row) => isInArea(area, west + longitudes[row] * POSITION_STEP, south + latitudes[row] * POSITION_STEP));
+    });
+    return new Set([...found, ...cut]).size;
+  };
 }
 
 /** The description of the maps of one model, with the size of the tiles of each level, which is the same for all variables. */

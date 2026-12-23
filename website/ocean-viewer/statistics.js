@@ -69,6 +69,11 @@ export function errorsInside({ longitude, latitude, errors }, isWanted) {
   return { count, errors: Object.fromEntries(known.map(([name], model) => [name, Math.sqrt(squared[model] / count)])) };
 }
 
+/** The numbers of the instruments in the rows that `isWanted`, from the first to the last start date. One that is not known has 0. */
+export const instrumentsIn = ({ start, number }, [first, last], isWanted) => [...new Set(
+  number.filter((value, row) => value > 0 && start[row] >= first && start[row] <= last && isWanted(row)),
+)];
+
 /**
  * The sums of cells as from `loadSums`, but in the cells of `cutCells` only from the positions that `isWanted`. Each block has the
  * positions of one cell, from its south-west corner, and the typical errors there, in `steps`.

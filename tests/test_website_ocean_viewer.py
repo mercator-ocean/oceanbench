@@ -337,11 +337,30 @@ def test_the_sources_of_the_observations_are_named_as_they_are_marked(run_in_nod
     several = [["diamond", "Argo float"], *drifters]
     texts = run_in_node(
         "texts.js",
-        "given.map(([count, measuredBy]) => api.sourcesText(count, { measuredBy }).replaceAll('\u00a0', ' '))",
-        [[14, several], [1, several], [3, [["diamond", "Argo float"]]], [1, drifters], [0, several]],
+        "given.map(([count, layer, measuredBy]) => "
+        "api.sourcesText(count, { state: { layer }, variable: { measuredBy } })"
+        ".replaceAll('\u00a0', ' '))",
+        [
+            [14, "surface", several],
+            [1, "0-5m", several],
+            [3, "5-100m", several],
+            [1, "15m", drifters],
+            [0, "surface", several],
+        ],
     )
 
     assert texts == [" from 14 instruments", " from 1 instrument", " from 3 floats", " from 1 drifter", ""]
+
+
+def test_an_instrument_counts_once_in_an_area_over_a_period(run_in_node):
+    rows = {"start": [0, 1, 1, 2, 2, 3], "number": [7, 7, 5, 5, 0, 9]}
+    found = run_in_node(
+        "statistics.js",
+        "[[0, 3], [1, 2]].map((period) => api.instrumentsIn(given, period, (row) => row !== 2))",
+        rows,
+    )
+
+    assert found == [[7, 5, 9], [7, 5]]
 
 
 def test_the_errors_of_a_square_come_from_its_single_observations(run_in_node):
