@@ -29,6 +29,7 @@ run() { # run CASE LETTERS
         local code="$REPOSITORY" options=()
         [ "$letter" != A ] || code="$main_code"
         [[ $letter != [CF] || $case == glonet-global-1 ]] || options=(_LARGEST_NUMBER_OF_PROCESSES=2)
+        [[ $letter != [CF] || $case != glo12* ]] || options=(_LARGEST_NUMBER_OF_PROCESSES=1)
         rm -rf "$WORK/gain" && mkdir -p "$WORK/gain" && cd "$WORK/gain" || return 1
         echo "== $case $letter, $(date -u +%H:%M:%S)"
         PYTHONPATH="$code:$TESTS" python "$TESTS/time_split.py" "$code/challenger_datasets/$MODEL.py" \
@@ -41,13 +42,7 @@ run() { # run CASE LETTERS
     done
 }
 
-run glonet-global-1 "E E D C F G H B A"
-run glo12-global-1 "E D C F"
-run glo12-global-1 "A B"
-run glonet-global-1 "A B H G F C D E"
-run glonet-global-4 "E D C F G A"
-run glonet-global-1 "E D C F G H B A"
-run glonet-global-4 "A B G F C D E"
-run glo12-global-1 "F C D E"
+run glo12-global-1 "E C F D E"
 run glonet-global-4 "E D C F"
+run glo12-global-1 "F C D E B"
 echo "== end, $(date -u +%H:%M:%S)"

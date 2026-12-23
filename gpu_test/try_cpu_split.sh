@@ -8,11 +8,14 @@
 
 main_commit=0c4d0c582e1acc0c1b1777ff22fef140afa562a8
 git -C "$REPOSITORY" fetch --quiet --depth 1 origin "$main_commit"
-for folder in main changed; do
+for folder in main changed levels; do
     [ -d "$WORK/$folder" ] ||
         git -C "$REPOSITORY" worktree add --quiet --detach "$WORK/$folder" "$main_commit" || exit 1
 done
-git -C "$WORK/changed" checkout --quiet -- . && git -C "$WORK/changed" apply "$TESTS/cpu_change.patch" || exit 1
+for folder in changed levels; do
+    git -C "$WORK/$folder" checkout --quiet -- . && git -C "$WORK/$folder" apply "$TESTS/cpu_change.patch" || exit 1
+done
+git -C "$WORK/levels" apply "$TESTS/cpu_levels.patch" || exit 1
 reference="https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/julien-test-gpu/reference-1"
 commit="$(git -C "$REPOSITORY" rev-parse --short=8 HEAD)"
 source "$TESTS/case.sh"
@@ -31,21 +34,18 @@ run() { # run CASE CODE OPTIONS...
     python "$TESTS/upload.py" "$RUN" "$WORK/partial-$commit.log" >/dev/null
 }
 
+run glo12-global-1 changed
+run glo12-global-1 levels
 run glonet-global-1 changed
-run glonet-global-1 main
-run glonet-global-1 changed
-run glonet-global-1 changed threads
+run glonet-global-1 levels
+run glo12-global-1 main
+run glo12-global-1 levels
 run glo12-global-1 changed
 run glonet-global-4 changed
-run glo12-global-1 main
-run glo12-global-1 changed threads
-OCEANBENCH_CLASS4_FAST_INTERPOLATION=1 run glonet-global-1 changed
-OCEANBENCH_CLASS4_FAST_INTERPOLATION=1 run glo12-global-1 changed
 run glonet-global-4 main
 run glo12-global-4 changed
-run glonet-global-4 changed threads
+run glo12-global-4 levels
 run glonet-global-1 main
 run glonet-global-1 changed
-run glo12-global-1 changed
 run glonet-global-4 changed
 echo "== end, $(date -u +%H:%M:%S)"
