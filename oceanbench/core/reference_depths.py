@@ -9,7 +9,6 @@ import pandas
 import xarray
 
 from oceanbench.core.dataset_utils import Dimension
-from oceanbench.core.mixed_layer_depth import MAXIMUM_MIXED_LAYER_DEPTH
 
 REFERENCE_DEPTH_GRID_ROUNDING_DECIMALS = 3
 REFERENCE_DEPTH_GRID_HASH_ATTRIBUTE = "oceanbench_reference_depth_grid_hash"
@@ -39,26 +38,10 @@ def reference_depth_grid_stage_variant(target_depths: numpy.ndarray) -> str:
     return f"depths-{len(rounded_depths)}-{reference_depth_grid_hash(rounded_depths)}"
 
 
-class SharedReferenceLevelError(ValueError):
-    pass
-
-
 def nearest_reference_levels(reference_dataset: xarray.Dataset, target_depths: numpy.ndarray) -> xarray.Dataset:
     depth_dimension = Dimension.DEPTH.key()
     levels = reference_dataset[depth_dimension].sel({depth_dimension: target_depths}, method="nearest").values
     return reference_dataset.sel({depth_dimension: pandas.unique(levels)})
-
-
-def mixed_layer_reference_levels(reference_dataset: xarray.Dataset, target_depths: numpy.ndarray) -> xarray.Dataset:
-    target_depths = target_depths[target_depths <= MAXIMUM_MIXED_LAYER_DEPTH]
-    dataset = nearest_reference_levels(reference_dataset, target_depths)
-    if dataset.sizes[Dimension.DEPTH.key()] < target_depths.size:
-        raise SharedReferenceLevelError(
-            f"The mixed layer depth was not scored: the challenger has {target_depths.size} depth levels down to "
-            f"{MAXIMUM_MIXED_LAYER_DEPTH:g} m but the reference has only {dataset.sizes[Dimension.DEPTH.key()]} "
-            "levels nearest to them. Each challenger level needs its own reference level."
-        )
-    return dataset
 
 
 def with_reference_depth_grid_metadata(dataset: xarray.Dataset, target_depths: numpy.ndarray) -> xarray.Dataset:
