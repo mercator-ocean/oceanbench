@@ -30,8 +30,15 @@ nvidia-smi --query-gpu=name,memory.used,utilization.gpu --format=csv
 cd "$REPOSITORY" && python -m pytest -q -p no:cacheprovider tests/test_gpu_decoding.py tests/test_gpu_evaluation.py \
     tests/test_gpu_reading.py tests/test_seawater_density.py --tb=short --show-capture=no 2>&1 | tail -60
 
-run glo12-global-1 glo12-global-1 floor
-run glonet-global-1 glonet-global-1 floor
-run glonet-global-4 glonet-global-4
-run glo12-global-4 glo12-global-4
+for model in glonet glo12 hclimrep njord xihe wenhai langya glo12_persistence; do
+    run "${model}_1_degree-global-1" "${model}_1_degree-global-1"
+    run "$model-ibi-1" "$model-ibi-1"
+done
+for model in glonet hclimrep njord glo12 xihe wenhai langya glo12_persistence; do
+    run "$model-global-1" "$model-global-1"
+done
+run glo12-global-1-fine-grid glo12-global-1 fine-grid
+run glo12-global-1-card-24 glo12-global-1 card=24
+run glo12-global-1-card-12 glo12-global-1 card=12
+run glo12-global-1-fine-grid-card-24 glo12-global-1 fine-grid card=24
 echo "== end, $(date -u +%H:%M:%S)"
