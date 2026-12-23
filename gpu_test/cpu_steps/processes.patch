@@ -3,32 +3,25 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 diff --git a/oceanbench/core/evaluate.py b/oceanbench/core/evaluate.py
-index bf5a2d9..21b6d1f 100644
+index bf5a2d9..7496deb 100644
 --- a/oceanbench/core/evaluate.py
 +++ b/oceanbench/core/evaluate.py
-@@ -3,23 +3,33 @@
+@@ -3,10 +3,12 @@
  # SPDX-License-Identifier: EUPL-1.2
  
  import logging
 +import multiprocessing
  import os
  import sys
-+from collections.abc import Iterator
-+from concurrent.futures import ProcessPoolExecutor
-+from contextlib import contextmanager
  from datetime import date
  from dataclasses import dataclass
 +from functools import partial
  from os import environ
  from pathlib import Path, PurePosixPath
  from tempfile import TemporaryDirectory
- from time import perf_counter
-+from types import ModuleType
- from typing import Callable
- from urllib.request import urlopen
+@@ -16,11 +18,15 @@ from urllib.request import urlopen
  
  import pandas
-+import psutil
  import xarray
 +from dask.system import CPU_COUNT
  
@@ -38,9 +31,11 @@ index bf5a2d9..21b6d1f 100644
 +from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 +from oceanbench.core.dataset_utils import Dimension
  from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
++from oceanbench.core.processes import number_of_processes, started_processes
  from oceanbench.core.s3_client import s3_client
  from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
-@@ -45,6 +55,17 @@ from oceanbench.core.scores import (
+ from oceanbench.core.runtime_configuration import (
+@@ -45,6 +51,17 @@ from oceanbench.core.scores import (
  )
  from oceanbench.core.scores_page import scores_page_instructions, uploaded_scores_file_url
  
@@ -58,7 +53,7 @@ index bf5a2d9..21b6d1f 100644
  
  def _parse_variable_environment(
      variable: str | None,
-@@ -226,11 +247,6 @@ def _metric_result(
+@@ -226,11 +243,6 @@ def _metric_result(
      return getattr(metrics, metric_function_name)(challenger_dataset, region=region), None
  
  
@@ -70,7 +65,7 @@ index bf5a2d9..21b6d1f 100644
  def _metric_results(
      challenger_dataset: xarray.Dataset,
      region: RegionSpec,
-@@ -239,25 +255,23 @@ def _metric_results(
+@@ -239,25 +251,23 @@ def _metric_results(
      keep_lagrangian_start_deviations: bool,
      lagrangian_seeding_mask: xarray.DataArray | None,
      class4_last_start_date: date | None,
@@ -107,7 +102,7 @@ index bf5a2d9..21b6d1f 100644
      }
  
  
-@@ -269,6 +283,7 @@ def evaluate_metrics(
+@@ -269,6 +279,7 @@ def evaluate_metrics(
      keep_lagrangian_start_deviations: bool = False,
      lagrangian_seeding_mask: xarray.DataArray | None = None,
      class4_last_start_date: date | None = None,
@@ -115,7 +110,7 @@ index bf5a2d9..21b6d1f 100644
  ) -> MetricResults:
      with mixed_layer_depth_cache.evaluation_cache():
          results = _metric_results(
-@@ -279,6 +294,7 @@ def evaluate_metrics(
+@@ -279,6 +290,7 @@ def evaluate_metrics(
              keep_lagrangian_start_deviations,
              lagrangian_seeding_mask,
              class4_last_start_date,
@@ -123,7 +118,7 @@ index bf5a2d9..21b6d1f 100644
          )
      return MetricResults(
          tables={name: table for name, (table, _) in results.items()},
-@@ -296,6 +312,68 @@ def evaluate_metrics(
+@@ -296,6 +308,49 @@ def evaluate_metrics(
      )
  
  
@@ -141,32 +136,13 @@ index bf5a2d9..21b6d1f 100644
 +    return results.tables, timings
 +
 +
-+def _usable_memory() -> int:
-+    container_limit = Path("/sys/fs/cgroup/memory.max")
-+    limit = container_limit.read_text().strip() if container_limit.exists() else "max"
-+    available = psutil.virtual_memory().available
-+    return available if limit == "max" else min(available, int(limit))
-+
-+
 +def _number_of_processes(challenger_dataset: xarray.Dataset, runtime_configuration: RuntimeConfiguration) -> int:
 +    if runtime_configuration.has_local_stage() or multiprocessing.parent_process():
 +        return 1
 +    sizes = rename_dataset_with_standard_names(challenger_dataset).sizes
 +    field_memory = 8 * sizes[Dimension.LATITUDE.key()] * sizes[Dimension.LONGITUDE.key()]
 +    metric_memory = _MEMORY_OF_A_METRIC + _FIELDS_IN_MEMORY_OF_A_METRIC * field_memory
-+    return max(1, min(len(_METRICS_COMPUTED_TOGETHER), CPU_COUNT, _usable_memory() // metric_memory))
-+
-+
-+@contextmanager
-+def _processes(count: int) -> Iterator[ProcessPoolExecutor]:
-+    """New processes run the main script again, which would start a second evaluation. An empty script replaces it."""
-+    main_script = sys.modules["__main__"]
-+    sys.modules["__main__"] = ModuleType("__main__")
-+    try:
-+        with ProcessPoolExecutor(count, mp_context=multiprocessing.get_context("spawn")) as processes:
-+            yield processes
-+    finally:
-+        sys.modules["__main__"] = main_script
++    return number_of_processes(min(len(_METRICS_COMPUTED_TOGETHER), CPU_COUNT), metric_memory)
 +
 +
 +def _metric_tables(
@@ -181,7 +157,7 @@ index bf5a2d9..21b6d1f 100644
 +    if processes_count == 1:
 +        return evaluate_metrics(challenger_dataset, region, timings).tables
 +    tables_of = partial(_tables_of_metrics, challenger_python_code, selection, region, runtime_configuration)
-+    with _processes(processes_count) as processes:
++    with started_processes(processes_count, __name__) as processes:
 +        results = list(processes.map(tables_of, _METRICS_COMPUTED_TOGETHER))
 +    for _, timings_of_metrics in results:
 +        timings.update(timings_of_metrics)
@@ -192,7 +168,7 @@ index bf5a2d9..21b6d1f 100644
  def format_evaluation_timings(timings: dict[str, float], scores_name: str) -> str:
      lines = [f"OceanBench step timings for {scores_name}:"]
      lines += [f"{duration:10.1f} s  {step}" for step, duration in timings.items()]
-@@ -335,13 +413,17 @@ def _evaluate_challenger(
+@@ -335,13 +390,17 @@ def _evaluate_challenger(
          "open_challenger_dataset",
          lambda: open_challenger_dataset(challenger_python_code, selection),
      )
@@ -212,3 +188,54 @@ index bf5a2d9..21b6d1f 100644
      )
      output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
      if output_bucket:
+diff --git a/oceanbench/core/processes.py b/oceanbench/core/processes.py
+new file mode 100644
+index 0000000..a9ad2da
+--- /dev/null
++++ b/oceanbench/core/processes.py
+@@ -0,0 +1,45 @@
++# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
++#
++# SPDX-License-Identifier: EUPL-1.2
++
++import multiprocessing
++import sys
++from collections.abc import Iterator
++from concurrent.futures import ProcessPoolExecutor
++from contextlib import contextmanager
++from pathlib import Path
++from types import ModuleType
++
++import psutil
++
++_CONTAINER_MEMORY_LIMIT = Path("/sys/fs/cgroup/memory.max")
++_START_METHOD = "forkserver" if "forkserver" in multiprocessing.get_all_start_methods() else "spawn"
++
++
++def _usable_memory() -> int:
++    limit = _CONTAINER_MEMORY_LIMIT.read_text().strip() if _CONTAINER_MEMORY_LIMIT.exists() else "max"
++    available = psutil.virtual_memory().available
++    return available if limit == "max" else min(available, int(limit))
++
++
++def number_of_processes(largest_number: int, process_memory: float) -> int:
++    """As many processes as the memory of the computer or of the container allows."""
++    return max(1, min(largest_number, int(_usable_memory() // process_memory)))
++
++
++@contextmanager
++def started_processes(count: int, module_name: str) -> Iterator[ProcessPoolExecutor]:
++    """
++    New processes run the main script again, which would start a second evaluation. An empty script takes its place.
++
++    Where the system allows it, they are copies of a process that has imported the module.
++    """
++    context = multiprocessing.get_context(_START_METHOD)
++    context.set_forkserver_preload([module_name])
++    main_script = sys.modules["__main__"]
++    sys.modules["__main__"] = ModuleType("__main__")
++    try:
++        with ProcessPoolExecutor(count, mp_context=context) as processes:
++            yield processes
++    finally:
++        sys.modules["__main__"] = main_script
