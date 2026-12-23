@@ -23,6 +23,8 @@ _OCTO_BUCKET = "moiai-octo-bucket"
 _CHALLENGER = "edito/process/live_challenger.py"
 _OBSERVATIONS_FINAL_AFTER = timedelta(days=42)
 _SECONDS_BETWEEN_CHECKS = 60
+# The clone fails in the first minutes of a new node. Kubernetes waits longer before each retry, 5 minutes in all
+_SCORING_RETRIES = 6
 
 # The images are octo's processes: they start from the ocean and weather that octo saved that day, without any login
 _FORECAST_IMAGES = {
@@ -107,7 +109,10 @@ def _scoring_body(name: str, forecast: str, output_prefix: str, arguments: argpa
         "COMMIT": arguments.commit,
         "OVERWRITE": "true",
     }
-    return _body(name, inputs, arguments)
+    body = _body(name, inputs, arguments)
+    target = body["options"]["target"]
+    edito = {**target["edito"], "backoffLimit": _SCORING_RETRIES}
+    return {**body, "options": {**body["options"], "target": {**target, "edito": edito}}}
 
 
 def _launch(edito: Edito, name: str, body: dict) -> None:
@@ -164,8 +169,10 @@ def _publish_scores(client, source_key: str, key: str, forecast_date: str, today
 
 def _delete_folder(client, folder: str) -> None:
     for page in client.get_paginator("list_objects_v2").paginate(Bucket=BUCKET, Prefix=f"{folder}/"):
-        for entry in page.get("Contents", []):
-            client.delete_object(Bucket=BUCKET, Key=entry["Key"])
+        if keys := [{"Key": entry["Key"]} for entry in page.get("Contents", [])]:
+            errors = client.delete_objects(Bucket=BUCKET, Delete={"Objects": keys, "Quiet": True}).get("Errors")
+            if errors:
+                sys.exit(f"{len(errors)} objects of {folder} could not be deleted")
 
 
 def score_live_forecasts(arguments: argparse.Namespace) -> None:

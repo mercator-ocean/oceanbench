@@ -104,6 +104,11 @@ class StubS3:
             raise StoreError("NoSuchKey")
         return {"Metadata": dict(self.metadata.get(Key, {}))}
 
+    def delete_objects(self, Bucket, Delete):
+        for entry in Delete["Objects"]:
+            self.objects.pop(entry["Key"])
+        return {}
+
     def delete_object(self, Bucket, Key, **_):
         self.objects.pop(Key, None)
         self.metadata.pop(Key, None)
