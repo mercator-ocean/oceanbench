@@ -604,18 +604,17 @@ def test_the_observations_of_the_numbers_say_when_they_cover_another_time_than_t
 def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
     addresses = [
         {},
-        {"variable": "temperature", "layer": "100-300m", "view": "date", "dateMap": "side", "lead": "10"},
-        {"a": "glo12", "b": "glo12", "area": "-12,31,3,44", "cell": "9999", "start": "0024-01-01"},
-        {"view": "date", "dateMap": "difference"},
+        {"variable": "temperature", "layer": "100-300m", "view": "forecasts", "lead": "10"},
+        {"a": "glo12", "b": "glo12", "area": "-12,31,3,44", "start": "0024-01-01"},
         {"area": "baltic"},
         {"area": "toString"},
-        {"view": "year", "yearMap": "bias"},
+        {"view": "errors", "error": "signed"},
         {"view": "errors", "area": "-60,30,-50,30,-55,40"},
         {"area": "171,95,-172.5,4"},
         {"area": "180,0,-170,5"},
         {"area": "10,0,10,5"},
     ]
-    opening, below_the_surface, repaired, removed, named, unknown, sign, drawn, across, edge, empty = run_in_node(
+    opening, below_the_surface, repaired, named, unknown, sign, drawn, across, edge, empty = run_in_node(
         "state.js",
         "given.addresses.map((address) => api.validState(address, given.catalog))",
         {"addresses": addresses, "catalog": CATALOG},
@@ -628,7 +627,6 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         CATALOG["start_dates"][-1],
     )
     assert [below_the_surface[key] for key in ("view", "layer", "lead")] == ["errors", "100-300m", 5]
-    assert removed["view"] == "forecasts"
     assert (sign["view"], sign["error"]) == ("errors", "size")
     assert (drawn["view"], drawn["area"]) == ("errors", "-60,30,-50,30,-55,40")
     assert (named["area"], unknown["area"]) == ("baltic", "whole-ocean")
@@ -652,28 +650,6 @@ def test_an_address_keeps_the_colours_and_the_place_of_a_map(run_in_node):
 
     assert [state["colors"] for state in states] == ["-0.8,0.8", "", "", ""]
     assert [state["position"] for state in states] == ["30.125,-37.5,5.507", "", "", ""]
-
-
-def test_an_old_link_opens_the_view_that_answers_the_same_question(run_in_node):
-    states = run_in_node(
-        "state.js",
-        "given.addresses.map((address) => api.validState(address, given.catalog))",
-        {
-            "addresses": [
-                {"view": "errors", "variable": "sea-level", "area": "baltic"},
-                {"view": "date", "dateMap": "points", "start": "2024-01-03"},
-                {"view": "year", "yearMap": "bias"},
-                {"view": "year", "yearMap": "closer"},
-                {"view": "difference"},
-            ],
-            "catalog": CATALOG,
-        },
-    )
-
-    assert [state["view"] for state in states] == ["errors", "errors", "errors", "closer", "forecasts"]
-    assert (states[0]["variable"], states[0]["area"], states[0]["error"]) == ("sea-level", "baltic", "size")
-    assert (states[1]["from"], states[1]["to"]) == ("2024-01-03", "2024-01-03")
-    assert not {"time", "yearMap", "dateMap"} & set(states[2])
 
 
 def test_two_maps_stand_side_by_side_unless_the_address_asks_for_the_swipe(run_in_node):

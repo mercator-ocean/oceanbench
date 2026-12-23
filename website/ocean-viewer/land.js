@@ -4,10 +4,11 @@
 
 // The land as filled shapes with a coast line. Corners closer together than one pixel are left out, once for each scale of the map.
 
+import { WORLD } from "./variables.js";
+
 // Below this step, in degrees, all corners are drawn.
 const SMALLEST_STEP = 0.03;
 const COAST_PIXELS = 0.7;
-const WORLD = [-180, -90, 180, 90];
 // Degrees per pixel above which the coast has no line of its own: it would hide the small seas, and takes most of the time.
 const LINE_RESOLUTION = 0.1;
 

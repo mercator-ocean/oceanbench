@@ -4,7 +4,7 @@
 
 // The whole state of the page is in its address, so that a view can be shared.
 
-import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, cellBox, hasYear, layersOf } from "./variables.js";
+import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, hasYear, layersOf } from "./variables.js";
 
 /** What a visitor sees first: the errors of both models over the world and the year. */
 const OPENING = {
@@ -23,15 +23,6 @@ export const isPair = ({ view, maps }) => view !== "closer" && maps === "side";
 
 /** Whether a view can show the variable and the depth of a state. */
 export const canShow = ({ view, variable, layer }) => (needsMaps(view) ? layer === VARIABLES[variable].mapLayer : view !== "closer" || hasYear(VARIABLES[variable]));
-
-// The view of an address of an earlier form of the page.
-function translated({ view, yearMap = "closer", dateMap = "side", cell, ...others }) {
-  const area = cell && Number(cell) < 2592 ? { area: cellBox(Number(cell)).join(",") } : {};
-  const kept = { ...others, ...area };
-  if (view === "date" && dateMap === "points") return { ...kept, view: "errors", from: others.start, to: others.start };
-  if (view === "year" && yearMap !== "closer") return { ...kept, view: "errors" };
-  return { ...kept, ...(view ? { view: { date: "forecasts", difference: "forecasts", year: "closer" }[view] || view } : {}) };
-}
 
 // A box may cross the date line: its west side is then larger than its east side.
 function validBox([west, south, east, north]) {
@@ -75,7 +66,7 @@ const isCard = (text) => {
 
 /** The nearest state that can be shown: every value exists in the catalog. The question stays, and a view that cannot show it gives way to one that can. */
 export function validState(wanted, catalog) {
-  const state = { ...OPENING, ...translated(wanted) };
+  const state = { ...OPENING, ...wanted };
   const allowed = (value, values, fallback) => (values.includes(value) ? value : fallback);
   const chosen = (key) => allowed(state[key], CHOICES[key], OPENING[key]);
   const variable = allowed(state.variable, Object.keys(VARIABLES), OPENING.variable);
