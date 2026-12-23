@@ -7,7 +7,7 @@
 import { cellAddress } from "./score-links.js";
 import { canShow, needsMaps } from "./state.js";
 import { FALSE_CALL_SHARE, NEEDED_WEEKS } from "./statistics.js";
-import { REFERENCE_MAPS, VARIABLES } from "./variables.js";
+import { REFERENCE_MAPS, VARIABLES, mapOf } from "./variables.js";
 
 const DAY_MILLISECONDS = 86400000;
 const SATELLITES = {
@@ -107,6 +107,12 @@ export function variableText({ state: { layer }, variable: { label, mapDepth } }
   return layer === "surface" ? `Surface ${label.toLowerCase()}` : `${label}, ${layerText(layer)}`;
 }
 
+/** The variable with the depth of the forecast map, which is one level of the layer. */
+export function mapText(context) {
+  const { depth } = mapOf(context.variable, context.state.layer);
+  return depth ? `${context.variable.label} at ${depth}\u00a0m` : variableText(context);
+}
+
 /** The name of an area without its explanation. */
 export const shortLabel = ({ label }) => label.split(",")[0];
 
@@ -114,7 +120,7 @@ export const shortLabel = ({ label }) => label.split(",")[0];
 export function titleOf(context) {
   const { state, area } = context;
   const when = needsMaps(state.view) ? dayText(state.start, state.lead) : `day ${state.lead}, ${periodText(context)}`;
-  return `${variableText(context)}, ${shortLabel(area)}, ${when}`;
+  return `${(needsMaps(state.view) ? mapText : variableText)(context)}, ${shortLabel(area)}, ${when}`;
 }
 
 /** The place of an area as a sentence needs it. */
@@ -184,7 +190,9 @@ export function basisText(context, scores) {
   const { state: { view, from, to }, period: [first, last] } = context;
   const isOther = needsMaps(view) ? first !== last : first === last && from !== to;
   const when = isOther ? `, ${periodText(context)}` : "";
-  return `<span${sources ? ' title="Each reading counts"' : ""}>${observationsText(scores.observations)}${sources}${when}</span>`;
+  // The map is one depth, the numbers are those of the layer.
+  const where = needsMaps(view) && mapOf(context.variable, context.state.layer).depth ? `, ${layerText(context.state.layer)}` : "";
+  return `<span${sources ? ' title="Each reading counts"' : ""}>${observationsText(scores.observations)}${sources}${where}${when}</span>`;
 }
 
 // The ranges of two models can differ in the third decimal only.
@@ -220,8 +228,8 @@ export const NO_YEAR_TEXT = "Current speed is not in the published scores. It ha
 export function missingText({ view, variable, layer, a, b }) {
   const reference = ["errors", "closer"].includes(view) && [a, b].find((name) => REFERENCE_MAPS[name]);
   if (reference) return `${REFERENCE_MAPS[reference]} is not a forecast.`;
-  if (canShow({ view, variable, layer })) return "";
-  return needsMaps(view) ? "No forecast map at this depth." : NO_YEAR_TEXT;
+  if (canShow({ view, variable, layer, a, b })) return "";
+  return needsMaps(view) ? "These models have no forecast map at this depth." : NO_YEAR_TEXT;
 }
 
 /** What the choice cannot show, and `choice` with the `changes` that show more, if any. Null when nothing lacks. */
@@ -235,6 +243,7 @@ export function noteOf(context) {
 
 /** What a reader may not know about the marks and the depths. */
 export const GLOSSES = {
+  "No forecast": "The model has no value here. Below the surface, most often because the sea is not this deep",
   Drifter: "A buoy that drifts with the current and measures near the surface",
   "Argo float": "A robot that measures temperature and salinity on its way up from the deep",
   "15m": "The drifters have a sail at 15 m, so they follow the current of that depth",

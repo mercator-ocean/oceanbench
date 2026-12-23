@@ -191,7 +191,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, texts, a
     if (isSwipe()) return pane ? [] : [{ picture: pictures[0], from: 0, to: swipe }, { picture: pictures[1], from: swipe, to: 1 }];
     return pictures.slice(pane, pane + 1).map((picture) => ({ picture, from: 0, to: 1 }));
   };
-  const empties = [0, 1].map(() => Object.assign(document.createElement("div"), { className: "empty" }));
+  const empties = [0, 1].map(() => Object.assign(document.createElement("div"), { className: "empty", innerHTML: "<span></span>" }));
   const markSource = new VectorSource();
   const panes = [...element.querySelectorAll(".map")]
     .map((one, index) => createPane(one, view, markSource, () => sidesOf(index), (...frame) => land?.(...frame, landColors), () => (corners || isChoosing ? null : area.veil),
@@ -586,7 +586,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, texts, a
       pictures = next;
       [isPair, framed] = [isForPair, box];
       arrange();
-      empties.forEach((empty, index) => { empty.textContent = next[index]?.message || ""; panes[isPair ? index : 0].element.append(empty); });
+      empties.forEach((empty, index) => { empty.firstChild.textContent = next[index]?.message || ""; panes[isPair ? index : 0].element.append(empty); });
       inks = lines;
       handle.hidden = !isSwipe();
       if (isSwipe()) handle.setAttribute("aria-label", `Swipe: ${next[0].name} on the left, ${next[1].name} on the right`);

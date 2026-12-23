@@ -11,6 +11,8 @@ import { instrumentText, numberText, timeText } from "./texts.js";
 import { VARIABLES } from "./variables.js";
 
 const DEEPEST = 600;
+// How far from the depth of a map a measurement on it can be.
+const NEAR_METERS = 10;
 const [WIDTH, HEIGHT] = [270, 270];
 const BOX = { left: 40, right: 8, top: 22, bottom: 8 };
 const PROFILE_VARIABLES = ["temperature", "salinity"];
@@ -22,8 +24,18 @@ function average(values, rows) {
   return known.length ? known.reduce((sum, value) => sum + value, 0) / known.length : NaN;
 }
 
-/** The match-ups of a layer with one place for each dive, its average. The first `floatCount` places are floats. */
-export function placesOf(matchups) {
+// The row nearest to a depth, if one is close to it.
+function nearestRow(depths, rows, wanted) {
+  const distance = (row) => Math.abs(depths[row] - wanted);
+  const nearest = rows.reduce((best, row) => (distance(row) < distance(best) ? row : best));
+  return distance(nearest) <= NEAR_METERS ? [nearest] : [];
+}
+
+/**
+ * The match-ups of a layer with one place for each dive, its average. The first `floatCount` places are floats.
+ * With `mapDepth` the places have the measurement nearest to this depth instead, and those without one close to it are left out.
+ */
+export function placesOf(matchups, mapDepth) {
   const [dives, others] = [new Map(), []];
   matchups.instrument.forEach((instrument, row) => {
     if (!isFloat(instrument)) { others.push([row]); return; }
@@ -31,11 +43,13 @@ export function placesOf(matchups) {
     if (dives.has(dive)) dives.get(dive).push(row);
     else dives.set(dive, [row]);
   });
-  if (!dives.size) return { ...matchups, floatCount: 0 };
-  const places = [...dives.values(), ...others];
+  if (!dives.size && !mapDepth) return { ...matchups, floatCount: 0 };
+  const shown = (groups) => (mapDepth ? groups.map((rows) => nearestRow(matchups.depth, rows, mapDepth)).filter(({ length }) => length) : groups);
+  const floats = shown([...dives.values()]);
+  const places = [...floats, ...shown(others)];
   const first = Object.fromEntries(["longitude", "latitude", "depth", "time", "platform", "instrument"].map((name) => [name, places.map(([row]) => matchups[name][row])]));
   const errors = Object.fromEntries(Object.entries(matchups.errors).map(([name, values]) => [name, values && places.map((rows) => average(values, rows))]));
-  return { ...first, errors, observation: places.map((rows) => average(matchups.observation, rows)), depthCount: places.map(({ length }) => length), floatCount: dives.size };
+  return { ...first, errors, observation: places.map((rows) => average(matchups.observation, rows)), depthCount: places.map(({ length }) => length), floatCount: floats.length };
 }
 
 /**

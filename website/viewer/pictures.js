@@ -13,8 +13,8 @@ import { CLOSER_COLORS, EMPTY_COLORS, SEA_COLORS, fewPattern, imageOf, pixelColo
 import { MINIMUM_OBSERVATIONS, NEEDED_WEEKS, cellErrors, certainShares, closerBy, isTooFew, largestFirst, periodSums, sharedSums, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
-import { biasText, dayText, forecastAt, kindsOf, instrumentText, numberText, observationsText, periodText, shareText, sourcesText, timeText, variableText } from "./texts.js";
-import { CELL_COLUMNS, CELL_ROWS, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasYear, isInArea } from "./variables.js";
+import { biasText, dayText, forecastAt, kindsOf, instrumentText, mapText, numberText, observationsText, periodText, shareText, sourcesText, timeText } from "./texts.js";
+import { CELL_COLUMNS, CELL_ROWS, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasMapOf, hasYear, isInArea, mapOf } from "./variables.js";
 
 // Satellites measure along lines, so their points are small and close.
 const [POINTS, TRACKS] = [{ width: 11, spacing: 4 }, { width: 6, spacing: 4, isTrack: true }];
@@ -116,7 +116,8 @@ const stoppedText = ({ models, catalog, label }, names) => catalog.models
  * stay the same on all days. `isBeyond` says whether the chosen day has values beyond each end.
  */
 export async function fieldEnds({ state, variable, seen }) {
-  const fieldsOf = async (lead) => (await Promise.all([state.a, state.b].map((name) => openField(name, variable.mapName, state.start, lead)))).filter(Boolean);
+  const names = [state.a, state.b].filter((name) => hasMapOf(variable, state.layer, name));
+  const fieldsOf = async (lead) => (await Promise.all(names.map((name) => openField(name, mapOf(variable, state.layer), state.start, lead)))).filter(Boolean);
   const [fields, chosen] = await Promise.all([1, state.lead].map(fieldsOf));
   if (!fields.length) return { ends: variable.field, isBeyond: [true, true] };
   const valuesOf = (field) => madeOnce(field, `values/${seen}`, async () => {
@@ -278,17 +279,17 @@ const indexAt = ({ longitude: longitudes, latitude: latitudes }, longitude, lati
 const detailOf = (context, places, index, numbers) => `${CLOSE_BUTTON}
   <b>${instrumentText(places.instrument[index], places.platform[index])}</b><small>${timeText(context.state.start, places.time[index])}</small>${numbers}`;
 const orderOnce = ({ latitude, errors }) => madeOnce(latitude, `order/${Object.keys(errors)}`, () => largestFirst(Object.values(errors)));
-const placesOnce = (matchups) => matchups && madeOnce(matchups.latitude, `places/${Object.keys(matchups.errors)}`, () => placesOf(matchups));
+const placesOnce = (matchups, depth) => matchups && madeOnce(matchups.latitude, `places/${Object.keys(matchups.errors)}/${depth}`, () => placesOf(matchups, depth));
 const profileOnce = (context, places, index) => madeOnce(places, `profile/${index}/${context.state.a}`, () => profileOf(context, places, index));
 
-const hasMap = ({ models }, name) => models.includes(name) || Boolean(REFERENCE_MAPS[name]);
+const hasMap = ({ models, variable, state: { layer } }, name) => hasMapOf(variable, layer, name) && (models.includes(name) || Boolean(REFERENCE_MAPS[name]));
 
 /** The coarsest maps of the whole world in the colours of the state, one for each side, for a week under a moving hand. Null when a map is not there. */
 export async function coarseMaps(context) {
-  const { state: { a, b, start, lead, colors }, variable, theme } = context;
+  const { state: { a, b, start, lead, layer, colors }, variable, theme } = context;
   const { colorOf } = scaleOf("field", variable, theme, colors.split(",").map(Number));
   const isShown = [a, b].map((name) => hasMap(context, name));
-  const fields = await Promise.all([a, b].map((name, side) => isShown[side] && readField(name, variable.mapName, start, lead)));
+  const fields = await Promise.all([a, b].map((name, side) => isShown[side] && readField(name, mapOf(variable, layer), start, lead)));
   if (fields.includes(null)) return null;
   const maps = fields.map((field) => field && drawnField(field, colorOf, pixelColor(EMPTY_COLORS[theme])));
   await Promise.all(maps.map((map) => map && map.load(Infinity, WORLD, () => {}, true)));
@@ -301,8 +302,9 @@ async function mapsView(context) {
   const { start, lead, a, b, layer } = state;
   const isErrors = !needsMaps(state.view);
   const isShown = (name) => !isErrors && hasMap(context, name);
+  const map = isErrors ? {} : mapOf(variable, layer);
   const [first, second, fitted] = await Promise.all([
-    ...[a, b].map((name) => (isShown(name) ? openField(name, variable.mapName, start, lead) : null)), isErrors ? null : fieldEnds(context)]);
+    ...[a, b].map((name) => (isShown(name) ? openField(name, map, start, lead) : null)), isErrors ? null : fieldEnds(context)]);
   const fields = { [a]: first, [b]: second };
   // Sea level has no common zero: each model and the satellites have their own.
   const isSeaLevel = Boolean(variable.hasOwnZero);
@@ -311,7 +313,7 @@ async function mapsView(context) {
   const wantsObservations = isErrors ? compared.length > 0 : state.observations === "on" && Boolean(compared.length);
   let matchups = null;
   const loadObservations = async () => {
-    if (wantsObservations) matchups = placesOnce(await loadMatchups(compared, variable.name, layer, start, lead));
+    if (wantsObservations) matchups = placesOnce(await loadMatchups(compared, variable.name, layer, start, lead), map.depth);
   };
   // The map value minus the error is the observation, from the zero of the map.
   const observed = (name, index, degrees) => (isSeaLevel
@@ -335,11 +337,11 @@ async function mapsView(context) {
   // The satellites are on both maps at the same time, once each map has its values there.
   const isReady = (index, degrees) => !isSeaLevel || [a, b].every((name) => !fields[name] || !Number.isNaN(fieldValue(fields[name], degrees, matchups.longitude[index], matchups.latitude[index])));
   const forecastColor = (name) => (index, degrees) => (matchups.errors[name] && (fields[name] || !isSeaLevel) && isReady(index, degrees) ? scale.colorOf(observed(name, index, degrees)) : 0);
-  const missingText = (name) => (fields[name] ? "" : stoppedText(context, [name]) || (isErrors ? "" : `No map of ${label(name)} for this date.`));
+  const missingText = (name) => (fields[name] ? "" : stoppedText(context, [name]) || (isErrors ? "" : `No map of ${label(name)} ${hasMapOf(variable, layer, name) ? "for this date" : "at this depth yet"}.`));
   return {
     pictures: [a, b].map((name) => pictureOf(shortLabel(label, name), fields[name], (isErrors ? errorColor : forecastColor)(name), missingText(name))),
     legend: {
-      title: isErrors ? lowHigh("Error", variable) : `<span><b>${variableText(context)}</b> (${variable.unit})</span>`, scale,
+      title: isErrors ? lowHigh("Error", variable) : `<span><b>${mapText(context)}</b> (${variable.unit})</span>`, scale,
       isBeyond: fitted?.isBeyond || [1, -1].map((sign) => compared.some((name) => errorsOf(name).some((error) => sign * error < -variable.gap))),
       marks: [...(wantsObservations ? kindsOf(context) : []), ...(isErrors ? [] : [["patch", "No forecast", EMPTY_COLORS[theme]]])],
     },
@@ -360,7 +362,7 @@ async function mapsView(context) {
         isObserved && !matchups.errors[name] ? "on the map" : "",
       ].filter(Boolean).join(", ")]);
       if (index < 0 && values.every(Number.isNaN)) return "";
-      const observation = isObserved ? [["dot", "Measured at sea", numberText(matchups.observation[index], variable)]] : [];
+      const observation = isObserved ? [["dot", map.depth ? `Measured at ${Math.round(matchups.depth[index])}\u00a0m` : "Measured at sea", numberText(matchups.observation[index], variable)]] : [];
       const numbers = rowsOf([...observation, ...rows]);
       return isDetail ? detailOf(context, matchups, index, numbers) : numbers;
     },

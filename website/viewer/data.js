@@ -23,7 +23,9 @@ const [FEWEST_CELLS, MOST_SAMPLES] = [20, 120];
 const MATCHUPS_ROOT = `${YEARLY_ROOT}matchups/`;
 // The runs that made the maps. All others come from the first one.
 const MAP_RUNS = { xihe: "180-1", langya: "180-1", hclimrep: "180-1", glo12_persistence: "181-1" };
-const mapsOf = (dataset) => `${BENCHMARK}viewer-v2/julien-test-viewer-next/${MAP_RUNS[dataset] || "176-1"}/${dataset}/merged/viewer/`;
+// The maps below the surface are in files of their own.
+const mapsOf = (dataset, isDeep) => (isDeep
+  ? `${BENCHMARK}viewer-v2/site-depth-maps-2024/${dataset}/` : `${BENCHMARK}viewer-v2/julien-test-viewer-next/${MAP_RUNS[dataset] || "176-1"}/${dataset}/merged/viewer/`);
 
 const LAND = 65535;
 const LARGEST_SPEED = 10;
@@ -152,19 +154,20 @@ export async function loadInstruments({ catalog, variable, area, state: { layer,
 }
 
 /** The description of the maps of one model, with the size of the tiles of each level, which is the same for all variables. */
-const loadManifest = (dataset) => once(dataset, async () => {
-  const manifest = await fetchJson(`${mapsOf(dataset)}${dataset}.viewer-manifest.json`);
+const loadManifest = (dataset, folder) => once(folder, async () => {
+  const manifest = await fetchJson(`${folder}${dataset}.viewer-manifest.json`);
   const [variable] = Object.keys(manifest.variables);
-  const arrays = await Promise.all(manifest.levels.map(({ level }) => fetchJson(`${mapsOf(dataset)}${dataset}.zarr/level/${level}/${variable}/.zarray`)));
+  const arrays = await Promise.all(manifest.levels.map(({ level }) => fetchJson(`${folder}${dataset}.zarr/level/${level}/${variable}/.zarray`)));
   return { ...manifest, levels: manifest.levels.map((level, index) => ({ ...level, tileSize: arrays[index].chunks.slice(2) })) };
 });
 
 const fields = createMemory(40, 120);
 
-/** The map files of one model and variable for a start date and lead day. Tiles are loaded when they are drawn. */
-export async function readField(dataset, variable, startDate, leadDay) {
-  if (Array.isArray(variable)) return speedField(await Promise.all(variable.map((name) => readField(dataset, name, startDate, leadDay))));
-  const manifest = await loadManifest(dataset);
+/** The map files of one model and map (see `mapOf`) for a start date and lead day. Tiles are loaded when they are drawn. */
+export async function readField(dataset, { name: variable, depth }, startDate, leadDay) {
+  if (Array.isArray(variable)) return speedField(await Promise.all(variable.map((name) => readField(dataset, { name, depth }, startDate, leadDay))));
+  const folder = mapsOf(dataset, Boolean(depth));
+  const manifest = await loadManifest(dataset, folder);
   const { scale_factor: scale, add_offset: offset } = manifest.variables[variable];
   const start = manifest.start_dates.indexOf(startDate);
   // A model that keeps the same field on all days has it in the files only once.
@@ -172,7 +175,7 @@ export async function readField(dataset, variable, startDate, leadDay) {
   if (start < 0 || lead < 0) return null;
   const cellDegrees = 360 / manifest.levels[0].longitude_size;
   const levels = manifest.levels.map(({ level, latitude_size: rows, longitude_size: columns, tileSize: [tileRows, tileColumns] }) => {
-    const address = (row, column) => `${mapsOf(dataset)}${dataset}.zarr/level/${level}/${variable}/${start}.${lead}.${row}.${column}`;
+    const address = (row, column) => `${folder}${dataset}.zarr/level/${level}/${variable}/${start}.${lead}.${row}.${column}`;
     return { degrees: cellDegrees * 2 ** level, rows, columns, tileRows, tileColumns, address, tiles: new Map() };
   });
   const { minimum_longitude: west, minimum_latitude: south } = manifest.bounds;
@@ -180,7 +183,7 @@ export async function readField(dataset, variable, startDate, leadDay) {
 }
 
 /** The same field, with its tiles, as long as it is in memory. */
-export const openField = (...choice) => once(choice.join("/"), () => readField(...choice), fields);
+export const openField = (dataset, map, ...date) => once([dataset, map.name, ...date].join("/"), () => readField(dataset, map, ...date), fields);
 
 /** The speed of a current as a field, from the fields of its two components on one grid. */
 export function speedField([east, north]) {

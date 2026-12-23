@@ -4,7 +4,7 @@
 
 // The whole state of the page is in its address, so that a view can be shared.
 
-import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, hasYear, layersOf } from "./variables.js";
+import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, hasMapOf, hasYear, layersOf } from "./variables.js";
 
 /** What a visitor sees first: the errors of both models over the world and the year. */
 const OPENING = {
@@ -21,8 +21,9 @@ export const needsMaps = (view) => view === "forecasts";
 /** Whether each model has its own map. The other way is one map with a swipe. */
 export const isPair = ({ view, maps }) => view !== "closer" && maps === "side";
 
-/** Whether a view can show the variable and the depth of a state. */
-export const canShow = ({ view, variable, layer }) => (needsMaps(view) ? layer === VARIABLES[variable].mapLayer : view !== "closer" || hasYear(VARIABLES[variable]));
+/** Whether a view can show the variable and the depth of a state. One of the two models is enough for the forecasts. */
+export const canShow = ({ view, variable, layer, a, b }) => (needsMaps(view)
+  ? [a, b].some((model) => hasMapOf(VARIABLES[variable], layer, model)) : view !== "closer" || hasYear(VARIABLES[variable]));
 
 // A box may cross the date line: its west side is then larger than its east side.
 function validBox([west, south, east, north]) {
@@ -74,12 +75,12 @@ export function validState(wanted, catalog) {
   const layers = layersOf(catalog, VARIABLES[variable]);
   const layer = allowed(state.layer, Object.keys(layers), mapLayer);
   const asked = chosen("view");
-  const view = canShow({ view: asked, variable, layer }) ? asked : { forecasts: "errors", closer: "forecasts" }[asked];
   const forecasts = catalog.models.map((model) => model.name);
-  const models = needsMaps(view) ? [...forecasts, ...Object.keys(REFERENCE_MAPS)] : forecasts;
   const newest = forecasts.includes("glonet3") ? "glonet3" : OPENING.a;
-  const a = allowed(state.a, models, newest);
-  const b = allowed(state.b, models, OPENING.b);
+  const pairOf = (models) => [allowed(state.a, models, newest), allowed(state.b, models, OPENING.b)];
+  const withReferences = pairOf([...forecasts, ...Object.keys(REFERENCE_MAPS)]);
+  const view = canShow({ view: asked, variable, layer, a: withReferences[0], b: withReferences[1] }) ? asked : { forecasts: "errors", closer: "forecasts" }[asked];
+  const [a, b] = needsMaps(view) ? withReferences : pairOf(forecasts);
   const position = state.position.split(",").map(Number);
   const { lead_days: leadDays } = layers[layer];
   const lead = state.lead === "" ? NaN : Number(state.lead);

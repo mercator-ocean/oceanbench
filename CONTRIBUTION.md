@@ -102,6 +102,7 @@ The website displays the scores files of each version stored on [EDITO](https://
 
 The page is in `website/viewer`. It is plain JavaScript without a build step, and `website/viewer/vendor` holds fixed copies of the libraries.
 It reads four kinds of files: the match-ups (observations and forecast errors, for one date), the forecast maps (for one date), the yearly files, and the position files.
+The forecast maps are those of the surface. `DEEP_MODELS` in `website/viewer/variables.js` lists the models that also have temperature and salinity maps at one model level in each layer down to 600 m, and `DEEP_MAPS` gives these levels.
 The yearly files and the position files are built from the match-ups, from the `website` directory:
 
 ```sh

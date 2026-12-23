@@ -14,8 +14,12 @@ const FLOAT_LAYERS = {
 const DRIFTER_LAYERS = { "15m": "15 m, measured by drifters" };
 const [DRIFTER, FLOAT] = [["circle", "Drifter"], ["diamond", "Argo float"]];
 
+// The depth in meters of the map of a layer below the surface: a level of the models, without interpolation. Only `DEEP_MODELS` have these maps.
+const DEEP_MAPS = { "5-100m": 92, "100-300m": 222, "300-600m": 318 };
+const DEEP_MODELS = ["glonet"];
+
 // The layers have the names of the score table. `name` is the name in the data files, `mapName` the one in the map files.
-// Maps exist for `mapLayer` only, `mapDepth` is the depth of the forecast maps.
+// Every model has a map for `mapLayer`, at `mapDepth`. The layers of `deepMaps` have one too.
 // `gap` and `field` are the ends of the colour scales of a difference and of a forecast.
 // `measuredBy` says which observations the map shows, with the marks of the legend. A variable with a pair of names is computed from both components.
 // It is not in the score table, so it has no yearly numbers. With `hasOwnZero` each model has its own zero.
@@ -28,14 +32,14 @@ export const VARIABLES = {
   },
   temperature: {
     label: "Temperature", unit: "°C",
-    name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface", mapDepth: "surface",
+    name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface", mapDepth: "surface", deepMaps: DEEP_MAPS,
     // The first metre is a layer of its own for temperature only.
     layers: { surface: "The first metre, measured by drifters and floats", ...FLOAT_LAYERS, "0-5m": "1 to 5 m, without the first metre, measured by floats and a few drifters" },
     gap: 2, field: [-2, 32], fieldColors: "warmth", measuredBy: [DRIFTER, FLOAT],
   },
   salinity: {
     label: "Salinity", unit: "psu",
-    name: "sea_water_salinity", mapName: "sea_water_salinity", mapLayer: "0-5m", mapDepth: "surface",
+    name: "sea_water_salinity", mapName: "sea_water_salinity", mapLayer: "0-5m", mapDepth: "surface", deepMaps: DEEP_MAPS,
     layers: FLOAT_LAYERS,
     gap: 0.5, field: [31, 38], fieldColors: "salt", measuredBy: [FLOAT],
   },
@@ -67,6 +71,14 @@ export const REFERENCE_MAPS = {
 };
 
 export const WORLD = [-180, -90, 180, 90];
+
+/** The name of a variable in the map files for a layer, with the depth of the map in meters below the surface. */
+export function mapOf({ mapName, mapLayer, deepMaps = {} }, layer) {
+  return layer === mapLayer || !deepMaps[layer] ? { name: mapName } : { name: `${mapName}_${deepMaps[layer]}m`, depth: deepMaps[layer] };
+}
+
+/** Whether the map files of a model have a variable in a layer. */
+export const hasMapOf = ({ mapLayer, deepMaps = {} }, layer, model) => layer === mapLayer || Boolean(deepMaps[layer] && DEEP_MODELS.includes(model));
 
 /** Whether the yearly files have numbers of a variable. */
 export const hasYear = ({ name }) => !Array.isArray(name);

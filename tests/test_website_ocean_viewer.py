@@ -31,7 +31,7 @@ CATALOG = {
     "models": [{"name": "glonet", "last_lead_day": 10}, {"name": "glo12", "last_lead_day": 10}],
     "layers": {
         "sea_surface_height_above_geoid": {"surface": {"lead_days": [1, 5, 10]}},
-        "sea_water_potential_temperature": {"surface": {"lead_days": [1, 5]}, "100-300m": {"lead_days": [1, 5]}},
+        "sea_water_potential_temperature": {layer: {"lead_days": [1, 5]} for layer in ("surface", "0-5m", "100-300m")},
     },
     "areas": AREAS,
 }
@@ -604,7 +604,9 @@ def test_the_observations_of_the_numbers_say_when_they_cover_another_time_than_t
 def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
     addresses = [
         {},
-        {"variable": "temperature", "layer": "100-300m", "view": "forecasts", "lead": "10"},
+        {"variable": "temperature", "layer": "0-5m", "view": "forecasts", "lead": "10"},
+        {"variable": "temperature", "layer": "100-300m", "view": "forecasts", "b": "glo12_analysis"},
+        {"variable": "temperature", "layer": "100-300m", "view": "forecasts", "a": "glo12", "b": "glo12_analysis"},
         {"a": "glo12", "b": "glo12", "area": "-12,31,3,44", "start": "0024-01-01"},
         {"area": "baltic"},
         {"area": "toString"},
@@ -614,10 +616,12 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         {"area": "180,0,-170,5"},
         {"area": "10,0,10,5"},
     ]
-    opening, below_the_surface, repaired, named, unknown, sign, drawn, across, edge, empty = run_in_node(
-        "state.js",
-        "given.addresses.map((address) => api.validState(address, given.catalog))",
-        {"addresses": addresses, "catalog": CATALOG},
+    opening, near_the_surface, half_mapped, unmapped, repaired, named, unknown, sign, drawn, across, edge, empty = (
+        run_in_node(
+            "state.js",
+            "given.addresses.map((address) => api.validState(address, given.catalog))",
+            {"addresses": addresses, "catalog": CATALOG},
+        )
     )
 
     assert (opening["view"], opening["a"], opening["b"], opening["lead"]) == ("errors", "glonet", "glo12", 5)
@@ -626,7 +630,8 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         "whole-ocean",
         CATALOG["start_dates"][-1],
     )
-    assert [below_the_surface[key] for key in ("view", "layer", "lead")] == ["errors", "100-300m", 5]
+    assert [near_the_surface[key] for key in ("view", "layer", "lead")] == ["errors", "0-5m", 5]
+    assert [state["view"] for state in (half_mapped, unmapped)] == ["forecasts", "errors"]
     assert (sign["view"], sign["error"]) == ("errors", "size")
     assert (drawn["view"], drawn["area"]) == ("errors", "-60,30,-50,30,-55,40")
     assert (named["area"], unknown["area"]) == ("baltic", "whole-ocean")
@@ -805,6 +810,7 @@ def test_a_view_that_cannot_show_the_choice_says_why(run_in_node):
         [
             ["forecasts", "temperature", "surface", "glo12"],
             ["forecasts", "temperature", "100-300m", "glo12"],
+            ["forecasts", "temperature", "0-5m", "glo12"],
             ["errors", "temperature", "100-300m", "glo12"],
             ["errors", "current-speed", "15m", "glo12"],
             ["closer", "current-speed", "15m", "glo12"],
@@ -812,7 +818,7 @@ def test_a_view_that_cannot_show_the_choice_says_why(run_in_node):
         ],
     )
 
-    assert [bool(reason) for reason in reasons] == [False, True, False, False, True, True]
+    assert [bool(reason) for reason in reasons] == [False, False, True, False, False, True, True]
 
 
 def test_small_errors_and_land_stand_out_from_the_empty_sea(run_in_node):
@@ -907,6 +913,33 @@ def test_an_observation_without_a_source_is_a_place_of_its_own(run_in_node):
     assert source == "Source not known"
 
 
+def test_a_map_below_the_surface_shows_the_measurements_close_to_its_depth(run_in_node):
+    name, title, places = run_in_node(
+        "texts.js",
+        """await (async () => {
+            const { VARIABLES, mapOf } = await import("./variables.js");
+            const { placesOf } = await import("./floats.js");
+            const context = { variable: VARIABLES.temperature, state: { layer: "5-100m" } };
+            const map = mapOf(context.variable, "5-100m");
+            return [map.name, api.mapText(context), placesOf(given, map.depth)];
+        })()""",
+        {
+            "instrument": ["argo", "argo", "argo", "drifter"],
+            "platform": ["69", "69", "70", "13"],
+            "time": [3600, 3600, 0, 0],
+            "depth": [80, 95, 40, 15],
+            "longitude": [2, 2, 3, 4],
+            "latitude": [2, 2, 3, 4],
+            "observation": [10, 20, 30, 40],
+            "errors": {"glonet": [1, 2, 3, 4]},
+        },
+    )
+
+    assert name == "sea_water_potential_temperature_92m"
+    assert title == "Temperature at 92\u00a0m"
+    assert (places["observation"], places["errors"]["glonet"], places["floatCount"]) == ([20], [2], 1)
+
+
 def test_a_profile_shows_no_forecast_below_the_last_level_of_a_model(run_in_node):
     values = run_in_node(
         "floats.js",
@@ -974,7 +1007,7 @@ def test_a_week_under_a_moving_hand_reads_one_coarse_tile_for_each_map(run_in_no
             };
             const { VARIABLES } = await import("./variables.js");
             const context = { variable: VARIABLES.temperature, theme: "light", models: ["glonet", "glo12"] };
-            const state = { a: "glonet", b: "glo12", lead: 5, colors: "0,30" };
+            const state = { a: "glonet", b: "glo12", layer: "surface", lead: 5, colors: "0,30" };
             const weekOf = (start) => api.coarseMaps({ ...context, state: { ...state, start } });
             const countOf = (map) => map.images(0.1, [-180, -90, 180, 90]).length;
             const weeks = [];
