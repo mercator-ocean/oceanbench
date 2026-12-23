@@ -21,6 +21,7 @@ dependencies = [
     "parcels (>=3.1.2,<4.0.0)",
     "zarr==2.18.4",
     "dask (>=2022)",
+    "psutil (>=7.0.0)",
     "numcodecs==0.15.1",
     "copernicusmarine==2.0.1",
     "requests (>=2.27.1)",
