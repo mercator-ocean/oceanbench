@@ -14,7 +14,8 @@ from oceanbench.core.rmsd import (
     MISSING_FRACTION_COLUMN,
     DEPTH_LABELS,
     _ocean_mask_on_challenger_grid,
-    _rmsd,
+    _mean_over_starts,
+    _rmsd_by_start,
     _snap_reference_spatial_coordinates_to_challenger,
     rmsd,
 )
@@ -104,7 +105,9 @@ def test_rmsd_uses_area_weights_without_land_in_denominator() -> None:
     )
     reference_dataset = xarray.zeros_like(challenger_dataset)
 
-    rmsd_dataset = _rmsd(challenger_dataset, reference_dataset, _all_wet_mask(challenger_dataset))
+    rmsd_dataset = _mean_over_starts(
+        _rmsd_by_start(challenger_dataset, reference_dataset, _all_wet_mask(challenger_dataset))
+    )
 
     expected_first_day_rmsd = numpy.sqrt((1.0**2 * 1.0 + 3.0**2 * 0.5 + 5.0**2 * 0.5) / (1.0 + 0.5 + 0.5))
     expected_second_day_rmsd = numpy.sqrt((2.0**2 * 1.0 + 4.0**2 * 1.0 + 6.0**2 * 0.5) / (1.0 + 1.0 + 0.5))
@@ -142,10 +145,12 @@ def test_rmsd_snaps_nearly_matching_spatial_coordinates_before_xarray_alignment(
         values=numpy.zeros_like(challenger_values),
     )
 
-    rmsd_dataset = _rmsd(
-        challenger_dataset,
-        _snap_reference_spatial_coordinates_to_challenger(challenger_dataset, reference_dataset),
-        _all_wet_mask(challenger_dataset),
+    rmsd_dataset = _mean_over_starts(
+        _rmsd_by_start(
+            challenger_dataset,
+            _snap_reference_spatial_coordinates_to_challenger(challenger_dataset, reference_dataset),
+            _all_wet_mask(challenger_dataset),
+        )
     )
 
     latitude_weights = numpy.cos(numpy.deg2rad(challenger_latitudes))[:, numpy.newaxis]
@@ -194,10 +199,12 @@ def test_rmsd_snaps_reference_to_challenger_when_challenger_has_one_extra_coordi
         values=numpy.zeros((1, 1, reference_latitudes.size, reference_longitudes.size)),
     )
 
-    rmsd_dataset = _rmsd(
-        challenger_dataset,
-        _snap_reference_spatial_coordinates_to_challenger(challenger_dataset, reference_dataset),
-        _all_wet_mask(challenger_dataset),
+    rmsd_dataset = _mean_over_starts(
+        _rmsd_by_start(
+            challenger_dataset,
+            _snap_reference_spatial_coordinates_to_challenger(challenger_dataset, reference_dataset),
+            _all_wet_mask(challenger_dataset),
+        )
     )
 
     latitude_weights = numpy.cos(numpy.deg2rad(matched_challenger_latitudes))[:, numpy.newaxis]
@@ -278,7 +285,9 @@ def test_rmsd_takes_the_square_root_per_first_day_and_depth_before_averaging_ove
     }
     challenger_dataset = xarray.Dataset({variable_key: (dimension_names, values)}, coords=coordinates)
 
-    rmsd_dataset = _rmsd(challenger_dataset, xarray.zeros_like(challenger_dataset), _all_wet_mask(challenger_dataset))
+    rmsd_dataset = _mean_over_starts(
+        _rmsd_by_start(challenger_dataset, xarray.zeros_like(challenger_dataset), _all_wet_mask(challenger_dataset))
+    )
 
     numpy.testing.assert_allclose(
         rmsd_dataset[variable_key].transpose(Dimension.LEAD_DAY_INDEX.key(), Dimension.DEPTH.key()).values,
@@ -541,6 +550,33 @@ def test_rmsd_reports_as_missing_only_the_ocean_cells_where_the_reference_has_a_
         table.loc[MIXED_LAYER_DEPTH_LABEL, MISSING_FRACTION_COLUMN],
         numpy.cos(numpy.deg2rad(30.0)) / (numpy.cos(numpy.deg2rad(30.0)) + numpy.cos(numpy.deg2rad(60.0))),
     )
+
+
+def test_rmsd_reads_each_start_date_once_and_one_after_the_other() -> None:
+    variable_key = Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()
+    one_start_dataset = _temperature_dataset([1.0, 2.0, 3.0], deep_value=1.0)
+    start_dates = numpy.array(["2024-01-03", "2024-01-10", "2024-01-17"], dtype="datetime64[ns]")
+    eager_dataset = xarray.concat([one_start_dataset] * len(start_dates), dim=Dimension.FIRST_DAY_DATETIME.key())
+    eager_dataset = eager_dataset.assign_coords({Dimension.FIRST_DAY_DATETIME.key(): start_dates})
+    read_starts = []
+
+    def read_block(block: numpy.ndarray, block_info: dict) -> numpy.ndarray:
+        read_starts.append(block_info[0]["chunk-location"][0])
+        return block
+
+    challenger_dataset = eager_dataset.chunk({Dimension.FIRST_DAY_DATETIME.key(): 1})
+    challenger_dataset[variable_key] = challenger_dataset[variable_key].copy(
+        data=challenger_dataset[variable_key].data.map_blocks(read_block, dtype=float, meta=numpy.empty(0))
+    )
+
+    rmsd(
+        challenger_dataset=challenger_dataset,
+        reference_dataset=xarray.zeros_like(eager_dataset),
+        variables=[Variable.SEA_WATER_POTENTIAL_TEMPERATURE],
+        ocean_mask=_surface_mask(dry_latitudes=[]),
+    )
+
+    assert read_starts == [0, 1, 2]
 
 
 def test_each_metric_has_one_return_type_and_a_variant_that_keeps_the_start_scores():

@@ -3,6 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import multiprocessing
+import os
 import sys
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor
@@ -28,18 +29,23 @@ def number_of_processes(largest_number: int, process_memory: float) -> int:
 
 
 @contextmanager
-def started_processes(count: int, module_name: str) -> Iterator[ProcessPoolExecutor]:
+def started_processes(
+    count: int, module_name: str, tasks_of_a_process: int | None = 1
+) -> Iterator[ProcessPoolExecutor]:
     """
     New processes run the main script again, which would start a second evaluation. An empty script takes its place.
 
-    Where the system allows it, they are copies of a process that has imported the module.
+    By default each computes one task, so that nothing it keeps in memory adds up. Where the system allows it, it is
+    a copy of a process that has imported the module, which starts in some hundredths of a second.
     """
+    # Otherwise the C library of Linux keeps freed memory apart for each thread, up to 4 GB more in an evaluation.
+    os.environ.setdefault("MALLOC_ARENA_MAX", "2")
     context = multiprocessing.get_context(_START_METHOD)
     context.set_forkserver_preload([module_name])
     main_script = sys.modules["__main__"]
     sys.modules["__main__"] = ModuleType("__main__")
     try:
-        with ProcessPoolExecutor(count, mp_context=context) as processes:
+        with ProcessPoolExecutor(count, mp_context=context, max_tasks_per_child=tasks_of_a_process) as processes:
             yield processes
     finally:
         sys.modules["__main__"] = main_script

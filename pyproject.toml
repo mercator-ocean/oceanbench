@@ -13,7 +13,6 @@ readme = "README.md"
 requires-python = ">=3.12.9"
 dependencies = [
     "xarray==2025.1.2",
-    "psutil (>=7.0.0)",
     "pandas (<3.0.0)",
     "matplotlib (>=3.10.0,<4.0.0)",
     "netcdf4 (>=1.7.2,<2.0.0)",
@@ -22,6 +21,7 @@ dependencies = [
     "parcels (>=3.1.2,<4.0.0)",
     "zarr==2.18.4",
     "dask (>=2022)",
+    "psutil (>=7.0.0)",
     "numcodecs==0.15.1",
     "copernicusmarine==2.0.1",
     "requests (>=2.27.1)",

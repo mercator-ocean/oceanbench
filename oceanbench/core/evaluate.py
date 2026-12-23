@@ -3,10 +3,12 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import logging
+import multiprocessing
 import os
 import sys
 from datetime import date
 from dataclasses import dataclass, replace
+from functools import partial
 from os import environ
 from pathlib import Path, PurePosixPath
 from tempfile import TemporaryDirectory
@@ -14,15 +16,20 @@ from time import perf_counter
 from typing import Callable
 from urllib.request import urlopen
 
+import dask
 import pandas
 import xarray
+from dask.system import CPU_COUNT
 
 from oceanbench import metrics
 from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.arrays import check_gpu
+from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
+from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.ocean_mask import ocean_mask
+from oceanbench.core.processes import number_of_processes, started_processes
 from oceanbench.core.s3_client import s3_client
 from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
 from oceanbench.core.runtime_configuration import (
@@ -46,6 +53,19 @@ from oceanbench.core.scores import (
     write_scores_file,
 )
 from oceanbench.core.scores_page import scores_page_instructions, uploaded_scores_file_url
+
+# The longest first. The two mixed layer depths share the ones of the challenger.
+_METRICS_COMPUTED_TOGETHER = (
+    tuple(name for name in METRIC_FUNCTION_NAMES if "mixed_layer_depth" in name),
+    (CLASS4_METRIC_FUNCTION_NAME,),
+    *((name,) for name in METRIC_FUNCTION_NAMES if "rmsd_of_variables_compared_to_gl" in name),
+    *((name,) for name in LAGRANGIAN_METRIC_FUNCTION_NAMES),
+    tuple(name for name in METRIC_FUNCTION_NAMES if "geostrophic" in name),
+)
+_MEMORY_OF_A_METRIC = 4 * 10**9
+_FIELDS_IN_MEMORY_OF_A_METRIC = 80
+# More threads need more memory for each metric and are not faster.
+_LARGEST_NUMBER_OF_THREADS_OF_A_METRIC = 16
 
 
 def _parse_variable_environment(
@@ -232,11 +252,6 @@ def _metric_result(
     return getattr(metrics, metric_function_name)(challenger_dataset, region=region), None
 
 
-def _printed(metric_function_name: str, result: tuple) -> tuple:
-    print(f"\n{metric_function_name}\n{result[0].to_string()}")
-    return result
-
-
 def _metric_results(
     challenger_dataset: xarray.Dataset,
     region: RegionSpec,
@@ -245,25 +260,23 @@ def _metric_results(
     keep_lagrangian_start_deviations: bool,
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
+    metric_function_names: tuple[str, ...],
 ) -> dict:
     return {
-        metric_function_name: _printed(
+        metric_function_name: timed_step(
+            timings,
             metric_function_name,
-            timed_step(
-                timings,
+            lambda: _metric_result(
                 metric_function_name,
-                lambda: _metric_result(
-                    metric_function_name,
-                    challenger_dataset,
-                    region,
-                    keep_start_scores,
-                    keep_lagrangian_start_deviations,
-                    lagrangian_seeding_mask,
-                    class4_last_start_date,
-                ),
+                challenger_dataset,
+                region,
+                keep_start_scores,
+                keep_lagrangian_start_deviations,
+                lagrangian_seeding_mask,
+                class4_last_start_date,
             ),
         )
-        for metric_function_name in METRIC_FUNCTION_NAMES
+        for metric_function_name in metric_function_names
     }
 
 
@@ -275,6 +288,7 @@ def evaluate_metrics(
     keep_lagrangian_start_deviations: bool = False,
     lagrangian_seeding_mask: xarray.DataArray | None = None,
     class4_last_start_date: date | None = None,
+    metric_function_names: tuple[str, ...] | None = None,
 ) -> MetricResults:
     with mixed_layer_depth_cache.evaluation_cache():
         results = _metric_results(
@@ -285,6 +299,7 @@ def evaluate_metrics(
             keep_lagrangian_start_deviations,
             lagrangian_seeding_mask,
             class4_last_start_date,
+            metric_function_names or METRIC_FUNCTION_NAMES,
         )
     return MetricResults(
         tables={name: table for name, (table, _) in results.items()},
@@ -300,6 +315,51 @@ def evaluate_metrics(
             if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
         },
     )
+
+
+def _tables_of_metrics(
+    challenger_python_code: str,
+    selection: StartDateSelection,
+    region: RegionSpec,
+    runtime_configuration: RuntimeConfiguration,
+    metric_function_names: tuple[str, ...],
+) -> tuple[dict[str, pandas.DataFrame], dict[str, float]]:
+    set_runtime_configuration(runtime_configuration)
+    timings: dict[str, float] = {}
+    threads = min(dask.config.get("num_workers", CPU_COUNT), _LARGEST_NUMBER_OF_THREADS_OF_A_METRIC)
+    with dask.config.set(num_workers=threads):
+        challenger_dataset = open_challenger_dataset(challenger_python_code, selection)
+        results = evaluate_metrics(challenger_dataset, region, timings, metric_function_names=metric_function_names)
+    return results.tables, timings
+
+
+def _number_of_processes(challenger_dataset: xarray.Dataset, runtime_configuration: RuntimeConfiguration) -> int:
+    if runtime_configuration.has_local_stage() or multiprocessing.parent_process():
+        return 1
+    sizes = rename_dataset_with_standard_names(challenger_dataset).sizes
+    field_memory = 8 * sizes[Dimension.LATITUDE.key()] * sizes[Dimension.LONGITUDE.key()]
+    metric_memory = _MEMORY_OF_A_METRIC + _FIELDS_IN_MEMORY_OF_A_METRIC * field_memory
+    return number_of_processes(min(len(_METRICS_COMPUTED_TOGETHER), CPU_COUNT), metric_memory)
+
+
+def _metric_tables(
+    challenger_dataset: xarray.Dataset,
+    challenger_python_code: str,
+    selection: StartDateSelection,
+    region: RegionSpec,
+    runtime_configuration: RuntimeConfiguration,
+    timings: dict[str, float],
+) -> dict[str, pandas.DataFrame]:
+    processes_count = _number_of_processes(challenger_dataset, runtime_configuration)
+    if processes_count == 1:
+        return evaluate_metrics(challenger_dataset, region, timings).tables
+    tables_of = partial(_tables_of_metrics, challenger_python_code, selection, region, runtime_configuration)
+    with started_processes(processes_count, __name__) as processes:
+        results = list(processes.map(tables_of, _METRICS_COMPUTED_TOGETHER))
+    for _, timings_of_metrics in results:
+        timings.update(timings_of_metrics)
+    tables = {name: table for tables_of_metrics, _ in results for name, table in tables_of_metrics.items()}
+    return {name: tables[name] for name in METRIC_FUNCTION_NAMES}
 
 
 def format_evaluation_timings(timings: dict[str, float], scores_name: str) -> str:
@@ -325,7 +385,11 @@ def _upload_scores_file(scores_file_name: str, output_bucket: str, output_name: 
 
 
 def _gpu_tables(
-    challenger_python_code: str, selection: StartDateSelection, region: RegionSpec, timings: dict[str, float]
+    challenger_python_code: str,
+    selection: StartDateSelection,
+    region: RegionSpec,
+    runtime_configuration: RuntimeConfiguration,
+    timings: dict[str, float],
 ) -> tuple[xarray.Dataset, dict[str, pandas.DataFrame]]:
     from oceanbench.core.gpu_evaluation import metric_tables_on_gpu
     from oceanbench.core.gpu_reading import reading_on_gpu
@@ -335,20 +399,24 @@ def _gpu_tables(
     with reading_on_gpu():
         challenger_dataset = open_challenger_dataset(challenger_python_code, selection)
         tables = timed_step(timings, "metrics", lambda: metric_tables_on_gpu(challenger_dataset, region))
-    for name, table in tables.items():
-        _printed(name, (table, None))
     return challenger_dataset, tables
 
 
 def _cpu_tables(
-    challenger_python_code: str, selection: StartDateSelection, region: RegionSpec, timings: dict[str, float]
+    challenger_python_code: str,
+    selection: StartDateSelection,
+    region: RegionSpec,
+    runtime_configuration: RuntimeConfiguration,
+    timings: dict[str, float],
 ) -> tuple[xarray.Dataset, dict[str, pandas.DataFrame]]:
     challenger_dataset = timed_step(
         timings,
         "open_challenger_dataset",
         lambda: open_challenger_dataset(challenger_python_code, selection),
     )
-    return challenger_dataset, evaluate_metrics(challenger_dataset, region, timings).tables
+    return challenger_dataset, _metric_tables(
+        challenger_dataset, challenger_python_code, selection, region, runtime_configuration, timings
+    )
 
 
 def _evaluate_challenger(
@@ -364,7 +432,11 @@ def _evaluate_challenger(
     challenger_python_code = read_challenger_python_code(challenger_python_code_uri_or_local_path)
     selection = start_date_selection_from_environment()
     evaluated_tables = _gpu_tables if runtime_configuration.gpu else _cpu_tables
-    challenger_dataset, tables = evaluated_tables(challenger_python_code, selection, region, timings)
+    challenger_dataset, tables = evaluated_tables(
+        challenger_python_code, selection, region, runtime_configuration, timings
+    )
+    for metric_function_name, table in tables.items():
+        print(f"\n{metric_function_name}\n{table.to_string()}")
     timings["total"] = perf_counter() - evaluation_start
 
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem

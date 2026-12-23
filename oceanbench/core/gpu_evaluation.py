@@ -444,7 +444,8 @@ def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike)
         runtime_configuration=current_runtime_configuration(),
         process_memory=memory // processes_count - _BYTES_OF_THE_LIBRARIES,
     )
-    with started_processes(processes_count, __name__) as processes:
+    # A new process needs seconds to start CUDA.
+    with started_processes(processes_count, __name__, tasks_of_a_process=None) as processes:
         tasks = _tasks(challenger_dataset, region, lead_days_together)
         results = list(processes.map(partial(_result_of_task, evaluation), tasks))
     tasks_by_start = len(results) // len(start_dates)

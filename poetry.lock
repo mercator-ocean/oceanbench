@@ -3222,4 +3222,4 @@ gpu = ["cloudpickle", "cupy-cuda12x", "dask", "obstore"]
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12.9"
-content-hash = "a929defa92aa9eb98442cd927cfdee0240571367de4c1dd37f6a1ad3348d3594"
+content-hash = "2098dc9eea472809dcd1701198726e3b22061899726b9cb391d6a49036cd8d26"

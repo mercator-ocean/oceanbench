@@ -166,7 +166,6 @@ def main():
         if option.startswith("card="):
             card_memory = int(option.removeprefix("card=")) * 10**9
             gpu_evaluation.gpu_memory = lambda: card_memory
-    evaluate._printed = lambda name, result: result
     stop = threading.Event()
     held_back = seconds_held_back()
     with TemporaryDirectory() as folder:
