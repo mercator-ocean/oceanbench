@@ -7,16 +7,15 @@
 // `context` is `{ state, variable, catalog, area, seen, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day
 // and `seen` the boxes that the colours of the forecasts have to fit.
 
-import { comparedModels, drawnField, fieldValue, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, valuesInside } from "./data.js";
+import { comparedModels, drawnField, fieldValue, loadInstruments, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, fewPattern, imageOf, modelTints, pixelColor, scaleOf } from "./scales.js";
-import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, closerBy, periodSums, sharedSums, sumsIn } from "./statistics.js";
+import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, closerBy, isTooFew, periodSums, sharedSums, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
-import { biasText, dayText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
-import { REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasYear, isInArea } from "./variables.js";
+import { SINGLE_TEXT, biasText, dayText, forecastAt, instrumentText, numberText, observationsText, periodText, sourcesText, timeText, variableText } from "./texts.js";
+import { CELL_COLUMNS, CELL_ROWS, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasYear, isInArea } from "./variables.js";
 
-const [CELL_ROWS, CELL_COLUMNS] = [36, 72];
 // Satellites measure along lines, so their points are small and close.
 const [POINTS, TRACKS] = [{ width: 11, spacing: 26 }, { width: 6, spacing: 10, isTrack: true }];
 const RING = pixelColor("#1f2529");
@@ -31,8 +30,8 @@ const [LOWEST_SHARE, HIGHEST_SHARE, SMALLEST_SAMPLE] = [0.02, 0.98, 10];
 const NOTHING_TEXT = "Nothing measured here";
 const fewText = (observations) => (observations ? `Only ${observationsText(observations)} here` : NOTHING_TEXT);
 
-// The observations in a square, with their instruments once the page has these.
-const squareText = (context, number, observations) => `${observationsText(observations)}${context.sourcesIn?.({ cells: [number], cutCells: [] }) || ""}`;
+// The observations in a square, with their instruments when the page has these.
+const squareText = (context, observations, instruments) => `${observationsText(observations)}${sourcesText(instruments, context)}`;
 
 const shortLabel = (label, name) => label(name).split(" (")[0];
 
@@ -143,8 +142,8 @@ function drawnOnce(field, key, make) {
 }
 
 // The comparison of the chosen models in each square, from the sums of the chosen lead day.
-const comparedSquares = ({ state: { a, b }, catalog, period }, { counts, squared }) =>
-  madeOnce(squared[a], `closer/${b}/${period}`, () => comparedModels({ counts, squared }, catalog.start_dates.length, period));
+const comparedSquares = ({ state: { a, b }, catalog, period }, { counts, squared }, instruments) =>
+  madeOnce(squared[a], `closer/${b}/${period}`, () => comparedModels({ counts, squared }, catalog.start_dates.length, period, instruments));
 
 // The parts of the surface where each model is closer for certain and where neither is, as a bar in the colours of the map.
 function certaintyBar({ label, state: { a, b, area } }, shares) {
@@ -185,8 +184,9 @@ async function closerView(context) {
     },
   };
   if (![a, b].every((name) => models.includes(name))) return { ...common, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
-  const sums = await loadSums(context, { squared: [a, b] });
-  const cells = await comparedSquares(context, sums);
+  const [sums, instruments] = await Promise.all([loadSums(context, { squared: [a, b] }), loadInstruments(context)]);
+  const inSquares = instruments && instruments.inSquares;
+  const cells = await comparedSquares(context, sums, inSquares);
   await nextTurn();
   const counts = periodSums(sharedSums(sums).counts[a], catalog.start_dates.length, period);
   const measurements = measurementsIn(context, [a, b]);
@@ -205,8 +205,10 @@ async function closerView(context) {
       const cell = cells[number];
       if (!cell) return isDetail ? "" : rowsOf([], fewText(counts[number]));
       const row = (mark, name, error) => [mark, label(name), numberText(error, variable)];
-      const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : "Not certain";
-      const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])], `${verdict}. ${squareText(context, number, counts[number])}, ${periodText(context)}.`);
+      const from = inSquares && inSquares[number];
+      const unsure = isTooFew(from) ? SINGLE_TEXT : "Not certain";
+      const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : unsure;
+      const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])], `${verdict}. ${squareText(context, counts[number], from)}, ${periodText(context)}.`);
       return isDetail ? squareDetail(context, sums, [a, b], number, numbers) : numbers;
     },
   };
@@ -230,6 +232,9 @@ async function cellErrorsView(context) {
   const names = [a, b].filter((name) => models.includes(name));
   const startCount = catalog.start_dates.length;
   const sums = await loadSums(context, { squared: names, error: kind === "size" ? [] : names });
+  // The map does not wait for them.
+  let instruments = null;
+  loadInstruments(context).then((found) => { instruments = found; });
   const cells = {};
   for (const name of names) {
     cells[name] = madeOnce(sums.squared[name], `errors/${kind}/${period}`, () => cellErrors(sums.squared[name], sums.error[name], sums.counts[name], startCount, period));
@@ -259,7 +264,7 @@ async function cellErrorsView(context) {
         const texts = [["size", `average error ${numberText(size, variable)}`], ["direction", `bias ${biasText(direction, variable)}`]];
         return [name === a ? "a" : "b", label(name), texts.filter(([one]) => one === kind || (isDetail && one === "size")).map(([, text]) => text).join(", ")];
       };
-      const numbers = rowsOf(measured.map(row), `${squareText(context, number, cells[measured[0]][number].observations)}, ${periodText(context)}`);
+      const numbers = rowsOf(measured.map(row), `${squareText(context, cells[measured[0]][number].observations, instruments?.inSquares[number])}, ${periodText(context)}`);
       return isDetail ? squareDetail(context, sums, measured, number, numbers) : numbers;
     },
   };

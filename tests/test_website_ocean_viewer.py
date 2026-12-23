@@ -363,6 +363,44 @@ def test_an_instrument_counts_once_in_an_area_over_a_period(run_in_node):
     assert found == [[7, 5, 9], [7, 5]]
 
 
+def test_instruments_are_counted_in_each_square_and_once_in_an_area(run_in_node):
+    cells, starts, numbers = [4, 4, 4, 9, 9, 30], [0, 1, 1, 1, 2, 1], [7, 7, 5, 5, 0, 8]
+    found = run_in_node(
+        "statistics.js",
+        "given.periods.map((period) => api.instrumentsOf(given.columns, period, [4, 9]))"
+        ".map(({ inSquares, numbers }) => [[4, 9, 30, 31].map((cell) => inSquares[cell]), numbers])",
+        {"columns": [cells, starts, numbers], "periods": [[0, 2], [2, 2]]},
+    )
+
+    assert found == [[[2, 1, 1, 0], [7, 5]], [[0, 0, 0, 0], []]]
+
+
+def test_a_single_instrument_decides_nothing(run_in_node):
+    generator = numpy.random.default_rng(8)
+    count = numpy.full((CELL_COUNT, START_COUNT), 5.0)
+    first = count * generator.uniform(0.9, 1.1, count.shape)
+    known, few = [2] * CELL_COUNT, [1] + [2] * (CELL_COUNT - 1)
+    unlimited, enough, limited, area, single, unknown = run_in_node(
+        "statistics.js",
+        "[null, given.known, given.few].map((instruments) => "
+        "api.compareModels(given.cells, given.starts, undefined, instruments).map(({ certain }) => certain))"
+        ".concat([2, 1, null].map((instruments) => "
+        "{ const { winner, reason } = api.scoresOf(given.area, undefined, undefined, instruments);"
+        " return [winner, reason]; }))",
+        {
+            "cells": _sums(count, first=first, second=2 * first),
+            "area": _sums(count[0], first=first[0], second=2 * first[0]),
+            "starts": START_COUNT,
+            "known": known,
+            "few": few,
+        },
+    )
+
+    assert unlimited == enough == [True] * CELL_COUNT
+    assert limited == [False] + [True] * (CELL_COUNT - 1)
+    assert [area, single, unknown] == [["first", ""], [None, "instruments"], ["first", ""]]
+
+
 def test_the_errors_of_a_square_come_from_its_single_observations(run_in_node):
     START_COUNT = 4
     random = numpy.random.default_rng(4)
@@ -474,14 +512,16 @@ def test_the_answer_names_a_model_only_when_the_difference_is_certain(run_in_nod
             {**sure, "winner": None},
             {**sure, "winner": None, "reason": "weeks", "weeks": 2},
             {"winner": None, "observations": 0},
+            {**sure, "winner": None, "reason": "instruments"},
         ],
     )
 
-    certain, unsure, short, nothing = [re.sub("<[^>]*>", "|", answer) for answer in answers]
+    certain, unsure, short, nothing, single = [re.sub("<[^>]*>", "|", answer) for answer in answers]
     assert "one is closer to real measurements" in certain and "all 2024, 1,234 measurements" in certain
     assert "No certain difference between one and two" in unsure and "closer" not in unsure
     assert "2 weeks: too short to be sure" in short and "closer" not in short
     assert "Nothing was measured here" in nothing
+    assert "Only one instrument: too few to compare models." in single
 
 
 def test_the_depths_go_down_from_the_surface_with_both_errors_on_one_scale(run_in_node):
@@ -515,8 +555,9 @@ def test_the_observations_of_the_numbers_say_when_they_cover_another_time_than_t
         "given.cases.map(([view, period, observations, area]) => {"
         " const [from, to] = period.map((index) => given.starts[index]);"
         " const context = { state: { view, from, to, start: given.starts[1], lead: 5 }, period: area ? [1, 1] : period,"
-        " catalog: { start_dates: given.starts }, hasPeriods: !area };"
-        " return api.basisText(context, { observations }, ' from 1 float'); })",
+        " catalog: { start_dates: given.starts }, hasPeriods: !area,"
+        " variable: { measuredBy: [['diamond', 'Argo float']] } };"
+        " return api.basisText(context, { observations, instruments: 1 }); })",
         {
             "starts": ["2024-01-03", "2024-01-10", "2024-01-17"],
             "cases": [

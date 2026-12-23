@@ -5,7 +5,7 @@
 // Errors, their 95 % ranges and the test behind the "closer to observations" map.
 // The errors of neighbouring weeks look alike, so the ranges compare blocks of 4 start dates.
 
-import { cellBox } from "./variables.js";
+import { CELL_COUNT, cellBox } from "./variables.js";
 
 const STARTS_PER_BLOCK = 4;
 const MINIMUM_BLOCKS = 6;
@@ -14,6 +14,8 @@ export const NEEDED_WEEKS = STARTS_PER_BLOCK * MINIMUM_BLOCKS;
 /** A difference is certain when at most this share of such calls is due to chance: one test for an area, all squares together for a map. */
 export const FALSE_CALL_SHARE = 0.05;
 export const MINIMUM_OBSERVATIONS = 10;
+// The observations of a single instrument have nothing to be compared with, so they decide nothing.
+const MINIMUM_INSTRUMENTS = 2;
 
 /** Sum of some cells of a [cell][column] table, one number per column. */
 export function columnSums(table, columnCount, cells) {
@@ -69,7 +71,19 @@ export function errorsInside({ longitude, latitude, errors }, isWanted) {
   return { count, errors: Object.fromEntries(known.map(([name], model) => [name, Math.sqrt(squared[model] / count)])) };
 }
 
-/** The numbers of the instruments in the rows that `isWanted`, from the first to the last start date. One that is not known has 0. */
+/**
+ * The instruments behind the observations of a period, from the columns of an `instruments.bin`: how many there are in each cell, and the
+ * `numbers` of those in `cells`. One that is not known has the number 0 and does not count.
+ */
+export function instrumentsOf([cell, start, number], [first, last], cells) {
+  const inCells = Array.from({ length: CELL_COUNT }, () => new Set());
+  for (let row = 0; row < cell.length; row += 1) {
+    if (number[row] > 0 && start[row] >= first && start[row] <= last) inCells[cell[row]].add(number[row]);
+  }
+  return { inSquares: inCells.map(({ size }) => size), numbers: [...new Set(cells.flatMap((one) => [...inCells[one]]))] };
+}
+
+/** The numbers of the instruments in the rows that `isWanted`, from the first to the last start date. */
 export const instrumentsIn = ({ start, number }, [first, last], isWanted) => [...new Set(
   number.filter((value, row) => value > 0 && start[row] >= first && start[row] <= last && isWanted(row)),
 )];
@@ -144,38 +158,44 @@ export function rankModels(shown, tested = shown) {
   });
 }
 
+/** Whether so many instruments are too few to decide. A number that is not known does not forbid it. */
+export const isTooFew = (instruments) => instruments !== null && instruments < MINIMUM_INSTRUMENTS;
+
 /**
  * Errors, ranking and winner over any period of whole weeks. `shown` and `tested` hold the sums per start date of each model, all of
  * them and those on the same observations, and `period` the first and the last start date, both included.
  * `weeks` counts the start dates with observations. `winner` is null when both best models are too close to call, and when there
- * is too little for a test. `reason` then tells what is missing: "observations" or "weeks".
+ * is too little for a test. `reason` then tells what is missing: "observations", "weeks" or "instruments", whose number is null when
+ * it is not known.
  */
-export function scoresOf(shown, [first, last] = [0, Infinity], tested = shown) {
+export function scoresOf(shown, [first, last] = [0, Infinity], tested = shown, instruments = null) {
   const inPeriod = (sums) => ofAllTables(sums, (table) => table.slice(first, last + 1));
   const sums = inPeriod(shown);
   const [count] = Object.values(sums.counts);
   const observations = total(count);
   const models = observations ? rankModels(sums, inPeriod(tested)) : [];
   const isTested = models.slice(1).every(({ isCertain }) => isCertain !== null);
-  const tooFewWeeks = isTested ? "" : "weeks";
+  const [reason = ""] = [
+    observations < MINIMUM_OBSERVATIONS && "observations", !isTested && "weeks", isTooFew(instruments) && "instruments",
+  ].filter(Boolean);
   return {
-    observations, models, weeks: count.filter((value) => value > 0).length,
-    reason: observations < MINIMUM_OBSERVATIONS ? "observations" : tooFewWeeks,
-    winner: models[1]?.isCertain ? models[0].name : null,
+    observations, instruments, models, reason, weeks: count.filter((value) => value > 0).length,
+    winner: !reason && models[1]?.isCertain ? models[0].name : null,
   };
 }
 
 /**
  * The scores of some models over a period, null without numbers. `sums` has those of the area from `sumsIn`, all of them and those on
- * the same observations, and `exact` has the errors over the observations of one week when there are no sums.
+ * the same observations, and `exact` has the errors over the observations of one week when there are no sums. `instruments` is their
+ * number in the area.
  */
-export function areaScores(period, names, sums, exact) {
+export function areaScores(period, names, sums, exact, instruments) {
   if (exact) {
     const models = names.filter((name) => exact.count && Number.isFinite(exact.errors[name])).map((name) => ({ name, error: exact.errors[name] }));
     const reason = exact.count < MINIMUM_OBSERVATIONS ? "observations" : "weeks";
-    return { observations: exact.count, weeks: 1, reason, winner: null, models: models.sort((first, second) => first.error - second.error) };
+    return { observations: exact.count, instruments, weeks: 1, reason, winner: null, models: models.sort((first, second) => first.error - second.error) };
   }
-  return sums && scoresOf(sums.shown, period, sums.tested);
+  return sums && scoresOf(sums.shown, period, sums.tested, instruments);
 }
 
 // How much smaller the smaller error is, negative when it is that of the first model. Both models count alike.
@@ -187,9 +207,9 @@ export function closerBy(first, second) {
 /**
  * For each cell, both errors on the observations of both models, how much smaller the smaller one is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second) and
  * whether the difference is certain. Null where there are too few observations. `period` is the first and the last start
- * date, both included, the whole year by default.
+ * date, both included, the whole year by default. A cell with too few `instruments`, their number in each cell, is never certain.
  */
-export function compareModels(sums, startCount, period = [0, startCount - 1]) {
+export function compareModels(sums, startCount, period = [0, startCount - 1], instruments = null) {
   const { counts: { [Object.keys(sums.squared)[0]]: count }, squared } = sharedSums(sums);
   const cellCount = count.length / startCount;
   const tables = [count, ...Object.values(squared)].map((table) => periodSums(table, startCount, period, STARTS_PER_BLOCK));
@@ -199,7 +219,7 @@ export function compareModels(sums, startCount, period = [0, startCount - 1]) {
     const [observations, ...squares] = [counts, first, second].map(total);
     if (observations < MINIMUM_OBSERVATIONS) return null;
     const { mean, blocks, standardError } = blockMean(first.map((value, block) => value - second[block]), counts);
-    const isTested = blocks >= MINIMUM_BLOCKS && standardError > 0;
+    const isTested = blocks >= MINIMUM_BLOCKS && standardError > 0 && !isTooFew(instruments && instruments[cell]);
     const probability = isTested ? studentProbability(mean / standardError, blocks - 1) : NaN;
     return { errors: squares.map((sum) => Math.sqrt(sum / observations)), difference: closerBy(...squares), probability };
   });

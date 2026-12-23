@@ -5,7 +5,7 @@
 // Connects the controls, the address, the map, the time and the numbers.
 // Every choice goes through `change`. The page keeps what it shows until all files of the choice are there, then it changes at once.
 
-import { loadAreaSums, loadCatalog, loadMatchups, openInstruments } from "./data.js";
+import { loadAreaSums, loadCatalog, loadInstruments, loadMatchups } from "./data.js";
 import { createMap } from "./maps.js";
 import { fieldEnds, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
@@ -170,8 +170,7 @@ async function load(isDragged = false, isNewStep = true) {
     map.show(view.pictures, COLORS[context.theme], isPair(context.state), frame);
     if (aim) map.openCard(state.card);
     keepFocus(byId("scale"), () => { byId("scale").innerHTML = `${legendOf(view.legend)}${hasAnswer(context) ? "" : '<small class="basis"></small>'}`; });
-    if (ready) showNumbers(context, ready, isWanted);
-    if (ready) showSources(context, ready, isWanted);
+    if (ready) showNumbers(context, ready);
     setWaiting(false);
     saveAddress(isDragged, isNewStep);
     if (hasMoved) fitColorsSoon();
@@ -184,8 +183,8 @@ async function load(isDragged = false, isNewStep = true) {
   if (!isFirst) return;
   const ready = await numbers;
   if (!isWanted()) return;
-  showNumbers(context, ready, isWanted);
-  showSources(context, ready, isWanted);
+  showNumbers(context, ready);
+  if (state.card) map.openCard(state.card);
 }
 
 // The address holds the ends of the colours, so that it gives the same picture on another screen.
@@ -276,44 +275,34 @@ async function readSums(context, names) {
 async function readNumbers(context) {
   const { state: { a, b }, models } = context;
   const names = [a, b].filter((name) => models.includes(name));
-  const sums = names.length && context.hasPeriods ? await readSums(context, names) : null;
-  const exact = await exactErrors(context);
+  const [sums, exact, instruments] = await Promise.all([names.length && context.hasPeriods ? readSums(context, names) : null, exactErrors(context), loadInstruments(context)]);
   const errors = sums ? weekErrors(sums.shown, names) : names.map(() => []);
   return {
     series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact,
-    scores: areaScores(context.period, names, sums, exact),
+    scores: areaScores(context.period, names, sums, exact, instruments && instruments.inArea),
   };
 }
 
-function showNumbers(context, { series, exact, scores, error }, isWanted, sources = "") {
-  time.showErrors(series, exact, sources);
-  showModels(context, scores, sources);
-  if (scores && hasAnswer(context)) byId("answer").innerHTML = answerText(context, scores, sources);
+function showNumbers(context, { series, exact, scores, error }) {
+  time.showErrors(series, exact, sourcesText(scores?.instruments, context));
+  showModels(context, scores);
+  if (scores && hasAnswer(context)) byId("answer").innerHTML = answerText(context, scores);
   if (error) fail("numbers", error, load);
   else setNote("numbers", "");
 }
 
 // Name and error of both models over their maps with the proof behind them, and the observations once, in the legend.
-function showModels(context, scores, sources) {
+function showModels(context, scores) {
   modelBoxes.forEach((box, side) => {
     const model = [context.state.a, context.state.b][side];
     const text = modelText(model, context, scores);
     box.querySelector("b").textContent = labelOf(model);
     box.querySelector("small").textContent = methodText(methods[model]);
     box.querySelector("button").innerHTML = text;
-    box.querySelector(".proof").innerHTML = text && proofText(context, scores, sources);
+    box.querySelector(".proof").innerHTML = text && proofText(context, scores);
   });
   const basis = byId("scale").querySelector(".basis");
-  if (basis) basis.innerHTML = basisText(context, scores, sources);
-}
-
-// How many instruments made the observations, of the area and of each square, a moment after the numbers.
-async function showSources(context, numbers, isWanted) {
-  const countIn = numbers.scores && await openInstruments(context).catch(() => null);
-  if (!countIn || !isWanted()) return;
-  context.sourcesIn = (area) => sourcesText(countIn(area), context);
-  showNumbers(context, numbers, isWanted, context.sourcesIn(context.area));
-  if (state.card) map.openCard(state.card);
+  if (basis) basis.innerHTML = basisText(context, scores);
 }
 
 const loadDepths = async (context) => Object.fromEntries(await Promise.all(Object.keys(context.variable.layers).map(async (layer) =>

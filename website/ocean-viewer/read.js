@@ -60,6 +60,13 @@ export const readers = {
     return Array.from({ length: count }, (_, column) => Uint16Array.from({ length: rows }, (__, row) => bytes[2 * column * rows + row] + 256 * bytes[(2 * column + 1) * rows + row]));
   },
 
+  /** What `instrumentsOf` gives for a file with `columnCount` columns. */
+  async instruments(address, columnCount, ...given) {
+    const { instrumentsOf } = await import("./statistics.js");
+    const columns = await once(address, async () => readers.columns(await (await fetchFile(address)).arrayBuffer(), columnCount));
+    return instrumentsOf(columns, ...given);
+  },
+
   /** The values of a tile of a map, null when the model has no such tile. */
   async tile(address) {
     const response = await fetch(address);

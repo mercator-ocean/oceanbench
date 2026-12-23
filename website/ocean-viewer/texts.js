@@ -18,9 +18,13 @@ const countText = (count) => Math.round(count).toLocaleString("en");
 const countOf = (count, word) => `${countText(count)} ${word}${count === 1 ? "" : "s"}`;
 export const observationsText = (count) => countOf(count, "observation");
 
+/** Why the observations of a single instrument name no winner. */
+export const SINGLE_TEXT = "Only one instrument: too few to compare models";
+
 /** Why the scores of a period name no winner. */
 export function fewText({ reason, observations, weeks }) {
   if (reason === "observations") return `Only ${observationsText(observations)}: too few to compare models.`;
+  if (reason === "instruments") return `${SINGLE_TEXT}.`;
   return reason ? `${countOf(weeks, "week")}: too short to be sure, ${NEEDED_WEEKS} are needed.` : "";
 }
 
@@ -125,10 +129,11 @@ const DRIFTER_LAYERS = ["surface", "0-5m", "15m"];
 const kindsOf = ({ state: { layer }, variable: { measuredBy } }) => measuredBy.map(([, name]) => name)
   .filter((name) => name !== "Drifter" || DRIFTER_LAYERS.includes(layer));
 
-/** How many instruments made some observations. */
+/** How many instruments made some observations, empty when that is not known. */
 export function sourcesText(count, context) {
+  if (!count) return "";
   const kinds = kindsOf(context);
-  return count ? ` from ${countOf(count, kinds.length > 1 ? "instrument" : kinds[0].split(" ").at(-1).toLowerCase())}` : "";
+  return ` from ${countOf(count, kinds.length > 1 ? "instrument" : kinds[0].split(" ").at(-1).toLowerCase())}`;
 }
 
 const errorOf = (name, scores) => scores?.models.find((model) => model.name === name)?.error;
@@ -149,17 +154,18 @@ const kindsText = (context) => ` by ${kindsOf(context).map((name) => `${name[0] 
 export const hasAnswer = ({ hasPeriods, period: [first, last], models, state: { a, b } }) => hasPeriods && first !== last && [a, b].every((name) => models.includes(name));
 
 /** What the numbers of a period say in one sentence, and on which `shares` of the surface each model is closer for certain. */
-export function answerText(context, scores, sources = "") {
+export function answerText(context, scores) {
   const { state: { a, b }, label } = context;
-  const { winner, observations } = scores;
+  const { winner, observations, instruments } = scores;
   if (!observations) return "<b>Nothing was measured here</b>";
   const answer = winner ? `${label(winner)} is closer to real measurements` : `No certain difference between ${label(a)} and ${label(b)}`;
-  return `<b>${fewText(scores) || answer}</b><small>Past forecasts, ${periodText(context)}, ${countOf(observations, "measurement")}${sources}</small>`;
+  return `<b>${fewText(scores) || answer}</b><small>Past forecasts, ${periodText(context)}, ${countOf(observations, "measurement")}${sourcesText(instruments, context)}</small>`;
 }
 
 /** How many observations are behind the numbers. */
-export function basisText(context, scores, sources = "") {
+export function basisText(context, scores) {
   if (!scores?.observations) return "";
+  const sources = sourcesText(scores.instruments, context);
   const { state: { view, from, to }, period: [first, last] } = context;
   const isOther = needsMaps(view) ? first !== last : first === last && from !== to;
   const when = isOther ? `, ${periodText(context)}` : "";
@@ -167,7 +173,7 @@ export function basisText(context, scores, sources = "") {
 }
 
 /** The proof behind the errors of the two models: their ranges, whether the difference is certain, and what was measured. */
-export function proofText(context, scores, sources = "") {
+export function proofText(context, scores) {
   if (!scores?.models.length) return "";
   const { state, variable, area, label } = context;
   const { models, winner } = scores;
@@ -183,7 +189,7 @@ export function proofText(context, scores, sources = "") {
     .map((model) => `<tr><th>${label(model.name)}</th><td>${barOf(model)}</td><td>${linked(model)}</td><td>${model.range ? model.range.map(numberOf).join(" to ") : ""}</td></tr>`);
   const verdict = fewText(scores) || (models.length > 1 && `<b>The difference is ${winner ? "" : "not "}certain.</b> ${CERTAIN_TEXT}`);
   return `<table><thead><tr><th colspan="3">Average error (RMSE), ${variable.unit}</th><th>${models.some(({ range }) => range) ? "95 % range" : ""}</th></tr></thead><tbody>${rows.join("")}</tbody></table>
-    ${verdict ? `<p>${verdict}</p>` : ""}<small>${[observationsText(scores.observations) + (sources || kindsText(context)), variableText(context), shortLabel(area), `day ${state.lead}`, periodText(context)].join(", ")}</small>`;
+    ${verdict ? `<p>${verdict}</p>` : ""}<small>${[observationsText(scores.observations) + (sourcesText(scores.instruments, context) || kindsText(context)), variableText(context), shortLabel(area), `day ${state.lead}`, periodText(context)].join(", ")}</small>`;
 }
 
 /** What "certain" means everywhere on the page. */
@@ -221,7 +227,7 @@ export function helpOf({ state: { view }, variable }) {
   const paragraphs = [
     "<b>Average error</b>: the typical distance between forecast and measurement (RMSE). Smaller is better. Two models are compared at the measurements they share, which have errors of their own.",
     view === "errors" ? `<b>Bias</b>: the mean of the errors with their sign. Too high and too low can cancel, so a square with little bias can still have large errors.${variable.hasOwnZero ? " All models get the same shift to the zero of the satellites. A model with another zero is too high or too low everywhere, and its errors contain that." : ""}` : "",
-    `<b>Certain</b>: the test looks at the difference between both models at the same measurements, in blocks of 4 weeks. At most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance. Two ranges that overlap can still have a certain winner, because the test is on the difference itself. It needs ${NEEDED_WEEKS} weeks with observations.`,
+    `<b>Certain</b>: the test looks at the difference between both models at the same measurements, in blocks of 4 weeks. At most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance. Two ranges that overlap can still have a certain winner, because the test is on the difference itself. It needs ${NEEDED_WEEKS} weeks with observations and more than one instrument.`,
   ];
   return `${paragraphs.filter(Boolean).map((text) => `<p>${text}</p>`).join("")}
     <p><a href="../evaluation-methods/">How the scores are made</a></p>`;

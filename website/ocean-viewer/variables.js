@@ -88,11 +88,12 @@ export const areasOf = (catalog) => ({ "whole-ocean": { label: "Whole ocean", bo
 export const LARGEST_CORNERS = 30;
 const SMALLEST_PART = 0.1;
 const CELL_DEGREES = 5;
-const CELL_COLUMNS = 360 / CELL_DEGREES;
-const CELL_ROWS = 180 / CELL_DEGREES;
+export const CELL_COLUMNS = 360 / CELL_DEGREES;
+export const CELL_ROWS = 180 / CELL_DEGREES;
+export const CELL_COUNT = CELL_ROWS * CELL_COLUMNS;
 
 /** Numbers of the 5 degree cells in a box of one world, in rising order. */
-export const cellsInBox = ([west, south, east, north]) => Array.from({ length: CELL_ROWS * CELL_COLUMNS }, (_, cell) => cell).filter((cell) => {
+export const cellsInBox = ([west, south, east, north]) => Array.from({ length: CELL_COUNT }, (_, cell) => cell).filter((cell) => {
   const [left, low, right, high] = cellBox(cell);
   return left < east && right > west && low < north && high > south;
 });
@@ -220,7 +221,7 @@ function madeArea(text, catalog) {
   const isDrawn = !Object.hasOwn(named, text);
   const area = isDrawn ? drawnArea(text.split(",").map(Number)) : named[text];
   const isNear = ([west, south, east, north]) => area.boxes.some((box) => west < box[2] && east > box[0] && south < box[3] && north > box[1]);
-  const near = Array.from({ length: CELL_ROWS * CELL_COLUMNS }, (_, cell) => cell).filter((cell) => isNear(cellBox(cell)));
+  const near = Array.from({ length: CELL_COUNT }, (_, cell) => cell).filter((cell) => isNear(cellBox(cell)));
   const cutCells = near.filter((cell) => area.outlines?.some((ring) => (
     ring.some((corner, index) => goesThrough(corner, ring[(index + 1) % ring.length], cellBox(cell))))));
   const cells = near.filter((cell) => {

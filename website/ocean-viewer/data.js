@@ -130,25 +130,22 @@ export async function loadAreaSums(context, models) {
 }
 
 /**
- * Gives the function that counts the instruments of a period in `cells`, with those that the edge of the area cuts in `cutCells`.
- * The files of the satellites name their tracks, so they have no count.
+ * How many instruments made the observations of a period: `inArea`, and `inSquares` of 5 degrees. Null when that is not known.
  */
-export async function openInstruments({ catalog, variable, area, state: { layer, lead }, period }) {
-  if (variable.hasOwnZero) return null;
+export function loadInstruments({ catalog, variable, area, state: { layer, lead, area: place }, period }) {
   const folder = folderOf(variable, layer, lead);
-  const [[cell, start, number], blocks] = await Promise.all([
-    once(`${folder}instruments`, async () => read("columns", await (await fetchFile(`${folder}instruments.bin`)).arrayBuffer(), INSTRUMENT_COLUMNS)),
-    area.cutCells.length ? loadPositions(catalog, folder, lead, [], area.cutCells) : [],
-  ]);
-  return ({ cells, cutCells }) => {
-    const whole = new Set(cells.filter((one) => !cutCells.includes(one)));
-    const found = instrumentsIn({ start, number }, period, (row) => whole.has(cell[row]));
-    const cut = blocks.filter((block) => cutCells.includes(block.cell)).flatMap((block) => {
-      const [[west, south], [starts, latitudes, longitudes, , numbers]] = [cellBox(block.cell), block.columns];
-      return instrumentsIn({ start: starts, number: numbers }, period, (row) => isInArea(area, west + longitudes[row] * POSITION_STEP, south + latitudes[row] * POSITION_STEP));
+  const count = async () => {
+    const [{ inSquares, numbers }, blocks] = await Promise.all([
+      read("instruments", `${folder}instruments.bin`, INSTRUMENT_COLUMNS, period, area.cells.filter((cell) => !area.cutCells.includes(cell))),
+      area.cutCells.length ? loadPositions(catalog, folder, lead, [], area.cutCells) : [],
+    ]);
+    const cut = blocks.flatMap(({ cell, columns: [start, latitudes, longitudes, , number] }) => {
+      const [west, south] = cellBox(cell);
+      return instrumentsIn({ start, number }, period, (row) => isInArea(area, west + longitudes[row] * POSITION_STEP, south + latitudes[row] * POSITION_STEP));
     });
-    return new Set([...found, ...cut]).size;
+    return { inSquares, inArea: new Set([...numbers, ...cut]).size };
   };
+  return once(`instruments/${folder}/${period}/${place}`, () => count().catch(() => null));
 }
 
 /** The description of the maps of one model, with the size of the tiles of each level, which is the same for all variables. */
