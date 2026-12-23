@@ -33,6 +33,7 @@ and the affected reports are re-published (never silently overwritten).
 - The mixed layer depth of the references is read from small saved files instead of being calculated in each evaluation. The scores of the published models are unchanged ([#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
 - During `oceanbench evaluate`, each mixed layer depth field of the challenger is computed once and kept on local disk until the evaluation ends. `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - The website can read its scores from another place, set by `OCEANBENCH_REPORTS_BASE_URL` and `OCEANBENCH_REPORTS_PREFIX`, so that a branch can have its own website. Unset, it reads the published reports as before ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
+- The Class IV observations are downloaded once instead of once for each variable.
 - Reading the remote data stores retries after network errors and damaged chunks ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - `OCEANBENCH_CLASS4_FAST_INTERPOLATION` accepts the usual boolean words. An empty `OCEANBENCH_CLASS4_FAST_INTERPOLATION`, `OCEANBENCH_STAGE_MAX_WORKERS` or `OCEANBENCH_REMOTE_RETRIES` means the default ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26` ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
