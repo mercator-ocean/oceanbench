@@ -108,7 +108,15 @@ The yearly files and the position files are built from the match-ups, from the `
 python build_viewer_data.py <match-ups directory> <output directory> --processes 4
 ```
 
-For each variable, depth layer, forecast day, 5 degree cell and start date, they hold the number of observations, the sum of the errors and the sum of the squared errors.
+When the observations get a new version, the same command makes the match-ups again, without a new evaluation, and compares the result with the new scores files:
+
+```sh
+python build_viewer_data.py <match-ups directory> <output directory> --observations <address of the daily stores> --scores <scores files directory>
+```
+
+It writes the new match-ups in the `matchups` folder of the output, lists each score that differs, and ends with an error if there is one.
+
+For each variable, depth layer, forecast day, 5 degree cell and start date, the yearly files hold the number of observations, the sum of the errors and the sum of the squared errors.
 Each model is scored on all the observations where it has a value, as in the published scores, and two models are compared on the observations they share.
 `catalog.json` holds the areas of the page and the version of the observations, copied from the match-ups.
 The areas are in `website/helpers/ocean_areas.py`. Every ocean cell belongs to exactly one of them.
