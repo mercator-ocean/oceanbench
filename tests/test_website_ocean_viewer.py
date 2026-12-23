@@ -336,13 +336,14 @@ def test_the_errors_of_a_square_come_from_its_single_observations(run_in_node):
         numpy.add.at(sums, (cells, dates), values)
         return sums.ravel().tolist()
 
-    shown = run_in_node(
+    shown, without_signs = run_in_node(
         "statistics.js",
-        "api.cellErrors(given.squared, given.errors, given.count, 4, [1, 2])",
+        "[given.errors, null].map((errors) => api.cellErrors(given.squared, errors, given.count, 4, [1, 2]))",
         {"squared": table(errors**2), "errors": table(errors), "count": table(numpy.ones(60))},
     )
 
     assert shown[2] is None
+    assert without_signs == [cell and {**cell, "direction": None} for cell in shown]
     for cell in (0, 1):
         inside = errors[(cells == cell) & (dates >= 1) & (dates <= 2)]
         assert shown[cell]["observations"] == len(inside)

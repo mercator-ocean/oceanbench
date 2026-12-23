@@ -166,8 +166,8 @@ async function cellErrorsView(context) {
   const { layer, lead, a, b, error: kind } = state;
   const names = [a, b].filter((name) => models.includes(name));
   const startCount = catalog.start_dates.length;
-  const { count, squared, error } = await loadSums(variable.name, layer, lead, { squared: names, error: names });
-  const cells = Object.fromEntries(names.map((name) => [name, madeOnce(squared[name], `errors/${period}`, () => cellErrors(squared[name], error[name], count, startCount, period))]));
+  const { count, squared, error } = await loadSums(variable.name, layer, lead, { squared: names, error: kind === "size" ? [] : names });
+  const cells = Object.fromEntries(names.map((name) => [name, madeOnce(squared[name], `errors/${kind}/${period}`, () => cellErrors(squared[name], error[name], count, startCount, period))]));
   const values = names.flatMap((name) => cells[name].filter((cell) => cell?.observations >= MINIMUM_OBSERVATIONS).map((cell) => cell[kind]));
   const end = errorEnd(values.map(Math.abs));
   const scale = scaleOf(kind, variable, theme, kind === "size" ? [0, end] : [-end, end]);
@@ -185,8 +185,8 @@ async function cellErrorsView(context) {
       if (!observations) return isDetail ? "" : rowsOf([], NOTHING_TEXT);
       const row = (name) => {
         const { size, direction } = cells[name][number];
-        const texts = { size: `average error ${numberText(size, variable)}`, direction: `bias ${biasText(direction, variable)}` };
-        return [name === a ? "a" : "b", label(name), isDetail ? `${texts.size}, ${texts.direction}` : texts[kind]];
+        const texts = [["size", `average error ${numberText(size, variable)}`], ["direction", `bias ${biasText(direction, variable)}`]];
+        return [name === a ? "a" : "b", label(name), texts.filter(([one]) => one === kind || (isDetail && one === "size")).map(([, text]) => text).join(", ")];
       };
       const numbers = rowsOf(names.map(row), `${observationsText(observations)}, ${periodText(context)}`);
       return isDetail ? squareDetail(context, { count, squared }, names, number, numbers) : numbers;

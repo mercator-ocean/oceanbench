@@ -39,7 +39,12 @@ export function periodSums(table, startCount, [first, last], groupSize = last - 
   const groupCount = Math.ceil((last - first + 1) / groupSize);
   const sums = new Float64Array(cellCount * groupCount);
   for (let cell = 0; cell < cellCount; cell += 1) {
-    for (let start = first; start <= last; start += 1) sums[cell * groupCount + Math.floor((start - first) / groupSize)] += table[cell * startCount + start];
+    for (let group = 0; group < groupCount; group += 1) {
+      const end = cell * startCount + Math.min(last, first + (group + 1) * groupSize - 1);
+      let sum = 0;
+      for (let index = cell * startCount + first + group * groupSize; index <= end; index += 1) sum += table[index];
+      sums[cell * groupCount + group] = sum;
+    }
   }
   return sums;
 }
@@ -200,13 +205,13 @@ export function certainShares(compared, cells) {
 }
 
 /**
- * For each cell the size of the error (RMSE), its direction (the mean of the signed errors) and the number of observations, all from
- * the single observations of a period. Null where nothing was measured.
+ * For each cell the size of the error (RMSE), with the signed `errors` also its direction (their mean), and the number of observations,
+ * all from the single observations of a period. Null where nothing was measured.
  */
 export function cellErrors(squared, errors, count, startCount, period) {
-  const [squares, sums, counts] = [squared, errors, count].map((table) => periodSums(table, startCount, period));
+  const [squares, sums, counts] = [squared, errors, count].map((table) => table && periodSums(table, startCount, period));
   return Array.from(counts, (observations, cell) => (
-    observations ? { observations, size: Math.sqrt(squares[cell] / observations), direction: sums[cell] / observations } : null));
+    observations ? { observations, size: Math.sqrt(squares[cell] / observations), direction: sums && sums[cell] / observations } : null));
 }
 
 /** Which probabilities to keep so that the expected share of false ones among them stays at `share`. */

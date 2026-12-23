@@ -9,6 +9,7 @@ import { loadAreaSums, loadCatalog, loadMatchups } from "./data.js";
 import { createMap } from "./maps.js";
 import { fieldEnds, sharesOf, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
+import { once } from "./read.js";
 import { LAND_COLORS } from "./scales.js";
 import { hasPeriods, isAlone, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside, sumsIn } from "./statistics.js";
@@ -229,12 +230,13 @@ function giveUp(error, context, aim) {
 }
 
 // The neighbours of the choice, so that the next one answers at once: the nearest days in full, then the other view, the other days and the other models at a glance.
-function neighbours({ lead, view, a, b }) {
+function neighbours({ lead, view, error, a, b }) {
   const days = Array.from({ length: 10 }, (_, index) => index + 1).filter((day) => day !== Number(lead))
     .sort((one, two) => Math.abs(one - lead) - Math.abs(two - lead) || two - one);
   const models = catalog.models.map(({ name }) => name).filter((name) => ![a, b].includes(name));
   return [
     ...days.slice(0, NEAR_DAYS).map((day) => [{ lead: day }, "ahead"]),
+    ...(view === "errors" ? [[{ error: error === "size" ? "direction" : "size" }, "glance"]] : []),
     [{ view: view === "forecasts" ? "errors" : "forecasts", colors: "" }, "glance"],
     ...days.slice(NEAR_DAYS).map((day) => [{ lead: day }, "glance"]),
     ...models.map((name) => [{ b: name, colors: "" }, "glance"]),
@@ -260,7 +262,12 @@ async function exactErrors({ hasPeriods: isSummed, period: [first], state: { lay
   return matchups && errorsInside(matchups, (...position) => isInArea(area, ...position));
 }
 
-async function numbersOf(context) {
+// The numbers of a choice seen or loaded ahead are there at once, in every view.
+const numbersOf = (context) => once(
+  `numbers/${["variable", "layer", "lead", "a", "b", "area"].map((key) => context.state[key]).join("/")}/${context.period}`, () => readNumbers(context),
+);
+
+async function readNumbers(context) {
   const { state: { a, b, lead }, models, area } = context;
   const names = [a, b].filter((name) => models.includes(name));
   const sums = names.length && context.hasPeriods ? sumsIn(await loadAreaSums(context, Number(lead), names), catalog.start_dates.length, area.cells) : null;
