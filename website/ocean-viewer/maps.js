@@ -485,7 +485,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     if (!pixel || labelCorner(pixel, sizes[1], wholeSize())) return;
     const [longitude, latitude] = places[1];
     const resolution = Math.min(view.getResolution(), ROOM_RESOLUTION);
-    const fromMiddle = Math.max(0, sizes[1][1] + LABEL_ASIDE + LABEL_MARGIN - size[1] / 2) * (latitude < 0 ? -1 : 1);
+    const fromMiddle = Math.max(0, sizes[1][1] + LABEL_ASIDE + 2 * LABEL_MARGIN - size[1] / 2) * (latitude < 0 ? -1 : 1);
     view.animate({ center: [longitude, latitude - fromMiddle * resolution], resolution, duration: ZOOM_MILLISECONDS });
   };
   // Labels and handle are elements over the maps, so that they move without a new picture. The twin of a mark is at the same place of the other map.
