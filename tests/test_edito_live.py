@@ -22,12 +22,13 @@ OCTO_GLONET = f"{live._STORE_URL}/{live._octo_forecast('glonet', '2026-12-09')}/
 class RecordingEdito(StubEdito):
     def __init__(self, events=()):
         super().__init__()
-        self.bodies, self._events = {}, list(events)
+        self.bodies, self.calls, self._events = {}, [], list(events)
 
     def events(self, seconds):
         return self._events
 
     def call(self, method, path, body=None):
+        self.calls.append((method, body["name"] if body else path.rsplit("=", 1)[1]))
         if method == "PUT":
             self.bodies[body["name"]] = body
         return super().call(method, path, body)
@@ -90,13 +91,30 @@ def test_a_forecast_octo_deleted_is_made_again_then_scored(monkeypatch):
     assert scoring["FORECAST_URL"] == f"{live._STORE_URL}/{forecast['S3_OUTPUT_FOLDER']}"
     assert "copernicus-login" not in json.dumps(edito.bodies)
     assert edito.bodies["ob-live-glonet-7-1-forecast"]["options"]["configuration"]["containerImage"]["path"]
-    retries = [body["options"]["target"]["edito"]["backoffLimit"] for body in edito.bodies.values()]
-    assert retries == [2, 6]
+
+
+def test_each_model_is_made_again_with_its_own_process_from_the_inputs_octo_saved(monkeypatch):
+    models = ["wenhai", "xihe", "langya"]
+    edito, _s3 = score(monkeypatch, lambda url: "/ai-gallery/" not in url, models=",".join(models))
+    for model in models:
+        body = edito.bodies[f"ob-live-{model}-7-1-forecast"]
+        configuration = body["options"]["configuration"]
+        assert f"/{model}-inference@sha256:" in configuration["containerImage"]["tag"]
+        assert f"python run_{model}_inference.py" in configuration["script"]["entrypointPath"]
+        assert _inputs(body)["GLO12_BACKUP_URL"] == "moiai-octo-bucket/public/data_backup/glo12"
+        assert _inputs(body)["IFS_BACKUP_URL"] == "moiai-octo-bucket/public/data_backup/ifs"
+    # one GPU at a time: a forecast is deleted before the next one is launched
+    assert edito.calls[:4] == [
+        ("PUT", "ob-live-wenhai-7-1-forecast"),
+        ("DELETE", "ob-live-wenhai-7-1-forecast"),
+        ("PUT", "ob-live-xihe-7-1-forecast"),
+        ("DELETE", "ob-live-xihe-7-1-forecast"),
+    ]
 
 
 def test_a_model_that_cannot_be_made_again_stops_the_run(monkeypatch):
-    with pytest.raises(SystemExit, match="xihe"):
-        score(monkeypatch, lambda _url: False, models="glonet,xihe")
+    with pytest.raises(SystemExit, match="mfwam"):
+        score(monkeypatch, lambda _url: False, models="glonet,mfwam")
 
 
 @pytest.mark.parametrize("reason", ["BackoffLimitExceeded", "Completed"])

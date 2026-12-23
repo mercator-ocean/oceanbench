@@ -96,7 +96,7 @@ sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64
 The "Score live forecasts" workflow (`make score-live-forecasts`) scores the forecasts octo started on one date against observations only.
 
 1. It builds the observations of the 10 predicted days, up to yesterday, from the current Copernicus files (`helper_scripts/observations2024_v2`). Later predicted days are not scored yet.
-2. It reads each forecast where octo keeps it. octo keeps the last 7 days. After that, octo's process makes it again from the inputs octo saves for 90 days. Only `glonet` can be made again for now, see `_FORECAST_PROCESSES` in `live.py`.
+2. It reads each forecast where octo keeps it. octo keeps the last 7 days. After that, octo's process makes it again from the inputs octo saves for 90 days. The models that can be made again are in `_FORECAST_IMAGES` in `live.py`, one forecast at a time on one GPU.
 3. It scores each forecast on EDITO with `run-evaluation.sh` and `live_challenger.py`.
 4. It writes `<output prefix>/scores/<forecast date>/<model>.json` over the earlier scores, then deletes the run folder with the observations and the forecasts made again.
 

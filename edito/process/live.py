@@ -23,20 +23,17 @@ _OCTO_BUCKET = "moiai-octo-bucket"
 _CHALLENGER = "edito/process/live_challenger.py"
 _OBSERVATIONS_FINAL_AFTER = timedelta(days=42)
 _SECONDS_BETWEEN_CHECKS = 60
-# A pod can fail in its first seconds while its node is new. Kubernetes waits longer before each retry, 5 minutes in all
-_SCORING_RETRIES = 6
 
-# The image is octo's process. Its code reads the weights in a bucket that has moved, so the start command corrects the
-# name. The chart runs /code/<entrypoint>, absent from this image: the first word only absorbs that prefix.
-_FORECAST_PROCESSES = {
-    "glonet": {
-        "image": "docker.io/llimercator/glonet-inference"
-        "@sha256:ac44d01bde050c23e77b2b63f2798210916bf4a52b315cf8da6d43dfbb93f85c",
-        "entrypoint": "none 2>/dev/null; cp -r /app /tmp/app && cd /tmp/app"
-        f" && sed -i s/project-moiai-octo/{_OCTO_BUCKET}/ model.py"
-        " && exec /usr/local/bin/_entrypoint.sh python run_glonet_inference.py # .sh",
-        "inputs": {"GLO12_BACKUP_URL": f"{_OCTO_BUCKET}/public/data_backup/glo12"},
-    },
+# The images are octo's processes: they start from the ocean and weather that octo saved that day, without any login
+_FORECAST_IMAGES = {
+    "glonet": "docker.io/llimercator/glonet-inference"
+    "@sha256:ac44d01bde050c23e77b2b63f2798210916bf4a52b315cf8da6d43dfbb93f85c",
+    "wenhai": "docker.io/llimercator/wenhai-inference"
+    "@sha256:f5ee18db9c17f7f0cdfd7f080be3e8f17cfd435cd2ea701da29d835dad9e3cd0",
+    "xihe": "docker.io/llimercator/xihe-inference"
+    "@sha256:36737f80307733f6bb43dea37c40d02c46f1b1804b9ba127caf9eeb4a9b34c03",
+    "langya": "docker.io/llimercator/langya-inference"
+    "@sha256:c055cc888d423715ee2b24eae56fb5fdb43ae6139898087567e4dfb5e571c779",
 }
 
 
@@ -60,17 +57,31 @@ def _body(name: str, inputs: dict, arguments: argparse.Namespace) -> dict:
     return {**body, "options": options}
 
 
+def _start_command(model: str) -> str:
+    # The code of the images reads the weights in a bucket that has moved: the name is corrected before the start.
+    # The chart runs /code/<command>, absent from these images: the first word only absorbs that prefix.
+    return (
+        "none 2>/dev/null; cp -r /app /tmp/app && cd /tmp/app"
+        f" && sed -i s/project-moiai-octo/{_OCTO_BUCKET}/ *.py"
+        f" && exec /usr/local/bin/_entrypoint.sh python run_{model}_inference.py # .sh"
+    )
+
+
 def _forecast_body(name: str, model: str, forecast_date: str, output: str, arguments: argparse.Namespace) -> dict:
-    process = _FORECAST_PROCESSES[model]
-    inputs = {"FORECAST_DATE": forecast_date, "S3_OUTPUT_FOLDER": output, **process["inputs"]}
+    inputs = {
+        "FORECAST_DATE": forecast_date,
+        "S3_OUTPUT_FOLDER": output,
+        "GLO12_BACKUP_URL": f"{_OCTO_BUCKET}/public/data_backup/glo12",
+        "IFS_BACKUP_URL": f"{_OCTO_BUCKET}/public/data_backup/ifs",
+    }
     body = _body(name, inputs, arguments)
     options = {
         **body["options"],
         "configuration": {
             "source": "My code is based on Docker",
             # without a path the chart adds a second container, which fails and asks for a second GPU
-            "containerImage": {"imageIsBuilt": True, "tag": process["image"], "path": "Dockerfile"},
-            "script": {"entrypointPath": process["entrypoint"], "environmentPath": ""},
+            "containerImage": {"imageIsBuilt": True, "tag": _FORECAST_IMAGES[model], "path": "Dockerfile"},
+            "script": {"entrypointPath": _start_command(model), "environmentPath": ""},
         },
         "target": {
             **body["options"]["target"],
@@ -96,10 +107,7 @@ def _scoring_body(name: str, forecast: str, output_prefix: str, arguments: argpa
         "COMMIT": arguments.commit,
         "OVERWRITE": "true",
     }
-    body = _body(name, inputs, arguments)
-    target = body["options"]["target"]
-    edito = {**target["edito"], "backoffLimit": _SCORING_RETRIES}
-    return {**body, "options": {**body["options"], "target": {**target, "edito": edito}}}
+    return _body(name, inputs, arguments)
 
 
 def _launch(edito: Edito, name: str, body: dict) -> None:
@@ -166,7 +174,7 @@ def score_live_forecasts(arguments: argparse.Namespace) -> None:
     run_folder = f"{prefix}/runs/{arguments.run_id}"
     deadline = time.monotonic() + arguments.max_minutes * 60
     remade = [model for model in models if not _exists(f"{_STORE_URL}/{_octo_forecast(model, forecast_date)}/_SUCCESS")]
-    if unknown := [model for model in remade if model not in _FORECAST_PROCESSES]:
+    if unknown := [model for model in remade if model not in _FORECAST_IMAGES]:
         sys.exit(f"octo no longer keeps the forecast of {', '.join(unknown)}, and it cannot be made again here yet")
     # The process reads its start date from the parent folder of the forecast
     remade_forecasts = {
@@ -177,15 +185,10 @@ def score_live_forecasts(arguments: argparse.Namespace) -> None:
     scoring_names = {model: service_name(SERVICE_PREFIX, model, arguments.run_id, "scores") for model in models}
     scores_keys = {model: f"{run_folder}/scores/{model}/{scores_file_name(_CHALLENGER, '')}" for model in models}
     edito, client = Edito(), s3_client()
-    _run_jobs(
-        edito,
-        {
-            name: _forecast_body(name, model, forecast_date, forecasts[model], arguments)
-            for model, name in forecast_names.items()
-        },
-        {name: f"{_STORE_URL}/{forecasts[model]}/_SUCCESS" for model, name in forecast_names.items()},
-        deadline,
-    )
+    # One forecast at a time: the project shares a few GPUs
+    for model, name in forecast_names.items():
+        body = _forecast_body(name, model, forecast_date, forecasts[model], arguments)
+        _run_jobs(edito, {name: body}, {name: f"{_STORE_URL}/{forecasts[model]}/_SUCCESS"}, deadline)
     _run_jobs(
         edito,
         {
