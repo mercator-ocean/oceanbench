@@ -28,27 +28,6 @@ _LZ4_FORMAT = 1
 _PINNED_STEP = 64 * 2**20
 _LARGEST_BATCH = 2 * 2**30
 _BATCH_SHARE_OF_MEMORY = 1 / 24
-_KERNEL_THREADS = 256
-
-_COPY_KERNEL = """
-extern "C" __global__ void copy_streams(
-    const unsigned char* source, unsigned char* target,
-    const long long* source_starts, const long long* target_starts, const long long* first_bytes, int stream_count)
-{
-    long long step = gridDim.x * (long long)blockDim.x;
-    long long first = blockIdx.x * (long long)blockDim.x + threadIdx.x;
-    for (long long byte = first; byte < first_bytes[stream_count]; byte += step)
-    {
-        int low = 0, high = stream_count;
-        while (high - low > 1) {
-            int middle = (low + high) / 2;
-            if (first_bytes[middle] <= byte) low = middle; else high = middle;
-        }
-        long long within = byte - first_bytes[low];
-        target[target_starts[low] + within] = source[source_starts[low] + within];
-    }
-}
-"""
 
 
 class Streams(NamedTuple):
@@ -147,26 +126,22 @@ def unshuffled_chunks(chunks, kind: ChunkKind):
     return result
 
 
-@lru_cache(maxsize=1)
-def _copy_kernel():
+def _windows(data, window_bytes: int):
+    """Row number n shows the bytes that follow byte number n. Nothing is copied."""
     import cupy
 
-    return cupy.RawKernel(_COPY_KERNEL, "copy_streams")
+    return cupy.lib.stride_tricks.as_strided(data, (data.size - window_bytes + 1, window_bytes), (1, 1))
 
 
 def _copy_stored_streams(source, target, streams: Streams) -> None:
     import cupy
 
-    first_bytes = numpy.concatenate([[0], numpy.cumsum(streams.source_bytes)])
-    if first_bytes[-1] == 0:
-        return
-    block_count = min(65535, -(-int(first_bytes[-1]) // _KERNEL_THREADS))
-    positions = (cupy.asarray(values) for values in (streams.source_starts, streams.target_starts, first_bytes))
-    _copy_kernel()(
-        (block_count * _KERNEL_THREADS,),
-        (_KERNEL_THREADS,),
-        (source, target, *positions, numpy.int32(len(streams.source_bytes))),
-    )
+    for stream_bytes in numpy.unique(streams.source_bytes).tolist():
+        has_this_size = streams.source_bytes == stream_bytes
+        source_starts, target_starts = (
+            cupy.asarray(starts[has_this_size]) for starts in (streams.source_starts, streams.target_starts)
+        )
+        _windows(target, stream_bytes)[target_starts] = _windows(source, stream_bytes)[source_starts]
 
 
 @lru_cache(maxsize=1)
