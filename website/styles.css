@@ -1213,228 +1213,75 @@ body.quarto-dark #live-scores {
   --live-langya: #9887ef;
 }
 
-.live-controls {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.75rem 1.75rem;
-}
-
-.live-control {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 0.35rem 0.6rem;
-}
-
-.live-control .selector-label {
-  flex-basis: auto;
-}
-
-.live-control .selector-chip {
-  padding: 0.25rem 0.6rem;
-}
-
-.live-control .version-select:disabled {
-  cursor: default;
-  opacity: 1;
-}
-
-.live-summary {
-  margin: 1.5rem 0;
-  font-size: 1.1rem;
-}
-
-.live-charts {
-  display: grid;
-  grid-template-columns: minmax(0, 5fr) minmax(0, 2fr);
-  gap: 1.5rem 2rem;
-}
-
-.live-charts h2 {
-  margin: 0;
-  padding: 0;
-  border: 0;
-  font-size: 1.05rem;
-}
-
-.live-subtitle {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0 1rem;
-  margin: 0 0 0.5rem;
-}
-
-.live-subtitle,
-.live-freshness,
-.live-notes {
-  color: var(--ob-muted);
-  font-size: 0.85rem;
-}
-
-.live-chart {
-  position: relative;
-  min-height: 340px;
-}
-
-.live-chart svg {
+.live-chart svg,
+.live-curves svg {
   display: block;
+  fill: currentColor;
+  font-size: 0.8rem;
   touch-action: pan-y;
 }
 
-.live-chart text {
-  fill: currentColor;
-  font-size: 0.8rem;
-}
-
-.live-chart .live-grid text,
-.live-chart .live-waiting-text {
-  fill: var(--ob-muted);
-}
-
-.live-grid line {
-  stroke: var(--ob-border);
+.live-chart line {
+  stroke: currentColor;
+  opacity: 0.25;
 }
 
 .live-line path {
   fill: none;
-  stroke: var(--line);
+  stroke: currentColor;
   stroke-width: 2;
   stroke-linecap: round;
 }
 
-.live-line path.live-provisional {
-  stroke-dasharray: 4 4;
-}
-
-.live-line circle {
-  fill: var(--line);
-  stroke: var(--ob-page-bg, #fafaf7);
-  stroke-width: 2;
-  paint-order: stroke;
-}
-
-.live-line circle.live-provisional {
-  fill: var(--ob-page-bg, #fafaf7);
-  stroke: var(--line);
-}
-
-rect.live-swatch {
-  fill: var(--line);
-}
-
-span.live-swatch {
-  display: inline-block;
-  width: 0.6rem;
-  height: 0.6rem;
-  margin-right: 0.35rem;
-  border-radius: 50%;
-  background: var(--line);
-}
-
-.live-key {
-  position: relative;
-  display: inline-block;
-  width: 1.4rem;
-  margin-right: 0.35rem;
-  border-top: 2px solid currentColor;
-  vertical-align: middle;
-}
-
-.live-key::after {
-  content: "";
-  position: absolute;
-  top: -0.3rem;
-  left: 0.45rem;
-  width: 0.5rem;
-  height: 0.5rem;
-  border: 1.5px solid currentColor;
-  border-radius: 50%;
-  background: currentColor;
-}
-
-.live-key.live-provisional::after {
-  background: var(--ob-page-bg, #fafaf7);
-}
-
-.live-key.live-provisional {
-  border-top-style: dashed;
-}
-
 .live-waiting {
-  fill: var(--ob-surface);
+  opacity: 0.08;
 }
 
-.live-selected,
-.live-cursor > line {
-  stroke: var(--ob-muted);
+/* The slider of the days ahead covers its small curves and its numbers, which are as wide as its thumb */
+.live-slider {
+  display: grid;
+  grid-template-columns: 13rem minmax(0, 1fr);
+  align-items: center;
+  gap: 0.5rem 1.5rem;
+  margin-top: 1rem;
 }
 
-.live-selected {
-  stroke-dasharray: 2 3;
+.live-curves {
+  height: 56px;
 }
 
-.live-charts section + section svg {
+.live-slider input {
+  display: block;
+  width: 100%;
+  height: 60px;
+  margin: -20px 0;
+  outline: none;
+  accent-color: var(--ob-accent);
   cursor: pointer;
 }
 
-.live-tooltip {
-  position: absolute;
-  top: 0.75rem;
-  z-index: 2;
-  padding: 0.5rem 0.75rem;
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
-  background: var(--ob-surface-raised);
-  box-shadow: var(--ob-soft-shadow);
+.live-slider div:has(> input:focus-visible) {
+  outline: 2px solid var(--ob-accent);
+  outline-offset: 6px;
+  border-radius: 4px;
+}
+
+.live-stops {
+  display: flex;
+  justify-content: space-between;
+  color: var(--ob-muted);
   font-size: 0.8rem;
-  white-space: nowrap;
   pointer-events: none;
 }
 
-.live-tooltip-row {
-  display: flex;
-  justify-content: space-between;
-  gap: 1.5rem;
-  font-variant-numeric: tabular-nums;
+.live-stops span {
+  width: 16px;
+  text-align: center;
 }
 
-.live-freshness {
-  margin: 0.75rem 0 1.25rem;
-}
-
-#live-scores summary {
-  font-weight: 600;
-}
-
-.live-values {
-  margin-top: 0.75rem;
-}
-
-.live-notes {
-  margin-top: 1.5rem;
-}
-
-.live-legend-model {
-  display: none;
-}
-
-@media (max-width: 991px) {
-  .live-charts {
+@media (max-width: 767px) {
+  .live-slider {
     grid-template-columns: minmax(0, 1fr);
-  }
-}
-
-@media (max-width: 575px) {
-  .live-control .selector-chips {
-    gap: 0.2rem;
-  }
-
-  .live-control .selector-chip {
-    padding: 0.25rem 0.5rem;
-  }
-
-  .live-legend-model {
-    display: inline;
   }
 }
 

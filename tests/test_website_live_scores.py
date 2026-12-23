@@ -33,7 +33,9 @@ const shortLines = (lines) => Object.fromEntries(lines.map(({ model, points }) =
 process.stdout.write(JSON.stringify({
   summary: page.summaryText(data, 0, leadDay),
   freshness: page.freshnessText(data),
-  chart: page.chartMarkup(page.predictedDayChart(data, 0, leadDay), 800),
+  chart: page.chartMarkup(page.predictedDayChart(data, 0, leadDay, 800), 800),
+  subtitle: page.subtitleText(page.predictedDayChart(data, 0, leadDay, 800), leadDay),
+  curves: page.linesByPredictedDay(data, 0, leadDay)[0]?.curves,
   byPredictedDay: shortLines(page.linesByPredictedDay(data, 0, leadDay)),
   byLeadDay: page.linesByLeadDay(data, 0).forecastCount,
 }));
@@ -131,19 +133,35 @@ def test_each_score_is_drawn_on_the_day_that_was_predicted():
 
 @needs_node
 def test_a_missing_day_stays_a_gap_and_a_provisional_part_is_dashed():
-    first, second, third, fourth = (date(2027, 1, day) for day in (1, 2, 4, 5))
-    chart = _in_the_browser_code(
-        [
-            _start(first, "final", {"glonet": [0.5]}),
-            _start(second, "final", {"glonet": [0.6]}),
-            _start(third, "provisional", {"glonet": [0.7]}),
-            _start(fourth, "provisional", {"glonet": [0.8]}),
-        ]
-    )["chart"]
+    final_days = [_start(date(2027, 1, day), "final", {"glonet": [0.5]}) for day in (1, 2)]
+    provisional_days = [_start(date(2027, 1, day), "provisional", {"glonet": [0.7]}) for day in (4, 5)]
+    page = _in_the_browser_code([*final_days, *provisional_days])
 
-    solid_path, dashed_path = chart.split('<path d="')[1].split('<path class="live-provisional" d="')
-    assert solid_path.count("M") == 1
-    assert dashed_path.split('"')[0].count("M") == 1
+    assert [len(curve["points"]) for curve in page["curves"]] == [2, 2]
+    assert page["chart"].count('<path d="M') == 1
+    assert page["chart"].count('<path stroke-dasharray="4 5" d="M') == 1
+
+
+@needs_node
+def test_a_long_run_of_days_is_drawn_as_its_average_over_seven_days():
+    starts = [_start(date(2027, 1, day), "final", {"glonet": [0.1 * day]}) for day in range(1, 10)]
+
+    [short_run] = _in_the_browser_code(starts[:7])["curves"]
+    [long_run] = _in_the_browser_code(starts)["curves"]
+
+    assert [point["value"] for point in short_run["points"]] == pytest.approx([0.1 * day for day in range(1, 8)])
+    assert [point["value"] for point in long_run["points"]] == pytest.approx([0.4, 0.5, 0.6])
+    assert len(long_run["marks"]) == 9
+
+
+@needs_node
+def test_weekly_forecasts_are_joined_without_an_average():
+    first_day = date(2026, 10, 7)
+    starts = [_start(first_day + timedelta(days=7 * week), "final", {"glonet": [0.5]}) for week in range(9)]
+    recent = [start for start in starts if start["forecast_date"] >= "2026-11-18"]
+
+    assert [curve["isSmoothed"] for curve in _in_the_browser_code(starts)["curves"]] == [False]
+    assert len(_in_the_browser_code(starts)["curves"][0]["points"]) == len(recent)
 
 
 @needs_node

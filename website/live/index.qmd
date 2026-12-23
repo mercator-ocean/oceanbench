@@ -12,14 +12,14 @@ format:
     page-layout: full
 ---
 
-<div id="live-scores"></div>
+<form id="live-scores"></form>
 
 {{< include _live-scores.md >}}
 
 <script src="../vendor/d3-array.v3.min.js"></script>
 <script src="../live-scores.js"></script>
 
-::: {.live-notes}
+::: {.text-muted .small .mt-4}
 The error is the RMSD against observations (Class IV validation). All systems are scored on the same observations.
 Scores are provisional until all observations have arrived, about 7 weeks later, and are then computed again.
 
