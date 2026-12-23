@@ -257,16 +257,18 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     const { left, top } = element.getBoundingClientRect();
     return [...boxes, ...neighbours].map((box) => box.getBoundingClientRect()).map((box) => [box.left - left, box.top - top, box.right - left, box.bottom - top]);
   };
-  // Beside the position when there is room, else below or above it, so that a label never covers its own place, and not over another box if it can.
+  // Beside the position when there is room, else below or above it, so that a label never covers its own place, and where it covers the least of the other boxes.
   const labelCorner = ([x, y], [wide, tall], [width, height]) => {
     const inside = (value, length, whole) => Math.max(LABEL_MARGIN, Math.min(value, whole - length - LABEL_MARGIN));
     const [left, top] = [inside(x - wide / 2, wide, width), inside(y + LABEL_BELOW, tall, height)];
     covers ||= coversNow();
-    const isFree = ([west, north]) => covers.every((box) => west >= box[2] || west + wide <= box[0] || north >= box[3] || north + tall <= box[1]);
-    const heights = [top, ...covers.map((box) => box[1] - tall - LABEL_MARGIN).filter((height) => height < top)];
+    const shared = (from, length, low, high) => Math.max(0, Math.min(from + length, high) - Math.max(from, low));
+    const coveredAt = ([west, north]) => covers.reduce((sum, box) => sum + shared(west, wide, box[0], box[2]) * shared(north, tall, box[1], box[3]), 0);
+    const heights = [top, ...covers.map((box) => box[1] - tall - LABEL_MARGIN).filter((height) => height < top).sort((one, other) => other - one)];
     const spots = [...heights.flatMap((height) => [[x + LABEL_ASIDE, height], [x - LABEL_ASIDE - wide, height]]), [left, y + LABEL_ASIDE], [left, y - LABEL_ASIDE - tall]]
       .filter((spot) => spot.every((value, axis) => value >= LABEL_MARGIN && value + [wide, tall][axis] + LABEL_MARGIN <= [width, height][axis]));
-    return spots.find(isFree) || spots[0] || null;
+    const covered = spots.map(coveredAt);
+    return spots[covered.indexOf(Math.min(...covered))] || null;
   };
   // The second map is below the first one in a high window, and when that makes the chosen area much larger.
   const isStackedFor = ([west, south, east, north]) => {

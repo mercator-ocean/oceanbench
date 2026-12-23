@@ -602,7 +602,7 @@ async function begin() {
   state = validState(readAddress(), catalog);
   map = createMap({
     element: byId("maps"), handle: byId("swipe"), labels: [...stage.querySelectorAll(".tip")].reverse(),
-    boxes: modelBoxes, neighbours: [byId("place"), byId("views"), more],
+    boxes: modelBoxes, neighbours: ["place", "views", "more", "answer", "scale", "time"].map(byId),
     areas: Object.keys(areasOf(catalog)).filter((name) => name !== "whole-ocean").map((name) => ({ name, ...areaOf(name, catalog) }))
       .map((area) => ({ ...area, label: shortLabel(area) })),
   }, {
