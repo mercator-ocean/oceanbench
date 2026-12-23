@@ -23,8 +23,8 @@ _OCTO_BUCKET = "moiai-octo-bucket"
 _CHALLENGER = "edito/process/live_challenger.py"
 _OBSERVATIONS_FINAL_AFTER = timedelta(days=42)
 _SECONDS_BETWEEN_CHECKS = 60
-# The clone fails in the first minutes of a new node. Kubernetes waits longer before each retry, 5 minutes in all
-_SCORING_RETRIES = 6
+# The clone fails in the first minutes of a new node, and a new pod starts about every 15 seconds: 7 minutes in all
+_SCORING_RETRIES = 30
 
 # The images are octo's processes: they start from the ocean and weather that octo saved that day, without any login
 _FORECAST_IMAGES = {
