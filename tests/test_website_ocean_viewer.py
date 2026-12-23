@@ -875,12 +875,12 @@ def test_the_curve_of_the_forecast_days_has_each_day_above_its_stop_of_the_slide
     assert empty == ""
 
 
-def test_the_menu_names_the_mean_of_many_forecasts(run_in_node):
+def test_the_menu_groups_models_by_kind_and_grid(run_in_node):
     models = json.loads(re.search(r">(\{.*\})<", _viewer_models_block())[1])
 
-    kinds = run_in_node("texts.js", "given.map(api.kindText)", [models["glonet"], models["njord"]])
+    kinds = run_in_node("texts.js", "given.map(api.kindText)", [models["glonet"], models["njord"], models["glo12"]])
 
-    assert kinds == ["AI model, 1/4°", "AI model, 1/4°, mean of 20 forecasts"]
+    assert kinds == ["AI model, 1/4°", "AI model, 1/4°", "Physical model, 1/12°"]
 
 
 def test_the_viewer_knows_the_grid_of_each_public_model():
