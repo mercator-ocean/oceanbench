@@ -212,7 +212,7 @@ async function closerView(context) {
       const row = (mark, name, error) => [mark, label(name), numberText(error, variable)];
       const from = inSquares && inSquares[number];
       const reason = (isTooFew(from) && "instruments") || (cell.weeks < NEEDED_WEEKS && "weeks");
-      const unsure = fewText({ ...cell, reason }) || "Not certain";
+      const unsure = fewText({ ...cell, reason }) || "Not certain, the difference changes too much from month to month";
       const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : unsure;
       const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])], `${verdict}. ${squareText(context, counts[number], from)}, ${periodText(context)}.`);
       return isDetail ? squareDetail(context, sums, [a, b], number, numbers) : numbers;
