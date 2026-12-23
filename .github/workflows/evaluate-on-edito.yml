@@ -48,6 +48,21 @@ on:
         required: false
         default: false
         type: boolean
+      viewer_parts:
+        description: 'Viewer files to write too: all, or some of maps,observations,errors.'
+        required: false
+        default: ''
+        type: string
+      viewer_only:
+        description: 'Write these viewer files without scoring, for example the maps.'
+        required: false
+        default: false
+        type: boolean
+      class4_only_from:
+        description: 'Output prefix of an earlier launch, to score only its observations again.'
+        required: false
+        default: ''
+        type: string
 permissions:
   actions: read
   contents: read
@@ -95,6 +110,9 @@ jobs:
           SCOPE: ${{ inputs.scope }}
           REGION: ${{ inputs.region }}
           MAIN_SCORES: ${{ inputs.main_scores }}
+          VIEWER_PARTS: ${{ inputs.viewer_parts }}
+          VIEWER_ONLY: ${{ inputs.viewer_only }}
+          CLASS4_ONLY_FROM: ${{ inputs.class4_only_from }}
           OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
           BRANCH: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}

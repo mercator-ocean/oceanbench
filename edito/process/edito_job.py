@@ -18,6 +18,7 @@ import re
 import socket
 import sys
 import time
+from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
@@ -154,6 +155,14 @@ def download_shard(bucket: str, prefix: str, destination: Path) -> None:
     with ThreadPoolExecutor(max_workers=_UPLOAD_THREADS) as executor:
         list(executor.map(download_one, keys))
     print(f"Downloaded {len(keys)} files of s3://{bucket}/{prefix} to {destination}")
+
+
+def download_files(bucket: str, prefix: str, names: Iterable[str], destination: Path) -> None:
+    client = s3_client()
+    for name in names:
+        path = Path(destination) / name
+        path.parent.mkdir(parents=True, exist_ok=True)
+        client.download_file(bucket, f"{_normalized_prefix(prefix)}/{name}", str(path))
 
 
 def cgroup_cpu_limit() -> float | None:
@@ -385,7 +394,9 @@ def scores_file_name(challenger: str, region: str) -> str:
     return f"{Path(challenger.rsplit('/', 1)[-1]).stem}.{(region or 'global').lower()}.scores.json"
 
 
-def merged_scores_key(prefix: str, inputs: dict) -> str:
+def merged_result_key(prefix: str, inputs: dict) -> str:
+    if inputs.get("VIEWER_ONLY") == "true":
+        return f"{prefix}/merged/{DONE_MARKER}"
     return f"{prefix}/merged/{scores_file_name(inputs['CHALLENGER'], inputs.get('REGION', ''))}"
 
 
