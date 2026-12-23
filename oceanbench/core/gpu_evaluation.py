@@ -205,30 +205,36 @@ def _ocean_mask_on_gpu() -> xarray.DataArray:
     return on_gpu(metrics.ocean_mask())
 
 
+def _at_scored_depth(dataset: xarray.Dataset, depth_level: DepthLevel) -> xarray.Dataset:
+    lead_day_key = Dimension.LEAD_DAY_INDEX.key()
+    return _at_depths(dataset, [depth_level.value]).assign_coords(
+        {lead_day_key: range(dataset.sizes[lead_day_key]), Dimension.DEPTH.key(): [rmsd.DEPTH_LABELS[depth_level]]}
+    )
+
+
 def _scores(
     challenger_dataset: xarray.Dataset, reference_dataset: xarray.Dataset, variable: Variable
 ) -> tuple[xarray.Dataset, xarray.Dataset]:
-    challenger, reference = (
-        rmsd._harmonise_dataset(dataset.drop_vars(set(dataset.data_vars) - {variable.key()}))
+    datasets = [
+        dataset.drop_vars(set(dataset.data_vars) - {variable.key()})
         for dataset in (challenger_dataset, reference_dataset)
-    )
-    ocean_mask = rmsd._ocean_mask_on_challenger_grid(_ocean_mask_on_gpu(), challenger)
+    ]
+    ocean_mask = rmsd._ocean_mask_on_challenger_grid(_ocean_mask_on_gpu(), challenger_dataset)
     depth_key = Dimension.DEPTH.key()
 
-    def scores_of_depth(selection: dict[str, slice]) -> tuple[xarray.Dataset, xarray.Dataset]:
+    def scores_of_depth(depth_level: DepthLevel) -> tuple[xarray.Dataset, xarray.Dataset]:
         """One depth after the other, because the calculation takes several times the memory of its fields."""
-        challenger_field = challenger.isel(selection)
+        challenger, reference = (_at_scored_depth(dataset, depth_level) for dataset in datasets)
         fields = (
-            challenger_field,
-            rmsd._snap_reference_spatial_coordinates_to_challenger(challenger_field, reference.isel(selection)),
-            ocean_mask.isel(selection, missing_dims="ignore"),
+            challenger,
+            rmsd._snap_reference_spatial_coordinates_to_challenger(challenger, reference),
+            ocean_mask.sel({depth_key: [rmsd.DEPTH_LABELS[depth_level]]}),
         )
         return on_cpu(rmsd._rmsd_by_start(*fields)), on_cpu(rmsd._missing_fractions_by_forecast(*fields))
 
-    if not rmsd._has_depths(challenger, variable.key()):
-        return scores_of_depth({})
-    depths = [{depth_key: slice(depth, depth + 1)} for depth in range(challenger.sizes[depth_key])]
-    rmsd_by_start, missing_fractions = zip(*map(scores_of_depth, depths))
+    if not rmsd._has_depths(challenger_dataset, variable.key()):
+        return scores_of_depth(DepthLevel.SURFACE)
+    rmsd_by_start, missing_fractions = zip(*map(scores_of_depth, DepthLevel))
     return xarray.concat(rmsd_by_start, depth_key), xarray.concat(missing_fractions, depth_key)
 
 
@@ -341,10 +347,16 @@ def _grid_bytes(challenger_dataset: xarray.Dataset) -> int:
     return sizes[Dimension.LATITUDE.key()] * sizes[Dimension.LONGITUDE.key()] * numpy.dtype("f8").itemsize
 
 
+def _smallest_memory(challenger_dataset: xarray.Dataset) -> float:
+    """Two variables of two datasets at the scored depths, for one lead day."""
+    return 4 * len(DepthLevel) * _grid_bytes(challenger_dataset) / _MEMORY_OF_THE_FIELDS
+
+
 def _memory_of_a_lead_day(challenger_dataset: xarray.Dataset) -> float:
-    """Temperature and salinity: down to the mixed layer for one dataset, at the scored depths for two datasets."""
-    depths_count = _depths_of_the_mixed_layer(challenger_dataset, challenger_dataset).size + 2 * len(DepthLevel)
-    return 2 * depths_count * _grid_bytes(challenger_dataset) / _MEMORY_OF_THE_FIELDS
+    """The mixed layer of one dataset is read at once, beside the fields at the scored depths."""
+    mixed_layer_depths_count = _depths_of_the_mixed_layer(challenger_dataset, challenger_dataset).size
+    mixed_layer_memory = 2 * mixed_layer_depths_count * _grid_bytes(challenger_dataset) / _MEMORY_OF_THE_FIELDS
+    return mixed_layer_memory + _smallest_memory(challenger_dataset)
 
 
 def _lead_days_stored_together(challenger_dataset: xarray.Dataset) -> int:
@@ -398,7 +410,14 @@ def _processes(count: int) -> Iterator[ProcessPoolExecutor]:
 def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike) -> dict[str, pandas.DataFrame]:
     """The challenger must have been opened inside `reading_on_gpu`."""
     memory = gpu_memory()
-    lead_day_memory = _memory_of_a_lead_day(subset_dataset_to_region(challenger_dataset, region))
+    regional_dataset = subset_dataset_to_region(challenger_dataset, region)
+    smallest_memory = _smallest_memory(regional_dataset) + _BYTES_OF_THE_LIBRARIES
+    if memory < smallest_memory:
+        raise RuntimeError(
+            f"This grid needs {smallest_memory / 1e9:.1f} GB of GPU memory, and {memory / 1e9:.1f} GB are free."
+            " The evaluation without the GPU option needs none."
+        )
+    lead_day_memory = _memory_of_a_lead_day(regional_dataset)
     lead_days_together = min(_lead_days_stored_together(challenger_dataset), max(int(memory // lead_day_memory), 1))
     processes_count = _number_of_processes(memory, lead_days_together * lead_day_memory)
     start_dates = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values

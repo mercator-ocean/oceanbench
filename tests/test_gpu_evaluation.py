@@ -5,7 +5,6 @@
 import subprocess
 import sys
 from concurrent.futures import ThreadPoolExecutor
-from functools import partial
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -53,7 +52,10 @@ def challenger_path(tmp_path, monkeypatch) -> Path:
     _write_store(challenger, tmp_path / "challenger.zarr", lead_days_together=1)
     reference = _with_a_deeper_level(synthetic_sharding.reference_dataset(challenger))
     _write_store(reference, tmp_path / "reference.zarr", lead_days_together=2)
-    open_reference = partial(_open_reference, tmp_path / "reference.zarr")
+
+    def open_reference(challenger_dataset):
+        return _open_reference(tmp_path / "reference.zarr", challenger_dataset)
+
     monkeypatch.setattr(core_metrics, "glorys_reanalysis_dataset", open_reference)
     monkeypatch.setattr(core_metrics, "glo12_analysis_dataset", open_reference)
     monkeypatch.setattr(core_metrics, "observations_by_start", synthetic_sharding.observations_by_start)
@@ -82,8 +84,15 @@ def test_the_scores_are_the_usual_ones_without_a_gpu(gpu_bytes, numpy_as_cupy, c
     monkeypatch.setattr(gpu_evaluation, "gpu_memory", lambda: gpu_bytes)
     monkeypatch.setattr(gpu_evaluation, "limit_gpu_memory", lambda size: None)
     monkeypatch.setattr(gpu_evaluation, "_BYTES_OF_THE_LIBRARIES", 0)
+    monkeypatch.setattr(gpu_evaluation, "_smallest_memory", lambda dataset: 0)
     monkeypatch.setattr(gpu_evaluation, "_MEMORY_OF_THE_FIELDS_OF_A_DENSITY", 1e-6)
     _assert_same_scores(challenger_path)
+
+
+def test_a_gpu_that_is_too_small_gets_a_clear_message(challenger_path, monkeypatch):
+    monkeypatch.setattr(gpu_evaluation, "gpu_memory", lambda: 10**6)
+    with pytest.raises(RuntimeError, match="This grid needs 0.6 GB of GPU memory, and 0.0 GB are free"):
+        gpu_evaluation.metric_tables_on_gpu(xarray.open_dataset(challenger_path, engine="zarr"), "global")
 
 
 def test_the_scores_are_the_usual_ones_on_a_gpu(challenger_path):

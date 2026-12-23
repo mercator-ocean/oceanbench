@@ -19,8 +19,7 @@ run() { # run NAME CASE OPTIONS...
     sed -E "s/(sername|assword)[^,]*/\1 HIDDEN/g" "$WORK/output.txt" >"$WORK/partial-$commit.log"
     python "$TESTS/upload.py" "$RUN" "$WORK/partial-$commit.log" >/dev/null
     mkdir -p "$WORK/$name" && cd "$WORK/$name" || return 1
-    ${PROFILER:-} python "$TESTS/measured_evaluation.py" "$REPOSITORY/challenger_datasets/$MODEL.py" "$@" 2>&1 | grep -v INFO | tail -76
-    [ -z "${PROFILER:-}" ] || python "$TESTS/profile_summary.py" lock.txt
+    python "$TESTS/measured_evaluation.py" "$REPOSITORY/challenger_datasets/$MODEL.py" "$@" 2>&1 | grep -v INFO | tail -76
     mv ./*.scores.json "$name.json" || return 1
     python "$TESTS/compare.py" "$reference/$case.json" "$name.json" 2>&1 | awk 'NR == 1 || $NF + 0 > 1e-7' | tail -40
     python "$TESTS/upload.py" "$RUN/$commit" "$name.json"
@@ -35,5 +34,5 @@ run_without_gpu() { # run_without_gpu CASE: today's evaluation, with the code of
     python "$TESTS/compare.py" "$reference/$1.json" ./*.scores.json 2>&1 | awk 'NR == 1 || $NF + 0 > 0' | tail -40
 }
 
-source "$TESTS/try_threads.sh"
+source "$TESTS/try_cases.sh"
 echo "== end, $(date -u +%H:%M:%S)"
