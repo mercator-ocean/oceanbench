@@ -265,10 +265,9 @@ def last_trace(client, bucket: str, prefix: str) -> str:
 
 def _step_name(marker: str) -> str:
     step = re.fullmatch(r"[0-9.]+ (begin|end) (\S+) [0-9]+ [0-9]+", marker)
-    if step:
-        return step.group(2) if step.group(1) == "begin" else f"{step.group(2)} (ended)"
-    store = re.fullmatch(r"[0-9.]+ (mld store .*)", marker)
-    return store.group(1) if store else marker
+    if not step:
+        return marker
+    return step.group(2) if step.group(1) == "begin" else f"{step.group(2)} (ended)"
 
 
 MAX_SERVICE_NAME_LENGTH = 50

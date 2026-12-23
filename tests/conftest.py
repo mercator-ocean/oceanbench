@@ -13,6 +13,9 @@ import pytest
 import xarray
 from fsspec.implementations.http import HTTPFileSystem
 
+from oceanbench.core import metrics
+from oceanbench.core.reference_depths import nearest_reference_levels
+
 FAILING_CHUNK_KEY = "zos/2.0"
 
 
@@ -26,6 +29,15 @@ def numpy_as_cupy(monkeypatch):
     own_names = {"ndarray": type("ndarray", (), {}), "asarray": lambda array, blocking=False: numpy.asarray(array)}
     cupy = SimpleNamespace(**(vars(numpy) | own_names))
     monkeypatch.setitem(sys.modules, "cupy", cupy)
+
+
+@pytest.fixture(autouse=True)
+def no_saved_mixed_layer_levels(monkeypatch) -> None:
+    monkeypatch.setattr(
+        metrics,
+        "reference_mixed_layer_depth",
+        lambda _name, reference_dataset, depths, compute: compute(nearest_reference_levels(reference_dataset, depths)),
+    )
 
 
 @pytest.fixture(scope="session")

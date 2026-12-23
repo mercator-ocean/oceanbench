@@ -7,8 +7,10 @@ import numpy
 import pytest
 import xarray
 
-from oceanbench.core import derived_quantities, metrics, mixed_layer_depth
+from oceanbench.core import metrics, mixed_layer_depth
 from oceanbench.core.dataset_utils import Dimension, Variable
+from oceanbench.core.ocean_mask import OCEAN_MASK_DEPTHS
+from oceanbench.core.reference_depths import nearest_reference_levels
 
 
 def _dataset(temperature_values: list[float], density_values: list[float]) -> xarray.Dataset:
@@ -296,17 +298,21 @@ def test_reference_mixed_layer_depth_is_computed_at_the_challenger_depth_levels(
     xarray.testing.assert_identical(reference_mixed_layer_depth.compute(), expected.compute())
 
 
-def test_blocks_of_latitudes_change_neither_the_depths_nor_the_chunks() -> None:
-    latitude, temperature = Dimension.LATITUDE.key(), Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()
-    column = _dataset([10.0] * 4, [0.0] * 4).drop_vars("potential_density")
-    latitudes = numpy.linspace(-60.0, 60.0, 300)
-    dataset = column.isel({latitude: [0] * latitudes.size}).assign_coords({latitude: latitudes})
-    cooling = dataset[Dimension.DEPTH.key()] * abs(dataset[latitude]) * 3e-4
-    challenger_dataset = dataset.assign({temperature: dataset[temperature] - cooling}).chunk({latitude: (200, 100)})
+def test_challenger_levels_that_share_a_reference_level_are_scored(monkeypatch) -> None:
+    challenger_dataset = _stratified_dataset([0.5, 45.0, 50.0, 90.0, 700.0, 800.0])
+    reference_dataset = nearest_reference_levels(
+        _stratified_dataset(REFERENCE_DEPTHS), challenger_dataset[Dimension.DEPTH.key()].values
+    )
+    monkeypatch.setattr(metrics, "glo12_analysis_dataset", lambda _challenger_dataset: reference_dataset)
+    grid = {
+        Dimension.DEPTH.key(): OCEAN_MASK_DEPTHS,
+        Dimension.LATITUDE.key(): PROFILE_LATITUDE + numpy.arange(-1, 2),
+        Dimension.LONGITUDE.key(): PROFILE_LONGITUDE + numpy.arange(-1, 2),
+    }
+    all_wet = xarray.DataArray(numpy.ones((len(OCEAN_MASK_DEPTHS), 3, 3), dtype=bool), dims=list(grid), coords=grid)
+    monkeypatch.setattr(metrics, "ocean_mask", lambda: all_wet)
 
-    expected = mixed_layer_depth.compute_mixed_layer_depth(challenger_dataset)
-    computed = derived_quantities.compute_mixed_layer_depth(challenger_dataset)
+    table = metrics.rmsd_of_mixed_layer_depth_compared_to_glo12_analysis(challenger_dataset)
 
-    assert set(numpy.unique(expected[Variable.MIXED_LAYER_DEPTH.key()])) == {47.0, 600.0}
-    assert computed.chunksizes == expected.chunksizes
-    xarray.testing.assert_identical(computed, expected)
+    assert reference_dataset[Dimension.DEPTH.key()].values.tolist() == [0.494, 47.374, 92.326, 643.567]
+    assert table.iloc[0, 0] == pytest.approx(47.374 - 45.0), table.columns

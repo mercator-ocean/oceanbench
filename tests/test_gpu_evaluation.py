@@ -14,7 +14,7 @@ import xarray
 from numcodecs.blosc import Blosc
 
 import oceanbench.core.metrics as core_metrics
-from oceanbench.core import classIV_support, gpu_evaluation
+from oceanbench.core import classIV_support, gpu_evaluation, reference_mixed_layer_depth
 from oceanbench.core.arrays import check_gpu, on_gpu
 from oceanbench.core.dataset_utils import DepthLevel, Dimension, Variable
 from oceanbench.core.evaluate import evaluate_metrics
@@ -44,6 +44,14 @@ def _with_a_deeper_level(dataset: xarray.Dataset) -> xarray.Dataset:
 def _open_reference(path: Path, challenger: xarray.Dataset) -> xarray.Dataset:
     reference = xarray.open_dataset(path, engine="zarr", chunks={})
     return reference.sel({FIRST_DAY_KEY: challenger[FIRST_DAY_KEY].values})
+
+
+def _write_saved_levels_of_the_first_start(reference: xarray.Dataset, path: Path) -> None:
+    lead_day_key, time_key = Dimension.LEAD_DAY_INDEX.key(), Dimension.TIME.key()
+    start = reference.isel({FIRST_DAY_KEY: 0})
+    times = start[FIRST_DAY_KEY].values + start[lead_day_key].values.astype("timedelta64[D]")
+    levels = reference_mixed_layer_depth.saved_levels(start.rename({lead_day_key: time_key}))
+    levels.assign_coords({time_key: times}).drop_vars(FIRST_DAY_KEY).chunk({time_key: 1}).to_zarr(path)
 
 
 def _with_all_the_variables(observations: xarray.Dataset) -> xarray.Dataset:
@@ -76,12 +84,18 @@ def challenger_path(tmp_path, monkeypatch) -> Path:
     _write_store(challenger, tmp_path / "challenger.zarr", lead_days_together=1)
     reference = _with_a_deeper_level(synthetic_sharding.reference_dataset(challenger))
     _write_store(reference, tmp_path / "reference.zarr", lead_days_together=2)
+    _write_saved_levels_of_the_first_start(reference, tmp_path / "levels.zarr")
 
     def open_reference(challenger_dataset):
         return _open_reference(tmp_path / "reference.zarr", challenger_dataset)
 
     monkeypatch.setattr(glorys, "_glorys_reanalysis_dataset_1_4", open_reference)
     monkeypatch.setattr(glo12, "_glo12_analysis_dataset_1_4", open_reference)
+    monkeypatch.setattr(
+        reference_mixed_layer_depth,
+        "open_saved_levels",
+        lambda *_: xarray.open_dataset(tmp_path / "levels.zarr", engine="zarr", chunks={}),
+    )
     monkeypatch.setattr(core_metrics, "observations_by_start", _observations_by_start)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_sharding.ocean_mask)
     monkeypatch.setattr(gpu_evaluation, "started_processes", lambda count, *_, **__: ThreadPoolExecutor(count))

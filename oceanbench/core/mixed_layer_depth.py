@@ -17,11 +17,15 @@ from oceanbench.core.dataset_utils import (
 from oceanbench.core.seawater_density import potential_density as potential_density_on_gpu
 
 MAXIMUM_MIXED_LAYER_DEPTH = 600.0
-ALGORITHM_VERSION = 2
+DENSITY_THRESHOLD = 0.03  # kg/m^3 threshold for MLD definition
 
 
 def compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
-    return _compute_mixed_layer_depth(_cap_depth(_harmonise_dataset(dataset)))
+    return _compute_mixed_layer_depth(mixed_layer_levels(dataset))
+
+
+def mixed_layer_levels(dataset: xarray.Dataset) -> xarray.Dataset:
+    return _cap_depth(_harmonise_dataset(dataset))
 
 
 def _harmonise_dataset(dataset: xarray.Dataset) -> xarray.Dataset:
@@ -54,8 +58,7 @@ def _compute_potential_density(
     return gsw.sigma0(absolute_salinity, conservative_temperature)
 
 
-def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
-    density_threshold = 0.03  # kg/m^3 threshold for MLD definition
+def is_past_density_threshold(dataset: xarray.Dataset) -> xarray.DataArray:
     temperature = dataset[Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()]
     salinity = dataset[Variable.SEA_WATER_SALINITY.key()]
     depth = dataset[Dimension.DEPTH.key()]
@@ -72,7 +75,13 @@ def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
     surface_density = potential_density.isel({Dimension.DEPTH.key(): 0})
 
     delta_density = potential_density - surface_density
-    mask = delta_density >= density_threshold
+    return delta_density >= DENSITY_THRESHOLD
+
+
+def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
+    temperature = dataset[Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()]
+    depth = dataset[Dimension.DEPTH.key()]
+    mask = is_past_density_threshold(dataset)
     threshold_crossed = mask.any(dim=Dimension.DEPTH.key())
 
     threshold_mixed_layer_depth_index = mask.argmax(dim=Dimension.DEPTH.key())

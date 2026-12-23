@@ -37,6 +37,8 @@ from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
 from oceanbench.core.lagrangian_trajectory import lagrangian_score_table, seeding_surface_ocean_mask
 from oceanbench.core.mixed_layer_depth import MAXIMUM_MIXED_LAYER_DEPTH
 from oceanbench.core.processes import number_of_processes, started_processes
+from oceanbench.core.reference_depths import nearest_reference_levels
+from oceanbench.core.reference_mixed_layer_depth import saved_mixed_layer_depth
 from oceanbench.core.regions import RegionLike, subset_dataset_to_region
 from oceanbench.core.resolution import QUARTER_DEGREE_SPACING
 from oceanbench.core.runtime_configuration import (
@@ -101,8 +103,13 @@ class _Evaluation(NamedTuple):
     process_memory: int
 
 
+class _Start(NamedTuple):
+    datasets: dict[str, xarray.Dataset]
+    saved_mixed_layer_depths: dict[str, xarray.Dataset | None] = {}
+
+
 @lru_cache(maxsize=2)
-def _datasets(start: bytes) -> dict[str, xarray.Dataset]:
+def _loaded(start: bytes) -> _Start:
     return cloudpickle.loads(start)
 
 
@@ -119,7 +126,8 @@ def _fields_to_read(dataset: xarray.Dataset, variables: list[Variable], depths: 
 
 def _depths_of_the_mixed_layer(dataset: xarray.Dataset, challenger_dataset: xarray.Dataset) -> numpy.ndarray:
     """The depths of the dataset that are the nearest to those of the challenger, as in the usual evaluation."""
-    depths = metrics._reference_at_challenger_depths(dataset, challenger_dataset)[Dimension.DEPTH.key()].values
+    depth_key = Dimension.DEPTH.key()
+    depths = nearest_reference_levels(dataset, challenger_dataset[depth_key].values)[depth_key].values
     return depths[depths <= MAXIMUM_MIXED_LAYER_DEPTH]
 
 
@@ -140,15 +148,21 @@ def _tasks(challenger_dataset: xarray.Dataset, region: RegionLike, lead_days_tog
         start_dataset = challenger_dataset.isel({first_day_key: slice(position, position + 1)})
         with dask.config.set({"optimization.fuse.active": False}):
             challenger = {_CHALLENGER: dask.optimize(start_dataset)[0]}
-        start = cloudpickle.dumps(challenger)
+        start = cloudpickle.dumps(_Start(challenger))
         first_start = first_start or start
         for metric_name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
             yield _drift, start, first_start, metric_name
-        datasets = challenger | {
-            name: subset_dataset_to_region(reference_of(subset_dataset_to_region(start_dataset, region)), region)
+        regional_dataset = subset_dataset_to_region(start_dataset, region)
+        references = {
+            name: subset_dataset_to_region(reference_of(regional_dataset), region)
             for name, reference_of in _REFERENCES.items()
         }
-        start = cloudpickle.dumps(datasets)
+        depths = regional_dataset[Dimension.DEPTH.key()].values
+        saved_mixed_layer_depths = {
+            name: saved_mixed_layer_depth(name, reference, depths, compute_mixed_layer_depth)
+            for name, reference in references.items()
+        }
+        start = cloudpickle.dumps(_Start(challenger | references, saved_mixed_layer_depths))
         for lead_day in range(0, challenger_dataset.sizes[lead_day_key], lead_days_together):
             for variables, quantities in _GRIDDED_TASKS:
                 yield _gridded_scores, start, slice(lead_day, lead_day + lead_days_together), variables, quantities
@@ -177,9 +191,9 @@ def _class4_sums(
 
 
 def _drift(evaluation: _Evaluation, start: bytes, first_start: bytes, metric_name: str) -> tuple[numpy.ndarray, ...]:
-    surface_ocean_mask = seeding_surface_ocean_mask(on_gpu(_datasets(first_start)[_CHALLENGER]))
+    surface_ocean_mask = seeding_surface_ocean_mask(on_gpu(_loaded(first_start).datasets[_CHALLENGER]))
     return metrics.lagrangian_metric_with_start_deviations(
-        metric_name, on_gpu(_datasets(start)[_CHALLENGER]), evaluation.region, surface_ocean_mask
+        metric_name, on_gpu(_loaded(start).datasets[_CHALLENGER]), evaluation.region, surface_ocean_mask
     )[1].by_start
 
 
@@ -274,8 +288,13 @@ def _scores_of_variables(
 def _gridded_scores(
     evaluation: _Evaluation, start: bytes, lead_days: slice, variables: list[Variable], quantities: list[str]
 ) -> dict:
-    datasets = _datasets(start)
+    datasets, saved_mixed_layer_depths = _loaded(start)
     datasets = datasets | {_CHALLENGER: subset_dataset_to_region(datasets[_CHALLENGER], evaluation.region)}
+    saved_quantities = {
+        name: {"mixed_layer_depth": dataset.isel({Dimension.LEAD_DAY_INDEX.key(): lead_days})}
+        for name, dataset in saved_mixed_layer_depths.items()
+        if dataset is not None and "mixed_layer_depth" in quantities
+    }
     depths = {
         name: {
             quantity: (
@@ -284,6 +303,7 @@ def _gridded_scores(
                 else _SCORED_DEPTHS
             )
             for quantity in quantities
+            if quantity not in saved_quantities.get(name, {})
         }
         for name, dataset in datasets.items()
     }
@@ -303,7 +323,8 @@ def _gridded_scores(
     )
 
     def scored_quantities(name: str) -> dict[str, xarray.Dataset]:
-        return _scored_quantities(lazy_fields[name], depths[name], largest_bytes, evaluation.process_memory)
+        saved = {quantity: read_on_gpu(dataset) for quantity, dataset in saved_quantities.get(name, {}).items()}
+        return saved | _scored_quantities(lazy_fields[name], depths[name], largest_bytes, evaluation.process_memory)
 
     challenger_quantities = scored_quantities(_CHALLENGER)
     class4_sums = _class4_sums(evaluation, challenger_quantities.pop(_CLASS4), lead_days.start, variables)
@@ -417,7 +438,7 @@ def _result_of_task(evaluation: _Evaluation, task: tuple):
     set_runtime_configuration(evaluation.runtime_configuration)
     metrics.ocean_mask()
     limit_gpu_memory(evaluation.process_memory)
-    threads_count = _number_of_dask_threads(_datasets(start)[_CHALLENGER], evaluation.process_memory)
+    threads_count = _number_of_dask_threads(_loaded(start).datasets[_CHALLENGER], evaluation.process_memory)
     with reading_on_gpu(), ThreadPoolExecutor(threads_count) as threads, dask.config.set(pool=threads):
         return function(evaluation, start, *arguments)
 

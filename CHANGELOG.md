@@ -30,12 +30,12 @@ and the affected reports are re-published (never silently overwritten).
 
 - The 1/12 degree datasets are read one horizontal field at a time, which makes evaluations faster. The values are unchanged, only the dask chunks of the GLO12, LangYa, WenHai, XiHe and GLO12 persistence challenger datasets differ ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - Evaluations of many start dates need less memory ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
-- During `oceanbench evaluate`, each mixed layer depth field is computed once and kept on local disk until the evaluation ends. `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- The mixed layer depth of the references is read from small saved files instead of being calculated in each evaluation. The scores of the published models are unchanged ([#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
+- During `oceanbench evaluate`, each mixed layer depth field of the challenger is computed once and kept on local disk until the evaluation ends. `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - The website can read its scores from another place, set by `OCEANBENCH_REPORTS_BASE_URL` and `OCEANBENCH_REPORTS_PREFIX`, so that a branch can have its own website. Unset, it reads the published reports as before ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
 - `oceanbench evaluate` computes several scores at once in separate processes, which makes it faster. Their number follows the processors and the memory of the computer or of the container. The values are unchanged.
 - The Class IV observations are downloaded once instead of once for each variable.
 - The gridded scores are computed one start date after the other and read each forecast once, so that the memory does not grow with the number of start dates. The values are unchanged.
-- The mixed layer depth is computed in blocks of latitudes, which takes less processor time at 1/12 degree. The values are unchanged.
 - Reading the remote data stores retries after network errors and damaged chunks ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - `OCEANBENCH_CLASS4_FAST_INTERPOLATION` accepts the usual boolean words. An empty `OCEANBENCH_CLASS4_FAST_INTERPOLATION`, `OCEANBENCH_STAGE_MAX_WORKERS` or `OCEANBENCH_REMOTE_RETRIES` means the default ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26` ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
@@ -44,7 +44,6 @@ and the affected reports are re-published (never silently overwritten).
 
 - `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates. The scores file then lists them in `selected_start_dates` ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
 - The EDITO evaluation can split an evaluation by start dates and merge the parts into the scores file of one evaluation. This adds no public command ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
-- `OCEANBENCH_MIXED_LAYER_DEPTH_STORE` reads the reference mixed layer depth fields from a store built ahead of time instead of computing them ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
 - An Evaluate on EDITO workflow, run by hand from the Actions tab, evaluates the challengers of a branch on EDITO and publishes their scores on a website of that branch. `edito/process/README.md` explains how it works ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
 - `oceanbench evaluate --gpu` reads and computes the scores on an NVIDIA GPU, as does `gpu=True` in Python and `OCEANBENCH_GPU=1`. The default is unchanged.
 
@@ -54,6 +53,7 @@ and the affected reports are re-published (never silently overwritten).
 - Scoring several challengers in one Python session no longer compares one with the GLORYS or GLO12 reference of another. `oceanbench evaluate` was not affected ([#406](https://github.com/mercator-ocean/oceanbench/pull/406)).
 - The mixed layer depth is computed from the TEOS-10 potential density σ₀. The previous formula expected in situ temperature but received potential temperature ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)).
 - Class IV no longer scores repeated profiles of one Argo dive, eight faulty instruments, drifter temperatures far from the World Ocean Atlas 2023 and warm drifter temperatures under sea ice. It reads the new `observations2024-v4` store ([#405](https://github.com/mercator-ocean/oceanbench/pull/405)).
+- A challenger with several depth levels nearest to the same reference level no longer stops the evaluation ([#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
 
 ## 0.7.0 - 2026-11-18
 
