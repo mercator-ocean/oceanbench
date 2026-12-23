@@ -335,7 +335,8 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #date .valid { display: inline; }
   #ocean-viewer #date::after { content: none; }
   #date .start, #day { display: none; }
-  .profile { display: grid; grid-template-columns: 200px 130px; column-gap: 12px; width: 342px; }
+  #stage .tip.detail > div:is(div, :has(.profile)) { width: calc(100cqw - 16px); max-width: none; }
+  .profile { display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: 12px; width: auto; }
   .profile > :is(b, small, .switch) { grid-column: 1 / -1; }
   .profile .plot { grid-row: 4 / span 2; height: 200px; }
   #stage .profile .depth { grid-column: 2; }

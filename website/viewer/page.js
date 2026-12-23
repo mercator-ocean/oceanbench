@@ -701,6 +701,7 @@ async function begin() {
       }
       showUseView();
     },
+    isNarrow,
     onCard: (card) => {
       if (card === state.card) return;
       [state, wanted] = [state, wanted].map((one) => ({ ...one, card }));

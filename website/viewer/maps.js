@@ -33,7 +33,7 @@ const CLOSE_PIXELS = 10;
 const NEAR_PIXELS = 11;
 // The least width and height of the place where an area can be chosen, for a finger.
 const AREA_PIXELS = 44;
-const [LABEL_ASIDE, LABEL_BELOW, LABEL_MARGIN] = [14, 10, 8];
+const [LABEL_ASIDE, LABEL_BELOW, LABEL_MARGIN, LABEL_CLEAR] = [14, 10, 8, 20];
 // Degrees per pixel at which the map is large enough to be moved on any screen.
 const ROOM_RESOLUTION = 0.17;
 const ARROWS = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowDown: [0, -1], ArrowUp: [0, 1] };
@@ -297,16 +297,29 @@ export function createMap({ element, handle, labels, boxes, neighbours, texts, a
   // From the corner of all maps to that of one of them.
   const cornerOf = (pane) => [panes[pane].element.offsetLeft, panes[pane].element.offsetTop];
   const pixelOf = (index) => map.getPixelFromCoordinate(places[index])?.map((value, axis) => value + cornerOf(owners[index])[axis]);
+  // On a phone the card is at the bottom of the window, where it hides neither the headline nor the same place of the other map.
+  const bottomCorner = () => [LABEL_MARGIN, element.parentElement.clientHeight - element.offsetTop - sizes[1][1] - LABEL_MARGIN];
+  const cornerOfLabel = (index, pixel) => (index && handlers.isNarrow() ? bottomCorner() : labelCorner(pixel, sizes[index]));
+  // How far the place is to go up from the middle of its map, in pixels, or null when it is on the screen and nothing hides it.
+  const upForBottomCard = ([x, y], [width, height]) => {
+    const tops = (isPair ? [1, 0] : [owners[1]]).map((index) => cornerOf(index)[1]);
+    const free = tops.map((top) => Math.min(height, bottomCorner()[1] - top)).find((length) => length >= 2 * LABEL_CLEAR);
+    const [left, top] = cornerOf(owners[1]);
+    const isSeen = x >= left && x <= left + width && y - top + LABEL_CLEAR <= free;
+    return !free || isSeen ? null : (height - free) / 2;
+  };
+  const upForLabel = (pixel, [, height]) => (labelCorner(pixel, sizes[1]) ? null
+    : Math.max(0, sizes[1][1] + LABEL_ASIDE + 2 * LABEL_MARGIN - height / 2) * (places[1][1] < 0 ? -1 : 1));
   // On a small screen the map moves away from under a large label that stays.
   let needsRoom = false;
   const makeRoom = () => {
-    const [size, pixel] = [map.getSize(), pixelOf(1)];
+    const pixel = pixelOf(1);
     needsRoom = !pixel;
-    if (!pixel || labelCorner(pixel, sizes[1])) return;
+    const up = pixel && (handlers.isNarrow() ? upForBottomCard : upForLabel)(pixel, map.getSize());
+    if (typeof up !== "number") return;
     const [longitude, latitude] = places[1];
     const resolution = Math.min(view.getResolution(), ROOM_RESOLUTION);
-    const fromMiddle = Math.max(0, sizes[1][1] + LABEL_ASIDE + 2 * LABEL_MARGIN - size[1] / 2) * (latitude < 0 ? -1 : 1);
-    view.animate({ center: [longitude, latitude - fromMiddle * resolution], resolution, duration: ZOOM_MILLISECONDS });
+    view.animate({ center: [longitude, latitude - up * resolution], resolution, duration: ZOOM_MILLISECONDS });
   };
   // The outlines of the square under the pointer and of that with the open card, on both maps.
   const squares = ["pointed", "chosen"].map((kind) => panes.map(({ element: pane }) => pane.appendChild(Object.assign(document.createElement("i"), { className: `square ${kind}`, hidden: true }))));
@@ -334,7 +347,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, texts, a
       const twin = label.querySelector(".twin");
       twin.hidden = !isPair;
       twin.style.transform = `translate(${other[0] - mine[0]}px, ${other[1] - mine[1]}px)`;
-      const [left, top] = labelCorner(pixel, sizes[index]) || [LABEL_MARGIN, LABEL_MARGIN];
+      const [left, top] = cornerOfLabel(index, pixel) || [LABEL_MARGIN, LABEL_MARGIN];
       label.lastElementChild.style.transform = `translate(${left - pixel[0]}px, ${top - pixel[1]}px)`;
     });
   };
