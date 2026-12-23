@@ -39,6 +39,8 @@ run() { # run CASE STEPS [ENVIRONMENT]...
     grep -E "^ROW| s  (rmsd|deviation)" output.txt || tail -30 output.txt
     python "$TESTS/compare.py" "$reference/$case.json" ./*.scores.json 2>&1 |
         awk 'NR == 1 { print } NR > 1 && $NF + 0 > largest { largest = $NF + 0; line = $0 } END { print line }'
+    cp ./*.scores.json "$case-$steps${*:+-without-store}.json"
+    python "$TESTS/upload.py" "$RUN/$commit" "$case-$steps${*:+-without-store}.json" >/dev/null
     grep "oom_kill " /sys/fs/cgroup/memory.events
     sed -E "s/(sername|assword)[^,]*/\1 HIDDEN/g" "$WORK/output.txt" >"$WORK/partial-$commit.log"
     python "$TESTS/upload.py" "$RUN" "$WORK/partial-$commit.log" >/dev/null
