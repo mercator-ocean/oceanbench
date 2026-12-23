@@ -21,39 +21,39 @@ const [DRIFTER, FLOAT] = [["circle", "Drifter"], ["diamond", "Argo float"]];
 // It is not in the score table, so it has no yearly numbers. With `hasOwnZero` each model has its own zero.
 export const VARIABLES = {
   "sea-level": {
-    label: "Sea level", unit: "m", digits: 3,
+    label: "Sea level", unit: "m",
     name: "sea_surface_height_above_geoid", mapName: "sea_surface_height_above_geoid", mapLayer: "surface",
     layers: { surface: "Measured by satellites" }, hasOwnZero: true,
     gap: 0.2, field: [-1.5, 1.5], fieldColors: "height", measuredBy: [["track", "Satellite"]],
   },
   temperature: {
-    label: "Temperature", unit: "°C", digits: 2,
+    label: "Temperature", unit: "°C",
     name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface", mapDepth: "surface",
     // The first metre is a layer of its own for temperature only.
-    layers: { surface: "0 to 1 m, measured by drifters and floats", ...FLOAT_LAYERS, "0-5m": "1 to 5 m, measured by floats" },
+    layers: { surface: "The first metre, measured by drifters and floats", ...FLOAT_LAYERS, "0-5m": "1 to 5 m, without the first metre, measured by floats and a few drifters" },
     gap: 2, field: [-2, 32], fieldColors: "warmth", measuredBy: [DRIFTER, FLOAT],
   },
   salinity: {
-    label: "Salinity", unit: "psu", digits: 3,
+    label: "Salinity", unit: "psu",
     name: "sea_water_salinity", mapName: "sea_water_salinity", mapLayer: "0-5m", mapDepth: "surface",
     layers: FLOAT_LAYERS,
     gap: 0.5, field: [31, 38], fieldColors: "salt", measuredBy: [FLOAT],
   },
   "current-speed": {
-    label: "Current speed", unit: "m/s", digits: 3,
+    label: "Current speed", unit: "m/s",
     name: ["eastward_sea_water_velocity", "northward_sea_water_velocity"],
     mapName: ["eastward_sea_water_velocity_15m", "northward_sea_water_velocity_15m"], mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
     gap: 0.5, field: [0, 1.5], fieldColors: "salt", measuredBy: [DRIFTER],
   },
   "eastward-current": {
-    label: "Eastward current", unit: "m/s", digits: 3,
+    label: "Eastward current", unit: "m/s",
     name: "eastward_sea_water_velocity", mapName: "eastward_sea_water_velocity_15m", mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
     gap: 0.5, field: [-1, 1], fieldColors: "signed", measuredBy: [DRIFTER],
   },
   "northward-current": {
-    label: "Northward current", unit: "m/s", digits: 3,
+    label: "Northward current", unit: "m/s",
     name: "northward_sea_water_velocity", mapName: "northward_sea_water_velocity_15m", mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
     gap: 0.5, field: [-1, 1], fieldColors: "signed", measuredBy: [DRIFTER],
@@ -78,7 +78,7 @@ export const layersOf = (catalog, { name }) => catalog.layers[[name].flat()[0]];
 const PLACES = {
   "gulf-stream": { label: "Gulf Stream", boxes: [[-80, 30, -45, 45]] },
   kuroshio: { label: "Kuroshio", boxes: [[130, 25, 165, 40]] },
-  agulhas: { label: "South Africa", boxes: [[10, -45, 45, -30]] },
+  agulhas: { label: "Agulhas Current", boxes: [[10, -45, 45, -30]] },
 };
 
 /** The areas a reader can choose. Those of the catalog share the whole ocean between them. */
@@ -193,15 +193,15 @@ function goesThrough([x, y], [nextX, nextY], [west, south, east, north]) {
 }
 
 function drawnArea(numbers) {
-  const label = "Drawn area";
   if (numbers.length === 4) {
+    const label = "Map area";
     const [west, south, east, north] = numbers;
     const boxes = west < east ? [numbers] : [[west, south, 180, north], [-180, south, east, north]];
     return numbers.every((number) => number % CELL_DEGREES === 0) ? { label, boxes } : { label, boxes, outlines: boxes.map(cornersOf) };
   }
   const ring = Array.from({ length: numbers.length / 2 }, (_, index) => numbers.slice(2 * index, 2 * index + 2));
   const [longitudes, latitudes] = [0, 1].map((axis) => ring.map((corner) => corner[axis]));
-  return { label, ring, outlines: [ring], boxes: [[Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]] };
+  return { label: "Drawn area", ring, outlines: [ring], boxes: [[Math.min(...longitudes), Math.min(...latitudes), Math.max(...longitudes), Math.max(...latitudes)]] };
 }
 
 // The area that was asked last. It is asked many times in a row.

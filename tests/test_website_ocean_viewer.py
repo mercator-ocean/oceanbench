@@ -233,10 +233,10 @@ def test_each_model_has_its_own_score_and_the_test_is_on_the_same_observations(r
 @pytest.mark.parametrize(
     "scores, text",
     [
-        ({"reason": "observations", "observations": 7, "weeks": 5}, "Only 7 observations: too few to compare models."),
+        ({"reason": "observations", "observations": 7, "weeks": 5}, "Only 7 observations, too few to compare models"),
         (
             {"reason": "weeks", "observations": 70, "weeks": 12},
-            "12 weeks: too short to be sure, 24 are needed.",
+            "Not tested (12 weeks with data, the test needs 24)",
         ),
         ({"reason": "", "observations": 700, "weeks": 52}, ""),
     ],
@@ -245,7 +245,29 @@ def test_the_page_says_why_there_is_no_winner(run_in_node, scores, text):
     assert run_in_node("texts.js", "api.fewText(given)", scores) == text
 
 
-def test_shares_of_the_surface_count_the_measured_squares_by_their_size(run_in_node):
+def test_weeks_without_observations_do_not_count_for_the_test(run_in_node):
+    # All 13 blocks of the year have observations, but only 23 of its weeks.
+    count = numpy.zeros((CELL_COUNT, START_COUNT))
+    count[:, ::2] = 5
+    count[:, [0, 8, 16]] = 0
+    count[1:, 1] = 5
+    first = count * numpy.random.default_rng(9).uniform(0.9, 1.1, count.shape)
+    cells, area = run_in_node(
+        "statistics.js",
+        "[api.compareModels(given.cells, given.starts), api.scoresOf(given.area)]",
+        {
+            "cells": _sums(count, first=first, second=2 * first),
+            "area": _sums(count[0], first=first[0], second=2 * first[0]),
+            "starts": START_COUNT,
+        },
+    )
+
+    assert [(cell["weeks"], cell["certain"]) for cell in cells] == [(23, False)] + [(24, True)] * (CELL_COUNT - 1)
+    assert (area["winner"], area["reason"], area["weeks"]) == (None, "weeks", 23)
+    assert not any(model.get("range") for model in area["models"])
+
+
+def test_shares_count_the_measured_squares(run_in_node):
     equator, sixty_north = 18 * 72, 30 * 72
     compared = [
         [equator, {"difference": -0.2, "certain": True}],
@@ -260,9 +282,7 @@ def test_shares_of_the_surface_count_the_measured_squares_by_their_size(run_in_n
         {"compared": compared, "cells": [equator, equator + 1, equator + 2, sixty_north]},
     )
 
-    small, large = numpy.cos(numpy.radians([62.5, 2.5]))
-    assert first == pytest.approx(large / (2 * large + small))
-    assert second == pytest.approx(small / (2 * large + small))
+    assert (first, second) == pytest.approx((1 / 3, 1 / 3))
 
 
 def test_both_models_count_alike_when_they_are_swapped(run_in_node):
@@ -310,7 +330,7 @@ def test_the_proof_says_whether_the_difference_is_certain_and_names_what_was_mea
         "given.map((scores) => api.proofText({ label: (name) => name, period: [0, 51], area: { label: 'Whole ocean' },"
         " catalog: { layers: {}, start_dates: Array.from({ length: 52 }, () => '2024-01-03') },"
         " state: { a: 'two', b: 'one', lead: '3', layer: '15m', start: '2024-01-03' },"
-        " variable: { digits: 2, unit: 'm/s', label: 'Current', layers: { '15m': '15m' }, mapLayer: '15m',"
+        " variable: { unit: 'm/s', label: 'Current', layers: { '15m': '15m' }, mapLayer: '15m',"
         " measuredBy: [['circle', 'Drifter'], ['diamond', 'Argo float']] } }, scores))",
         [
             {"models": models, "winner": "one", "reason": "", "observations": 1234, "weeks": 52},
@@ -320,7 +340,7 @@ def test_the_proof_says_whether_the_difference_is_certain_and_names_what_was_mea
         ],
     )
 
-    assert "The difference is certain." in certain and "1.10 to 1.40" in certain and "95 % range" in certain
+    assert "The difference is certain." in certain and "1.100 to 1.400" in certain and "95 % range" in certain
     assert certain.index("two") < certain.index("one"), "the models keep the order of the maps"
     assert (
         "1,234 observations by drifters and Argo floats" in certain
@@ -328,7 +348,7 @@ def test_the_proof_says_whether_the_difference_is_certain_and_names_what_was_mea
         and "--error:85.7%" in certain
     )
     assert "The difference is not certain." in unsure
-    assert "ertain" not in short and "5 weeks: too short to be sure" in short and "95 %" not in short
+    assert "ertain" not in short and "5 weeks with data, the test needs 24" in short and "95 %" not in short
     assert nothing == ""
 
 
@@ -484,7 +504,7 @@ def test_the_line_under_a_model_says_how_far_off(run_in_node):
             "names": ["one", "two", "three", "glo12_analysis"],
             "context": {
                 "state": {"lead": 9},
-                "variable": {"digits": 2, "unit": "m"},
+                "variable": {"unit": "m"},
                 "models": ["one", "two"],
                 "methods": {"one": "ML-based", "two": "Physics-based", "three": "ML-based"},
             },
@@ -493,7 +513,7 @@ def test_the_line_under_a_model_says_how_far_off(run_in_node):
     )
 
     assert [line.replace("\u00a0", " ") for line in lines] == [
-        "<b>1.02 m</b> <span>average error</span>",
+        "<b>1.02 m</b> error",
         "nothing measured here",
         "no forecast for day 9",
         "not a forecast",
@@ -505,8 +525,8 @@ def test_the_answer_names_a_model_only_when_the_difference_is_certain(run_in_nod
     answers = run_in_node(
         "texts.js",
         "given.map((scores) => api.answerText({ label: (name) => name, period: [0, 1],"
-        " catalog: { start_dates: ['2024-01-03', '2024-01-10'] },"
-        " state: { a: 'one', b: 'two' } }, scores))",
+        " catalog: { start_dates: ['2024-01-03', '2024-01-10'] }, variable: { label: 'Temperature', mapDepth: 'surface' },"
+        " state: { a: 'one', b: 'two', layer: 'surface', lead: 10, area: 'whole-ocean' } }, scores))",
         [
             sure,
             {**sure, "winner": None},
@@ -517,11 +537,12 @@ def test_the_answer_names_a_model_only_when_the_difference_is_certain(run_in_nod
     )
 
     certain, unsure, short, nothing, single = [re.sub("<[^>]*>", "|", answer) for answer in answers]
-    assert "one is closer to real measurements" in certain and "all 2024, 1,234 measurements" in certain
-    assert "No certain difference between one and two" in unsure and "closer" not in unsure
-    assert "2 weeks: too short to be sure" in short and "closer" not in short
+    assert "Surface temperature, 10 days ahead: one is closer to real measurements than two|" in certain
+    assert "Past forecasts, 2024, 1,234 measurements" in certain
+    assert "10 days ahead: no certain difference between one and two" in unsure and "closer" not in unsure
+    assert "not tested (2 weeks with data, the test needs 24)" in short and "closer" not in short
     assert "Nothing was measured here" in nothing
-    assert "Only one instrument: too few to compare models." in single
+    assert "only one instrument, too few to compare models" in single
 
 
 def test_the_depths_go_down_from_the_surface_with_both_errors_on_one_scale(run_in_node):
@@ -537,7 +558,7 @@ def test_the_depths_go_down_from_the_surface_with_both_errors_on_one_scale(run_i
         },
     )
 
-    depths = ["Surface", "0 to 5\u00a0m", "5 to 100\u00a0m", "100 to 300\u00a0m", "300 to 600\u00a0m"]
+    depths = ["Surface", "0-5\u00a0m", "5-100\u00a0m", "100-300\u00a0m", "300-600\u00a0m"]
     assert re.findall("<b>(.*?)</b>", waiting) == re.findall("<b>(.*?)</b>", loaded) == depths
     assert "width" not in waiting
     assert re.findall('class="([ab])" style="width:(.*?)%"></i><span>(.*?)<', loaded) == [
@@ -918,8 +939,8 @@ def test_a_title_has_the_depth_and_the_day_with_its_year(run_in_node):
     )
 
     assert [title.replace("\u00a0", " ") for title in titles] == [
-        "Surface salinity, Whole ocean, 31 Dec 2024",
-        "Surface salinity, Whole ocean, 1 Jan 2025",
+        "Salinity, 0-5 m, Whole ocean, 31 Dec 2024",
+        "Salinity, 0-5 m, Whole ocean, 1 Jan 2025",
         "Eastward current, 15 m, Whole ocean, 3 Jan 2025",
         "Sea level, Whole ocean, 25 Dec 2024",
     ]
@@ -1258,7 +1279,7 @@ def test_only_a_published_error_leads_to_the_score_table(run_in_node):
     addresses = run_in_node(
         "score-links.js",
         """given.cases.map(([state, period, error]) => api.cellAddress({
-            state, variable: { name: given.name, digits: 3 }, catalog: given.catalog,
+            state, variable: { name: given.name }, catalog: given.catalog,
             period: [0, period === "year" ? given.catalog.start_dates.length - 1 : 0],
         }, "glonet", error))""",
         {"cases": cases, "name": SEA_LEVEL, "catalog": PUBLISHED_CATALOG},

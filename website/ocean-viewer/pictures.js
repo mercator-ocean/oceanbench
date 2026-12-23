@@ -9,11 +9,11 @@
 
 import { comparedModels, drawnField, fieldValue, loadInstruments, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
-import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, fewPattern, imageOf, modelTints, pixelColor, scaleOf } from "./scales.js";
-import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, closerBy, isTooFew, periodSums, sharedSums, sumsIn } from "./statistics.js";
+import { EMPTY_COLORS, SEA_COLORS, fewPattern, imageOf, modelTints, pixelColor, scaleOf } from "./scales.js";
+import { MINIMUM_OBSERVATIONS, NEEDED_WEEKS, cellErrors, certainShares, closerBy, isTooFew, periodSums, sharedSums, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
-import { SINGLE_TEXT, biasText, dayText, forecastAt, instrumentText, numberText, observationsText, periodText, sourcesText, timeText, variableText } from "./texts.js";
+import { biasText, dayText, fewText, forecastAt, kindsOf, instrumentText, numberText, observationsText, periodText, sourcesText, timeText, variableText } from "./texts.js";
 import { CELL_COLUMNS, CELL_ROWS, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasYear, isInArea } from "./variables.js";
 
 // Satellites measure along lines, so their points are small and close.
@@ -28,7 +28,7 @@ const SQUARE_CURVE_WIDTH = 270;
 const [LOWEST_SHARE, HIGHEST_SHARE, SMALLEST_SAMPLE] = [0.02, 0.98, 10];
 
 const NOTHING_TEXT = "Nothing measured here";
-const fewText = (observations) => (observations ? `Only ${observationsText(observations)} here` : NOTHING_TEXT);
+const fewHereText = (observations) => (observations ? `Only ${observationsText(observations)} here` : NOTHING_TEXT);
 
 // The observations in a square, with their instruments when the page has these.
 const squareText = (context, observations, instruments) => `${observationsText(observations)}${sourcesText(instruments, context)}`;
@@ -145,14 +145,19 @@ function drawnOnce(field, key, make) {
 const comparedSquares = ({ state: { a, b }, catalog, period }, { counts, squared }, instruments) =>
   madeOnce(squared[a], `closer/${b}/${period}`, () => comparedModels({ counts, squared }, catalog.start_dates.length, period, instruments));
 
-// The parts of the surface where each model is closer for certain and where neither is, as a bar in the colours of the map.
-function certaintyBar({ label, state: { a, b, area } }, shares) {
-  const [first, second] = shares.map((share) => Math.round(100 * share));
+// A share in words. One that is not zero is never written as zero, nor the rest as all.
+function shareText(share) {
+  if (share > 0 && share < 0.01) return "under 1 %";
+  return share < 1 && share > 0.99 ? "over 99 %" : `${Math.round(100 * share)} %`;
+}
+
+// The parts of the squares where each model is closer for certain and where neither is, as a bar in the colours of the map.
+function certaintyBar({ label, state: { a, b } }, [first, second]) {
   if (Number.isNaN(first)) return "";
-  const surface = area === "whole-ocean" ? "ocean" : "area";
-  return `<div class="shares" title="Share of the measured ${surface}, square by square: ${label(a)} is closer in ${first} %, ${label(b)} in ${second} %, not certain in the rest">
-    <i class="a" style="width:${first}%"></i><i class="b" style="width:${second}%"></i></div>
-    <div class="title"><span>certain ${first} %</span><button type="button" class="word" popovertarget="help">not certain ${100 - first - second} %</button><span>certain ${second} %</span></div>`;
+  const [left, right, rest] = [first, second, 1 - first - second].map(shareText);
+  return `<div class="shares" title="Of the squares with enough measurements: ${label(a)} is closer in ${left}, ${label(b)} in ${right}, not certain in ${rest}">
+    <i class="a" style="width:${100 * first}%"></i><i class="b" style="width:${100 * second}%"></i></div>
+    <div class="title"><span>${left}</span><button type="button" class="word" popovertarget="help">certain squares</button><span>${right}</span></div>`;
 }
 
 // The lines around the squares where the same model is closer for certain.
@@ -190,23 +195,26 @@ async function closerView(context) {
   await nextTurn();
   const counts = periodSums(sharedSums(sums).counts[a], catalog.start_dates.length, period);
   const measurements = measurementsIn(context, [a, b]);
+  // A period too short for the test shows the plain difference everywhere.
+  const isTested = period[1] - period[0] + 1 >= NEEDED_WEEKS;
   return {
-    legend: { ...common.legend, below: certaintyBar(context, certainShares(cells, area.cells)) },
+    legend: { ...common.legend, below: isTested ? certaintyBar(context, certainShares(cells, area.cells)) : "" },
     pictures: [{
       lines: certainLines(cells),
       ...cellPicture("", theme, (number) => counts[number], (number) => {
         const { difference, certain } = cells[number];
-        return certain ? scale.colorOf(difference) : tints[Number(difference > 0)];
+        return certain || !isTested ? scale.colorOf(difference) : tints[Number(difference > 0)];
       }, measurements.pictureOf(({ errors }, index) => scale.colorOf(closerBy(errors[a][index] ** 2, errors[b][index] ** 2)))),
     }],
     label: (longitude, latitude, isObservation, isDetail) => {
       if (isObservation && !isDetail) return measurements.label(longitude, latitude);
       const number = cellNumber(longitude, latitude);
       const cell = cells[number];
-      if (!cell) return isDetail ? "" : rowsOf([], fewText(counts[number]));
+      if (!cell) return isDetail ? "" : rowsOf([], fewHereText(counts[number]));
       const row = (mark, name, error) => [mark, label(name), numberText(error, variable)];
       const from = inSquares && inSquares[number];
-      const unsure = isTooFew(from) ? SINGLE_TEXT : "Not certain";
+      const reason = (isTooFew(from) && "instruments") || (cell.weeks < NEEDED_WEEKS && "weeks");
+      const unsure = fewText({ ...cell, reason }) || "Not certain";
       const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : unsure;
       const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])], `${verdict}. ${squareText(context, counts[number], from)}, ${periodText(context)}.`);
       return isDetail ? squareDetail(context, sums, [a, b], number, numbers) : numbers;
@@ -222,7 +230,7 @@ const errorEnd = (sizes) => {
   return Number((Math.ceil(wanted / step) * step).toPrecision(4));
 };
 const lowHigh = (name, { unit }) => `<span>too low</span><span><b>${name}</b> (${unit})</span><span>too high</span>`;
-const errorChoice = (chosen) => `<div class="choices switch">${[["size", "Size"], ["direction", "Too high or too low"]]
+const errorChoice = (chosen) => `<div class="choices switch">${[["size", "Size"], ["direction", "Too high or low"]]
   .map(([value, text]) => `<label><input type="radio" name="error" value="${value}"${value === chosen ? " checked" : ""}><span>${text}</span></label>`).join("")}</div>`;
 
 // The errors of each model over a period in cells: their typical size, or on which side they are.
@@ -251,7 +259,7 @@ async function cellErrorsView(context) {
         measurements?.pictureOf(({ errors }, index) => scale.colorOf(errors[name][index])))
       : { name: shortLabel(label, name), message: stoppedText(context, [name]) })),
     legend: {
-      title: kind === "size" ? `<span><b>Average error</b> (RMSE, ${variable.unit})</span>` : lowHigh("Bias", variable), scale, choices: errorChoice(kind),
+      title: kind === "size" ? `<span title="RMSE"><b>Average error</b> (${variable.unit})</span>` : lowHigh("Bias", variable), scale, choices: errorChoice(kind),
       isBeyond: [values.some((value) => value < scale.minimum), values.some((value) => value > scale.maximum)], marks: cellMarks(theme),
     },
     label: (longitude, latitude, isObservation, isDetail) => {
@@ -323,7 +331,7 @@ async function mapsView(context) {
     legend: {
       title: isErrors ? lowHigh("Error", variable) : `<span><b>${variableText(context)}</b> (${variable.unit})</span>`, scale,
       isBeyond: fitted?.isBeyond || [1, -1].map((sign) => compared.some((name) => errorsOf(name).some((error) => sign * error < -variable.gap))),
-      marks: [...(wantsObservations ? variable.measuredBy : []), ["patch", "Land", LAND_COLORS[theme]], ...(isErrors ? [] : [["patch", "No forecast", EMPTY_COLORS[theme]]])],
+      marks: [...(wantsObservations ? kindsOf(context) : []), ...(isErrors ? [] : [["patch", "No forecast", EMPTY_COLORS[theme]]])],
     },
     label: (longitude, latitude, isObservation, isDetail) => {
       const degrees = degreesPerPixel();
@@ -335,7 +343,7 @@ async function mapsView(context) {
       const errors = [a, b].map((name) => (index < 0 ? NaN : matchups.errors[name]?.[index] ?? NaN));
       // All numbers come from the observation when there is one. Sea level has no common zero with it, so its numbers come from the map.
       const isObserved = index >= 0 && !isSeaLevel;
-      const values = [a, b].map((name, side) => (isObserved && matchups.errors[name] ? forecastAt(matchups.observation[index], errors[side], variable) : onMap[side] ?? NaN));
+      const values = [a, b].map((name, side) => (isObserved && matchups.errors[name] ? forecastAt(matchups.observation[index], errors[side]) : onMap[side] ?? NaN));
       const rows = (isErrors ? compared : [a, b]).map((name) => [name, name === a ? 0 : 1]).map(([name, side]) => [name === a ? "a" : "b", label(name), [
         isErrors && isSeaLevel ? "" : numberText(values[side], variable),
         Number.isNaN(errors[side]) ? "" : biasText(errors[side], variable),

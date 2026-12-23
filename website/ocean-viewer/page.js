@@ -379,7 +379,7 @@ function showChoice({ view, a, b, variable, layer, area }) {
   byId("place").querySelector("b").textContent = hasDepths ? label : variableText({ state: { layer }, variable: VARIABLES[variable] });
   depth.hidden = !hasDepths;
   const summary = depth.querySelector("summary");
-  summary.textContent = layerText(layer, VARIABLES[variable]);
+  summary.textContent = layerText(layer);
   summary.setAttribute("aria-label", `Depth, ${summary.textContent}`);
   areaButton.textContent = shortLabel(areaOf(area, catalog));
 }

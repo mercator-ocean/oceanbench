@@ -8,9 +8,8 @@
 import { CELL_COUNT, cellBox } from "./variables.js";
 
 const STARTS_PER_BLOCK = 4;
-const MINIMUM_BLOCKS = 6;
-/** The weeks with observations that the test needs. */
-export const NEEDED_WEEKS = STARTS_PER_BLOCK * MINIMUM_BLOCKS;
+/** The weeks with observations that a range or a test needs. */
+export const NEEDED_WEEKS = 24;
 /** A difference is certain when at most this share of such calls is due to chance: one test for an area, all squares together for a map. */
 export const FALSE_CALL_SHARE = 0.05;
 export const MINIMUM_OBSERVATIONS = 10;
@@ -130,30 +129,30 @@ export function blockMean(sums, weights) {
   return { mean, blocks, standardError: Math.sqrt((spread * blocks) / (blocks - 1)) / weight };
 }
 
-/** 95 % range of a block mean, or null with too few blocks. */
-export function range({ mean, blocks, standardError }) {
-  if (blocks < MINIMUM_BLOCKS) return null;
+const weeksIn = (count) => count.filter((value) => value > 0).length;
+
+// 95 % range of the mean of the sums of start dates for one unit of `count`, or null with too few weeks.
+function rangeOf(sums, count) {
+  if (weeksIn(count) < NEEDED_WEEKS) return null;
+  const { mean, blocks, standardError } = blockMean(blockSums(sums), blockSums(count));
   const margin = studentLimit(blocks - 1) * standardError;
   return [mean - margin, mean + margin];
 }
 
 /**
  * Models from the smallest to the largest error, from `shown`, the sums per start date of each model. `isCertain` is the test of the
- * difference to the first model on the observations of both, in `tested`, null with too few blocks or observations. The test is
+ * difference to the first model on the observations of both, in `tested`, null with too few weeks or observations. The test is
  * the one of the map cells. A range of the ratio of both errors would not do: a few bad weeks of the first model make it so wide
  * that no difference is ever certain.
  */
 export function rankModels(shown, tested = shown) {
   const root = (value) => Math.sqrt(Math.max(0, value));
-  const models = Object.entries(shown.squared).map(([name, squared]) => {
-    const mean = blockMean(blockSums(squared), blockSums(shown.counts[name]));
-    return { name, error: root(mean.mean), range: range(mean)?.map(root) };
-  });
+  const models = Object.entries(shown.squared).map(([name, squared]) => (
+    { name, error: root(total(squared) / total(shown.counts[name])), range: rangeOf(squared, shown.counts[name])?.map(root) }));
   const ranked = models.sort((first, second) => first.error - second.error);
-  const count = tested.counts[ranked[0].name];
-  const [smallest, countBlocks] = [tested.squared[ranked[0].name], count].map(blockSums);
+  const { squared: { [ranked[0].name]: smallest }, counts: { [ranked[0].name]: count } } = tested;
   return ranked.map((model) => {
-    const limits = range(blockMean(blockSums(tested.squared[model.name]).map((value, block) => value - smallest[block]), countBlocks));
+    const limits = rangeOf(tested.squared[model.name].map((value, week) => value - smallest[week]), count);
     return { ...model, isCertain: limits && total(count) >= MINIMUM_OBSERVATIONS ? limits[0] > 0 : null };
   });
 }
@@ -164,22 +163,21 @@ export const isTooFew = (instruments) => instruments !== null && instruments < M
 /**
  * Errors, ranking and winner over any period of whole weeks. `shown` and `tested` hold the sums per start date of each model, all of
  * them and those on the same observations, and `period` the first and the last start date, both included.
- * `weeks` counts the start dates with observations. `winner` is null when both best models are too close to call, and when there
+ * `weeks` counts the start dates with observations of the test. `winner` is null when both best models are too close to call, and when there
  * is too little for a test. `reason` then tells what is missing: "observations", "weeks" or "instruments", whose number is null when
  * it is not known.
  */
 export function scoresOf(shown, [first, last] = [0, Infinity], tested = shown, instruments = null) {
   const inPeriod = (sums) => ofAllTables(sums, (table) => table.slice(first, last + 1));
-  const sums = inPeriod(shown);
-  const [count] = Object.values(sums.counts);
-  const observations = total(count);
-  const models = observations ? rankModels(sums, inPeriod(tested)) : [];
+  const [sums, compared] = [shown, tested].map(inPeriod);
+  const observations = total(Object.values(sums.counts)[0]);
+  const models = observations ? rankModels(sums, compared) : [];
   const isTested = models.slice(1).every(({ isCertain }) => isCertain !== null);
   const [reason = ""] = [
     observations < MINIMUM_OBSERVATIONS && "observations", !isTested && "weeks", isTooFew(instruments) && "instruments",
   ].filter(Boolean);
   return {
-    observations, instruments, models, reason, weeks: count.filter((value) => value > 0).length,
+    observations, instruments, models, reason, weeks: weeksIn(Object.values(compared.counts)[0]),
     winner: !reason && models[1]?.isCertain ? models[0].name : null,
   };
 }
@@ -205,13 +203,15 @@ export function closerBy(first, second) {
 }
 
 /**
- * For each cell, both errors on the observations of both models, how much smaller the smaller one is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second) and
- * whether the difference is certain. Null where there are too few observations. `period` is the first and the last start
+ * For each cell, both errors on the observations of both models, how much smaller the smaller one is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second),
+ * the number of weeks with observations and whether the difference is certain. Null where there are too few observations. `period` is the first and the last start
  * date, both included, the whole year by default. A cell with too few `instruments`, their number in each cell, is never certain.
  */
 export function compareModels(sums, startCount, period = [0, startCount - 1], instruments = null) {
   const { counts: { [Object.keys(sums.squared)[0]]: count }, squared } = sharedSums(sums);
   const cellCount = count.length / startCount;
+  const weekly = periodSums(count, startCount, period, 1);
+  const weekCount = weekly.length / cellCount;
   const tables = [count, ...Object.values(squared)].map((table) => periodSums(table, startCount, period, STARTS_PER_BLOCK));
   const blockCount = tables[0].length / cellCount;
   const compared = Array.from({ length: cellCount }, (_, cell) => {
@@ -219,24 +219,19 @@ export function compareModels(sums, startCount, period = [0, startCount - 1], in
     const [observations, ...squares] = [counts, first, second].map(total);
     if (observations < MINIMUM_OBSERVATIONS) return null;
     const { mean, blocks, standardError } = blockMean(first.map((value, block) => value - second[block]), counts);
-    const isTested = blocks >= MINIMUM_BLOCKS && standardError > 0 && !isTooFew(instruments && instruments[cell]);
+    const weeks = weeksIn(weekly.subarray(cell * weekCount, (cell + 1) * weekCount));
+    const isTested = weeks >= NEEDED_WEEKS && standardError > 0 && !isTooFew(instruments && instruments[cell]);
     const probability = isTested ? studentProbability(mean / standardError, blocks - 1) : NaN;
-    return { errors: squares.map((sum) => Math.sqrt(sum / observations)), difference: closerBy(...squares), probability };
+    return { errors: squares.map((sum) => Math.sqrt(sum / observations)), difference: closerBy(...squares), weeks, probability };
   });
   const certain = benjaminiHochberg(compared.map((cell) => (cell ? cell.probability : NaN)), FALSE_CALL_SHARE);
   return compared.map((cell, number) => cell && { ...cell, certain: certain[number] });
 }
 
-const surfaceOf = (cell) => {
-  const [, south, , north] = cellBox(cell);
-  return Math.cos(((south + north) * Math.PI) / 360);
-};
-
-/** The shares of the surface of the compared ones of `cells` where the first and where the second model is closer for certain. */
+/** The shares of the compared ones of `cells` where the first and where the second model is closer for certain. */
 export function certainShares(compared, cells) {
   const measured = cells.filter((cell) => compared[cell]);
-  const surface = (chosen) => total(chosen.map(surfaceOf));
-  return [-1, 1].map((side) => surface(measured.filter((cell) => compared[cell].certain && Math.sign(compared[cell].difference) === side)) / surface(measured));
+  return [-1, 1].map((side) => measured.filter((cell) => compared[cell].certain && Math.sign(compared[cell].difference) === side).length / measured.length);
 }
 
 /**

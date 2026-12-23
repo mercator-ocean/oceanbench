@@ -18,14 +18,11 @@ const countText = (count) => Math.round(count).toLocaleString("en");
 const countOf = (count, word) => `${countText(count)} ${word}${count === 1 ? "" : "s"}`;
 export const observationsText = (count) => countOf(count, "observation");
 
-/** Why the observations of a single instrument name no winner. */
-export const SINGLE_TEXT = "Only one instrument: too few to compare models";
-
 /** Why the scores of a period name no winner. */
 export function fewText({ reason, observations, weeks }) {
-  if (reason === "observations") return `Only ${observationsText(observations)}: too few to compare models.`;
-  if (reason === "instruments") return `${SINGLE_TEXT}.`;
-  return reason ? `${countOf(weeks, "week")}: too short to be sure, ${NEEDED_WEEKS} are needed.` : "";
+  if (reason === "observations") return `Only ${observationsText(observations)}, too few to compare models`;
+  if (reason === "instruments") return "Only one instrument, too few to compare models";
+  return reason ? `Not tested (${countOf(weeks, "week")} with data, the test needs ${NEEDED_WEEKS})` : "";
 }
 
 const SHORT = { day: "numeric", month: "short", year: "numeric" };
@@ -33,21 +30,25 @@ const SHORT = { day: "numeric", month: "short", year: "numeric" };
 /** The start dates of the numbers in words. */
 export function periodText({ catalog: { start_dates: starts }, period: [first, last] }) {
   if (first === last) return `forecast from ${dateText(starts[first], 0, SHORT)}`;
-  if (last - first === starts.length - 1) return `all ${starts[0].slice(0, 4)}`;
+  if (last - first === starts.length - 1) return starts[0].slice(0, 4);
   const isOneYear = starts[first].slice(0, 4) === starts[last].slice(0, 4);
   return `${dateText(starts[first], 0, isOneYear ? { ...SHORT, year: undefined } : SHORT)} to ${dateText(starts[last], 0, SHORT)}`;
 }
-export const numberText = (value, { digits, unit }) => (Number.isFinite(value) ? `${value.toFixed(digits)}\u00a0${unit}` : "no value");
 
-export function biasText(value, { unit, digits }) {
-  const size = Math.abs(value).toFixed(digits);
+// The decimals of the published score tables.
+const DIGITS = 2;
+
+export const numberText = (value, { unit }) => (Number.isFinite(value) ? `${value.toFixed(DIGITS)}\u00a0${unit}` : "no value");
+
+export function biasText(value, { unit }) {
+  const size = Math.abs(value).toFixed(DIGITS);
   return `${size} ${unit}${Number(size) ? ` too ${value > 0 ? "high" : "low"}` : ""}`;
 }
 
-const rounded = (value, { digits }) => Number(value.toFixed(digits));
+const rounded = (value) => Number(value.toFixed(DIGITS));
 
 /** The forecast at an observation. The rounded numbers shown agree to the last digit. */
-export const forecastAt = (observed, error, variable) => rounded(rounded(observed, variable) + rounded(error, variable), variable);
+export const forecastAt = (observed, error) => rounded(rounded(observed) + rounded(error));
 
 /** What made an observation. A few observations of the files have no source. */
 export function instrumentText(instrument, platform) {
@@ -77,10 +78,8 @@ export const dayText = (start, lead, month = "short") => dateText(start, lead - 
 
 export const yearOf = ({ start_dates: starts }) => starts[0].slice(0, 4);
 
-const depthText = (layer) => layer.replace("-", " to ").replace("m", "\u00a0m");
-
-/** The depth of a layer, as the maps name it. */
-export const layerText = (layer, { mapDepth, mapLayer }) => (layer === mapLayer && mapDepth === "surface" ? "Surface" : depthText(layer));
+/** The depth of a layer by its name on the Scores page. */
+export const layerText = (layer) => (layer === "surface" ? "Surface" : layer.replace("m", "\u00a0m"));
 
 /** The depths of a variable from the surface down, with the error of both models once `scoresOf` has them. */
 export function depthsText({ state: { a, b, layer: chosen }, variable }, scoresOf) {
@@ -89,18 +88,17 @@ export function depthsText({ state: { a, b, layer: chosen }, variable }, scoresO
   const largest = Math.max(...layers.flatMap((layer) => [errorOf(a, layer), errorOf(b, layer)]).filter(Number.isFinite));
   const partOf = (name, side, layer) => {
     const error = errorOf(name, layer);
-    return Number.isFinite(error) ? `<i class="${side}" style="width:${((100 * error) / largest).toFixed(1)}%"></i><span>${error.toFixed(variable.digits)}</span>` : "<i></i><span></span>";
+    return Number.isFinite(error) ? `<i class="${side}" style="width:${((100 * error) / largest).toFixed(1)}%"></i><span>${error.toFixed(DIGITS)}</span>` : "<i></i><span></span>";
   };
   const rows = layers.map((layer, index) => `<button type="button" value="${layer}" aria-pressed="${layer === chosen}" title="${variable.layers[layer]}" style="--deep:${index}">
-    <b>${layerText(layer, variable)}</b>${scoresOf[layer]?.models.length === 0 ? "<small>Too few observations</small>" : partOf(a, "a", layer) + partOf(b, "b", layer)}</button>`);
+    <b>${layerText(layer)}</b>${scoresOf[layer]?.models.length === 0 ? "<small>Too few observations</small>" : partOf(a, "a", layer) + partOf(b, "b", layer)}</button>`);
   return `${rows.join("")}<small>Average error (RMSE), ${variable.unit}</small>`;
 }
 
-/** The variable with its depth, by the name of the map for the observations that are compared with it. Sea level has none. */
-export function variableText({ state: { layer }, variable: { label, mapDepth, mapLayer } }) {
-  const depth = layer === mapLayer ? mapDepth : layer;
+/** The variable with its depth. Sea level has none. */
+export function variableText({ state: { layer }, variable: { label, mapDepth } }) {
   if (!mapDepth) return label;
-  return depth === "surface" ? `Surface ${label.toLowerCase()}` : `${label}, ${depthText(depth)}`;
+  return layer === "surface" ? `Surface ${label.toLowerCase()}` : `${label}, ${layerText(layer)}`;
 }
 
 /** The name of an area without its explanation. */
@@ -115,8 +113,7 @@ export function titleOf(context) {
 
 /** The place of an area as a sentence needs it. */
 export function placeText({ label }) {
-  if (["Whole ocean", "Drawn area"].includes(label)) return `the ${label.toLowerCase()}`;
-  return label === "South Africa" ? label : `the ${shortLabel({ label })}`;
+  return `the ${["Whole ocean", "Map area", "Drawn area"].includes(label) ? label.toLowerCase() : shortLabel({ label })}`;
 }
 
 /** What makes the forecasts of a model, from the method in the table of the models. */
@@ -125,15 +122,14 @@ export const methodText = (method = "") => ({ "ML-based": "AI model", "Physics-b
 const UNKNOWN_SOURCE = "Source not known";
 const DRIFTER_LAYERS = ["surface", "0-5m", "15m"];
 
-// The kinds of instruments of a layer. Drifters measure near the surface only.
-const kindsOf = ({ state: { layer }, variable: { measuredBy } }) => measuredBy.map(([, name]) => name)
-  .filter((name) => name !== "Drifter" || DRIFTER_LAYERS.includes(layer));
+/** The marks and names of the instruments of a layer. Drifters measure near the surface only. */
+export const kindsOf = ({ state: { layer }, variable: { measuredBy } }) => measuredBy.filter(([, name]) => name !== "Drifter" || DRIFTER_LAYERS.includes(layer));
 
 /** How many instruments made some observations, empty when that is not known. */
 export function sourcesText(count, context) {
   if (!count) return "";
   const kinds = kindsOf(context);
-  return ` from ${countOf(count, kinds.length > 1 ? "instrument" : kinds[0].split(" ").at(-1).toLowerCase())}`;
+  return ` from ${countOf(count, kinds.length > 1 ? "instrument" : kinds[0][1].split(" ").at(-1).toLowerCase())}`;
 }
 
 const errorOf = (name, scores) => scores?.models.find((model) => model.name === name)?.error;
@@ -144,22 +140,29 @@ export function modelText(name, { state: { lead }, variable, models }, scores) {
   if (!models.includes(name)) return `no forecast for day ${lead}`;
   const error = errorOf(name, scores);
   if (!Number.isFinite(error)) return scores ? "nothing measured here" : "";
-  return `<b>${numberText(error, variable)}</b> <span>average error</span>`;
+  return `<b>${numberText(error, variable)}</b> error`;
 }
 
 /** What made some observations, when their instruments have no count. */
-const kindsText = (context) => ` by ${kindsOf(context).map((name) => `${name[0] === "A" ? name : name.toLowerCase()}s`).join(" and ")}`;
+const kindsText = (context) => ` by ${kindsOf(context).map(([, name]) => `${name[0] === "A" ? name : name.toLowerCase()}s`).join(" and ")}`;
 
 /** Whether the choice compares two models over a period, which one sentence sums up. */
 export const hasAnswer = ({ hasPeriods, period: [first, last], models, state: { a, b } }) => hasPeriods && first !== last && [a, b].every((name) => models.includes(name));
 
-/** What the numbers of a period say in one sentence, and on which `shares` of the surface each model is closer for certain. */
+/** The days between the start of a forecast and the day it is for. */
+export const aheadText = (lead) => `${countOf(Number(lead), "day")} ahead`;
+
+const uncapital = (text) => text.replace(/^./, (letter) => letter.toLowerCase());
+
+/** What the numbers of a period say in one sentence, which is true without the rest of the page. */
 export function answerText(context, scores) {
-  const { state: { a, b }, label } = context;
+  const { state: { a, b, area: areaName, lead }, label, area, period: [first, last], catalog } = context;
   const { winner, observations, instruments } = scores;
   if (!observations) return "<b>Nothing was measured here</b>";
-  const answer = winner ? `${label(winner)} is closer to real measurements` : `No certain difference between ${label(a)} and ${label(b)}`;
-  return `<b>${fewText(scores) || answer}</b><small>Past forecasts, ${periodText(context)}, ${countOf(observations, "measurement")}${sourcesText(instruments, context)}</small>`;
+  const isWholeYear = last - first === catalog.start_dates.length - 1;
+  const choice = [variableText(context), areaName !== "whole-ocean" && shortLabel(area), !isWholeYear && periodText(context), aheadText(lead)].filter(Boolean).join(", ");
+  const answer = winner ? `${label(winner)} is closer to real measurements than ${label(winner === a ? b : a)}` : `no certain difference between ${label(a)} and ${label(b)}`;
+  return `<b>${choice}: ${uncapital(fewText(scores)) || answer}</b><small>${["Past forecasts", isWholeYear && yearOf(catalog), countOf(observations, "measurement") + sourcesText(instruments, context)].filter(Boolean).join(", ")}</small>`;
 }
 
 /** How many observations are behind the numbers. */
@@ -172,12 +175,15 @@ export function basisText(context, scores) {
   return `<span${sources ? ' title="Each reading counts"' : ""}>${observationsText(scores.observations)}${sources}${when}</span>`;
 }
 
+// The ranges of two models can differ in the third decimal only.
+const PROOF_DIGITS = 3;
+
 /** The proof behind the errors of the two models: their ranges, whether the difference is certain, and what was measured. */
 export function proofText(context, scores) {
   if (!scores?.models.length) return "";
   const { state, variable, area, label } = context;
   const { models, winner } = scores;
-  const numberOf = (value) => value.toFixed(variable.digits);
+  const numberOf = (value) => value.toFixed(PROOF_DIGITS);
   const largest = Math.max(...models.map(({ error, range }) => range?.[1] ?? error));
   const part = (value) => `${((100 * value) / largest).toFixed(1)}%`;
   const barOf = ({ name, error, range }) => `<span class="bar ${name === state.a ? "a" : "b"} ${range ? "range" : ""}" style="--error:${part(error)};${range ? `--low:${part(range[0])};--range:${part(range[1] - range[0])}` : ""}"></span>`;
@@ -193,7 +199,7 @@ export function proofText(context, scores) {
 }
 
 /** What "certain" means everywhere on the page. */
-export const CERTAIN_TEXT = `Certain means that at most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance, tested on blocks of 4 weeks.`;
+export const CERTAIN_TEXT = `Certain means that at most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance, in a paired test of blocks of 4 weeks.`;
 
 /** Why there are no numbers over a longer period. */
 export const NO_YEAR_TEXT = "Current speed is not in the published scores. It has numbers for one forecast only.";
@@ -227,7 +233,7 @@ export function helpOf({ state: { view }, variable }) {
   const paragraphs = [
     "<b>Average error</b>: the typical distance between forecast and measurement (RMSE). Smaller is better. Two models are compared at the measurements they share, which have errors of their own.",
     view === "errors" ? `<b>Bias</b>: the mean of the errors with their sign. Too high and too low can cancel, so a square with little bias can still have large errors.${variable.hasOwnZero ? " All models get the same shift to the zero of the satellites. A model with another zero is too high or too low everywhere, and its errors contain that." : ""}` : "",
-    `<b>Certain</b>: the test looks at the difference between both models at the same measurements, in blocks of 4 weeks. At most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance. Two ranges that overlap can still have a certain winner, because the test is on the difference itself. It needs ${NEEDED_WEEKS} weeks with observations and more than one instrument.`,
+    `<b>Certain</b>: a paired test of the two errors at the same measurements, in blocks of 4 weeks, with all squares of a map judged together. At most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance. The ranges of two models can overlap and the difference still be certain. The test needs ${NEEDED_WEEKS} weeks with measurements and more than one instrument.`,
   ];
   return `${paragraphs.filter(Boolean).map((text) => `<p>${text}</p>`).join("")}
     <p><a href="../evaluation-methods/">How the scores are made</a></p>`;
