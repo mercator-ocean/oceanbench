@@ -17,6 +17,7 @@ All systems of one forecast are scored on the same observations.
 
 Observations keep arriving for several weeks after the day they were measured.
 Scores are [provisional]{.live-status .live-status-provisional} until all of them have arrived, and then computed again and [final]{.live-status .live-status-final}.
-An empty cell is a day that has no observations yet.
+The lowest error of each day is in bold.
+An empty cell is a day that has no observations yet, or that the system does not predict (LangYa predicts 7 days).
 
 {{< include _live-scores.md >}}

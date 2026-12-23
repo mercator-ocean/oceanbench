@@ -89,6 +89,7 @@ def test_a_forecast_octo_deleted_is_made_again_then_scored(monkeypatch):
     assert forecast["S3_OUTPUT_FOLDER"].endswith("/runs/7-1/forecasts/glonet/2026-12-09/2026-12-09.zarr")
     assert scoring["FORECAST_URL"] == f"{live._STORE_URL}/{forecast['S3_OUTPUT_FOLDER']}"
     assert "copernicus-login" not in json.dumps(edito.bodies)
+    assert edito.bodies["ob-live-glonet-7-1-forecast"]["options"]["configuration"]["containerImage"]["path"]
     retries = [body["options"]["target"]["edito"]["backoffLimit"] for body in edito.bodies.values()]
     assert retries == [2, 6]
 

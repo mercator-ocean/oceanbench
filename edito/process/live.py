@@ -68,7 +68,8 @@ def _forecast_body(name: str, model: str, forecast_date: str, output: str, argum
         **body["options"],
         "configuration": {
             "source": "My code is based on Docker",
-            "containerImage": {"imageIsBuilt": True, "tag": process["image"]},
+            # without a path the chart adds a second container, which fails and asks for a second GPU
+            "containerImage": {"imageIsBuilt": True, "tag": process["image"], "path": "Dockerfile"},
             "script": {"entrypointPath": process["entrypoint"], "environmentPath": ""},
         },
         "target": {

@@ -61,10 +61,22 @@ def test_a_forecast_with_one_provisional_system_is_provisional():
     assert ">provisional<" in _headings(sections)[0]
 
 
-def test_a_day_without_score_is_an_empty_cell():
-    sections = live_scores_sections([_scores("glonet", "2026-12-17", "provisional", [0.5, None])])
+def _row(label: str, cells: list[str]) -> str:
+    days = cells + [""] * (10 - len(cells))
+    return f'<th class="model-col">{label}</th>' + "".join(f'<td class="score-value-cell">{day}</td>' for day in days)
 
-    assert f"| Temperature (°C) | Surface | GLONET | 0.500 |{'  |' * 9}" in sections
+
+def test_the_systems_are_under_each_other_with_the_lowest_error_of_each_day_in_bold():
+    sections = live_scores_sections(
+        [
+            _scores("glonet", "2026-12-17", "provisional", [0.5, 0.7, None]),
+            _scores("wenhai", "2026-12-17", "provisional", [0.6, 0.65, None]),
+        ]
+    )
+
+    assert sections.count("Temperature (°C), surface") == 1
+    assert _row("GLONET", ["<strong>0.500</strong>", "0.700"]) in sections
+    assert _row("WenHai", ["0.600", "<strong>0.650</strong>"]) in sections
 
 
 def test_the_page_without_live_scores_says_so():
