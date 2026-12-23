@@ -582,11 +582,12 @@ function followAddress() {
   return load(false, false);
 }
 
-// What the boxes over the map cover.
-const margins = ([, height]) => {
+// What the boxes over the map cover. The world is as wide as the map, so it stands above the boxes at the bottom as far as its height allows.
+const margins = ([width, height], isWorld) => {
   const isHalf = height < 0.6 * byId("maps").clientHeight;
   if (isNarrow()) return isHalf ? [28, 8, 0, 8] : [64, 8, 8, 8];
-  return isHalf ? [52, 16, 72, 16] : [80, 16, 88, 16];
+  if (isHalf) return [52, 16, 72, 16];
+  return [80, 16, isWorld ? Math.max(88, Math.min(200, height - 80 - width / 2)) : 88, 16];
 };
 
 async function begin() {

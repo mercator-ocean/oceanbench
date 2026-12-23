@@ -332,7 +332,7 @@ const ROOM = [-Infinity, -86, Infinity, 86];
  * of the `areas`, `[{ name, label, boxes, cells }]`, is the only one with an effect. The `boxes` of the two models follow the line, below its `neighbours`
  * when there is no room between them. `handlers` has `onLabel(longitude, latitude, isObservation, isDetail)`, the content of a label,
  * a text or an element, `onArea(name)`, when an area is chosen,
- * `onMove(position)` with "" for a fitted box and null while an area is chosen or drawn, `onWait(isWaiting)`, `onError(error)`, `keyStep(degreesPerPixel)`, the degrees of one arrow key, `margins(size)`,
+ * `onMove(position)` with "" for a fitted box and null while an area is chosen or drawn, `onWait(isWaiting)`, `onError(error)`, `keyStep(degreesPerPixel)`, the degrees of one arrow key, `margins(size, isWorld)`,
  * the pixels to leave free around a box in a map, `onCorners(corners, isFull)` while a shape is drawn, and `onShape(corners)` when it is closed.
  */
 export function createMap({ element, handle, labels, boxes, neighbours, areas }, handlers) {
@@ -679,7 +679,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
   const here = () => fitted?.box || positionText();
   const aim = (ofView, [west, south, east, north], size = map.getSize()) => {
     const isRound = east - west === 360;
-    const padding = handlers.margins(size).map((margin, side) => (side % 2 && isRound ? 0 : margin));
+    const padding = handlers.margins(size, isRound).map((margin, side) => (side % 2 && isRound ? 0 : margin));
     ofView.fit([west, isRound && north === 90 ? Math.max(south, ICE_SOUTH) : south, east, north], { size, maxZoom: 7, padding });
   };
   const goTo = (ofView, position) => {
