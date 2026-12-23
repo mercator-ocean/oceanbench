@@ -32,6 +32,7 @@ and the affected reports are re-published (never silently overwritten).
 - Evaluations of many start dates need less memory ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - During `oceanbench evaluate`, each mixed layer depth field is computed once and kept on local disk until the evaluation ends. `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - The website can read its scores from another place, set by `OCEANBENCH_REPORTS_BASE_URL` and `OCEANBENCH_REPORTS_PREFIX`, so that a branch can have its own website. Unset, it reads the published reports as before ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
+- `oceanbench evaluate` computes several scores at once in separate processes, which makes it faster. Their number follows the processors and the memory of the computer or of the container. The values are unchanged.
 - The Class IV observations are downloaded once instead of once for each variable.
 - Reading the remote data stores retries after network errors and damaged chunks ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - `OCEANBENCH_CLASS4_FAST_INTERPOLATION` accepts the usual boolean words. An empty `OCEANBENCH_CLASS4_FAST_INTERPOLATION`, `OCEANBENCH_STAGE_MAX_WORKERS` or `OCEANBENCH_REMOTE_RETRIES` means the default ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
