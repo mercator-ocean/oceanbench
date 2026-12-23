@@ -35,3 +35,15 @@ oceanbench.evaluate_challenger("challenger.py", gpu=True)
 ```
 
 The environment variable `OCEANBENCH_GPU=1` does the same. Challengers are evaluated one after the other, each with the whole card.
+
+## Which card
+
+The evaluation reads the memory of the card and of the computer, and uses as many processes as they allow. A larger card is used fully, a smaller one takes longer.
+
+| Forecast | Card memory tested |
+|---|---|
+| 1/4 degree and 1 degree | 48 GB |
+| 1/12 degree | 12, 24 and 48 GB |
+| 1/36 degree | 24 and 48 GB |
+
+After a certain size the download, and not the card, sets the duration.

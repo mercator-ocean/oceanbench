@@ -12,7 +12,9 @@ export OCEANBENCH_GPU=1
 source "$TESTS/case.sh"
 
 run() { # run NAME CASE OPTIONS...
-    local name="$1" case="$2"
+    local name="$1" case="$2" expected
+    expected="$WORK/$case-without-gpu/scores.json"
+    [ -f "$expected" ] || expected="$reference/$case.json"
     shift 2
     choose_case "$case"
     echo "== $name, $(date -u +%H:%M:%S)"
@@ -22,7 +24,7 @@ run() { # run NAME CASE OPTIONS...
     python "$TESTS/measured_evaluation.py" "$REPOSITORY/challenger_datasets/$MODEL.py" "$@" 2>&1 | grep -v INFO | tail -86
     grep oom_kill /sys/fs/cgroup/memory.events
     mv ./*.scores.json "$name.json" || return 1
-    python "$TESTS/compare.py" "$reference/$case.json" "$name.json" 2>&1 | awk 'NR == 1 || $NF + 0 > 1e-7' | tail -40
+    python "$TESTS/compare.py" "$expected" "$name.json" 2>&1 | awk 'NR == 1 || $NF + 0 > 1e-7' | tail -40
     python "$TESTS/upload.py" "$RUN/$commit" "$name.json"
 }
 
@@ -31,8 +33,10 @@ run_without_gpu() { # run_without_gpu CASE: today's evaluation, with the code of
     choose_case "$1"
     echo "== $1 without the GPU, $(date -u +%H:%M:%S)"
     mkdir -p "$WORK/$1-without-gpu" && cd "$WORK/$1-without-gpu" || return 1
-    OCEANBENCH_GPU=0 python "$TESTS/normal_evaluation.py" "$REPOSITORY/challenger_datasets/$MODEL.py" 2>&1 | grep -v INFO | tail -5
-    python "$TESTS/compare.py" "$reference/$1.json" ./*.scores.json 2>&1 | awk 'NR == 1 || $NF + 0 > 0' | tail -40
+    OCEANBENCH_GPU=0 python "$TESTS/cpu_split.py" "$REPOSITORY/challenger_datasets/$MODEL.py" 2>&1 | grep -v INFO | tail -5
+    grep oom_kill /sys/fs/cgroup/memory.events
+    mv ./*.scores.json scores.json || return 1
+    python "$TESTS/compare.py" "$reference/$1.json" scores.json 2>&1 | awk 'NR == 1 || $NF + 0 > 0' | tail -40
 }
 
 source "$TESTS/try_cases.sh"

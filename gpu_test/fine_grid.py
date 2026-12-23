@@ -11,7 +11,7 @@ No forecast or reference of OceanBench is on a 1/36 degree grid. The scores must
 import numpy
 import xarray
 
-from oceanbench.core import classIV_support, gpu_evaluation, metrics
+from oceanbench.core import classIV_support, gpu_evaluation, metrics, reference_mixed_layer_depth
 from oceanbench.core.arrays import on_gpu
 
 FINE_LATITUDES = numpy.linspace(-80, 90, 3 * 2041)
@@ -77,7 +77,8 @@ def use_fine_grid() -> None:
     metrics.glorys_reanalysis_dataset = _fine_reference(metrics.glorys_reanalysis_dataset)
     metrics.glo12_analysis_dataset = _fine_reference(metrics.glo12_analysis_dataset)
     load_mean_dynamic_topography = classIV_support.load_mean_dynamic_topography
-    classIV_support.get_dataset_resolution = lambda _dataset: "twelfth_degree"
+    for module in (classIV_support, reference_mixed_layer_depth):
+        module.get_dataset_resolution = lambda _dataset: "twelfth_degree"
     classIV_support.load_mean_dynamic_topography = lambda resolution: fine(
         load_mean_dynamic_topography(resolution).to_dataset(name="height")
     )["height"]

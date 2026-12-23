@@ -47,19 +47,3 @@ run() { # run CASE STEPS [ENVIRONMENT]...
     sed -E "s/(sername|assword)[^,]*/\1 HIDDEN/g" "$WORK/output.txt" >"$WORK/partial-$commit.log"
     python "$TESTS/upload.py" "$RUN" "$WORK/partial-$commit.log" >/dev/null
 }
-
-groups() { # groups CASE [ENVIRONMENT]...: the whole CPU change, with the memory inside each process
-    local case="$1" code
-    shift
-    code="$(code_with load+rows+starts+processes)" || { echo "== $case NO CODE"; return 1; }
-    choose_case "$case"
-    rm -rf "$WORK/split" && mkdir -p "$WORK/split" && cd "$WORK/split" || return 1
-    echo "== $case $*, $(date -u +%H:%M:%S)"
-    env "$@" PYTHONPATH="$code:$TESTS" \
-        python "$TESTS/group_memory.py" "$code/challenger_datasets/$MODEL.py" >output.txt 2>&1
-    grep "^ROW" output.txt
-    grep "^ROW.*total" output.txt >/dev/null || tail -3 output.txt
-    grep "oom_kill " /sys/fs/cgroup/memory.events
-    sed -E "s/(sername|assword)[^,]*/\1 HIDDEN/g" "$WORK/output.txt" >"$WORK/partial-$commit.log"
-    python "$TESTS/upload.py" "$RUN" "$WORK/partial-$commit.log" >/dev/null
-}
