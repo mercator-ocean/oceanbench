@@ -1012,8 +1012,7 @@ def test_only_the_cells_under_the_edge_of_a_shape_are_cut(run_in_node):
 
 FILES_OF_A_FOLDER = """
           globalThis.fetch = async (address, { headers } = {}) => {
-            const [folder, ...file] = address.split("/viewer-v2/")[1].split("/");
-            const place = [...(folder.startsWith("site-positions") ? ["positions"] : []), ...file].join("/");
+            const place = address.split("/viewer-v2/")[1].split("/").slice(1).join("/");
             const [start, end] = headers?.Range.match(/[0-9]+/g).map(Number) || [0, Infinity];
             return new Response(readFileSync(`${given.folder}/${place}`).subarray(start, end + 1));
           };"""
@@ -1022,9 +1021,9 @@ FILES_OF_A_FOLDER = """
 def _build_errors(tmp_path):
     matchups = _matchups(tmp_path / "matchups")
     with ThreadPoolExecutor(1) as executor:
-        build_yearly_errors(matchups, tmp_path / "yearly", executor)
+        build_yearly_errors(matchups, tmp_path, executor)
         build_position_errors(matchups, tmp_path / "positions", executor)
-    return json.loads((tmp_path / "yearly" / "catalog.json").read_text())
+    return json.loads((tmp_path / "catalog.json").read_text())
 
 
 def test_a_large_square_shows_the_measurements_of_the_period(tmp_path, run_in_node):

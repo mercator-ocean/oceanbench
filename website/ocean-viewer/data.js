@@ -10,8 +10,8 @@ import { instrumentsIn, sumsInside } from "./statistics.js";
 import { cellBox, isInArea, layersOf } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
-const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/yearly/`;
-const POSITIONS_ROOT = `${BENCHMARK}viewer-v2/site-positions-2024-v2.1.0/`;
+const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v4.0.0/`;
+const POSITIONS_ROOT = `${YEARLY_ROOT}positions/`;
 // As in position_errors.py.
 const [POSITION_STEP, ERROR_STEP, INSTRUMENT_COLUMNS] = [0.0001, 0.001, 3];
 // The instrument of each position, the last column, came with format 2 of the catalog.
@@ -20,7 +20,7 @@ const POSITION_COLUMNS = { 1: 4, 2: 5 };
 const SMALL_GAP_BYTES = 30000;
 // The values of a box come from at least this many cells across, and from no more than this many positions.
 const [FEWEST_CELLS, MOST_SAMPLES] = [20, 120];
-const MATCHUPS_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/matchups/global/`;
+const MATCHUPS_ROOT = `${YEARLY_ROOT}matchups/`;
 // The runs that made the maps. All others come from the first one.
 const MAP_RUNS = { xihe: "180-1", langya: "180-1", hclimrep: "180-1", glo12_persistence: "181-1" };
 const mapsOf = (dataset) => `${BENCHMARK}viewer-v2/julien-test-viewer-next/${MAP_RUNS[dataset] || "176-1"}/${dataset}/merged/viewer/`;
