@@ -1,0 +1,48 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+name: Score live forecasts
+on:
+  workflow_dispatch:
+    inputs:
+      forecast_date:
+        description: 'Date octo ran the forecasts, YYYY-MM-DD: the day before the first predicted day.'
+        required: true
+        type: string
+      models:
+        description: 'Models separated by commas, scored on the same observations.'
+        required: true
+        default: glonet
+        type: string
+permissions:
+  contents: read
+env:
+  TEST_ENVIRONMENT_NAME: oceanbench_test_${{ github.ref_name }}_${{ github.sha }}
+jobs:
+  score-live-forecasts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Set up the test environment
+        uses: ./.github/actions/set-up-test-environment
+      - name: Score
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
+          COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
+          FORECAST_DATE: ${{ inputs.forecast_date }}
+          MODELS: ${{ inputs.models }}
+          OUTPUT_PREFIX: dev/benchmark/live
+          RUN_ID: ${{ github.run_number }}-${{ github.run_attempt }}
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
+          BRANCH: ${{ github.ref_name }}
+          COMMIT: ${{ github.sha }}
+        run: make score-live-forecasts
+        shell: micromamba-shell {0}

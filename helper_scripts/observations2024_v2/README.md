@@ -105,3 +105,23 @@ Marine login.
 
 Each day store also records `builder_script_sha256`, the hash of the script as
 it ran on the build machine.
+
+## Days after 2024
+
+The same script and `POLICY` build the days a live forecast is scored on:
+
+```sh
+python build_observations.py --start 2026-10-29 --end 2026-11-07 --workers 4 \
+    --target s3://oceanbench-bucket/dev/observations-live \
+    --obs-basis-version 2026-v4.0.0 --near-real-time-sla
+```
+
+`--near-real-time-sla` reads sea level from the near real time product, because
+the reprocessed one stops earlier. The satellites are the same seven, with
+Sentinel-6A in high resolution mode, the only one this product has.
+
+The newest days are incomplete: drifter currents are published about 9 days
+after the measurement, and most files are updated for 3 to 4 weeks. Pass
+`--allow-missing-in-situ` and `--allow-missing-sla` to build them with what
+exists. `reject_list.csv` only covers 2024, and the sea ice check is skipped
+for a day whose sea ice fields are not published yet.

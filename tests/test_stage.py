@@ -16,6 +16,8 @@ import oceanbench.core.runtime_configuration as runtime_configuration
 import oceanbench.core.stage as stage
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
+from oceanbench.core.references.glo12 import glo12_analysis_dataset
+from oceanbench.core.references.glorys import glorys_reanalysis_dataset
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.resolution import get_dataset_resolution
 from oceanbench.core.runtime_configuration import STAGE_ALL_KEY, current_runtime_configuration
@@ -131,6 +133,15 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
 
     metric_assets: set = set()
     _record_asset_openers(monkeypatch, core_metrics, metric_assets)
+    recorders = {
+        opener: getattr(core_metrics, opener.__name__) for opener in (glorys_reanalysis_dataset, glo12_analysis_dataset)
+    }
+    gridded_metrics = core_metrics._GRIDDED_METRIC_ARGUMENTS_AND_REFERENCES
+    for name, (arguments_of, reference_dataset_of) in gridded_metrics.items():
+        monkeypatch.setitem(gridded_metrics, name, (arguments_of, recorders[reference_dataset_of]))
+    lagrangian_references = core_metrics._LAGRANGIAN_METRIC_REFERENCES
+    for name, reference_dataset_of in lagrangian_references.items():
+        monkeypatch.setitem(lagrangian_references, name, recorders[reference_dataset_of])
     for computation in (
         "rmsd",
         "rmsd_with_start_scores",

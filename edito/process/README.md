@@ -91,6 +91,17 @@ Without `OUTPUT_BUCKET`, the job prints the scores file in its log, gzipped and 
 sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64 -d | gunzip > scores.json
 ```
 
+## Live forecasts
+
+The "Score live forecasts" workflow (`make score-live-forecasts`) scores the forecasts octo started on one date against observations only.
+
+1. It builds the observations of the 10 predicted days from the current Copernicus files (`helper_scripts/observations2024_v2`).
+2. It reads each forecast where octo keeps it. octo keeps it 7 days. After that, octo's process makes it again from the inputs octo saves for 90 days. Only `glonet` can be made again for now, see `_FORECAST_PROCESSES` in `live.py`.
+3. It scores each forecast on EDITO with `run-evaluation.sh` and `live_challenger.py`.
+4. It writes `<output prefix>/scores/<forecast date>/<model>.json` over the earlier scores, then deletes the run folder with the observations and the forecasts made again.
+
+The scores are `provisional` until 42 days after the last predicted day, when Copernicus no longer changes the observations, then `final`. Give all the models of a date in one run, so that they are scored on the same observations.
+
 ## When something fails
 
 Look first at the summary of the GitHub run, or run action `report`. It reads the state of each job from the bucket. The EDITO interface can show "Failed" or "Container starting" for a job that is fine.
