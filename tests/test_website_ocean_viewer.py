@@ -1230,6 +1230,9 @@ PUBLISHED_CATALOG = {
 }
 
 
+LAST_WEEK = len(PUBLISHED_CATALOG["start_dates"]) - 1
+
+
 def _score(model: str, value: float, **changes) -> dict:
     score = {"region": "global", "model": model, "standardName": SEA_LEVEL, "depth": "Surface", "leadDay": "1"}
     return {**score, "value": value, **changes}
@@ -1300,6 +1303,24 @@ def test_only_a_published_error_leads_to_the_score_table(run_in_node):
         "cell": f"glonet,surface,{SEA_LEVEL},1",
     }
     assert addresses[1:] == ["", "", ""]
+
+
+def test_the_year_of_the_whole_ocean_shows_the_error_of_the_catalog(run_in_node):
+    shown = run_in_node(
+        "score-links.js",
+        """given.cases.map(([area, last, error]) => api.withPublishedErrors({
+            state: { area, layer: "surface", lead: 1 }, variable: { name: given.name }, catalog: given.catalog,
+            period: [0, last],
+        }, { models: [{ name: "glonet", error }] }).models[0].error)""",
+        {
+            "cases": [["whole-ocean", LAST_WEEK, 0.0501], ["whole-ocean", LAST_WEEK, 0.06], ["whole-ocean", 0, 0.0501]]
+            + [["baltic", LAST_WEEK, 0.0501]],
+            "name": SEA_LEVEL,
+            "catalog": PUBLISHED_CATALOG,
+        },
+    )
+
+    assert shown == [0.05, 0.06, 0.0501, 0.0501]
 
 
 def test_a_score_that_the_viewer_does_not_have_gets_no_link(run_in_node):

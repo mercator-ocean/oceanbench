@@ -41,6 +41,32 @@ def is_equal(score: dict) -> bool:
     return same_count and abs(error - published_error) <= LARGEST_ROUNDING
 
 
+def with_published_errors(catalog: dict, scores: list[dict]) -> dict:
+    """The catalog with the errors of the scores files where both are equal, so that both pages show the same digits."""
+    errors = {
+        (score["model"], score["variable"], score["layer"], score["lead_day"]): {"error": score["published"][1]}
+        for score in scores
+        if is_equal(score)
+    }
+    layers = {
+        variable: {
+            layer: {
+                **described,
+                "published": {
+                    model: [
+                        built | errors.get((model, variable, layer, lead_day), {})
+                        for lead_day, built in zip(described["lead_days"], built_scores)
+                    ]
+                    for model, built_scores in described["published"].items()
+                },
+            }
+            for layer, described in layers.items()
+        }
+        for variable, layers in catalog["layers"].items()
+    }
+    return {**catalog, "layers": layers}
+
+
 def _published_scores(path: Path) -> dict[tuple[str, str, int], tuple[int, float]]:
     if not path.exists():
         return {}

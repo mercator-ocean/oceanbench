@@ -12,7 +12,7 @@ from pathlib import Path
 
 from helpers.matchup_update import update_matchups
 from helpers.position_errors import build_position_errors
-from helpers.score_check import compared_scores, is_equal
+from helpers.score_check import compared_scores, is_equal, with_published_errors
 from helpers.yearly_errors import build_yearly_errors
 
 if __name__ == "__main__":
@@ -21,7 +21,7 @@ if __name__ == "__main__":
     parser.add_argument("output", type=Path, help="folder for the yearly files")
     parser.add_argument("--processes", type=int, default=2)
     parser.add_argument("--observations", help="address of the daily stores of another version of the observations")
-    parser.add_argument("--scores", type=Path, help="folder of scores files to compare the yearly files with")
+    parser.add_argument("--scores", type=Path, help="folder of scores files to check the yearly files with")
     arguments = parser.parse_args()
     matchups = str(arguments.output / "matchups") if arguments.observations else arguments.matchups
     with ProcessPoolExecutor(arguments.processes) as executor:
@@ -30,7 +30,10 @@ if __name__ == "__main__":
         build_yearly_errors(matchups, arguments.output, executor)
         build_position_errors(matchups, arguments.output / "positions", executor)
     if arguments.scores:
-        scores = compared_scores(json.loads((arguments.output / "catalog.json").read_text()), arguments.scores)
+        catalog_file = arguments.output / "catalog.json"
+        catalog = json.loads(catalog_file.read_text())
+        scores = compared_scores(catalog, arguments.scores)
+        catalog_file.write_text(json.dumps(with_published_errors(catalog, scores), separators=(",", ":")) + "\n")
         different = [score for score in scores if not is_equal(score)]
         print(*different, sep="\n")
         print(f"{len(scores) - len(different)} of {len(scores)} scores are equal to the scores files.")

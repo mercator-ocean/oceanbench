@@ -12,6 +12,7 @@ import { legendOf } from "./legend.js";
 import { once } from "./read.js";
 import { LAND_COLORS } from "./scales.js";
 import { canShow, hasPeriods, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
+import { withPublishedErrors } from "./score-links.js";
 import { areaScores, errorsInside, sharedSums, sumsIn } from "./statistics.js";
 import { LEAD_DAYS, createTime, weekErrors } from "./time.js";
 import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
@@ -294,7 +295,7 @@ async function readNumbers(context) {
   const errors = sums ? weekErrors(sums.shown, names) : names.map(() => []);
   return {
     series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact,
-    scores: areaScores(context.period, names, sums, exact, instruments && instruments.inArea),
+    scores: withPublishedErrors(context, areaScores(context.period, names, sums, exact, instruments && instruments.inArea)),
   };
 }
 

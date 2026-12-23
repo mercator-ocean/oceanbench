@@ -18,7 +18,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "website"))
 
 from helpers.matchup_files import open_matchups  # noqa: E402
 from helpers.matchup_update import LAYER_DEPTHS, layers_of, new_values, update_matchups  # noqa: E402
-from helpers.score_check import compared_scores, is_equal  # noqa: E402
+from helpers.score_check import compared_scores, is_equal, with_published_errors  # noqa: E402
 
 from oceanbench.core.dataset_utils import DEPTH_BINS_DEFAULT
 
@@ -113,5 +113,9 @@ def test_scores_are_compared_with_the_scores_files(tmp_path):
     built = [{"count": 3, "error": 0.20001}, {"count": 2, "error": 0.2}, {"count": 2, "error": 0.21}]
     layers = {VARIABLE: {"0-5m": {"lead_days": [1, 2, 3], "published": {"glonet": built, "xihe": built}}}}
     catalog = {"region": "global", "models": [{"name": "glonet"}, {"name": "xihe"}], "layers": layers}
-    assert [is_equal(score) for score in compared_scores(catalog, tmp_path)] == [True, True, False]
+    scores = compared_scores(catalog, tmp_path)
+    assert [is_equal(score) for score in scores] == [True, True, False]
+    published = with_published_errors(catalog, scores)["layers"][VARIABLE]["0-5m"]["published"]
+    assert [score["error"] for score in published["glonet"]] == [0.2, 0.2, 0.21]
+    assert published["xihe"] == built
     assert not is_equal({"lead_day": 1, "built": (2, 0.2), "published": (3, 0.2)})

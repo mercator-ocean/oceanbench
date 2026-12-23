@@ -11,7 +11,7 @@ import { VARIABLES } from "./variables.js";
 const SCORE_TABLE = "../index.html";
 const SECTION = "comparison-to-observations";
 
-// The match-ups are stored in small steps, so their errors are not equal to the last digit. The same limit as in score_check.py.
+// The scores and the match-ups add up numbers of another precision. The same limit as in score_check.py.
 const ROUNDING = 0.00005;
 
 /** Address of the view that shows this score. Empty when the viewer does not have it, or has another value. */
@@ -28,12 +28,23 @@ export function scoreAddress(catalog, { region, model, baseline, standardName, d
 // An error of the page further from the published one is another number.
 const SAME_ERROR = 0.002;
 
-/** Address of the cell of the score table that holds this error of `model`. Empty when no cell holds it. */
-export function cellAddress({ state, variable, catalog, period: [first, last] }, model, error) {
+// The score of the whole ocean over the whole year in the catalog. Null for another choice, or when `error` is another number.
+function publishedScore({ state, variable, catalog, period: [first, last] }, model, error) {
   const scores = catalog.layers[variable.name]?.[state.layer];
   const published = scores?.published[model]?.[scores.lead_days.indexOf(Number(state.lead))];
   const isWholeYear = first === 0 && last === catalog.start_dates.length - 1;
-  if (!published || !isWholeYear || state.area !== "whole-ocean" || Math.abs(published.error - error) > SAME_ERROR) return "";
+  return published && isWholeYear && state.area === "whole-ocean" && Math.abs(published.error - error) <= SAME_ERROR ? published : null;
+}
+
+/** The scores with the errors of the catalog where it has them. The sums in the files are rounded, the errors of the catalog are not. */
+export const withPublishedErrors = (context, scores) => scores && {
+  ...scores, models: scores.models.map((model) => ({ ...model, error: publishedScore(context, model.name, model.error)?.error ?? model.error })),
+};
+
+/** Address of the cell of the score table that holds this error of `model`. Empty when no cell holds it. */
+export function cellAddress(context, model, error) {
+  if (!publishedScore(context, model, error)) return "";
+  const { state, variable } = context;
   const other = model === state.a ? state.b : state.a;
   const baseline = model.endsWith("_persistence") ? model : other;
   const asked = new URLSearchParams({ lead_days: "all", baseline, cell: [model, state.layer, variable.name, state.lead].join() });
