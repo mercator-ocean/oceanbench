@@ -155,7 +155,7 @@ async function coarseWeek(context) {
   const maps = needsMaps(context.state.view) && weeks.get(weekKeyOf(context));
   if (!maps) return null;
   const pictures = shownView.pictures.map((picture, side) => ({ ...picture, images: maps[side]?.images, points: () => null, load: async () => {} }));
-  return { view: { ...shownView, pictures, label: () => "" }, numbers: context.hasPeriods ? await numbersOf(context) : NO_NUMBERS };
+  return { view: { ...shownView, pictures, label: () => "" }, numbers: await numbersOf(context) };
 }
 
 /**

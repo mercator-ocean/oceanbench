@@ -958,6 +958,48 @@ def test_the_speed_map_keeps_the_land_and_the_values_of_each_cell(run_in_node):
     numpy.testing.assert_allclose([speeds[0], speeds[2]], [0.5, 1.0], atol=1e-4)
 
 
+def test_a_week_under_a_moving_hand_reads_one_coarse_tile_for_each_map(run_in_node):
+    weeks, tiles = run_in_node(
+        "pictures.js",
+        """await (async () => {
+            const createImageData = (columns, rows) => ({ data: new Uint8Array(4 * columns * rows) });
+            const getContext = () => ({ createImageData, putImageData: () => {} });
+            globalThis.document = { createElement: () => ({ getContext }) };
+            const tiles = [];
+            globalThis.fetch = async (address) => {
+              if (address.endsWith("manifest.json")) return new Response(JSON.stringify(given.manifest));
+              if (address.endsWith(".zarray")) return new Response(JSON.stringify({ chunks: [1, 1, 180, 360] }));
+              tiles.push(address.split(".zarr/")[1]);
+              return new Response(null, { status: 404 });
+            };
+            const { VARIABLES } = await import("./variables.js");
+            const context = { variable: VARIABLES.temperature, theme: "light", models: ["glonet", "glo12"] };
+            const state = { a: "glonet", b: "glo12", lead: 5, colors: "0,30" };
+            const weekOf = (start) => api.coarseMaps({ ...context, state: { ...state, start } });
+            const countOf = (map) => map.images(0.1, [-180, -90, 180, 90]).length;
+            const weeks = [];
+            for (const start of given.starts) weeks.push((await weekOf(start))?.map(countOf) || null);
+            return [weeks, tiles];
+        })()""",
+        {
+            "starts": ["2024-01-10", "2024-01-17"],
+            "manifest": {
+                "variables": {"sea_water_potential_temperature": {"scale_factor": 0.001, "add_offset": 0}},
+                "start_dates": ["2024-01-03", "2024-01-10"],
+                "lead_days": [1, 5],
+                "bounds": {"minimum_longitude": -180, "minimum_latitude": -90},
+                "levels": [
+                    {"level": level, "latitude_size": 720 // 2**level, "longitude_size": 1440 // 2**level}
+                    for level in range(3)
+                ],
+            },
+        },
+    )
+
+    assert weeks == [[1, 1], None]
+    assert tiles == ["level/2/sea_water_potential_temperature/1.1.0.0"] * 2
+
+
 def test_a_period_has_its_year_once_unless_it_covers_two(run_in_node):
     periods = run_in_node(
         "texts.js",
