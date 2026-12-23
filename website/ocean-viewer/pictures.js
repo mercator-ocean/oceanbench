@@ -10,7 +10,7 @@
 import { comparedModels, drawnField, fieldValue, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, fewPattern, imageOf, modelTints, pixelColor, scaleOf } from "./scales.js";
-import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, closerBy, periodSums, sumsIn } from "./statistics.js";
+import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, closerBy, periodSums, sharedSums, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
 import { UNKNOWN_SOURCE, biasText, dayText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
@@ -140,8 +140,8 @@ function drawnOnce(field, key, make) {
 }
 
 // The comparison of the chosen models in each square, from the sums of the chosen lead day.
-const comparedSquares = ({ state: { a, b }, catalog, period }, { count, squared }) =>
-  madeOnce(squared[a], `closer/${b}/${period}`, () => comparedModels(squared[a], squared[b], count, catalog.start_dates.length, period));
+const comparedSquares = ({ state: { a, b }, catalog, period }, { counts, squared }) =>
+  madeOnce(squared[a], `closer/${b}/${period}`, () => comparedModels({ counts, squared }, catalog.start_dates.length, period));
 
 // The parts of the surface where each model is closer for certain and where neither is, as a bar in the colours of the map.
 function certaintyBar({ label, state: { a, b, area } }, shares) {
@@ -182,10 +182,10 @@ async function closerView(context) {
     },
   };
   if (![a, b].every((name) => models.includes(name))) return { ...common, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
-  const { count, squared } = await loadSums(variable.name, layer, lead, { squared: [a, b] });
-  const cells = await comparedSquares(context, { count, squared });
+  const sums = await loadSums(context, { squared: [a, b] });
+  const cells = await comparedSquares(context, sums);
   await nextTurn();
-  const counts = periodSums(count, catalog.start_dates.length, period);
+  const counts = periodSums(sharedSums(sums).counts[a], catalog.start_dates.length, period);
   const measurements = measurementsIn(context, [a, b]);
   return {
     legend: { ...common.legend, below: certaintyBar(context, certainShares(cells, area.cells)) },
@@ -204,7 +204,7 @@ async function closerView(context) {
       const row = (mark, name, error) => [mark, label(name), numberText(error, variable)];
       const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : "Not certain";
       const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])], `${verdict}. ${observationsText(counts[number])}, ${periodText(context)}.`);
-      return isDetail ? squareDetail(context, { count, squared }, [a, b], number, numbers) : numbers;
+      return isDetail ? squareDetail(context, sums, [a, b], number, numbers) : numbers;
     },
   };
 }
@@ -226,10 +226,10 @@ async function cellErrorsView(context) {
   const { layer, lead, a, b, error: kind } = state;
   const names = [a, b].filter((name) => models.includes(name));
   const startCount = catalog.start_dates.length;
-  const { count, squared, error } = await loadSums(variable.name, layer, lead, { squared: names, error: kind === "size" ? [] : names });
+  const sums = await loadSums(context, { squared: names, error: kind === "size" ? [] : names });
   const cells = {};
   for (const name of names) {
-    cells[name] = madeOnce(squared[name], `errors/${kind}/${period}`, () => cellErrors(squared[name], error[name], count, startCount, period));
+    cells[name] = madeOnce(sums.squared[name], `errors/${kind}/${period}`, () => cellErrors(sums.squared[name], sums.error[name], sums.counts[name], startCount, period));
     await nextTurn();
   }
   const values = names.flatMap((name) => cells[name].filter((cell) => cell?.observations >= MINIMUM_OBSERVATIONS).map((cell) => cell[kind]));
@@ -249,15 +249,15 @@ async function cellErrorsView(context) {
     label: (longitude, latitude, isObservation, isDetail) => {
       if (isObservation && !isDetail) return measurements.label(longitude, latitude);
       const number = cellNumber(longitude, latitude);
-      const observations = cells[names[0]]?.[number]?.observations;
-      if (!observations) return isDetail ? "" : rowsOf([], NOTHING_TEXT);
+      const measured = names.filter((name) => cells[name][number]);
+      if (!measured.length) return isDetail ? "" : rowsOf([], NOTHING_TEXT);
       const row = (name) => {
         const { size, direction } = cells[name][number];
         const texts = [["size", `average error ${numberText(size, variable)}`], ["direction", `bias ${biasText(direction, variable)}`]];
         return [name === a ? "a" : "b", label(name), texts.filter(([one]) => one === kind || (isDetail && one === "size")).map(([, text]) => text).join(", ")];
       };
-      const numbers = rowsOf(names.map(row), `${observationsText(observations)}, ${periodText(context)}`);
-      return isDetail ? squareDetail(context, { count, squared }, names, number, numbers) : numbers;
+      const numbers = rowsOf(measured.map(row), `${observationsText(cells[measured[0]][number].observations)}, ${periodText(context)}`);
+      return isDetail ? squareDetail(context, sums, measured, number, numbers) : numbers;
     },
   };
 }

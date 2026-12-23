@@ -49,14 +49,18 @@ export const loadCatalog = () => fetchJson(`${YEARLY_ROOT}catalog.json`);
 const loadFloats = (address) => once(address, () => read("floats", address));
 
 /**
- * Tables of some models: `{ count, squared: { model: table }, error: { model: table } }`, as [cell][start date], or as
- * [cell][lead day] when `part` is "year".
+ * Tables of some models as [cell][start date]: `{ counts: { model: table }, squared: { model: table }, error: { model: table } }`.
+ * Models with the same observations share one table of counts.
  */
-export async function loadSums(variable, layer, part, { squared = [], error = [] }) {
-  const readTable = (table) => loadFloats(`${YEARLY_ROOT}${variable}/${layer}/${part}/${table}.bin`);
-  const readAll = async (kind, models) => Object.fromEntries(await Promise.all(models.map(async (name) => [name, await readTable(`${kind}.${name}`)])));
-  const [count, squaredTables, errorTables] = await Promise.all([readTable("count"), readAll("squared", squared), readAll("error", error)]);
-  return { count, squared: squaredTables, error: errorTables };
+export async function loadSums({ catalog, variable, state: { layer, lead } }, { squared, error = [] }) {
+  const { lead_days: leadDays, published } = layersOf(catalog, variable)[layer];
+  const readTable = (table) => loadFloats(`${YEARLY_ROOT}${variable.name}/${layer}/${lead}/${table}.bin`);
+  const readAll = async (models, nameOf) => Object.fromEntries(await Promise.all(models.map(async (model) => [model, await readTable(nameOf(model))])));
+  const countOf = (model) => (published[model][leadDays.indexOf(Number(lead))].has_own_count ? `count.${model}` : "count");
+  const [counts, ...tables] = await Promise.all([
+    readAll(squared, countOf), readAll(squared, (model) => `squared.${model}`), readAll(error, (model) => `error.${model}`),
+  ]);
+  return { counts, squared: tables[0], error: tables[1] };
 }
 
 // The columns of some cells in a file with one compressed block for each cell. `lengthOf` gives the bytes of a block.
@@ -115,15 +119,14 @@ export async function loadMeasurements({ catalog, variable, state: { layer, lead
  * The counts and squared errors of some models as from `loadSums`, for an area of any shape: a cell that its edge cuts has only
  * the observations inside.
  */
-export async function loadAreaSums({ catalog, variable, area, state: { layer } }, part, models) {
-  const sums = await loadSums(variable.name, layer, part, { squared: models });
+export async function loadAreaSums(context, models) {
+  const { catalog, variable, area, state: { layer, lead } } = context;
+  const sums = await loadSums(context, { squared: models });
   if (!area.cutCells.length) return sums;
-  const leadDays = part === "year" ? layersOf(catalog, variable)[layer].lead_days : [part];
-  const blocks = await Promise.all(leadDays.map((lead) => loadPositions(catalog, folderOf(variable, layer, lead), lead, models, area.cutCells)));
-  const columnCount = part === "year" ? leadDays.length : catalog.start_dates.length;
-  return sumsInside(sums, columnCount, area.cutCells, blocks.flatMap((ofLead, number) => ofLead.map(({ cell, columns: [start, latitude, longitude, count], errors }) => ({
-    cell, latitude, longitude, count, errors, columnOf: (index) => (part === "year" ? number : start[index]),
-  }))), { position: POSITION_STEP, error: ERROR_STEP }, (longitude, latitude) => isInArea(area, longitude, latitude));
+  const blocks = await loadPositions(catalog, folderOf(variable, layer, lead), lead, models, area.cutCells);
+  const positions = blocks.map(({ cell, columns: [start, latitude, longitude, count], errors }) => ({ cell, start, latitude, longitude, count, errors }));
+  return sumsInside(sums, catalog.start_dates.length, area.cutCells, positions, { position: POSITION_STEP, error: ERROR_STEP },
+    (longitude, latitude) => isInArea(area, longitude, latitude));
 }
 
 /** The description of the maps of one model, with the size of the tiles of each level, which is the same for all variables. */

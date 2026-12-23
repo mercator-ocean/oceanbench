@@ -4,8 +4,9 @@
 
 """Yearly sums of forecast errors per map cell, read by the ocean viewer.
 
-An observation is counted only when every model with that lead day has a value there. The page can then
-show any choice of models without changing a number.
+Each model has the sums over all observations where it has a value, as in its published scores. Almost
+always these are the same observations for all models: `count` holds their number, and a model with fewer
+has a table `count.<model>` of its own.
 """
 
 import gzip
@@ -19,6 +20,8 @@ import pyarrow.parquet
 from helpers.challenger_metadata import challenger_label
 from helpers.matchup_files import Part, open_matchups, read_errors, read_indexes
 from helpers.ocean_areas import AREAS, CELL_COUNT, CELL_DEGREES, cell_numbers
+
+Sums = dict[str, numpy.ndarray]
 
 KEPT_MANTISSA_BITS = 7
 FLOAT32_MANTISSA_BITS = 23
@@ -37,7 +40,7 @@ def packed(values: numpy.ndarray) -> bytes:
     return gzip.compress(byte_table.T.tobytes(), compresslevel=9, mtime=0)
 
 
-def sums_of_start(matchups: str, models: list[str], start: str, variable: str) -> dict[Part, dict]:
+def sums_of_start(matchups: str, models: list[str], start: str, variable: str) -> dict[Part, Sums]:
     """Sums per cell of one start date and variable, for each lead day and layer."""
     observations_file, observation_parts, steps = open_matchups(
         Path(matchups) / "observations" / start / f"{variable}.parquet"
@@ -52,9 +55,7 @@ def sums_of_start(matchups: str, models: list[str], start: str, variable: str) -
             for model, (file, parts, error_steps) in error_files.items()
             if part in parts
         }
-        cells = _observed_cells(observations_file, row_group, steps)
-        in_all_models = numpy.all([numpy.isfinite(error) for error in errors.values()], axis=0)
-        sums[part] = _part_sums(cells, errors, in_all_models)
+        sums[part] = _part_sums(_observed_cells(observations_file, row_group, steps), errors)
     return sums
 
 
@@ -96,14 +97,13 @@ def _observed_cells(file: pyarrow.parquet.ParquetFile, row_group: int, steps: di
     return cell_numbers(*(positions[name].to_numpy() * steps[name] for name in ("latitude", "longitude")))
 
 
-def _part_sums(cells: numpy.ndarray, errors: dict[str, numpy.ndarray], in_all_models: numpy.ndarray) -> dict:
-    common_cells = cells[in_all_models]
+def _part_sums(cells: numpy.ndarray, errors: dict[str, numpy.ndarray]) -> Sums:
+    has_value = {model: numpy.isfinite(error) for model, error in errors.items()}
     return {
-        "count": _cell_sums(common_cells),
-        "error": {model: _cell_sums(common_cells, error[in_all_models]) for model, error in errors.items()},
-        "squared": {model: _cell_sums(common_cells, error[in_all_models] ** 2) for model, error in errors.items()},
-        "own_count": {model: int(numpy.isfinite(error).sum()) for model, error in errors.items()},
-        "own_squared": {model: float(numpy.nansum(error**2)) for model, error in errors.items()},
+        "count": _cell_sums(cells[numpy.any(list(has_value.values()), axis=0)]),
+        **{f"count.{model}": _cell_sums(cells[kept]) for model, kept in has_value.items()},
+        **{f"error.{model}": _cell_sums(cells[kept], errors[model][kept]) for model, kept in has_value.items()},
+        **{f"squared.{model}": _cell_sums(cells[kept], errors[model][kept] ** 2) for model, kept in has_value.items()},
     }
 
 
@@ -111,70 +111,50 @@ def _cell_sums(cells: numpy.ndarray, values: numpy.ndarray | None = None) -> num
     return numpy.bincount(cells, weights=values, minlength=CELL_COUNT).astype(float)
 
 
-def _write_variable(directory: Path, by_start: list[dict[Part, dict]]) -> dict[str, dict]:
+def _write_variable(directory: Path, by_start: list[dict[Part, Sums]]) -> dict[str, dict]:
     parts = sorted({part for sums in by_start for part in sums})
-    layers = list(dict.fromkeys(layer for _, layer in parts))
+    layers = {layer: [lead_day for lead_day, other in parts if other == layer] for _, layer in parts}
     return {
-        layer: _write_layer(
-            directory / layer,
+        layer: _described_layer(
             {
                 lead_day: _write_lead_day(directory / layer / str(lead_day), by_start, (lead_day, layer))
-                for lead_day in sorted(lead_day for lead_day, part_layer in parts if part_layer == layer)
-            },
+                for lead_day in days
+            }
         )
-        for layer in layers
+        for layer, days in layers.items()
     }
 
 
-def _write_lead_day(directory: Path, by_start: list[dict[Part, dict]], part: Part) -> dict:
-    """Write one number per cell and start date. Returns the sums over the year."""
-    sums = [start_sums.get(part) for start_sums in by_start]
-    models = list(next(start_sums for start_sums in sums if start_sums)["error"])
+def _write_lead_day(directory: Path, by_start: list[dict[Part, Sums]], part: Part) -> dict[str, dict]:
+    """Write one number per cell and start date. Returns the whole-ocean score of each model."""
+    sums = [start_sums.get(part, {}) for start_sums in by_start]
+    names = next(list(start_sums) for start_sums in sums if start_sums)
     zeros = numpy.zeros(CELL_COUNT)
-    tables = {"count": numpy.stack([start_sums["count"] if start_sums else zeros for start_sums in sums], axis=1)}
-    for kind in ("error", "squared"):
-        for model in models:
-            tables[f"{kind}.{model}"] = numpy.stack(
-                [start_sums[kind][model] if start_sums else zeros for start_sums in sums], axis=1
-            )
-    _write_tables(directory, tables)
+    tables = {name: numpy.stack([start_sums.get(name, zeros) for start_sums in sums], axis=1) for name in names}
+    models = [name.removeprefix("count.") for name in names if name.startswith("count.")]
+    with_own_count = [model for model in models if not numpy.array_equal(tables[f"count.{model}"], tables["count"])]
+    counts = ["count", *(f"count.{model}" for model in with_own_count)]
+    directory.mkdir(parents=True, exist_ok=True)
+    for name in counts:
+        (directory / f"{name}.bin").write_bytes(packed(tables[name]))
+    for name in names:
+        if not name.startswith("count"):
+            (directory / f"{name}.bin").write_bytes(packed(rounded(tables[name])))
     return {
-        "tables": {name: table.sum(axis=1) for name, table in tables.items()},
-        "published": {
-            model: _published(
-                sum(start_sums["own_count"][model] for start_sums in sums if start_sums),
-                sum(start_sums["own_squared"][model] for start_sums in sums if start_sums),
-            )
-            for model in models
-        },
+        model: _score(tables[f"count.{model}"], tables[f"squared.{model}"])
+        | ({"has_own_count": True} if model in with_own_count else {})
+        for model in models
     }
 
 
-def _published(count: int, squared: float) -> dict:
-    return {"count": count, "error": round((squared / count) ** 0.5, 6) if count else None}
+def _score(counts: numpy.ndarray, squared: numpy.ndarray) -> dict:
+    count = int(counts.sum())
+    return {"count": count, "error": round((float(squared.sum()) / count) ** 0.5, 6) if count else None}
 
 
-def _write_layer(directory: Path, by_lead_day: dict[int, dict]) -> dict:
-    """Write one number per cell and lead day. Returns the whole-ocean score of each model on its own observations."""
-    names = list(by_lead_day[min(by_lead_day)]["tables"])
-    zeros = numpy.zeros(CELL_COUNT)
-    _write_tables(
-        directory / "year",
-        {
-            name: numpy.stack([sums["tables"].get(name, zeros) for sums in by_lead_day.values()], axis=1)
-            for name in names
-        },
-    )
+def _described_layer(by_lead_day: dict[int, dict[str, dict]]) -> dict:
+    models = by_lead_day[min(by_lead_day)]
     return {
         "lead_days": list(by_lead_day),
-        "published": {
-            model: [sums["published"][model] for sums in by_lead_day.values() if model in sums["published"]]
-            for model in by_lead_day[min(by_lead_day)]["published"]
-        },
+        "published": {model: [scores[model] for scores in by_lead_day.values() if model in scores] for model in models},
     }
-
-
-def _write_tables(directory: Path, tables: dict[str, numpy.ndarray]) -> None:
-    directory.mkdir(parents=True, exist_ok=True)
-    for name, table in tables.items():
-        (directory / f"{name}.bin").write_bytes(packed(table if name == "count" else rounded(table)))

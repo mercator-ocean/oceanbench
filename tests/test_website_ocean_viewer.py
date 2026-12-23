@@ -60,6 +60,12 @@ def run_in_node(tmp_path):
     return run
 
 
+def _sums(count: numpy.ndarray, **squared: numpy.ndarray) -> dict:
+    """The tables of models with the same observations, as the page loads them."""
+    flat = {name: numpy.ravel(table).tolist() for name, table in squared.items()}
+    return {"counts": {name: numpy.ravel(count).tolist() for name in squared}, "squared": flat}
+
+
 def _expected_difference(first: float, second: float) -> float:
     return numpy.sqrt(first / second) - 1 if first < second else 1 - numpy.sqrt(second / first)
 
@@ -102,13 +108,8 @@ def test_cells_are_compared_with_blocks_of_four_start_dates(run_in_node):
     first, second = (count * generator.gamma(4, scale, count.shape) for scale in (1.0, 1.2))
     compared = run_in_node(
         "statistics.js",
-        "api.compareModels(given.first, given.second, given.count, given.start_count)",
-        {
-            "first": first.ravel().tolist(),
-            "second": second.ravel().tolist(),
-            "count": count.ravel().tolist(),
-            "start_count": START_COUNT,
-        },
+        "api.compareModels(given.sums, given.start_count)",
+        {"sums": _sums(count, first=first, second=second), "start_count": START_COUNT},
     )
 
     assert compared[0] is None
@@ -123,8 +124,8 @@ def test_models_are_ranked_from_the_smallest_error(run_in_node):
     counts = [2] * START_COUNT
     ranked = run_in_node(
         "statistics.js",
-        "api.rankModels(given.squared, given.counts)",
-        {"squared": {"worse": [8] * START_COUNT, "better": [2] * START_COUNT}, "counts": counts},
+        "api.rankModels(given)",
+        _sums(counts, worse=[8] * START_COUNT, better=[2] * START_COUNT),
     )
 
     assert [(model["name"], model["error"]) for model in ranked] == [("better", 1), ("worse", 2)]
@@ -142,11 +143,8 @@ def test_the_gap_to_the_first_model_has_the_test_of_the_map_cells(run_in_node):
 
     ranked = run_in_node(
         "statistics.js",
-        "api.rankModels(given.squared, given.counts)",
-        {
-            "squared": {"first": first.tolist(), "second": second.tolist(), "alike": alike.tolist()},
-            "counts": count.tolist(),
-        },
+        "api.rankModels(given)",
+        _sums(count, first=first, second=second, alike=alike),
     )
     expected = {
         name: _expected_comparison(values, first, count) for name, values in [("second", second), ("alike", alike)]
@@ -167,12 +165,10 @@ def test_a_period_gives_the_scores_of_its_start_dates_alone(run_in_node):
     period, alone, year, short, single = run_in_node(
         "statistics.js",
         "[[given.first, given.last], undefined, undefined, [3, 14], [3, 3]].map((period, index) => {"
-        " const cut = (values) => (index === 1 ? values.slice(given.first, given.last + 1) : values);"
-        " return api.scoresOf({ worse: cut(given.worse), better: cut(given.better) }, cut(given.counts), period); })",
+        " return api.scoresOf(index === 1 ? given.alone : given.whole, period); })",
         {
-            "worse": worse.tolist(),
-            "better": better.tolist(),
-            "counts": counts.tolist(),
+            "whole": _sums(counts, worse=worse, better=better),
+            "alone": _sums(counts[first : last + 1], worse=worse[first : last + 1], better=better[first : last + 1]),
             "first": first,
             "last": last,
         },
@@ -194,18 +190,44 @@ def test_the_cells_of_a_period_are_compared_on_its_start_dates_alone(run_in_node
     generator = numpy.random.default_rng(6)
     count = numpy.full((CELL_COUNT, START_COUNT), 5.0)
     first, second = (count * generator.gamma(4, scale, count.shape) for scale in (1.0, 1.3))
-    given = [table.ravel().tolist() for table in (first, second, count)]
-    cut = [table[:, 8:40].ravel().tolist() for table in (first, second, count)]
     of_period, alone, short = run_in_node(
         "statistics.js",
-        "[api.compareModels(...given.whole, given.starts, [8, 39]), api.compareModels(...given.cut, 32),"
-        " api.compareModels(...given.whole, given.starts, [8, 19])]",
-        {"whole": given, "cut": cut, "starts": START_COUNT},
+        "[api.compareModels(given.whole, given.starts, [8, 39]), api.compareModels(given.cut, 32),"
+        " api.compareModels(given.whole, given.starts, [8, 19])]",
+        {
+            "whole": _sums(count, first=first, second=second),
+            "cut": _sums(count[:, 8:40], first=first[:, 8:40], second=second[:, 8:40]),
+            "starts": START_COUNT,
+        },
     )
 
     assert of_period == alone
     assert any(cell["certain"] for cell in of_period)
     assert all(cell["probability"] is None and not cell["certain"] and cell["difference"] for cell in short)
+
+
+def test_each_model_has_its_own_score_and_the_test_is_on_the_same_observations(run_in_node):
+    # The second model misses one of the three observations of the second start date in the first cell.
+    sums = {
+        "counts": {"first": [2, 3, 4, 5], "second": [2, 2, 4, 5]},
+        "squared": {"first": [2, 12, 4, 5], "second": [8, 2, 16, 20]},
+    }
+    shared, scores = run_in_node(
+        "statistics.js",
+        "await (async () => { const shared = api.sharedSums(given);"
+        " const [shown, tested] = [given, shared].map((tables) => api.sumsIn(tables, 2, [0, 1]));"
+        " return [shared, api.scoresOf(shown, [0, 1], tested)]; })()",
+        sums,
+    )
+
+    assert shared == {
+        "counts": {"first": [2, 0, 4, 5], "second": [2, 0, 4, 5]},
+        "squared": {"first": [2, 0, 4, 5], "second": [8, 0, 16, 20]},
+    }
+    assert scores["observations"] == 14
+    assert {model["name"]: model["error"] for model in scores["models"]} == pytest.approx(
+        {"first": (23 / 14) ** 0.5, "second": (46 / 13) ** 0.5}
+    )
 
 
 @pytest.mark.parametrize(
@@ -249,15 +271,13 @@ def test_both_models_count_alike_when_they_are_swapped(run_in_node):
     first, second = (count * generator.gamma(4, scale, count.shape) for scale in (1.0, 1.3))
     compared, swapped, colours = run_in_node(
         "statistics.js",
-        "[api.compareModels(given.first, given.second, given.count, given.start_count),"
-        " api.compareModels(given.second, given.first, given.count, given.start_count),"
+        "[api.compareModels(given.sums, given.start_count), api.compareModels(given.swapped, given.start_count),"
         " await (async () => { const { scaleOf } = await import('./scales.js');"
         " return ['light', 'dark'].flatMap((theme) => { const { colorOf } = scaleOf('closer', {}, theme);"
         " return [0.01, 0.1, 0.2, 0.3].map((by) => [colorOf(-by), colorOf(by)]); }); })()]",
         {
-            "first": first.ravel().tolist(),
-            "second": second.ravel().tolist(),
-            "count": count.ravel().tolist(),
+            "sums": _sums(count, first=first, second=second),
+            "swapped": _sums(count, second=second, first=first),
             "start_count": START_COUNT,
         },
     )
@@ -963,9 +983,9 @@ def test_a_drawn_area_has_the_errors_of_the_observations_inside(tmp_path, run_in
           const { columnSums } = await import("./statistics.js");
           const area = areaOf(given.shape, given.catalog);
           const variable = { name: given.variable };
-          const context = { catalog: given.catalog, variable, area, state: { layer: "0-5m" } };
-          const { count, squared } = await api.loadAreaSums(context, 1, ["glonet", "langya"]);
-          return [count, squared.glonet, squared.langya].map((table) => [...columnSums(table, 2, area.cells)]);
+          const context = { catalog: given.catalog, variable, area, state: { layer: "0-5m", lead: 1 } };
+          const { counts, squared } = await api.loadAreaSums(context, ["glonet", "langya"]);
+          return [counts.glonet, squared.glonet, squared.langya].map((table) => [...columnSums(table, 2, area.cells)]);
         })()""",
         {"folder": str(tmp_path), "shape": shape, "catalog": catalog, "variable": VARIABLE},
     )

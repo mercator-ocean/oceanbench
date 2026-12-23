@@ -28,7 +28,7 @@ const ordered = (weeks) => [Math.min(...weeks), Math.max(...weeks)];
 const monthText = (start) => dateText(start, 0, { month: "short" });
 
 /** The error of each model for each week, from the sums of `sumsIn`. */
-export const weekErrors = ({ count, squared }, names) => names.map((name) => squared[name].map((sum, index) => (count[index] ? Math.sqrt(sum / count[index]) : NaN)));
+export const weekErrors = ({ counts, squared }, names) => names.map((name) => squared[name].map((sum, index) => (counts[name][index] ? Math.sqrt(sum / counts[name][index]) : NaN)));
 
 /** The year and its quarters, as names with the places of their first and last start dates. */
 export function periodChoices(starts) {

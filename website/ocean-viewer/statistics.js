@@ -24,11 +24,18 @@ export function columnSums(table, columnCount, cells) {
   return sums;
 }
 
+const ofEachModel = (tables, change) => Object.fromEntries(Object.entries(tables).map(([name, table]) => [name, change(table, name)]));
+const ofAllTables = ({ counts, squared }, change) => ({ counts: ofEachModel(counts, change), squared: ofEachModel(squared, change) });
+
 /** The sums over some cells of the tables of `loadSums`, one number for each start date. */
-export const sumsIn = ({ count, squared }, startCount, cells) => ({
-  count: columnSums(count, startCount, cells),
-  squared: Object.fromEntries(Object.entries(squared).map(([name, table]) => [name, columnSums(table, startCount, cells)])),
-});
+export const sumsIn = (sums, startCount, cells) => ofAllTables(sums, (table) => columnSums(table, startCount, cells));
+
+/** The tables of `loadSums` for a test of their models on the same observations: empty in a cell and start date where the counts differ. */
+export function sharedSums(sums) {
+  const [count, ...others] = Object.values(sums.counts);
+  if (others.every((other) => other === count)) return sums;
+  return ofAllTables(sums, (table) => table.map((value, place) => (others.every((other) => other[place] === count[place]) ? value : 0)));
+}
 
 /**
  * The sums of a [cell][start date] table over a period, as [cell][group] with `groupSize` start dates in each group, by default all.
@@ -66,20 +73,22 @@ export function errorsInside({ longitude, latitude, errors }, isWanted) {
  * The sums of cells as from `loadSums`, but in the cells of `cutCells` only from the positions that `isWanted`. Each block has the
  * positions of one cell, from its south-west corner, and the typical errors there, in `steps`.
  */
-export function sumsInside({ count, squared }, columnCount, cutCells, blocks, steps, isWanted) {
+export function sumsInside(sums, startCount, cutCells, blocks, steps, isWanted) {
   const withoutCut = (table) => {
     const copy = Float64Array.from(table);
-    cutCells.forEach((cell) => copy.fill(0, cell * columnCount, (cell + 1) * columnCount));
+    cutCells.forEach((cell) => copy.fill(0, cell * startCount, (cell + 1) * startCount));
     return copy;
   };
-  const inside = { count: withoutCut(count), squared: Object.fromEntries(Object.entries(squared).map(([name, table]) => [name, withoutCut(table)])) };
-  for (const { cell, latitude, longitude, count: counts, errors, columnOf } of blocks) {
+  const inside = ofAllTables(sums, withoutCut);
+  for (const { cell, start, latitude, longitude, count, errors } of blocks) {
     const [west, south] = cellBox(cell);
-    for (let index = 0; index < counts.length; index += 1) {
+    for (let index = 0; index < count.length; index += 1) {
       if (!isWanted(west + longitude[index] * steps.position, south + latitude[index] * steps.position)) continue;
-      const place = cell * columnCount + columnOf(index);
-      inside.count[place] += counts[index];
-      for (const name of Object.keys(errors)) inside.squared[name][place] += counts[index] * (errors[name][index] * steps.error) ** 2;
+      const place = cell * startCount + start[index];
+      for (const name of Object.keys(errors)) {
+        inside.counts[name][place] += count[index];
+        inside.squared[name][place] += count[index] * (errors[name][index] * steps.error) ** 2;
+      }
     }
   }
   return inside;
@@ -110,50 +119,50 @@ export function range({ mean, blocks, standardError }) {
 }
 
 /**
- * Models from the smallest to the largest error. `squaredErrors` holds the sums per start date of each
- * model, `counts` the number of observations per start date. `isCertain` is the test of the difference to the first
- * model, null with too few blocks or observations. The test is the one of the map cells. A range of the ratio of both
- * errors would not do: a few bad weeks of the first model make it so wide that no difference is ever certain.
+ * Models from the smallest to the largest error, from `shown`, the sums per start date of each model. `isCertain` is the test of the
+ * difference to the first model on the observations of both, in `tested`, null with too few blocks or observations. The test is
+ * the one of the map cells. A range of the ratio of both errors would not do: a few bad weeks of the first model make it so wide
+ * that no difference is ever certain.
  */
-export function rankModels(squaredErrors, counts) {
-  const countBlocks = blockSums(counts);
+export function rankModels(shown, tested = shown) {
   const root = (value) => Math.sqrt(Math.max(0, value));
-  const models = Object.entries(squaredErrors).map(([name, squared]) => {
-    const blocks = blockSums(squared);
-    const mean = blockMean(blocks, countBlocks);
-    return { name, blocks, error: root(mean.mean), range: range(mean)?.map(root) };
+  const models = Object.entries(shown.squared).map(([name, squared]) => {
+    const mean = blockMean(blockSums(squared), blockSums(shown.counts[name]));
+    return { name, error: root(mean.mean), range: range(mean)?.map(root) };
   });
   const ranked = models.sort((first, second) => first.error - second.error);
+  const count = tested.counts[ranked[0].name];
+  const [smallest, countBlocks] = [tested.squared[ranked[0].name], count].map(blockSums);
   return ranked.map((model) => {
-    const limits = range(blockMean(model.blocks.map((value, block) => value - ranked[0].blocks[block]), countBlocks));
-    return { ...model, isCertain: limits && total(counts) >= MINIMUM_OBSERVATIONS ? limits[0] > 0 : null };
+    const limits = range(blockMean(blockSums(tested.squared[model.name]).map((value, block) => value - smallest[block]), countBlocks));
+    return { ...model, isCertain: limits && total(count) >= MINIMUM_OBSERVATIONS ? limits[0] > 0 : null };
   });
 }
 
 /**
- * Errors, ranking and winner over any period of whole weeks. `squaredErrors` holds the sums per start date of each model, `counts`
- * the observations per start date, and `period` the first and the last start date, both included.
+ * Errors, ranking and winner over any period of whole weeks. `shown` and `tested` hold the sums per start date of each model, all of
+ * them and those on the same observations, and `period` the first and the last start date, both included.
  * `weeks` counts the start dates with observations. `winner` is null when both best models are too close to call, and when there
  * is too little for a test. `reason` then tells what is missing: "observations" or "weeks".
  */
-export function scoresOf(squaredErrors, counts, [first, last] = [0, counts.length - 1]) {
-  const inPeriod = (values) => values.slice(first, last + 1);
-  const periodCounts = inPeriod(counts);
-  const observations = total(periodCounts);
-  const squared = Object.fromEntries(Object.entries(squaredErrors).map(([name, values]) => [name, inPeriod(values)]));
-  const models = observations ? rankModels(squared, periodCounts) : [];
+export function scoresOf(shown, [first, last] = [0, Infinity], tested = shown) {
+  const inPeriod = (sums) => ofAllTables(sums, (table) => table.slice(first, last + 1));
+  const sums = inPeriod(shown);
+  const [count] = Object.values(sums.counts);
+  const observations = total(count);
+  const models = observations ? rankModels(sums, inPeriod(tested)) : [];
   const isTested = models.slice(1).every(({ isCertain }) => isCertain !== null);
   const tooFewWeeks = isTested ? "" : "weeks";
   return {
-    observations, models, weeks: periodCounts.filter((count) => count > 0).length,
+    observations, models, weeks: count.filter((value) => value > 0).length,
     reason: observations < MINIMUM_OBSERVATIONS ? "observations" : tooFewWeeks,
     winner: models[1]?.isCertain ? models[0].name : null,
   };
 }
 
 /**
- * The scores of some models over a period, null without numbers. `sums` are those of the area from `sumsIn`, and `exact` has
- * the errors over the observations of one week when there are no sums.
+ * The scores of some models over a period, null without numbers. `sums` has those of the area from `sumsIn`, all of them and those on
+ * the same observations, and `exact` has the errors over the observations of one week when there are no sums.
  */
 export function areaScores(period, names, sums, exact) {
   if (exact) {
@@ -161,7 +170,7 @@ export function areaScores(period, names, sums, exact) {
     const reason = exact.count < MINIMUM_OBSERVATIONS ? "observations" : "weeks";
     return { observations: exact.count, weeks: 1, reason, winner: null, models: models.sort((first, second) => first.error - second.error) };
   }
-  return sums && scoresOf(Object.fromEntries(names.map((name) => [name, sums.squared[name]])), sums.count, period);
+  return sums && scoresOf(sums.shown, period, sums.tested);
 }
 
 // How much smaller the smaller error is, negative when it is that of the first model. Both models count alike.
@@ -171,13 +180,14 @@ export function closerBy(first, second) {
 }
 
 /**
- * For each cell, both errors, how much smaller the smaller one is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second) and
+ * For each cell, both errors on the observations of both models, how much smaller the smaller one is (-0.1 is 10 % for the first model, 0.1 is 10 % for the second) and
  * whether the difference is certain. Null where there are too few observations. `period` is the first and the last start
  * date, both included, the whole year by default.
  */
-export function compareModels(squaredFirst, squaredSecond, count, startCount, period = [0, startCount - 1]) {
+export function compareModels(sums, startCount, period = [0, startCount - 1]) {
+  const { counts: { [Object.keys(sums.squared)[0]]: count }, squared } = sharedSums(sums);
   const cellCount = count.length / startCount;
-  const tables = [count, squaredFirst, squaredSecond].map((table) => periodSums(table, startCount, period, STARTS_PER_BLOCK));
+  const tables = [count, ...Object.values(squared)].map((table) => periodSums(table, startCount, period, STARTS_PER_BLOCK));
   const blockCount = tables[0].length / cellCount;
   const compared = Array.from({ length: cellCount }, (_, cell) => {
     const [counts, first, second] = tables.map((table) => table.subarray(cell * blockCount, (cell + 1) * blockCount));

@@ -138,22 +138,17 @@ def test_packed_numbers_are_read_back(tmp_path):
     assert numpy.array_equal(_read(tmp_path / "numbers.bin"), values)
 
 
-def test_only_observations_of_every_model_with_this_lead_day_are_summed(tmp_path):
+def test_each_model_is_summed_on_its_own_observations(tmp_path):
     directory = _built(tmp_path) / VARIABLE / "0-5m"
     first_cell, second_cell = cell_numbers(numpy.array([2.5, 52.5]), numpy.array([-177.5, 12.5]))
-    assert _read(directory / "1" / "count.bin")[[first_cell, second_cell]].tolist() == [[1, 1], [1, 1]]
+    assert _read(directory / "1" / "count.bin")[[first_cell, second_cell]].tolist() == [[2, 2], [1, 1]]
+    assert _read(directory / "1" / "count.langya.bin")[[first_cell, second_cell]].tolist() == [[1, 1], [1, 1]]
+    assert not (directory / "1" / "count.glonet.bin").exists()
     assert _read(directory / "2" / "count.bin")[[first_cell, second_cell]].tolist() == [[2, 2], [1, 1]]
-    assert _read(directory / "1" / "error.glonet.bin")[first_cell] == pytest.approx([0.1, 0.1], rel=4e-3)
+    assert not (directory / "2" / "count.langya.bin").exists()
+    assert _read(directory / "1" / "squared.glonet.bin")[first_cell] == pytest.approx([0.1, 0.1], rel=4e-3)
     assert _read(directory / "2" / "squared.glonet.bin")[first_cell] == pytest.approx([0.1, 0.1], rel=4e-3)
     assert not (directory / "2" / "error.langya.bin").exists()
-
-
-def test_yearly_file_has_one_number_per_lead_day(tmp_path):
-    directory = _built(tmp_path) / VARIABLE / "0-5m" / "year"
-    cell = cell_numbers(numpy.array([52.5]), numpy.array([12.5]))[0]
-    assert _read(directory / "count.bin")[cell].tolist() == [2, 2]
-    assert _read(directory / "error.glonet.bin")[cell] == pytest.approx([-0.4, -0.4], rel=4e-3)
-    assert _read(directory / "error.langya.bin")[cell] == pytest.approx([0.8, 0], rel=4e-3)
 
 
 def test_catalog_keeps_the_score_of_each_model_on_its_own_observations(tmp_path):
@@ -167,6 +162,8 @@ def test_catalog_keeps_the_score_of_each_model_on_its_own_observations(tmp_path)
     assert [score["count"] for score in layer["published"]["glonet"]] == [6, 6]
     assert layer["published"]["glonet"][0]["error"] == pytest.approx((0.14 / 3) ** 0.5, abs=1e-6)
     assert [score["count"] for score in layer["published"]["langya"]] == [4]
+    assert layer["published"]["langya"][0]["has_own_count"]
+    assert "has_own_count" not in layer["published"]["glonet"][0]
 
 
 def test_errors_of_other_observations_are_refused(tmp_path):

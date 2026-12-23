@@ -12,7 +12,7 @@ import { legendOf } from "./legend.js";
 import { once } from "./read.js";
 import { LAND_COLORS } from "./scales.js";
 import { hasPeriods, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
-import { areaScores, errorsInside, sumsIn } from "./statistics.js";
+import { areaScores, errorsInside, sharedSums, sumsIn } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
 import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
@@ -267,12 +267,18 @@ const numbersOf = (context) => once(
   `numbers/${["variable", "layer", "lead", "a", "b", "area"].map((key) => context.state[key]).join("/")}/${context.period}`, () => readNumbers(context),
 );
 
+async function readSums(context, names) {
+  const sums = await loadAreaSums(context, names);
+  const [shown, tested] = [sums, sharedSums(sums)].map((tables) => sumsIn(tables, catalog.start_dates.length, context.area.cells));
+  return { shown, tested };
+}
+
 async function readNumbers(context) {
-  const { state: { a, b, lead }, models, area } = context;
+  const { state: { a, b }, models } = context;
   const names = [a, b].filter((name) => models.includes(name));
-  const sums = names.length && context.hasPeriods ? sumsIn(await loadAreaSums(context, Number(lead), names), catalog.start_dates.length, area.cells) : null;
+  const sums = names.length && context.hasPeriods ? await readSums(context, names) : null;
   const exact = await exactErrors(context);
-  const errors = sums ? weekErrors(sums, names) : names.map(() => []);
+  const errors = sums ? weekErrors(sums.shown, names) : names.map(() => []);
   return {
     series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact,
     scores: areaScores(context.period, names, sums, exact),
