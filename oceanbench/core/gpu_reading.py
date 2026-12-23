@@ -38,15 +38,15 @@ class _CopernicusStore(custom_open_zarr.CustomS3Store):
 
     def __init__(self, **options):
         super().__init__(**options)
-        self.options = tuple(sorted(options.items()))
+        self.options = options
 
     def __reduce__(self) -> tuple:
-        return _copernicus_store, (self.options,)
+        return partial(_copernicus_store, **self.options), ()
 
 
 @lru_cache(maxsize=32)
-def _copernicus_store(options: tuple) -> _CopernicusStore:
-    return _CopernicusStore(**dict(options))
+def _copernicus_store(**options) -> _CopernicusStore:
+    return _CopernicusStore(**options)
 
 
 @lru_cache(maxsize=1)
@@ -196,7 +196,7 @@ def _replaced(owner, name: str, function: Callable):
 def reading_on_gpu() -> Iterator[None]:
     """Datasets must be opened and read inside this context."""
     with (
-        patch.object(custom_open_zarr, "CustomS3Store", _CopernicusStore),
+        patch.object(custom_open_zarr, "CustomS3Store", _copernicus_store),
         _replaced(zarr.core.Array, "_get_selection", _selection_on_gpu),
         _replaced(xarray.backends.zarr.ZarrStore, "open_store_variable", _variable_in_whole_fields),
         _replaced(xarray.core.indexing.ImplicitToExplicitIndexingAdapter, "__getitem__", _values_of_lazy_array),

@@ -27,17 +27,6 @@ run() { # run NAME CASE OPTIONS...
 }
 
 nvidia-smi --query-gpu=name,memory.used,utilization.gpu --format=csv
-cd "$REPOSITORY" && python -m pytest -q -p no:cacheprovider tests/test_gpu_decoding.py tests/test_gpu_evaluation.py \
-    tests/test_gpu_reading.py tests/test_seawater_density.py --tb=short --show-capture=no 2>&1 | tail -60
-
-costs() {
-    python "$TESTS/short_costs.py" "$@" 2>&1 | grep -v INFO | sed -E "s/(sername|assword)[^,]*/\1 HIDDEN/g" | tail -120
-}
-costs score
-for protocol in https http https http; do costs bucket $protocol; done
-for threads in 2 4; do TOKIO_WORKER_THREADS=$threads costs bucket https; done
-for threads in 8 24 48; do costs copernicus $threads; done
-
 run_without_gpu() { # run_without_gpu CASE: today's evaluation, with the code of this branch
     choose_case "$1"
     echo "== $1 without the GPU, $(date -u +%H:%M:%S)"
@@ -46,13 +35,5 @@ run_without_gpu() { # run_without_gpu CASE: today's evaluation, with the code of
     python "$TESTS/compare.py" "$reference/$1.json" ./*.scores.json 2>&1 | awk 'NR == 1 || $NF + 0 > 0' | tail -40
 }
 
-for model in glonet glo12 hclimrep njord xihe wenhai langya glo12_persistence; do
-    run "${model}_1_degree-global-1" "${model}_1_degree-global-1"
-    run "$model-ibi-1" "$model-ibi-1"
-done
-for case in glonet-global-1 glo12-global-1 glonet-global-4 glo12-global-4; do run "$case" "$case"; done
-run glo12-global-1-fine-grid glo12-global-1 fine-grid
-run glo12-global-1-more-processes glo12-global-1 _MEMORY_OF_THE_FIELDS=0.8
-run glo12-global-1-fine-grid-card-24 glo12-global-1 fine-grid card=24
-for case in glonet-global-1 glonet-ibi-1; do run_without_gpu "$case"; done
+source "$TESTS/try_threads.sh"
 echo "== end, $(date -u +%H:%M:%S)"

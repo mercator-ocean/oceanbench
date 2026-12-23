@@ -2,6 +2,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
 import numpy
 import pandas
@@ -63,55 +64,23 @@ def _glo12_analysis_dataset_1_4(challenger_dataset: Dataset) -> Dataset:
 
 
 def _glo12_1_12_path(first_day_datetime, days_count: int, target_depths: numpy.ndarray) -> Dataset:
-    first_day = pandas.Timestamp(first_day_datetime).to_pydatetime()
+    first_day = pandas.Timestamp(first_day_datetime).normalize()
+    last_day = first_day + pandas.Timedelta(days=days_count - 1)
 
-    start_datetime = first_day.strftime("%Y-%m-%dT00:00:00")
-    end_datetime = (first_day + pandas.Timedelta(days=days_count - 1)).strftime("%Y-%m-%dT00:00:00")
+    def open_dataset(dataset_identifier: str) -> Dataset:
+        dataset = copernicusmarine.open_dataset(
+            dataset_id=dataset_identifier,
+            variables=_GLO12_ANALYSIS_VARIABLES_BY_DATASET_IDENTIFIER[dataset_identifier],
+            start_datetime=first_day.isoformat(),
+            end_datetime=last_day.isoformat(),
+            chunk_size_limit=0,
+        )
+        has_depths = Dimension.DEPTH.key() in dataset.dims
+        return dataset.sel(depth=target_depths, method="nearest") if has_depths else dataset
 
-    # Load each variable separately as the dataset_ids are different
-
-    dataset_temperature = copernicusmarine.open_dataset(
-        dataset_id="cmems_mod_glo_phy-thetao_anfc_0.083deg_P1D-m",
-        variables=[StandardVariable.SEA_WATER_POTENTIAL_TEMPERATURE.value],
-        start_datetime=start_datetime,
-        end_datetime=end_datetime,
-        chunk_size_limit=0,
-    )
-
-    dataset_salinity = copernicusmarine.open_dataset(
-        dataset_id="cmems_mod_glo_phy-so_anfc_0.083deg_P1D-m",
-        variables=[StandardVariable.SEA_WATER_SALINITY.value],
-        start_datetime=start_datetime,
-        end_datetime=end_datetime,
-        chunk_size_limit=0,
-    )
-
-    dataset_current = copernicusmarine.open_dataset(
-        dataset_id="cmems_mod_glo_phy-cur_anfc_0.083deg_P1D-m",
-        variables=[
-            StandardVariable.EASTWARD_SEA_WATER_VELOCITY.value,
-            StandardVariable.NORTHWARD_SEA_WATER_VELOCITY.value,
-        ],
-        start_datetime=start_datetime,
-        end_datetime=end_datetime,
-        chunk_size_limit=0,
-    )
-
-    dataset_sea_surface_height = copernicusmarine.open_dataset(
-        dataset_id="cmems_mod_glo_phy_anfc_0.083deg_P1D-m",
-        variables=[StandardVariable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.value],
-        start_datetime=start_datetime,
-        end_datetime=end_datetime,
-        chunk_size_limit=0,
-    )
-
-    dataset_temperature = dataset_temperature.sel(depth=target_depths, method="nearest")
-    dataset_salinity = dataset_salinity.sel(depth=target_depths, method="nearest")
-    dataset_current = dataset_current.sel(depth=target_depths, method="nearest")
-
-    dataset = merge([dataset_temperature, dataset_salinity, dataset_current, dataset_sea_surface_height])
-
-    return chunked_by_field(dataset)
+    with ThreadPoolExecutor() as threads:
+        datasets = list(threads.map(open_dataset, _GLO12_ANALYSIS_VARIABLES_BY_DATASET_IDENTIFIER))
+    return chunked_by_field(merge(datasets))
 
 
 def _prepare_glo12_1_12_week_dataset(
