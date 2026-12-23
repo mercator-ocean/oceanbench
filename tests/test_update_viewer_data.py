@@ -103,11 +103,13 @@ def bucket(tmp_path, monkeypatch):
     matchups = _matchups(folder / PRESENT / "matchups")
     with ThreadPoolExecutor(1) as executor:
         catalog = build_yearly_errors(matchups, tmp_path / "present", executor)
+    for model in catalog["models"]:
+        name = model["name"]
+        errors = [day["error"] for day in catalog["layers"][VARIABLE]["0-5m"]["published"][name]]
+        model |= {"maps": f"present/{name}", "scores": f"present/{name}.global.scores.json"}
+        _write_json(folder / model["scores"], _scores(errors))
+    catalog["models"][0]["deep_maps"] = "present/deep"
     _write_json(folder / PRESENT / "catalog.json", catalog)
-    first_models = json.loads(update_viewer_data.FIRST_MODELS.read_text())
-    for model in ("glonet", "langya"):
-        errors = [day["error"] for day in catalog["layers"][VARIABLE]["0-5m"]["published"][model]]
-        _write_json(folder / first_models[model]["scores"], _scores(errors))
     for module in (edito_job, update_viewer_data):
         monkeypatch.setattr(module, "s3_client", lambda: _Bucket(folder))
     return folder
@@ -129,26 +131,19 @@ def test_a_new_model_is_added_to_the_present_ones(bucket, tmp_path):
     assert list(models) == ["glonet", "langya", "njord"]
     assert models["njord"]["maps"] == models["njord"]["deep_maps"] == f"{RUN}/njord/merged/viewer"
     assert models["njord"]["scores"] == f"{RUN}/njord/merged/njord.global.scores.json"
-    assert models["glonet"]["maps"].endswith("/176-1/glonet/merged/viewer")
+    assert models["glonet"]["maps"] == "present/glonet"
+    assert models["glonet"]["deep_maps"] == "present/deep"
     assert "deep_maps" not in models["langya"]
     assert [model["lost_observations"] for model in models.values()] == [0, 2, 0]
     assert _errors(tmp_path / "new/matchups/errors/njord" / STARTS[0] / f"{VARIABLE}.parquet") == NEW_ERRORS
     assert (tmp_path / "new" / "positions" / VARIABLE).is_dir()
 
 
-def test_the_next_update_keeps_the_folders_of_the_catalog(bucket, tmp_path, monkeypatch):
+def test_the_next_update_starts_from_the_folders_of_the_catalog(bucket, tmp_path):
     _add_run(bucket)
-    catalog = _updated(tmp_path)
-    monkeypatch.setattr(update_viewer_data, "FIRST_MODELS", _empty_list(tmp_path))
-    models = update_viewer_data._present_models(catalog)
+    models = update_viewer_data._present_models(_updated(tmp_path))
     assert models["njord"]["maps"] == f"{RUN}/njord/merged/viewer"
     assert models["njord"]["matchups"] == f"{PRESENT}/matchups"
-
-
-def _empty_list(tmp_path: Path) -> Path:
-    path = tmp_path / "models.json"
-    path.write_text("{}")
-    return path
 
 
 def test_a_new_model_that_loses_more_observations_than_the_others_waits_for_a_person(bucket, tmp_path, monkeypatch):

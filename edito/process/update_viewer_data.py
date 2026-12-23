@@ -26,8 +26,7 @@ from helpers.position_errors import build_position_errors  # noqa: E402
 from helpers.viewer_scores import lost_observations, with_published_errors  # noqa: E402
 from helpers.yearly_errors import build_yearly_errors  # noqa: E402
 
-VIEWER_DATA_PREFIX = "dev/benchmark/viewer-v2/site-observations-2024-v4.0.0-njord"
-FIRST_MODELS = PROCESS_DIRECTORY / "viewer_models.json"
+VIEWER_DATA_PREFIX = "dev/benchmark/edito-button/julien-test-viewer-data/206-1/viewer-data/merged/viewer"
 FOLDERS = ("maps", "deep_maps", "scores")
 FIRST_MAP_DEPTHS = {"surface", "15m"}
 
@@ -64,11 +63,9 @@ def _read_json(client, key: str) -> dict:
 
 
 def _present_models(catalog: dict) -> dict[str, dict]:
-    first_models = json.loads(FIRST_MODELS.read_text())
     return {
         model["name"]: {"matchups": f"{VIEWER_DATA_PREFIX}/matchups"}
         | {folder: model[folder] for folder in FOLDERS if folder in model}
-        | ({} if "maps" in model else first_models[model["name"]])
         for model in catalog["models"]
     }
 
