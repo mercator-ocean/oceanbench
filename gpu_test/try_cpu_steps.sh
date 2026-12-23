@@ -4,21 +4,9 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# The whole CPU change with its final memory rule.
+# The whole CPU change on a whole year, to see whether the memory still grows with the start dates.
 
 source "$TESTS/cpu_steps/run.sh"
 
-run glonet-global-1 load+rows+processes
-run glonet-global-1 load+rows+processes
-run glonet-global-1 load+rows+processes $nostore
-run glonet-global-4 load+rows+processes
-run glonet-global-4 load+rows+processes
-run glonet-global-4 load+rows+processes $nostore
-run glonet-global-16 load+rows+processes
-run glonet-global-16 load+rows+processes $nostore
-run glonet-ibi-1 load+rows+processes
-run glo12_1_degree-global-1 load+rows+processes
-run langya-global-1 load+rows+processes
-run glo12-ibi-1 load+rows+processes
-run glo12-global-1 load+rows+processes $nostore
+run glonet-global-52 load+rows+processes
 echo "== end, $(date -u +%H:%M:%S)"
