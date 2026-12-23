@@ -39,14 +39,12 @@ export function placesOf(matchups) {
 }
 
 // The observed depths of one dive in all layers, `[{ depth, values }]`: the observation, then the forecast of each model.
-// Some floats sample a dive twice. The rows of the second time follow those of the first, so the depth goes back there.
-// The first one is shown: it has regular steps and reaches deeper.
+// Some floats sample the water near the surface twice in a dive. Both are scored and shown.
 async function depthsOf({ name, layers }, models, { start, lead }, { platform, time }) {
   const parts = await Promise.all(Object.keys(layers).map((layer) => loadMatchups(models, name, layer, start, lead)));
   return parts.filter(Boolean).flatMap((part) => {
     const rows = [...part.platform.keys()].filter((row) => part.platform[row] === platform && part.time[row] === time);
-    const second = rows.findIndex((row, order) => order && part.depth[row] < part.depth[rows[order - 1]]);
-    return rows.slice(0, second < 0 ? rows.length : second).map((row) => {
+    return rows.map((row) => {
       const observed = part.observation[row];
       return { depth: part.depth[row], values: [observed, ...models.map((model) => observed + (part.errors[model]?.[row] ?? NaN))] };
     });
