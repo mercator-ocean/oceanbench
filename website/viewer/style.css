@@ -1,0 +1,343 @@
+/*
+ * SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+ *
+ * SPDX-License-Identifier: EUPL-1.2
+ */
+
+/* The page fills the window: no title block, margins or footer of the site. */
+body:has(#ocean-viewer) :is(#title-block-header, .quarto-title-block, #quarto-margin-sidebar, .nav-footer) { display: none; }
+body:has(#ocean-viewer) { height: 100dvh; }
+/* The icon font of the site is large: it waits for the first map. */
+body:has(#ocean-viewer):not(:has(#scale > *)) .bi::before { content: ""; width: 1em; font-family: inherit !important; }
+body:has(#ocean-viewer) :is(#quarto-content, main.content, #quarto-document-content) { display: block; width: 100%; height: 100%; max-width: none; margin: 0; padding: 0; }
+body #ocean-viewer { margin: 0; padding: 0; }
+
+#ocean-viewer {
+  --series-a: #257de0;
+  --series-b: #f47230;
+  --series-other: #a4abb1;
+  --series: var(--series-other);
+  --map: #f7f9fb;
+  --float: 0 1px 5px rgb(0 30 50 / 28%);
+  container-type: inline-size;
+  display: grid;
+  grid-template: minmax(min-content, 1fr) / minmax(0, 1fr) auto;
+  height: 100%;
+  font-size: 0.94rem;
+}
+body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --series-other: #6d7884; --map: #12171d; }
+/* Small texts are darker than on the other pages. */
+body:not(.quarto-dark) #ocean-viewer { --ob-muted: #4a5259; }
+#ocean-viewer .a { --series: var(--series-a); }
+#ocean-viewer .b { --series: var(--series-b); }
+
+#ocean-viewer p { margin: 0; }
+#ocean-viewer [hidden] { display: none; }
+#ocean-viewer :is(a, button, input, summary, .map, .chart):focus-visible, #ocean-viewer label:has(select:focus-visible), #swipe:focus-visible span { outline: 3px solid var(--ob-accent); outline-offset: 1px; }
+#ocean-viewer button { min-height: 34px; padding: 0 0.7rem; border: 1px solid var(--ob-border); border-radius: var(--ob-radius-sm); background: var(--ob-surface-raised); color: inherit; font: inherit; cursor: pointer; }
+#ocean-viewer button:hover { border-color: var(--ob-accent); }
+#ocean-viewer .mark { display: inline-block; width: 0.7rem; height: 0.7rem; padding: 0; border-radius: 50%; background: none; }
+#ocean-viewer .mark:is(.a, .b, .other) { background: var(--series); }
+#ocean-viewer .mark.dot { border: 2px solid currentcolor; }
+
+/* The map fills the page. The boxes on it are in a grid, whose gaps let the pointer through. */
+#stage { position: relative; display: grid; grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(2, auto) / auto minmax(0, 1fr) auto auto; gap: 8px; min-width: 0; padding: 16px; overflow: hidden; background: var(--map); }
+#maps, #ocean-viewer .picture, .picture div { position: absolute; inset: 0; width: 100%; height: 100%; }
+/* Two maps have a line between them. */
+#maps { display: flex; gap: 3px; background: #4d5456; }
+#maps.stacked { flex-direction: column; }
+/* The lines are around a square, so that its colour stays visible in a small one. */
+.map .square { position: absolute; top: 0; left: 0; pointer-events: none; box-shadow: 0 0 0 1.5px #1f2529, 0 0 0 2.5px #fff; }
+.map .square.chosen { box-shadow: 0 0 0 3px #1f2529, 0 0 0 5.5px #fff, 0 0 0 6.5px #1f2529; }
+#stage .tip.squared > i { display: none; }
+.map { position: relative; flex: 1 1 0; overflow: hidden; min-width: 0; min-height: 0; background: var(--map); }
+.picture canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
+.picture div[hidden] { display: none; }
+#stage > :is(.box, #scale) { align-self: start; position: relative; z-index: 11; min-width: 0; }
+.box { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+#map-title, .switch legend { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+
+/* A choice is a text over a menu of the browser, so its box is as wide as the chosen words. */
+#ocean-viewer label { position: relative; margin: 0; cursor: pointer; }
+label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 1rem; cursor: pointer; }
+:is(summary.choice, label.choice b, button.choice)::after { content: "▾"; margin-left: 6px; font-size: 0.8em; opacity: 0.75; }
+#ocean-viewer .menu { margin: 0; }
+#ocean-viewer .menu summary { margin: 0; color: inherit; font-weight: 700; list-style: none; cursor: pointer; }
+.menu > nav { position: absolute; z-index: 30; top: calc(100% + 8px); max-height: 72dvh; overflow: auto; padding: 4px; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+#ocean-viewer .menu nav > * { display: block; width: 100%; min-height: 32px; padding: 4px 0.7rem; border: 0; border-radius: 4px; background: none; font-weight: 400; text-align: left; }
+#ocean-viewer .menu nav > :hover { background: color-mix(in srgb, var(--ob-accent) 14%, transparent); }
+#ocean-viewer .menu nav [aria-pressed="true"] { font-weight: 700; }
+#place { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
+#stage > :is(#place:has([open]), #scale:has([open]), #more[open]) { z-index: 22; }
+/* The depths stand below each other as in the sea, each with the errors of both models. */
+#depth { position: relative; }
+#depth nav { left: -14px; width: 19rem; }
+#ocean-viewer #depth nav button { display: grid; grid-template-columns: 7rem 1fr 3rem; align-items: center; gap: 2px 8px; min-height: 48px; border-left: 5px solid color-mix(in srgb, #0a2c4d calc(var(--deep) * 25%), #8fd0e8); border-radius: 0; }
+#depth nav b { grid-row: 1 / 3; font-weight: inherit; }
+#depth nav button small { grid-area: 1 / 2 / 3 / 4; }
+#depth nav i { height: 9px; border-radius: 2px; background: var(--series, none); }
+#depth nav span { font-size: 0.8rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#ocean-viewer #depth nav > small { min-height: 0; color: var(--ob-muted); }
+#ocean-viewer #area { min-height: 0; padding: 0; border: 0; background: none; font-weight: 700; }
+#area[aria-expanded="true"]::after { content: "▴"; }
+/* It lies on the maps, so that nothing moves when it comes. */
+#stage > #use-view { grid-area: 3 / 1 / auto / -1; place-self: start; border: 1px solid var(--ob-accent); color: var(--ob-accent); font-weight: 600; }
+/* Only the choices that do something in the view are there. */
+#stage[data-view="errors"] #more label:has([name="observations"]) { display: none !important; }
+#more { grid-area: 1 / 4; padding: 0; }
+#more summary { min-width: 44px; line-height: 40px; text-align: center; }
+#more nav { right: 0; width: max-content; }
+
+.switch { display: flex; flex-wrap: wrap; min-width: 0; margin: 0; padding: 4px; }
+.switch label { flex: auto; }
+.switch input { position: absolute; opacity: 0; inset: 0; }
+.switch span { display: block; padding: 5px 11px; border-radius: 4px; text-align: center; }
+/* What can be clicked has a frame, an arrow or a filled part, and another colour under the pointer. */
+.switch label:hover :not(:checked, :disabled) + span, #ocean-viewer :is(summary, button.choice, #whole):hover { background: color-mix(in srgb, var(--ob-accent) 18%, transparent); }
+label.choice:hover b { text-decoration: underline; }
+.switch :checked + span { background: var(--bs-body-color); color: var(--ob-surface-raised); }
+.switch :focus-visible + span { outline: 3px solid var(--ob-accent); }
+.switch :disabled + span { opacity: 0.45; }
+#views { grid-area: 1 / 3; }
+
+#stage:not([data-view]) > * { visibility: hidden; }
+
+/* The two models, beside the line. They go below the other boxes when they would touch them. */
+#ocean-viewer .model { position: absolute; z-index: 10; top: 16px; left: 0; width: max-content; max-width: 45%; padding: 7px 14px; border-radius: 6px; background: #1f6fd0; color: #fff; line-height: 1.3; box-shadow: var(--float); }
+#ocean-viewer .model.b { background: #c9500f; }
+#ocean-viewer .model.low { grid-row: 2; top: 0; }
+.model.a { text-align: right; }
+.model .choice { display: block; }
+.model b { display: block; font-size: 1.05rem; }
+#ocean-viewer .model button { min-height: 0; padding: 0; border: 0; background: none; font-size: 0.82rem; text-align: inherit; }
+#ocean-viewer .model button:hover { text-decoration: underline; }
+#ocean-viewer .model button:empty { display: none; }
+.model button::after { content: "▾"; margin-left: 5px; }
+.model.open button::after { content: "▴"; }
+.model button b { display: inline; font-size: 1rem; }
+#swipe { position: absolute; z-index: 9; top: 0; bottom: 0; width: 44px; margin-left: -22px; outline: none; pointer-events: none; touch-action: none; }
+#swipe::before { content: ""; position: absolute; left: 16px; width: 12px; height: 100%; background: linear-gradient(to right, transparent 4px, rgb(0 0 0 / 30%) 4px 5px, #fff 5px 7px, rgb(0 0 0 / 30%) 7px 8px, transparent 8px); pointer-events: auto; cursor: ew-resize; }
+#swipe span { position: absolute; top: calc(44% - 22px); width: 44px; height: 44px; border-radius: 50%; background: #fff; box-shadow: var(--float); pointer-events: auto; cursor: ew-resize; user-select: none; }
+#swipe span::before { content: "‹ ›"; display: block; color: #1c2430; font-size: 18px; font-weight: 700; line-height: 41px; text-align: center; }
+
+#drawing, #choosing { grid-area: 2 / 1 / auto / -1; justify-self: center; }
+#ocean-viewer #drawing button { margin: 8px 8px 0 0; }
+#ocean-viewer #choosing button + button { margin-left: 8px; }
+/* Nothing is read while an area is chosen. */
+#stage:has(#area[aria-expanded="true"]) :is(.model, #swipe, #scale, #answer) { visibility: hidden !important; }
+
+/* The answer in one sentence */
+#stage > #answer { grid-area: 4 / 1 / auto / -1; place-self: end start; max-width: 34rem; padding: 8px 14px; line-height: 1.3; }
+/* One forecast has no more than the two errors over the maps. */
+#stage[data-view="forecasts"] > #answer { display: none; }
+
+@container (max-width: 76rem) {
+  #stage > #answer { max-width: calc(100% - 32rem); }
+  #scale { max-width: 31rem; }
+}
+@container (max-width: 48rem) {
+  #stage > #answer { grid-row: 3; max-width: 26rem; }
+}
+
+#scale { grid-area: 4 / 1 / auto / -1; justify-self: end; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 6px 14px; font-size: 0.8rem; line-height: 1.3; }
+#scale .title { display: flex; justify-content: space-between; gap: 6px; text-align: center; }
+/* The letters of the title never make the line higher. */
+#scale .title b { line-height: 1; }
+/* A finger needs more than the height of the line, which stays as it is. */
+#scale .menu { position: relative; margin: -8px -6px; }
+#scale .menu summary { padding: 8px 6px; border-radius: 4px; }
+#scale nav { top: auto; bottom: 100%; width: max-content; font-size: 1rem; }
+#scale nav button::before { content: "✓"; display: inline-block; width: 1.4em; }
+#scale nav [aria-pressed="false"]::before { content: ""; }
+#scale .colors { width: 14rem; }
+.ramp { display: flex; margin: 3px 0 1px; }
+.ramp i { height: 9px; }
+.ramp i:nth-child(2) { flex: 1; }
+.ramp i:nth-child(odd) { width: 9px; clip-path: polygon(100% 0, 0 50%, 100% 100%); }
+.ramp i:last-child { rotate: 180deg; }
+.values { position: relative; height: 1.3em; margin: 0 9px; font-variant-numeric: tabular-nums; }
+.values span { position: absolute; translate: -50%; white-space: nowrap; }
+.values span::before { content: ""; position: absolute; left: 50%; top: -4px; height: 4px; border-left: 1px solid; }
+.marks { display: grid; grid-auto-flow: column; grid-template-rows: auto auto; gap: 2px 14px; }
+.marks span { display: flex; align-items: center; gap: 7px; white-space: nowrap; }
+.marks i { flex: none; box-sizing: border-box; width: 12px; height: 12px; border: 2px solid; }
+.marks .circle { border-radius: 50%; }
+.marks .diamond { width: 10px; height: 10px; margin: 1px; rotate: 45deg; }
+.marks .track { width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; }
+.marks .patch { border: 1px solid color-mix(in srgb, currentcolor 45%, transparent); }
+.marks .few { background: radial-gradient(#7b838a 1.1px, transparent 1.5px) 0 0 / 5px 5px; }
+
+:is(#scale, #answer):empty { visibility: hidden; }
+/* It lies over the map and takes no room, so that nothing moves when it comes and goes. */
+#stage > #status { grid-area: 3 / 1 / auto / -1; place-self: end center; font-weight: 600; }
+#stage #status:has(span:empty) { position: absolute; clip-path: inset(50%); }
+#status button { margin-left: 10px; }
+#stage::after { content: ""; position: absolute; z-index: 20; top: 0; left: 0; width: 30%; height: 3px; background: var(--ob-accent); opacity: 0; }
+#stage:is(.waiting, .loading)::after { opacity: 1; animation: waiting 1.1s linear 0.25s infinite backwards; }
+/* The numbers of the choice before are pale while those of the new one are on their way. */
+#stage :is(.model button, .chart path, #answer > *) { transition: opacity 0.1s; }
+#stage .old path, #stage.waiting :is(.model button, #answer > *) { opacity: 0.4; transition-delay: 0.15s; }
+/* Under a moving hand the open card is that of the day before. */
+#stage.moving .tip.detail { opacity: 0.5; }
+@keyframes waiting { 0% { translate: -100%; } 100% { translate: 340%; } }
+
+.map .empty > span:not(:empty) { padding: 6px 12px; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+.map .empty { position: absolute; z-index: 4; top: 0; bottom: 0; display: grid; place-items: center; padding: 0 24px; overflow: hidden; font-size: 1rem; font-weight: 600; text-align: center; pointer-events: none; }
+
+#stage .tip { position: absolute; z-index: 15; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
+#stage .tip > div { position: absolute; width: max-content; max-width: 19rem; padding: 6px 10px; border-radius: 6px; background: #1f2529; color: #fff; font-size: 0.82rem; box-shadow: var(--float); }
+body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
+#stage .tip.marked > i, #stage .tip > .twin { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #1f2529; }
+/* The observation that is read or open has a ring on both maps. */
+#stage .tip:is(.detail, .observed) > i { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; background: none; box-shadow: 0 0 0 1.5px #1f2529, inset 0 0 0 1.5px #1f2529; }
+.map.active { cursor: pointer; }
+#ocean-viewer .tip:not(.detail) button { display: block; min-height: 40px; margin: 6px 0 2px; border: 0; background: #fff; color: #1f2529; font-weight: 600; pointer-events: auto; }
+#stage .tip table { border-spacing: 0; }
+#stage .tip th { padding: 0 12px 0 0; font-weight: 400; text-align: left; white-space: nowrap; }
+#stage .tip td { font-weight: 600; font-variant-numeric: tabular-nums; }
+#stage .tip .mark { margin-right: 6px; }
+#stage .tip small { display: block; opacity: 0.8; }
+
+/* The detail of an observation is a label that can be used. */
+#stage .tip.detail > div { width: 22rem; max-width: calc(100cqw - 24px); padding: 10px 12px; background: var(--ob-surface-raised); color: var(--bs-body-color); cursor: default; pointer-events: auto; }
+#stage .tip.detail > div:has(.profile) { width: max-content; }
+.profile { width: 270px; }
+#ocean-viewer .detail button[value] { display: block; margin-top: 8px; }
+#ocean-viewer .detail .close { float: right; min-width: 32px; min-height: 32px; margin: -4px -6px 0 0; padding: 0; border: 0; font-size: 1.2rem; }
+.profile .switch { margin: 8px 0 4px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--ob-muted) 16%, transparent); }
+#stage .profile .depth { height: 1.5em; opacity: 1; font-weight: 600; }
+.profile .plot { height: 270px; touch-action: none; }
+.profile svg { display: block; width: 100%; height: 100%; font-size: 11px; }
+.profile svg text { fill: var(--ob-muted); }
+.profile svg .grid { stroke: var(--ob-border); }
+.profile svg .cursor { stroke: var(--ob-muted); stroke-dasharray: 3 3; }
+.profile svg path { fill: none; stroke: currentcolor; stroke-width: 2; stroke-linejoin: round; }
+.profile svg path:is(.a, .b) { stroke: var(--series); }
+#stage .profile table { width: 100%; }
+#stage .profile td { text-align: right; }
+
+/* The bar of the day with the curve of the year. Its columns are fixed, so that no text moves the slider or the curve under a hand. */
+#time { grid-area: 5 / 1 / auto / -1; display: grid; grid-template-columns: 26px 5.4rem clamp(150px, 18vw, 230px) 13.2rem minmax(0, 1fr); align-items: center; gap: 0 14px; height: 74px; padding: 4px 14px; }
+#ocean-viewer #time button { border: 0; background: none; white-space: nowrap; }
+#ocean-viewer #play { min-height: 40px; }
+#ocean-viewer #play { padding: 0; }
+#play svg { display: block; width: 18px; height: 18px; fill: currentcolor; }
+#day :is(b, small) { display: block; min-height: 1.3em; line-height: 1.3; white-space: nowrap; }
+#day small { color: var(--ob-muted); font-size: 0.75rem; }
+.days { position: relative; }
+.days .chart { height: 20px; }
+/* The browser draws the track in the middle of the box, so the box covers the numbers and as much above the track. */
+#time input { position: relative; display: block; width: 100%; height: 48px; margin: -14px 0 0; accent-color: var(--ob-accent); cursor: pointer; }
+/* Each number stands under its stop. The thumb of the slider is 16 pixels wide. */
+.stops { position: absolute; right: 0; bottom: 0; left: 0; display: flex; justify-content: space-between; pointer-events: none; color: var(--ob-muted); font-size: 11px; line-height: 14px; }
+.stops i { width: 16px; font-style: normal; text-align: center; }
+.stops .on { color: var(--bs-body-color); font-weight: 700; }
+.dates { position: relative; align-self: stretch; display: grid; grid-template-rows: 1fr 1fr; justify-items: start; }
+#ocean-viewer .dates > button { min-height: 0; padding: 0; font-size: 0.9rem; }
+#ocean-viewer #date { font-weight: 600; }
+#ocean-viewer #date:disabled { opacity: 1; color: inherit; cursor: default; }
+#ocean-viewer #date:disabled::after { content: none; }
+#ocean-viewer #whole { padding: 1px 9px; border: 1px solid var(--ob-border); font-size: 0.82rem; }
+#weeks { position: absolute; z-index: 21; bottom: calc(100% + 12px); left: -14px; min-width: 11rem; padding: 6px; }
+#ocean-viewer #weeks button { display: block; width: 100%; min-height: 36px; padding: 0 12px 0 30px; text-align: left; }
+#ocean-viewer #weeks button:hover { background: var(--ob-surface); }
+#ocean-viewer #weeks [aria-pressed="true"] { font-weight: 700; }
+#weeks [aria-pressed="true"]::before { content: "\2713"; position: absolute; left: 16px; }
+.year { position: relative; min-width: 0; }
+.year .chart { height: 62px; cursor: pointer; touch-action: none; }
+.year .handle { fill: var(--ob-accent); stroke: none; }
+/* It stands above the week under the pointer, and never leaves the bar at its ends. */
+.year .label { position: absolute; z-index: 21; bottom: calc(100% + 6px); left: calc(var(--place) * 100%); transform: translateX(calc(var(--place) * -100%)); padding: 2px 8px; border-radius: 4px; background: var(--ob-surface-raised); box-shadow: var(--float); font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.label .mark { margin: 0 4px 0 6px; vertical-align: -1px; }
+
+/* The proof behind the error of a model, under its name, for a pointer on it and after a click */
+#ocean-viewer .proof { display: none; position: absolute; top: 100%; left: 0; width: 20rem; max-width: calc(100cqw - 40px); padding: 10px 14px; border-radius: 6px; background: var(--ob-surface-raised); color: var(--bs-body-color); font-size: 0.82rem; text-align: left; box-shadow: var(--float); }
+.model.a .proof { right: 0; left: auto; }
+.model.open { z-index: 20 !important; }
+.model.open .proof:not(:empty) { display: block !important; }
+@media (hover: hover) {
+  .model:has(button:hover, .proof:hover) { z-index: 21 !important; }
+  .model:has(button:hover, .proof:hover) .proof:not(:empty) { display: block !important; }
+}
+.proof table { width: 100%; font-variant-numeric: tabular-nums; }
+.proof :is(th, td) { padding: 2px 8px 2px 0; font-weight: 400; white-space: nowrap; }
+.proof td:nth-child(2) { width: 100%; }
+.proof td:nth-child(3) { font-weight: 700; }
+.proof :is(thead, small) { color: var(--ob-muted); }
+#ocean-viewer .proof p { margin: 6px 0; }
+.bar { display: block; position: relative; height: 12px; }
+.bar::before { content: ""; position: absolute; inset: 2px auto 2px 0; width: var(--error); border-radius: 2px; background: var(--series); }
+.chart { position: relative; }
+.chart svg { display: block; width: 100%; }
+.chart text { fill: var(--ob-muted); font-size: 11px; }
+.chart path { fill: none; stroke: var(--series); stroke-width: 1.4; stroke-linecap: round; }
+.chart path:is(.a, .b) { stroke-width: 2; }
+.chart .weeks { fill: var(--ob-accent); opacity: 0.22; }
+.chart .grid { stroke: var(--ob-border); stroke-width: 0.6; }
+.chart .cursor { stroke: var(--ob-muted); }
+.chart .marker { fill: var(--ob-accent); stroke: var(--ob-accent); stroke-width: 2; }
+
+#help { max-width: 34rem; padding: 1rem 1.4rem; border: 0; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: inherit; box-shadow: var(--float); }
+#ocean-viewer #help p { margin: 0.4rem 0; }
+
+/* A phone on its side. */
+@media (max-height: 27rem) and (orientation: landscape) {
+  #ocean-viewer #stage { --open: 3rem; padding: 8px; }
+}
+
+/* The widths count in letters, so that large text gets this layout too. The same limit is in page.js. */
+@container (max-width: 46rem) {
+  #stage:has(.stacked) { --open: 12rem; }
+  #stage { grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(4, auto) / auto 1fr auto; padding: 8px; }
+  /* The maps are between the bars, so that both halves are as high and nothing but the names of the models covers them. */
+  #maps, #swipe { grid-row: 2 / 4; }
+  :is(#maps, #swipe) { bottom: -8px; height: auto; }
+  #place { grid-column: 1 / -1; justify-self: start; gap: 0 12px; padding: 8px 12px; font-size: 0.86rem; white-space: nowrap; }
+  #depth { position: static; }
+  #depth nav { left: 0; }
+  #choosing { grid-row: 5; }
+  @media (max-height: 36rem) {
+    #stage:has(.stacked) { --open: 7rem; }
+  }
+  #more { grid-area: 6 / 3; }
+  #more nav { top: auto; bottom: calc(100% + 8px); }
+  #ocean-viewer .model { grid-row: 2; top: 8px; max-width: calc(50% - 18px); padding: 6px 12px; }
+  #ocean-viewer .model.a { text-align: left; }
+  .model.a .proof { right: auto; left: 0; }
+  /* The number under the name is on the same line when there is room for it. */
+  #ocean-viewer .model:not([hidden]) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 10px; }
+  .model b { font-size: 1rem; }
+  /* One line above each map. */
+  #ocean-viewer #stage:has(.stacked) .model:not([hidden]) { width: 100%; max-width: none; justify-content: space-between; padding: 1px 16px; border-radius: 0; box-shadow: none; }
+  #stage:has(.stacked) .model :is(b, .choice small) { display: inline; }
+  #stage:has(.stacked) .model .choice small { margin-left: 8px; }
+  #stage:has(.stacked) .empty { align-items: end; padding: 0 12px 6px; }
+  /* It has its own place below the maps, as high before the first map as after it. */
+  /* The title may take two lines, and the maps keep their size. */
+  #stage > #answer { grid-row: 4; justify-self: stretch; max-width: none; min-height: 2rem; padding: 4px 10px; font-size: 0.8rem; }
+  #scale { grid-row: 5; justify-self: stretch; max-width: none; min-height: 5.75rem; gap: 4px 12px; padding: 4px 12px; }
+  #scale .colors { flex: 1 1 8rem; width: auto; }
+  .values.long span:nth-child(even) { display: none; }
+  #stage > #use-view { margin-top: 3.8rem; }
+  .marks { column-gap: 10px; max-width: 100%; }
+  .marks span { white-space: normal; }
+  .marks:not(:has(:nth-child(4))) { grid-template-rows: repeat(3, auto); }
+  #views { grid-area: 6 / 1 / auto / 3; }
+  #time { grid-row: 7; grid-template-columns: 40px 5rem minmax(0, 1fr); gap: 0 8px; height: auto; padding: 2px 12px; }
+  .days .chart { display: none; }
+  #time input { height: 44px; margin-top: -4px; }
+  .dates { grid-column: 1 / -1; grid-template: 40px / 1fr auto; }
+  .year { grid-column: 1 / -1; }
+  /* Above the dates, which change during a drag. */
+  .year .label { bottom: calc(100% + 40px); }
+  #weeks { bottom: 100%; left: 0; }
+  #ocean-viewer #weeks button { min-height: 40px; }
+  #stage .tip.detail > div:is(div, :has(.profile)) { width: calc(100cqw - 16px); max-width: none; }
+  .profile { display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: 12px; width: auto; }
+  .profile > :is(b, small, .switch) { grid-column: 1 / -1; }
+  .profile .plot { grid-row: 4 / span 2; height: 200px; }
+  #stage .profile .depth { grid-column: 2; }
+  #ocean-viewer .detail .close { position: absolute; top: 10px; right: 12px; }
+  #stage .profile :is(tbody, tr, td) { display: block; text-align: left; }
+  #stage .profile td { min-height: 1.5em; padding-left: 18px; }
+}

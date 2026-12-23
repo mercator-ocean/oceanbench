@@ -100,6 +100,37 @@ The "Update website" workflow fails when the website does not serve the latest c
 To deploy or update a branch on EDITO, run the "Update website" GitHub workflow on it, or `make deploy-website-on-edito` (creating a service needs `EDITO_ACCESS_TOKEN` or `EDITO_OFFLINE_TOKEN`).
 The website displays the scores files of each version stored on [EDITO](https://datalab.dive.edito.eu/my-files/oceanbench-bucket/public/evaluation-reports/), Versions 0.1.0 to 0.6.0 were published as report notebooks and were converted to scores files with `make convert-report-notebooks OUTPUT_DIRECTORY=<directory> CONVERT_ARGUMENTS=--upload`, which needs the S3 variables of the bucket.
 
+### Ocean viewer
+
+The page is in `website/viewer`. It is plain JavaScript without a build step, and `website/viewer/vendor` holds fixed copies of the libraries.
+It reads four kinds of files: the match-ups (observations and forecast errors, for one date), the forecast maps (for one date), the yearly files, and the position files.
+The forecast maps are those of the surface. `DEEP_MODELS` in `website/viewer/variables.js` lists the models that also have temperature and salinity maps at one model level in each layer down to 600 m, and `DEEP_MAPS` gives these levels.
+The yearly files and the position files are built from the match-ups, from the `website` directory:
+
+```sh
+python build_viewer_data.py <match-ups directory> <output directory>
+```
+
+When the observations get a new version, the same command makes the match-ups again, without a new evaluation, and compares the result with the new scores files:
+
+```sh
+python build_viewer_data.py <match-ups directory> <output directory> --observations <address of the daily stores> --scores <scores files directory>
+```
+
+A year needs less than 18 GB of memory with the default of two processes. More processes are faster and need more.
+
+It writes the new match-ups in the `matchups` folder of the output, lists each score that differs, and ends with an error if there is one.
+
+For each variable, depth layer, forecast day, 5 degree cell and start date, the yearly files hold the number of observations, the sum of the errors and the sum of the squared errors.
+Each model is scored on all the observations where it has a value, as in the published scores, and two models are compared on the observations they share.
+`catalog.json` holds the areas of the page and the version of the observations, copied from the match-ups.
+The areas are in `website/helpers/ocean_areas.py`. Every ocean cell belongs to exactly one of them.
+`website/viewer/statistics.js` computes from these sums everything the page shows over one year or a part of it in whole weeks.
+The position files, in the `positions` folder of the output, hold the place, the instrument and the errors of each observation, sorted by 5 degree cell and start date. The page reads from them only the cells under the edge of a drawn area, and takes the cells inside from the yearly files.
+`instruments.bin`, beside them, lists the instruments in each cell at each start date, to count the floats and drifters behind a number. An average of currents without a known drifter is not counted.
+`website/viewer/read.js` reads and unpacks the files in a worker, so that the page keeps answering meanwhile.
+`website/viewer/score-links.js` gives the score table its links to the viewer. A score gets a link only when the viewer shows the same number.
+
 ## Development guidelines and conventions
 
 The development has no hard-defined code style, but we aims at following some principles, whoever/whatever produces the code:
