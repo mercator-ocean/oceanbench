@@ -9,12 +9,13 @@ import { needsMaps, timeChanges } from "./state.js";
 import { NO_YEAR_TEXT, dateText, dayText, numberText, observationsText, periodText, placeText, yearOf } from "./texts.js";
 
 const PLAY_MILLISECONDS = 900;
-const CLOSE_MILLISECONDS = 300;
+const CLOSE_MILLISECONDS = 500;
 const LEAD_DAYS = 10;
 const HEIGHT = 46;
 const BOX = { left: 32, right: 10, top: 4, bottom: 14 };
 const HANDLE = 5;
-// A pointer this near to an end of the period takes it. A press that moves less than a drag is a click.
+const KNOB = 5;
+// A pointer this near to an end of the period or to the marker of the maps takes it. A press that moves less than a drag is a click.
 const REACH = { mouse: 7, touch: 16 };
 const DRAG_PIXELS = 4;
 const PLAY_SHAPE = "M3 1 14 8 3 15z";
@@ -38,8 +39,8 @@ export function periodChoices(starts) {
 
 const stepOf = (starts, width) => (width - BOX.left - BOX.right) / starts.length;
 
-/** The errors of the year with their scale, the chosen weeks between two handles, if any, and the week under the pointer. */
-export function curveOf({ series, starts, chosen, pointed = null, width }) {
+/** The errors of the year with their scale, the chosen weeks between two handles, if any, the week under the pointer, and a marker on the week of the maps. */
+export function curveOf({ series, starts, chosen, pointed = null, marked = null, width }) {
   const known = series.flatMap(({ errors }) => [...errors]).filter(Number.isFinite);
   const [lowest, highest] = known.length ? [Math.min(...known), Math.max(...known) + 1e-9] : [0, 1];
   const levels = ticks(lowest, highest).filter((level) => level >= lowest && level <= highest);
@@ -55,7 +56,8 @@ export function curveOf({ series, starts, chosen, pointed = null, width }) {
     ${chosen ? `<rect class="weeks" x="${from}" width="${to - from}" y="0" height="${bottom + 2}"/>` : ""}
     ${series.map(({ mark, errors }) => `<path class="${mark}" d="${linePath([...errors], x, y)}"/>`).join("")}
     ${pointed === null ? "" : `<line class="cursor" x1="${x(pointed)}" x2="${x(pointed)}" y1="0" y2="${bottom}"/>`}
-    ${(chosen ? [from - HANDLE, to] : []).map((left) => `<rect class="handle" x="${left}" width="${HANDLE}" y="0" height="${bottom + 2}" rx="2"/>`).join("")}</svg>`;
+    ${(chosen ? [from - HANDLE, to] : []).map((left) => `<rect class="handle" x="${left}" width="${HANDLE}" y="0" height="${bottom + 2}" rx="2"/>`).join("")}
+    ${marked === null ? "" : `<g class="marker"><line x1="${x(marked)}" x2="${x(marked)}" y1="0" y2="${bottom + 2}"/><circle cx="${x(marked)}" cy="${KNOB + 1}" r="${KNOB}"/></g>`}</svg>`;
 }
 
 /**
@@ -77,11 +79,16 @@ export function createTime({ bar, panel }, starts, onChoose) {
   let anchor = null;
   let pressed = null;
   let pointed = null;
+  // Whether the pointer moves the marker of the maps.
+  let isMoving = false;
   // Whether the panel stays open without the pointer.
   let isKept = false;
   let closeTimer = 0;
 
-  const isDragging = () => anchor !== null && pressed === null;
+  const isDragging = () => anchor !== null && pressed === null && !isMoving;
+  // The week of the maps inside a longer period, null when they show no single forecast of one.
+  const mapWeek = () => (needsMaps(shown.state.view) && shown.period[0] !== shown.period[1] ? starts.indexOf(shown.state.start) : null);
+  const insidePeriod = (week) => Math.max(shown.period[0], Math.min(shown.period[1], week));
   const showHint = ([first, last]) => {
     const week = isDragging() ? first : pointed ?? first;
     const isPeriod = (isDragging() || pointed === null) && first !== last;
@@ -89,25 +96,27 @@ export function createTime({ bar, panel }, starts, onChoose) {
     const errors = series.map(({ name, mark, label, errors: ofWeeks }) => [mark, label, isExact ? exact.errors[name] : ofWeeks[week]]);
     const when = capital(periodText({ catalog: shown.catalog, period: isPeriod ? [first, last] : [week, week] }));
     const texts = isPeriod || isEarly ? [] : errors.filter(([, , error]) => Number.isFinite(error)).map(([mark, label, error]) => `<span><i class="mark ${mark}"></i>${label} ${numberText(error, shown.variable)}</span>`);
-    hint.innerHTML = [`<b>${when}</b>`, ...texts, isExact && !isPeriod && !isEarly ? observationsText(exact.count) : "", shown.hasPeriods ? "" : NO_YEAR_TEXT].join(" ");
+    hint.innerHTML = [`<b>${when}</b>`, !isPeriod && week === mapWeek() ? "on the maps" : "", ...texts, isExact && !isPeriod && !isEarly ? observationsText(exact.count) : "", shown.hasPeriods ? "" : NO_YEAR_TEXT].join(" ");
   };
   const draw = () => {
     if (!shown) return;
     const chosen = isDragging() ? ordered([anchor, pointed]) : shown.period;
-    chart.innerHTML = curveOf({ series, starts, chosen, pointed, width });
+    chart.innerHTML = curveOf({ series, starts, chosen, pointed: isMoving ? null : pointed, marked: mapWeek(), width });
     if (!panel.hidden) showHint(chosen);
   };
   const weekAt = ({ clientX }) => {
     const { left, width } = chart.getBoundingClientRect();
     return Math.max(0, Math.min(starts.length - 1, Math.floor((clientX - left - BOX.left) / stepOf(starts, width))));
   };
-  // The other end of the period when the pointer takes one of its ends.
-  const otherEndAt = ({ clientX, pointerType }) => {
+  // What the pointer takes: "marker", or the other end of the period when it is at one of its ends.
+  const takenAt = ({ clientX, pointerType }) => {
     const [first, last] = shown.period;
     const { left, width } = chart.getBoundingClientRect();
-    const away = [first, last + 1].map((week) => Math.abs(clientX - left - BOX.left - week * stepOf(starts, width)));
-    if (first === last || Math.min(...away) > (REACH[pointerType] || REACH.touch)) return null;
-    return away[0] < away[1] ? last : first;
+    const ends = first === last ? [] : [[first, last], [last + 1, first]];
+    const [away, taken] = [...(mapWeek() === null ? [] : [[mapWeek() + 0.5, "marker"]]), ...ends]
+      .map(([week, name]) => [Math.abs(clientX - left - BOX.left - week * stepOf(starts, width)), name])
+      .reduce((nearest, next) => (next[0] < nearest[0] ? next : nearest), [Infinity, null]);
+    return away > (REACH[pointerType] || REACH.touch) ? null : taken;
   };
   const choose = (weeks) => onChoose(timeChanges(shown.state, weeks, shown.catalog));
 
@@ -145,28 +154,38 @@ export function createTime({ bar, panel }, starts, onChoose) {
   });
   chart.addEventListener("pointermove", (event) => {
     if (pressed !== null && Math.abs(event.clientX - pressed) > DRAG_PIXELS && shown.hasPeriods) {
-      [anchor, pressed] = [otherEndAt({ clientX: pressed, pointerType: event.pointerType }) ?? anchor, null];
+      const taken = takenAt({ clientX: pressed, pointerType: event.pointerType });
+      isMoving = taken === "marker";
+      [anchor, pressed] = [isMoving ? anchor : taken ?? anchor, null];
     }
-    point(weekAt(event));
+    point(isMoving ? insidePeriod(weekAt(event)) : weekAt(event));
+    if (isMoving && pointed !== mapWeek()) onChoose({ start: starts[pointed] }, true);
   });
   chart.addEventListener("pointerup", ({ pointerType }) => {
     if (anchor === null) return;
     const isPeriod = isDragging();
-    const weeks = isPeriod ? ordered([anchor, pointed]) : [anchor, anchor];
-    [anchor, pressed] = [null, null];
-    choose(weeks);
+    const isDragged = pressed === null;
+    const weeks = isPeriod ? ordered([anchor, pointed]) : [pointed, pointed];
+    const isForMaps = isMoving || (!isPeriod && mapWeek() !== null && pointed === insidePeriod(pointed));
+    [anchor, pressed, isMoving] = [null, null, false];
+    if (isForMaps) onChoose({ start: starts[pointed] });
+    else choose(weeks);
     // On a phone the panel is over the map, and a finger has no way to leave it.
-    if (isPeriod && pointerType !== "mouse") show(false);
+    if (isDragged && pointerType !== "mouse") show(false);
   });
-  chart.addEventListener("pointercancel", () => { [anchor, pressed] = [null, null]; point(null); });
-  chart.addEventListener("pointerenter", ({ pointerType }) => { if (pointerType === "mouse") show(true); });
+  chart.addEventListener("pointercancel", () => { [anchor, pressed, isMoving] = [null, null, false]; point(null); });
+  chart.addEventListener("pointerenter", (event) => {
+    if (event.pointerType !== "mouse") return;
+    show(true);
+    point(weekAt(event));
+  });
   chart.addEventListener("pointerleave", () => { if (anchor === null) point(null); });
   // The panel stays while the pointer goes from the curve to it.
   [chart, panel].forEach((part) => {
     part.addEventListener("pointerenter", () => clearTimeout(closeTimer));
     part.addEventListener("pointerleave", () => { if (!isKept && anchor === null) closeTimer = setTimeout(() => show(false), CLOSE_MILLISECONDS); });
   });
-  // The arrows move the week. With Shift they make the period longer or shorter.
+  // The arrows move the week, or the marker inside a longer period. With Shift they make the period longer or shorter.
   chart.addEventListener("keydown", (event) => {
     const step = ARROWS[event.key];
     if (!step) return;
@@ -174,7 +193,10 @@ export function createTime({ bar, panel }, starts, onChoose) {
     show(true, true);
     const [first, last] = shown.period;
     const next = (week) => Math.max(0, Math.min(starts.length - 1, week + step));
-    choose(event.shiftKey && shown.hasPeriods ? [first, Math.max(first, next(last))] : [next(first), next(first)]);
+    if (mapWeek() !== null && !event.shiftKey) {
+      pointed = insidePeriod(next(mapWeek()));
+      onChoose({ start: starts[pointed] });
+    } else choose(event.shiftKey && shown.hasPeriods ? [first, Math.max(first, next(last))] : [next(first), next(first)]);
   });
   new ResizeObserver(() => { width = chart.clientWidth; draw(); }).observe(chart);
   date.addEventListener("click", () => show(panel.hidden || !isKept, true));
@@ -207,7 +229,9 @@ export function createTime({ bar, panel }, starts, onChoose) {
     },
     /** Shows the chosen weeks and the day at once. The curve keeps the errors it has, `isWaiting` when they are those of the choice before. */
     show: (context, isWaiting = false) => {
-      [shown, isEarly] = [context, isWaiting];
+      // Another forecast on the maps leaves the errors as they are.
+      isEarly = isWaiting && (isEarly || Object.keys(context.state).some((key) => key !== "start" && context.state[key] !== shown?.state[key]));
+      shown = context;
       const { state: { view, lead, start: shownStart }, period: [first, last], variable, area, catalog } = context;
       const period = capital(periodText(context));
       const when = first === last || needsMaps(view) ? dayText(shownStart, lead) : "";
@@ -217,9 +241,10 @@ export function createTime({ bar, panel }, starts, onChoose) {
       day.textContent = `Day ${lead}${when && `, ${when}`}`;
       slider.value = lead;
       slider.setAttribute("aria-valuetext", day.textContent);
-      title.innerHTML = `<b>Past forecasts, ${yearOf(catalog)}</b> Average error (RMSE), ${variable.unit}, in ${placeText(area)}, day ${lead}`;
+      title.innerHTML = `<b>Average error of each week</b> (RMSE, ${variable.unit})`;
+      title.title = `${date.title}, ${placeText(area)}, day ${lead}`;
       showPeriods(context);
-      Object.entries({ min: 0, max: starts.length - 1, now: first, text: period }).forEach(([key, value]) => chart.setAttribute(`aria-value${key}`, value));
+      Object.entries({ min: 0, max: starts.length - 1, now: mapWeek() ?? first, text: when && mapWeek() !== null ? `${period}, maps of ${when}` : period }).forEach(([key, value]) => chart.setAttribute(`aria-value${key}`, value));
       draw();
     },
     /**

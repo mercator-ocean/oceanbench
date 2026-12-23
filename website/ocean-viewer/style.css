@@ -214,10 +214,10 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #date .valid { display: none; font-weight: 700; }
 #day { min-width: 11.2em; }
 #time input { width: 170px; height: 28px; accent-color: var(--ob-accent); cursor: pointer; }
-.year { position: relative; flex: 1; min-width: 0; }
+.year { flex: 1; min-width: 0; }
 .year .chart { height: 46px; cursor: pointer; touch-action: none; }
 .year .handle { fill: var(--ob-accent); stroke: none; cursor: ew-resize; }
-#weeks { position: absolute; bottom: calc(100% + 12px); left: min(0px, 100% - 34rem); width: max-content; max-width: 34rem; padding: 8px 14px 10px; }
+#weeks { position: absolute; bottom: calc(100% + 8px); left: 0; width: max-content; max-width: 34rem; padding: 8px 14px 10px; }
 #weeks small { color: var(--ob-muted); }
 #weeks p { margin: 2px 0 6px; min-height: 1.5em; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 #weeks p span { white-space: nowrap; }
@@ -254,6 +254,8 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .chart .weeks { fill: var(--ob-accent); opacity: 0.22; }
 .chart .grid { stroke: var(--ob-border); stroke-width: 0.6; }
 .chart .cursor { stroke: var(--ob-muted); }
+.chart .marker { fill: var(--bs-body-color); stroke: var(--ob-surface-raised); cursor: ew-resize; }
+.chart .marker line { stroke: var(--bs-body-color); stroke-width: 2; }
 
 #help { max-width: 34rem; padding: 1rem 1.4rem; border: 0; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: inherit; box-shadow: var(--float); }
 #ocean-viewer #help p { margin: 0.4rem 0; }

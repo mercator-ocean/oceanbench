@@ -205,10 +205,9 @@ export function missingText({ view, variable, layer, a, b }) {
 
 /** What the choice cannot show, and `choice` with the `changes` that show more, if any. Null when nothing lacks. */
 export function noteOf(context) {
-  const { state: { view, from, to, start }, catalog } = context;
+  const { state: { view, from, to }, catalog } = context;
   const { start_dates: starts } = catalog;
   if (!context.hasPeriods) return from !== to || view === "closer" ? { text: NO_YEAR_TEXT } : null;
-  if (needsMaps(view)) return from === to ? null : { text: `The maps show the forecast from ${dateText(start, 0, SHORT)}.` };
   if (view !== "closer" || from !== to) return null;
   return { text: fewText({ reason: "weeks", weeks: 1 }), choice: `All ${yearOf(catalog)}`, changes: { from: starts[0], to: starts.at(-1) } };
 }

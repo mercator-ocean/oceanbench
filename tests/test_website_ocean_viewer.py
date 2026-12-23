@@ -741,6 +741,17 @@ def test_the_color_of_an_uncertain_difference_is_near_the_sea(run_in_node):
     ]
 
 
+def test_the_year_curve_marks_the_week_of_the_maps_only_when_there_is_one(run_in_node):
+    curves = run_in_node(
+        "time.js",
+        "given.marks.map((marked) => api.curveOf({ ...given, series: [], chosen: [0, 1], marked, width: 242 }))",
+        {"starts": ["2024-01-03", "2024-01-10"], "marks": [None, 1]},
+    )
+
+    assert ['class="marker"' in curve for curve in curves] == [False, True]
+    assert '<circle cx="182"' in curves[1]
+
+
 def test_an_observation_without_a_source_is_a_place_of_its_own(run_in_node):
     places, source = run_in_node(
         "floats.js",
