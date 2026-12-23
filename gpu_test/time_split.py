@@ -89,7 +89,7 @@ def in_family(family_of, function):
 
 
 def family_of_metric(name, *_arguments):
-    for part, family in (("class4", "Class IV"), ("lagrangian", "drift"), ("mixed_layer", "mixed layer depth")):
+    for part, family in (("observations", "Class IV"), ("lagrangian", "drift"), ("mixed_layer", "mixed layer depth")):
         if part in name:
             return family
     return "gridded scores"
@@ -242,7 +242,10 @@ def processor_of_reading_threads():
     io_thread = fsspec.asyn.iothread[0]
     seconds = 0.0
     for folder in Path("/proc/self/task").iterdir():
-        name, numbers = (folder / "stat").read_text().split("(", 1)[1].rsplit(")", 1)
+        try:
+            name, numbers = (folder / "stat").read_text().split("(", 1)[1].rsplit(")", 1)
+        except (FileNotFoundError, ProcessLookupError):
+            continue
         if "tokio" in name or (io_thread is not None and int(folder.name) == io_thread.native_id):
             fields = numbers.split()
             seconds += (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
