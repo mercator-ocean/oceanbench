@@ -11,7 +11,7 @@ import { fieldEnds, sharesOf, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
 import { once } from "./read.js";
 import { LAND_COLORS } from "./scales.js";
-import { hasPeriods, isAlone, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
+import { hasPeriods, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside, sumsIn } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
@@ -168,6 +168,7 @@ async function load(isDragged = false, isNewStep = true) {
     if (needsMaps(state.view)) keepColors(view.legend.scale);
     showArea();
     map.show(view.pictures, COLORS[context.theme], isPair(context.state), frame);
+    if (aim) map.openCard(state.card);
     keepFocus(byId("scale"), () => { byId("scale").innerHTML = `${legendOf(view.legend)}${hasAnswer(context) ? "" : '<small class="basis"></small>'}`; });
     if (ready) showNumbers(context, ready, isWanted);
     if (ready) showSources(context, ready.scores, view, isWanted);
@@ -398,13 +399,12 @@ function showChoice({ view, a, b, variable, layer, area }) {
 
 // All that is known without a file. The camera stays where the reader left it when it has no aim.
 function showState(context, aim) {
-  state = { ...context.state, position: aim ? context.state.position : state.position };
+  state = { ...context.state, position: aim ? context.state.position : state.position, card: wanted.card };
   [wanted, target] = [state, null];
   showChoice(state);
   stage.dataset.view = state.view;
   byId("answer").hidden = !hasAnswer(context);
   stage.elements.maps.value = state.maps;
-  root.querySelector(".model.b").hidden = isAlone(state);
   stage.elements.observations.checked = state.observations === "on";
   byId("map-title").textContent = titleOf(context);
   if (!shownView) showModels(context, null);
@@ -541,7 +541,7 @@ function connect() {
     if (key !== "Escape") return;
     if (time.close()) return;
     const open = [more, depth].find((menu) => menu.open);
-    if (open) closeMenu(open); else if (isChoosing()) { closeAreas(); areaButton.focus(); } else if (stage.querySelector(".model.open")) openProof(null); else map.closeLabel();
+    if (open) closeMenu(open); else if (isChoosing()) { closeAreas(); areaButton.focus(); } else if (stage.querySelector(".model.open")) openProof(null); else map.openCard("");
   });
   document.addEventListener("pointerdown", ({ target }) => {
     [more, depth].forEach((menu) => { if (!menu.contains(target)) menu.open = false; });
@@ -598,6 +598,11 @@ async function begin() {
         writeAddress(state, false);
       }
       showUseView();
+    },
+    onCard: (card) => {
+      if (card === state.card) return;
+      [state, wanted] = [state, wanted].map((one) => ({ ...one, card }));
+      writeAddress(state, false);
     },
     onWait: (isWaiting) => stage.classList.toggle("loading", isWaiting),
     onError: (error) => fail("map", error, load),

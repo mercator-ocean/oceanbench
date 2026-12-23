@@ -576,11 +576,11 @@ def test_an_old_link_opens_the_view_that_answers_the_same_question(run_in_node):
     assert not {"time", "yearMap", "dateMap"} & set(states[2])
 
 
-def test_two_maps_stand_side_by_side_unless_the_address_asks_for_the_swipe_or_one_model(run_in_node):
+def test_two_maps_stand_side_by_side_unless_the_address_asks_for_the_swipe(run_in_node):
     states = run_in_node(
         "state.js",
         "given.addresses.map((address) => { const state = api.validState(address, given.catalog);"
-        " return [state.maps, api.isPair(state), api.isAlone(state)]; })",
+        " return [state.maps, api.isPair(state)]; })",
         {
             "addresses": [
                 {},
@@ -588,20 +588,34 @@ def test_two_maps_stand_side_by_side_unless_the_address_asks_for_the_swipe_or_on
                 {"maps": "one"},
                 {"maps": "toString"},
                 {"maps": "side", "view": "errors"},
-                {"maps": "one", "view": "closer"},
+                {"maps": "swipe", "view": "closer"},
+                {"maps": "side", "view": "closer"},
             ],
             "catalog": CATALOG,
         },
     )
 
     assert states == [
-        ["side", True, False],
-        ["swipe", False, False],
-        ["one", False, True],
-        ["side", True, False],
-        ["side", True, False],
-        ["one", False, False],
+        ["side", True],
+        ["swipe", False],
+        ["side", True],
+        ["side", True],
+        ["side", True],
+        ["swipe", False],
+        ["side", False],
     ]
+
+
+def test_the_address_keeps_the_open_card(run_in_node):
+    cards = ["-39.512345,42.7,1", "", "10,95,0", "10,45", "10,45,2", "a,b,0", "10,45,0,3"]
+    states = run_in_node(
+        "state.js",
+        "given.cards.map((card) => { const state = api.validState({ card }, given.catalog);"
+        " return [state.card, api.addressOf(state).includes('card=')]; })",
+        {"cards": cards, "catalog": CATALOG},
+    )
+
+    assert states == [["-39.512345,42.7,1", True], *[["", False]] * 6]
 
 
 def test_an_address_always_has_a_period_in_its_order_with_the_forecast_inside(run_in_node):

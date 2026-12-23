@@ -49,7 +49,6 @@ SPDX-License-Identifier: EUPL-1.2
     <details class="menu box" id="more"><summary aria-label="More">⋯</summary><nav>
       <label><input type="radio" name="maps" value="side"> Two maps</label>
       <label><input type="radio" name="maps" value="swipe"> Swipe</label>
-      <label><input type="radio" name="maps" value="one"> One model</label>
       <label><input type="checkbox" name="observations"> Observations</label>
       <button type="button" popovertarget="help">Help</button>
     </nav></details>

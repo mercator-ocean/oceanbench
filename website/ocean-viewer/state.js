@@ -9,18 +9,17 @@ import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, cellBox, h
 /** What a visitor sees first: the errors of both models over the world and the year. */
 const OPENING = {
   view: "errors", variable: "temperature", layer: "surface", lead: "10", a: "glonet", b: "glo12",
-  area: "whole-ocean", start: "2024-11-13", from: "", to: "", error: "size", maps: "side", observations: "on", position: "", colors: "",
+  area: "whole-ocean", start: "2024-11-13", from: "", to: "", error: "size", maps: "side", observations: "on", position: "", colors: "", card: "",
 };
 const CHOICES = {
-  view: ["forecasts", "errors", "closer"], error: ["size", "direction"], maps: ["side", "swipe", "one"], observations: ["on", "off"],
+  view: ["forecasts", "errors", "closer"], error: ["size", "direction"], maps: ["side", "swipe"], observations: ["on", "off"],
 };
 
 /** Whether a view shows the maps of the forecasts, which exist for one start date and at one depth. */
 export const needsMaps = (view) => view === "forecasts";
 
-/** Whether each model has its own map. The other ways are one map with a swipe, and one model alone. */
+/** Whether each model has its own map. The other way is one map with a swipe. */
 export const isPair = ({ view, maps }) => view !== "closer" && maps === "side";
-export const isAlone = ({ view, maps }) => view !== "closer" && maps === "one";
 
 /** Whether a view can show the variable and the depth of a state. */
 export const canShow = ({ view, variable, layer }) => (needsMaps(view) ? layer === VARIABLES[variable].mapLayer : view !== "closer" || hasYear(VARIABLES[variable]));
@@ -68,6 +67,12 @@ const isRange = (text) => {
   return ends.length === 2 && ends.every(Number.isFinite) && ends[0] < ends[1];
 };
 
+// The place of the open card, "longitude,latitude,map". The map is 0 for the first one and 1 for the second one.
+const isCard = (text) => {
+  const [longitude, latitude, map, ...more] = text.split(",").map(Number);
+  return Math.abs(longitude) <= 180 && Math.abs(latitude) <= 90 && [0, 1].includes(map) && !more.length;
+};
+
 /** The nearest state that can be shown: every value exists in the catalog. The question stays, and a view that cannot show it gives way to one that can. */
 export function validState(wanted, catalog) {
   const state = { ...OPENING, ...translated(wanted) };
@@ -100,6 +105,7 @@ export function validState(wanted, catalog) {
     observations: chosen("observations"),
     position: position.length === 3 && position.every(Number.isFinite) ? state.position : "",
     colors: needsMaps(view) && isRange(state.colors) ? state.colors : "",
+    card: isCard(state.card) ? state.card : "",
   };
 }
 

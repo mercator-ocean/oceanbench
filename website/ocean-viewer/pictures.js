@@ -11,7 +11,7 @@ import { comparedModels, drawnField, fieldValue, loadMatchups, loadSums, openFie
 import { placesOf, profileOf } from "./floats.js";
 import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, faded, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, periodSums, sumsIn } from "./statistics.js";
-import { canShow, isAlone, needsMaps } from "./state.js";
+import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
 import { UNKNOWN_SOURCE, biasText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
 import { REFERENCE_MAPS, WORLD, cellBox, cellNumber, hasYear, isInArea } from "./variables.js";
@@ -172,7 +172,7 @@ async function cellErrorsView(context) {
   const end = errorEnd(values.map(Math.abs));
   const scale = scaleOf(kind, variable, theme, kind === "size" ? [0, end] : [-end, end]);
   return {
-    pictures: (isAlone(state) ? [a] : [a, b]).map((name) => (cells[name]
+    pictures: [a, b].map((name) => (cells[name]
       ? cellPicture(shortLabel(label, name), theme, (number) => cells[name][number]?.observations, (number) => scale.colorOf(cells[name][number][kind]))
       : { name: shortLabel(label, name), message: stoppedText(context, [name]) })),
     legend: {
@@ -246,13 +246,12 @@ async function mapsView(context) {
     };
   };
   const errorColor = (name) => (index) => (matchups.errors[name] ? scale.colorOf(matchups.errors[name][index]) : 0);
-  const shown = isAlone(state) ? [a] : [a, b];
   // The satellites are on both maps at the same time, once each map has its values there.
-  const isReady = (index, degrees) => !isSeaLevel || shown.every((name) => !fields[name] || !Number.isNaN(fieldValue(fields[name], degrees, matchups.longitude[index], matchups.latitude[index])));
+  const isReady = (index, degrees) => !isSeaLevel || [a, b].every((name) => !fields[name] || !Number.isNaN(fieldValue(fields[name], degrees, matchups.longitude[index], matchups.latitude[index])));
   const forecastColor = (name) => (index, degrees) => (matchups.errors[name] && (fields[name] || !isSeaLevel) && isReady(index, degrees) ? scale.colorOf(observed(name, index, degrees)) : 0);
   const missingText = (name) => (fields[name] ? "" : stoppedText(context, [name]) || (isErrors ? "" : `No map of ${label(name)} for this date.`));
   return {
-    pictures: shown.map((name) => pictureOf(shortLabel(label, name), fields[name], (isErrors ? errorColor : forecastColor)(name), missingText(name))),
+    pictures: [a, b].map((name) => pictureOf(shortLabel(label, name), fields[name], (isErrors ? errorColor : forecastColor)(name), missingText(name))),
     legend: {
       title: isErrors ? lowHigh("Error", variable) : `<span><b>${variableText(context)}</b> (${variable.unit})</span>`, scale,
       isBeyond: fitted?.isBeyond || [1, -1].map((sign) => compared.some((name) => errorsOf(name).some((error) => sign * error < -variable.gap))),

@@ -613,18 +613,31 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     if (corners) drawMarksSoon();
     refreshLabels();
   };
-  const closeLabel = () => { places[1] = null; refreshLabels(); };
-  const showDetail = () => { [places[1], owners[1], pointed] = [places[0], owners[0], null]; refreshLabels(); };
+  const setCard = (position, pane = 0) => {
+    [places[1], owners[1]] = [position, pane];
+    refreshLabels();
+    handlers.onCard(position ? [...inWorld(position).map((value) => Number(value.toFixed(6))), pane].join(",") : "");
+  };
+  // The card can be named by an address, and stands in the world that is on the screen.
+  const openCard = (card) => {
+    const [longitude, latitude, pane] = card.split(",").map(Number);
+    setCard(card ? [longitude + 360 * Math.round((view.getCenter()[0] - longitude) / 360), latitude] : null, pane);
+  };
+  const openPointed = () => {
+    const isOnCard = isOnObservation || isOnSquare();
+    setCard(isOnCard ? places[0] : null, owners[0]);
+    if (isOnCard) pointed = null;
+  };
   labels[0].addEventListener("click", ({ target }) => { if (target.value) handlers.onArea(target.value); });
   labels[1].addEventListener("click", ({ target }) => {
     if (!target.matches("button")) return;
-    closeLabel();
+    setCard(null);
     panes[0].element.focus({ preventScroll: true });
     if (target.value) handlers.onForecasts(target.value);
   });
   const setCorners = (next) => {
     corners = next;
-    places[1] = null;
+    setCard(null);
     drawMarks();
     drawn();
     if (corners) handlers.onCorners(corners, corners.length === LARGEST_CORNERS);
@@ -707,7 +720,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     } else if (corners && event.key === " ") addCorner(pointed?.position || view.getCenter());
     else if (corners && event.key === "Backspace") setCorners(corners.slice(0, -1));
     else if (corners && event.key === "Enter") closeShape();
-    else if (event.key === "Enter" && (isOnObservation || isOnSquare())) showDetail();
+    else if (event.key === "Enter" && pointed && !lit) openPointed();
     else if (event.key === "Enter" && lit) handlers.onArea(lit.name);
     else if (zoomStep) zoomBy(zoomStep);
     else return;
@@ -722,11 +735,10 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     pane.map.on("click", ({ coordinate, originalEvent }) => {
       if (corners) { addCorner(coordinate); return; }
       const by = originalEvent.pointerType === "touch" ? "touch" : "mouse";
-      closeLabel();
       point(coordinate, by, index);
       read();
-      if (isOnObservation || isOnSquare()) showDetail();
-      else if (lit && by === "mouse") handlers.onArea(lit.name);
+      openPointed();
+      if (!places[1] && lit && by === "mouse") handlers.onArea(lit.name);
     });
     pane.map.on("dblclick", () => { if (corners) closeShape(); return !corners; });
     pane.element.addEventListener("pointerleave", ({ pointerType }) => { if (pointerType !== "touch") point(null); });
@@ -769,7 +781,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     chooseArea: (name) => {
       before = fitted?.box || positionText();
       [isChoosing, pointed, lit] = [true, null, choices.find((one) => one.name === name) || null];
-      closeLabel();
+      setCard(null);
       arrange();
       zoomTo(WORLD);
       drawMarks();
@@ -782,7 +794,8 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     drawShape: () => { [isChoosing, lit] = [false, null]; setCorners([]); panes[0].element.focus({ preventScroll: true }); },
     closeShape,
     undoCorner: () => setCorners(corners.slice(0, -1)),
-    closeLabel,
+    /** Opens the card of a place, "longitude,latitude,map", or closes the open one without a place. */
+    openCard,
     degreesPerPixel: () => view.getResolution(),
     isAtRest: () => !view.getInteracting() && !view.getAnimating(),
     /** Moves to a position, "longitude,latitude,zoom", or to a box. */
