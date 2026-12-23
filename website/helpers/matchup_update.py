@@ -41,6 +41,7 @@ def update_matchups(matchups: str, output: Path, store: str, executor: Executor)
 def new_values(rows: pandas.DataFrame, stored: pandas.DataFrame) -> pandas.Series:
     """The value in the store of each observation, empty for a rejected one.
 
+    A value of the store is given once, so that a repeated observation is not kept twice.
     A row without a time is the average of the observations of one moment at its place.
     """
     has_time = rows["time"].notna()
@@ -49,17 +50,25 @@ def new_values(rows: pandas.DataFrame, stored: pandas.DataFrame) -> pandas.Serie
     )
     averages = places.groupby(["latitude", "longitude", "time"], as_index=False)["value"].mean().round()
     numbered = rows.rename_axis("row").reset_index()
-    candidates = pandas.concat(
-        [
-            numbered[has_time.to_numpy()].merge(stored, on=PLACE),
-            numbered[~has_time.to_numpy()].drop(columns="time").merge(averages, on=["latitude", "longitude"]),
-        ]
-    )
-    candidates["gap"] = (candidates["value"] - candidates["observation"]).abs()
-    nearest = candidates.sort_values("gap", kind="stable").drop_duplicates("row").set_index("row")["value"]
+    single = numbered[has_time.to_numpy()].merge(stored.rename_axis("stored").reset_index(), on=PLACE)
+    averaged = numbered[~has_time.to_numpy()].drop(columns="time").merge(averages, on=["latitude", "longitude"])
+    nearest = pandas.concat(
+        [_paired(_nearest_first(single)), _nearest_first(averaged).drop_duplicates("row")[["row", "value"]]]
+    ).set_index("row")["value"]
     if len(nearest) != len(rows):
         raise ValueError(f"{len(rows) - len(nearest)} of {len(rows)} observations are not in the store.")
     return nearest.reindex(rows.index)
+
+
+def _nearest_first(candidates: pandas.DataFrame) -> pandas.DataFrame:
+    gap = (candidates["value"] - candidates["observation"]).abs()
+    return candidates.assign(gap=gap).sort_values("gap", kind="stable")
+
+
+def _paired(candidates: pandas.DataFrame) -> pandas.DataFrame:
+    pairs = candidates.drop_duplicates("row").drop_duplicates("stored")
+    others = candidates[~candidates["row"].isin(pairs["row"]) & ~candidates["stored"].isin(pairs["stored"])]
+    return pandas.concat([pairs[["row", "value"]], *([] if others.empty else [_paired(others)])])
 
 
 def _update_start(start: str, matchups: str, output: Path, store: str, variables: list[str], models: list[str]) -> set:

@@ -84,11 +84,20 @@ def test_an_observation_without_time_is_the_average_at_its_place():
     assert new_values(rows, stored).tolist() == [20.0]
 
 
+def test_a_repeated_observation_is_kept_once():
+    place = {"latitude": 1.0, "longitude": 2.0, "depth": 5.0, "time": 7.0}
+    stored = pandas.DataFrame([place | {"value": value} for value in (numpy.nan, 20.0)])
+    rows = pandas.DataFrame([place | {"observation": 20.0}] * 2)
+    assert new_values(rows, stored).dropna().tolist() == [20.0]
+    assert new_values(rows[:1], stored).tolist() == [20.0]
+
+
 def test_scores_are_compared_with_the_scores_files(tmp_path):
     row = {"standard_name": VARIABLE, "depth": "0-5m", "reference": "observations", "metric": "rmsd_of_variables"}
-    rows = [row | {"lead_day": day, "observations": 3, "value": 0.2} for day in (1, 2)]
+    rows = [row | {"lead_day": day, "observations": 3, "value": 0.2} for day in (1, 2, 3)]
     (tmp_path / "glonet.global.scores.json").write_text(json.dumps({"rows": rows}))
-    built = [{"count": 3, "error": 0.20001}, {"count": 2, "error": 0.2}]
-    layers = {VARIABLE: {"0-5m": {"lead_days": [1, 2], "published": {"glonet": built, "xihe": built}}}}
+    built = [{"count": 3, "error": 0.20001}, {"count": 2, "error": 0.2}, {"count": 2, "error": 0.21}]
+    layers = {VARIABLE: {"0-5m": {"lead_days": [1, 2, 3], "published": {"glonet": built, "xihe": built}}}}
     catalog = {"region": "global", "models": [{"name": "glonet"}, {"name": "xihe"}], "layers": layers}
-    assert [is_equal(score) for score in compared_scores(catalog, tmp_path)] == [True, False]
+    assert [is_equal(score) for score in compared_scores(catalog, tmp_path)] == [True, True, False]
+    assert not is_equal({"lead_day": 1, "built": (2, 0.2), "published": (3, 0.2)})
