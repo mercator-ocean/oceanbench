@@ -125,7 +125,8 @@ export function createTime({ bar, menu }, starts, onChoose) {
 
   const chosen = () => moving || shown.period;
   const showLabel = () => {
-    label.hidden = pointed === null;
+    // A finger that drags has the date above the curve, and the label would cover the slider.
+    label.hidden = pointed === null || Boolean(press?.isDrag && press.isTouch);
     if (label.hidden) return;
     const errors = seriesKey === weeksKeyOf(shown) ? series.filter(({ errors: ofWeeks }) => Number.isFinite(ofWeeks[pointed])) : [];
     const values = errors.map(({ mark, errors: ofWeeks }) => `<span><i class="mark ${mark}"></i>${ofWeeks[pointed].toFixed(2)}</span>`);
@@ -157,7 +158,7 @@ export function createTime({ bar, menu }, starts, onChoose) {
   const point = (week) => { pointed = week; draw(); };
   chart.addEventListener("pointerdown", (event) => {
     chart.setPointerCapture(event.pointerId);
-    press = { ...gestureAt(event), from: event.clientX, isDrag: false };
+    press = { ...gestureAt(event), from: event.clientX, isDrag: false, isTouch: event.pointerType === "touch" };
     point(weekAt(event));
   });
   chart.addEventListener("pointermove", (event) => {
@@ -201,8 +202,10 @@ export function createTime({ bar, menu }, starts, onChoose) {
     if (!isOpen) return;
     const [first, last] = shown.period;
     const week = starts.indexOf(shown.state.start);
-    menu.innerHTML = [["One forecast", first === last ? [first, first] : [week, week]], ...choices]
-      .map(([text, weeks]) => `<button type="button" value="${weeks}" aria-pressed="${String(weeks) === String([first, last])}">${text}</button>`).join("");
+    const offered = [["One forecast", first === last ? [first, first] : [week, week]], ...choices];
+    // A period drawn on the curve is a choice of its own.
+    if (offered.every(([, weeks]) => String(weeks) !== String(shown.period))) offered.unshift([periodText(shown), shown.period]);
+    menu.innerHTML = offered.map(([text, weeks]) => `<button type="button" value="${weeks}" aria-pressed="${String(weeks) === String([first, last])}">${text}</button>`).join("");
   };
   const close = () => {
     if (menu.hidden) return false;

@@ -223,7 +223,8 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #day small { color: var(--ob-muted); font-size: 0.75rem; }
 .days { position: relative; }
 .days .chart { height: 20px; }
-#time input { display: block; width: 100%; height: 34px; margin: 0; padding-bottom: 14px; accent-color: var(--ob-accent); cursor: pointer; }
+/* The browser draws the track in the middle of the box, so the box covers the numbers and as much above the track. */
+#time input { position: relative; display: block; width: 100%; height: 48px; margin: -14px 0 0; accent-color: var(--ob-accent); cursor: pointer; }
 /* Each number stands under its stop. The thumb of the slider is 16 pixels wide. */
 .stops { position: absolute; right: 0; bottom: 0; left: 0; display: flex; justify-content: space-between; pointer-events: none; color: var(--ob-muted); font-size: 11px; line-height: 14px; }
 .stops i { width: 16px; font-style: normal; text-align: center; }
@@ -235,9 +236,10 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #ocean-viewer #date:disabled::after { content: none; }
 #ocean-viewer #whole { color: var(--ob-accent); }
 #weeks { position: absolute; z-index: 21; bottom: calc(100% + 12px); left: -14px; min-width: 11rem; padding: 6px; }
-#ocean-viewer #weeks button { display: block; width: 100%; min-height: 36px; padding: 0 10px; text-align: left; }
+#ocean-viewer #weeks button { display: block; width: 100%; min-height: 36px; padding: 0 12px 0 30px; text-align: left; }
 #ocean-viewer #weeks button:hover { background: var(--ob-surface); }
 #ocean-viewer #weeks [aria-pressed="true"] { font-weight: 700; }
+#weeks [aria-pressed="true"]::before { content: "\2713"; position: absolute; left: 16px; }
 .year { position: relative; min-width: 0; }
 .year .chart { height: 62px; touch-action: none; }
 .year .handle { fill: var(--ob-accent); stroke: none; }
@@ -333,7 +335,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #views { grid-area: 6 / 1 / auto / 3; }
   #time { grid-row: 7; grid-template-columns: 40px 5rem minmax(0, 1fr); gap: 0 8px; height: auto; padding: 2px 12px; }
   .days .chart { display: none; }
-  #time input { height: 40px; padding-bottom: 12px; }
+  #time input { height: 44px; margin-top: -4px; }
   .dates { grid-column: 1 / -1; grid-template: 40px / 1fr auto; }
   .year { grid-column: 1 / -1; }
   /* Above the dates, which change during a drag. */
