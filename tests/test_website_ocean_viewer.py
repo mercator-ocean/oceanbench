@@ -861,6 +861,28 @@ def test_the_year_curve_has_a_knob_on_one_forecast_and_two_ends_on_a_longer_peri
     assert [curve.count('class="handle"') for curve in curves] == [2, 0]
 
 
+def test_the_card_of_a_square_has_its_numbers_and_the_errors_of_its_year(run_in_node):
+    card = run_in_node(
+        "pictures.js",
+        "(() => { const table = (value) => new Float64Array(2592 * 2).fill(value);"
+        " const sums = { counts: { glonet: table(4), glo12: table(4) }, squared: { glonet: table(1), glo12: table(4) },"
+        " error: { glonet: table(0), glo12: table(0) } };"
+        " return api.squareDetail(given, sums, ['glonet', 'glo12'], 1300, 'NUMBERS'); })()",
+        {
+            "state": {"a": "glonet", "b": "glo12", "variable": "temperature", "layer": "surface", "view": "errors"},
+            "catalog": {
+                "start_dates": ["2024-01-03", "2024-01-10"],
+                "areas": {"global": {"label": "Whole ocean", "boxes": [[-180, -90, 180, 90]]}},
+                "models": [],
+            },
+        },
+    )
+
+    assert "NUMBERS" in card
+    assert card.count('class="handle"') == 0
+    assert "<svg" in card
+
+
 def test_the_two_numbers_of_the_year_curve_never_touch(run_in_node):
     curves = run_in_node(
         "time.js",

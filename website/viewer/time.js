@@ -63,8 +63,17 @@ export function dayCurveOf(series, width) {
 
 const stepOf = (starts, width) => (width - BOX.left - BOX.right) / starts.length;
 
-/** The errors of the year with their scale and the week under the pointer. One chosen week is a marker, more are a band between two handles. */
-export function curveOf({ series, starts, chosen: [first, last], pointed = null, width }) {
+/** The band between two handles for the chosen weeks, or the marker of a single one. */
+function chosenMarks([first, last], x, step, bottom) {
+  const [from, to] = [x(first) - step / 2, x(last) + step / 2];
+  if (first === last) return `${uprightLine("marker", x(first), bottom)}<circle class="marker" cx="${x(first)}" cy="${KNOB + 1}" r="${KNOB}"/>`;
+  return [from - HANDLE, to].map((left) => `<rect class="handle" x="${left}" width="${HANDLE}" y="0" height="${bottom + 2}" rx="2"/>`).join("");
+}
+
+const uprightLine = (name, place, bottom) => `<line class="${name}" x1="${place}" x2="${place}" y1="0" y2="${bottom + 2}"/>`;
+
+/** The errors of the year with their scale, the week under the pointer and, where weeks can be chosen, the chosen ones. */
+export function curveOf({ series, starts, chosen = null, pointed = null, width }) {
   const range = rangeOf(series);
   const [lowest, highest] = range || [0, 1];
   const levels = ticks(lowest, highest).filter((level) => level >= lowest && level <= highest);
@@ -76,14 +85,12 @@ export function curveOf({ series, starts, chosen: [first, last], pointed = null,
   const ends = [levels[0], levels.at(-1)].filter((level, index) => index || y(level) - y(levels.at(-1)) >= LINE_HEIGHT);
   const lines = range && levels.length ? ends.map((level) => `<line class="grid" x1="${BOX.left}" x2="${right}" y1="${y(level)}" y2="${y(level)}"/>
     <text x="${BOX.left - 5}" y="${Math.max(9, y(level) + 4)}" text-anchor="end">${level.toFixed(tickDigits(levels))}</text>`) : [];
-  const [from, to] = [x(first) - step / 2, x(last) + step / 2];
-  const upright = (name, week) => `<line class="${name}" x1="${x(week)}" x2="${x(week)}" y1="0" y2="${bottom + 2}"/>`;
+  const isBand = chosen && chosen[0] !== chosen[1];
   return `<svg height="${HEIGHT}" aria-hidden="true">${lines.join("")}${months.join("")}
-    ${first === last ? "" : `<rect class="weeks" x="${from}" width="${to - from}" y="0" height="${bottom + 2}"/>`}
+    ${isBand ? `<rect class="weeks" x="${x(chosen[0]) - step / 2}" width="${(chosen[1] - chosen[0] + 1) * step}" y="0" height="${bottom + 2}"/>` : ""}
     ${linesOf(series, x, y)}
-    ${pointed === null ? "" : upright("cursor", pointed)}
-    ${first === last ? `${upright("marker", first)}<circle class="marker" cx="${x(first)}" cy="${KNOB + 1}" r="${KNOB}"/>`
-    : [from - HANDLE, to].map((left) => `<rect class="handle" x="${left}" width="${HANDLE}" y="0" height="${bottom + 2}" rx="2"/>`).join("")}</svg>`;
+    ${pointed === null ? "" : uprightLine("cursor", x(pointed), bottom)}
+    ${chosen ? chosenMarks(chosen, x, step, bottom) : ""}</svg>`;
 }
 
 /**

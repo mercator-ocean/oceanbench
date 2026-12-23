@@ -89,7 +89,7 @@ const cellMarks = (theme) => [["patch few", "Few observations"], ["patch", "None
 
 const CLOSE_BUTTON = '<button type="button" class="close" aria-label="Close">×</button>';
 // The detail of a square: its numbers, the curve of its weeks, and the way to the forecasts of the named area around it.
-function squareDetail({ state, catalog: { areas, start_dates: starts } }, sums, names, number, numbers) {
+export function squareDetail({ state, catalog: { areas, start_dates: starts } }, sums, names, number, numbers) {
   const [west, south] = cellBox(number);
   const [name, { label }] = Object.entries(areas).find(([, area]) => isInArea(area, west + 1, south + 1));
   const series = weekErrors(sumsIn(sums, starts.length, [number]), names).map((errors, index) => ({ mark: names[index] === state.a ? "a" : "b", errors }));
