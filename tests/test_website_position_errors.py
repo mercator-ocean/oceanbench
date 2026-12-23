@@ -35,15 +35,29 @@ def _block(directory: Path, table: int, name: str, cell: int, columns: int) -> l
 
 def test_observations_of_one_position_and_start_date_are_joined(tmp_path):
     directory = _built(tmp_path) / "2"
-    assert _block(directory, 0, "positions.bin", FIRST_CELL, 4) == [[0, 1], [25000, 25000], [25000, 25000], [2, 2]]
+    assert _block(directory, 0, "positions.bin", FIRST_CELL, 5) == [
+        [0, 1],
+        [25000, 25000],
+        [25000, 25000],
+        [2, 2],
+        [1, 1],
+    ]
     together = round(((0.1**2 + 0.3**2) / 2) ** 0.5 * 1000)
     assert _block(directory, 1, "error.glonet.bin", FIRST_CELL, 1) == [[together, together]]
 
 
 def test_only_observations_of_every_model_with_this_lead_day_are_kept(tmp_path):
     directory = _built(tmp_path) / "1"
-    assert _block(directory, 0, "positions.bin", FIRST_CELL, 4)[3] == [1, 1]
+    assert _block(directory, 0, "positions.bin", FIRST_CELL, 5)[3] == [1, 1]
     assert _block(directory, 2, "error.langya.bin", SECOND_CELL, 1) == [[400, 400]]
+
+
+def test_each_instrument_is_listed_once_for_each_start_date_in_a_cell(tmp_path):
+    values = gzip.decompress((_built(tmp_path) / "1" / "instruments.bin").read_bytes())
+    pairs = numpy.frombuffer(values, "u1").reshape(3, 2, -1)
+    cells, starts, numbers = (pairs[:, 0] + 256 * pairs[:, 1].astype(int)).tolist()
+    assert cells == [FIRST_CELL, FIRST_CELL, SECOND_CELL, SECOND_CELL]
+    assert (starts, numbers) == ([0, 1, 0, 1], [1, 1, 2, 2])
 
 
 def test_only_cells_and_models_with_numbers_take_place(tmp_path):
