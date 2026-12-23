@@ -34,6 +34,7 @@ and the affected reports are re-published (never silently overwritten).
 - The website can read its scores from another place, set by `OCEANBENCH_REPORTS_BASE_URL` and `OCEANBENCH_REPORTS_PREFIX`, so that a branch can have its own website. Unset, it reads the published reports as before ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
 - `oceanbench evaluate` computes several scores at once in separate processes, which makes it faster. Their number follows the processors and the memory of the computer or of the container. The values are unchanged.
 - The Class IV observations are downloaded once instead of once for each variable.
+- The gridded scores are computed one start date after the other and read each forecast once, so that the memory does not grow with the number of start dates. The values are unchanged.
 - The mixed layer depth is computed in blocks of latitudes, which takes less processor time at 1/12 degree. The values are unchanged.
 - Reading the remote data stores retries after network errors and damaged chunks ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - `OCEANBENCH_CLASS4_FAST_INTERPOLATION` accepts the usual boolean words. An empty `OCEANBENCH_CLASS4_FAST_INTERPOLATION`, `OCEANBENCH_STAGE_MAX_WORKERS` or `OCEANBENCH_REMOTE_RETRIES` means the default ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
