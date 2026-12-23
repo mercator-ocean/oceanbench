@@ -15,7 +15,6 @@ ArrayLike = numpy.ndarray | xarray.DataArray | xarray.Dataset
 def check_gpu() -> None:
     try:
         import cupy
-        import nvidia.nvcomp  # noqa: F401
         import obstore  # noqa: F401
     except ImportError as error:
         raise RuntimeError(

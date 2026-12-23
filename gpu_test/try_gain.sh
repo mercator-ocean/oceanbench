@@ -7,7 +7,7 @@
 # Where the gain of the GPU comes from: the same evaluations with one step after the other on the card.
 # The order changes from one round to the next, because the speed of the bucket does.
 
-main_commit=0c4d0c582e1acc0c1b1777ff22fef140afa562a8
+main_commit=e39148a986a108c2c0272085dbe712eae0ec01f3
 main_code="$WORK/main"
 [ -d "$main_code" ] || {
     git -C "$REPOSITORY" fetch --quiet --depth 1 origin "$main_commit"
@@ -17,10 +17,7 @@ reference="https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/juli
 commit="$(git -C "$REPOSITORY" rev-parse --short=8 HEAD)"
 source "$TESTS/case.sh"
 unset OCEANBENCH_GPU
-declare -A ways=(
-    [A]=today [B]=today [C]=new-card-cpu [D]=new-cpu-card [E]=new-card-card [F]=new-cpu-cpu [G]=today-card [H]=today-cpu
-    [I]=new-row-card
-)
+declare -A ways=([A]=today [B]=today [H]=today-new-reading [F]=cpu [E]=card)
 
 run() { # run CASE LETTERS
     local case="$1" letter
@@ -29,8 +26,8 @@ run() { # run CASE LETTERS
     for letter in $1; do
         local code="$REPOSITORY" options=()
         [ "$letter" != A ] || code="$main_code"
-        [[ $letter != [CF] || $case == glonet-global-1 ]] || options=(_LARGEST_NUMBER_OF_PROCESSES=2)
-        [[ $letter != [CF] || $case != glo12* ]] || options=(_LARGEST_NUMBER_OF_PROCESSES=1)
+        [[ $letter != F || $case == glonet-global-1 ]] || options=(_LARGEST_NUMBER_OF_PROCESSES=2)
+        [[ $letter != F || $case != glo12* ]] || options=(_LARGEST_NUMBER_OF_PROCESSES=1)
         rm -rf "$WORK/gain" && mkdir -p "$WORK/gain" && cd "$WORK/gain" || return 1
         echo "== $case $letter, $(date -u +%H:%M:%S)"
         PYTHONPATH="$code:$TESTS" python "$TESTS/time_split.py" "$code/challenger_datasets/$MODEL.py" \

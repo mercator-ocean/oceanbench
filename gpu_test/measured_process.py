@@ -16,9 +16,10 @@ from functools import cache
 from pathlib import Path
 
 import dask.local
+import numcodecs.blosc
 
 from fine_grid import use_fine_grid
-from oceanbench.core import classIV_support, gpu_decoding, gpu_evaluation, gpu_reading, lagrangian_trajectory, metrics
+from oceanbench.core import classIV_support, gpu_evaluation, gpu_reading, lagrangian_trajectory, metrics
 
 OPTIONS = "MEASURED_OPTIONS"
 FOLDER = "MEASURED_FOLDER"
@@ -59,18 +60,19 @@ def measured_chunk_reader(chunk_reader):
     return reader_of
 
 
-def measured_decode(decoded_chunks):
-    run = timed("decode", decoded_chunks)
+def measured_decode(decode):
+    run = timed("decode", decode)
 
-    def decode(chunks, chunk_bytes):
-        BYTES["decoded"] += len(chunks) * chunk_bytes
-        return run(chunks, chunk_bytes)
+    def measured(codec, chunk, out=None):
+        decoded = run(codec, chunk, out)
+        BYTES["decoded"] += decoded.nbytes if out is None else out.nbytes
+        return decoded
 
-    return decode
+    return measured
 
 
 def change_constant(name, number):
-    for module in (gpu_reading, gpu_decoding, gpu_evaluation):
+    for module in (gpu_reading, gpu_evaluation):
         if hasattr(module, name):
             setattr(module, name, float(number) if "." in number else int(number))
 
@@ -79,7 +81,7 @@ def change_constant(name, number):
 def apply_options() -> None:
     options = json.loads(os.environ[OPTIONS])
     if "plain-reading" in options:
-        gpu_reading._is_field_decodable_on_gpu = lambda _array: False
+        gpu_reading._is_field_for_gpu = lambda _array: False
     if "fine-grid" in options:
         use_fine_grid()
     for name, number in [option.split("=") for option in options if option.startswith("_")]:
@@ -89,9 +91,7 @@ def apply_options() -> None:
 @cache
 def measure() -> None:
     gpu_reading._chunk_reader = measured_chunk_reader(gpu_reading._chunk_reader)
-    gpu_reading.decode_chunks = timed("queue", gpu_reading.decode_chunks)
-    gpu_decoding._decoded_chunks = measured_decode(gpu_decoding._decoded_chunks)
-    gpu_decoding._joined_in_pinned_memory = timed("pack", gpu_decoding._joined_in_pinned_memory)
+    numcodecs.blosc.Blosc.decode = measured_decode(numcodecs.blosc.Blosc.decode)
     for module, name, kind in (
         (gpu_evaluation, "compute_mixed_layer_depth", "score mixed"),
         (gpu_evaluation, "_scores", "score"),

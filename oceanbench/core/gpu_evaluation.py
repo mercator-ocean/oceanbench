@@ -61,7 +61,7 @@ _SMALLEST_MEMORY_OF_A_BAND = 0.1
 _MEMORY_OF_THE_DASK_THREADS = 0.2
 # A density takes about five times the memory of its temperature and salinity while it is computed.
 _MEMORY_OF_THE_FIELDS_OF_A_DENSITY = 0.04
-# What CUDA and nvCOMP take in each process, beside the memory of the arrays.
+# What CUDA takes in each process, beside the memory of the arrays.
 _BYTES_OF_THE_LIBRARIES = 600 * 10**6
 
 _CHALLENGER = "challenger"

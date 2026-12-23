@@ -1789,37 +1789,6 @@ files = [
 nvidia-nvjitlink-cu12 = "*"
 
 [[package]]
-name = "nvidia-libnvcomp-cu12"
-version = "6.1.0.15"
-description = "NVIDIA nvcomp for CUDA 12"
-optional = true
-python-versions = "*"
-groups = ["main"]
-markers = "python_version < \"3.15\" and extra == \"gpu\""
-files = [
-    {file = "nvidia_libnvcomp_cu12-6.1.0.15-py3-none-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:94a71e980594022d8c62af2c60ce6560bd8bbcf6e2a997331434cbffaeedadc3"},
-    {file = "nvidia_libnvcomp_cu12-6.1.0.15-py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:e81312f5ccd3ff93330b3e6bdaf2d3d7068985687673bcb63ba803f0293912ae"},
-    {file = "nvidia_libnvcomp_cu12-6.1.0.15-py3-none-win_amd64.whl", hash = "sha256:7c0e5bd5314130fc50aa292fcc5a5fdc64ff4a6f6b263e6f49e54a6f497f8b6e"},
-]
-
-[[package]]
-name = "nvidia-nvcomp-cu12"
-version = "6.1.0.15"
-description = "NVIDIA nvcomp for CUDA 12"
-optional = true
-python-versions = "<3.15,>=3.10"
-groups = ["main"]
-markers = "python_version < \"3.15\" and extra == \"gpu\""
-files = [
-    {file = "nvidia_nvcomp_cu12-6.1.0.15-py3-none-manylinux_2_26_aarch64.manylinux_2_28_aarch64.whl", hash = "sha256:ec79797b503da44f97e45e1de1f53ef775d8afe8ab5ec1840186658507235399"},
-    {file = "nvidia_nvcomp_cu12-6.1.0.15-py3-none-manylinux_2_27_x86_64.manylinux_2_28_x86_64.whl", hash = "sha256:0470053b488bffc68a7f5dc5dc55f31277421e6e8635e9dfd7af3e2ca80f6404"},
-    {file = "nvidia_nvcomp_cu12-6.1.0.15-py3-none-win_amd64.whl", hash = "sha256:f77d381fa4255e9a0bf337b88d6367bf43d3f93de6a0e24795ba9b19a1428187"},
-]
-
-[package.dependencies]
-nvidia-libnvcomp-cu12 = "6.1.0.15"
-
-[[package]]
 name = "nvidia-nvjitlink-cu12"
 version = "12.9.86"
 description = "Nvidia JIT LTO Library"
@@ -3248,9 +3217,9 @@ docs = ["numcodecs[msgpack] (!=0.14.0,!=0.14.1)", "numpydoc", "pydata-sphinx-the
 jupyter = ["ipytree (>=0.2.2)", "ipywidgets (>=8.0.0)", "notebook"]
 
 [extras]
-gpu = ["cloudpickle", "cupy-cuda12x", "dask", "nvidia-nvcomp-cu12", "obstore"]
+gpu = ["cloudpickle", "cupy-cuda12x", "dask", "obstore"]
 
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12.9"
-content-hash = "53ed14e15c0efcb51f01f82d5f226c19c3beec7e42d8f8b362723bc98927b755"
+content-hash = "a929defa92aa9eb98442cd927cfdee0240571367de4c1dd37f6a1ad3348d3594"

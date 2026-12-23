@@ -7,7 +7,7 @@
 # The evaluation of the main branch, for every published case. Its scores are the expected ones for the GPU.
 # The first run is the code of the branch without the GPU: its scores must be exactly the ones of the main branch.
 
-main_commit=0c4d0c582e1acc0c1b1777ff22fef140afa562a8
+main_commit=e39148a986a108c2c0272085dbe712eae0ec01f3
 main_code="$WORK/main"
 git -C "$REPOSITORY" fetch --quiet --depth 1 origin "$main_commit"
 git -C "$REPOSITORY" worktree add --quiet --detach "$main_code" FETCH_HEAD || exit 1

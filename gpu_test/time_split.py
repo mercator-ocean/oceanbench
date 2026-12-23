@@ -6,9 +6,8 @@
 
 Where the time of an evaluation goes, with each step on the processor or on the card. WAY is one of
   today                      the code that is found, without the GPU
-  today-cpu, today-card      the same order of work with the new reading, chunks decompressed on the CPU or on the card
-  new-DECODING-CALCULATION   the new order of work, DECODING and CALCULATION being cpu or card.
-                             With the decoding row, the CPU decodes one chunk after the other to the same memory
+  today-new-reading          the same order of work with the new reading, without the GPU
+  cpu, card                  the new order of work, calculated on the processor or on the card
 
 Each thread has one state at a time. A moment is shared equally between the threads that do something then, so that the
 seconds of the states add up to the total. With several processes the seconds are the mean of the processes.
@@ -116,59 +115,20 @@ def measure_steps():
     replace(evaluate, "_metric_result", partial(in_family, family_of_metric))
 
 
-def decoded_on_cpu(chunks, chunk_bytes):
-    rows = numpy.empty((len(chunks), chunk_bytes), dtype=numpy.uint8)
-    for row, chunk in zip(rows, chunks):
-        numcodecs.blosc.decompress(chunk, row)
-    return rows
-
-
-def decoded_on_cpu_for_card(chunks, chunk_bytes):
-    import cupy
-
-    rows = timed("decompression", decoded_on_cpu)(chunks, chunk_bytes)
-
-    def copied():
-        on_card = cupy.asarray(rows)
-        cupy.cuda.get_current_stream().synchronize()
-        return on_card
-
-    return timed("copies", copied)()
-
-
-def decoded_row_by_row_for_card(chunks, chunk_bytes):
-    import cupy
-
-    rows = cupy.empty((len(chunks), chunk_bytes), dtype=cupy.uint8)
-    decoded = numpy.empty(chunk_bytes, dtype=numpy.uint8)
-    for row, chunk in zip(rows, chunks):
-        timed("decompression", numcodecs.blosc.decompress)(chunk, decoded)
-        timed("copies", row.set)(decoded)
-    return rows
-
-
-def selection_on_cpu(decode, original, array, indexer, out=None, fields=None):
+def selection_on_cpu(original, array, indexer, out=None, fields=None):
     from oceanbench.core import gpu_reading
 
-    if out is not None or fields or 0 in indexer.shape or not gpu_reading._is_field_decodable_on_gpu(array):
+    if out is not None or fields or 0 in indexer.shape or not gpu_reading._is_field_for_gpu(array):
         return original(array, indexer, out=out, fields=fields)
     coordinates, chunk_selections, selections = zip(*indexer)
     chunks = gpu_reading._chunk_reader(array.chunk_store)([array._chunk_key(place) for place in coordinates])
-    present = [position for position, chunk in enumerate(chunks) if chunk is not None]
     selected = numpy.full(indexer.shape, array.fill_value or 0, dtype=array.dtype)
-    if present:
-        chunk_bytes = int(numpy.prod(array.chunks)) * array.dtype.itemsize
-        decoded = decode([chunks[position] for position in present], chunk_bytes)
-        for position, chunk in zip(present, decoded.view(array.dtype).reshape(-1, *array.chunks)):
-            values = chunk[chunk_selections[position]]
-            selected[selections[position]] = values.squeeze(indexer.drop_axes) if indexer.drop_axes else values
+    decoded = numpy.empty(array.chunks, dtype=array.dtype)
+    for chunk, chunk_selection, selection in zip(chunks, chunk_selections, selections):
+        if chunk is not None:
+            array.compressor.decode(chunk, decoded)
+            selected[selection] = decoded[chunk_selection].squeeze(indexer.drop_axes or ())
     return selected if selected.shape else selected[()]
-
-
-def decoded_on_card_for_cpu(decode_chunks, chunks, chunk_bytes):
-    import cupy
-
-    return timed("copies", cupy.asnumpy)(decode_chunks(chunks, chunk_bytes))
 
 
 @cache
@@ -177,10 +137,8 @@ def apply_way():
     measure_steps()
     if way == "today":
         return
-    from oceanbench.core import gpu_decoding, gpu_evaluation, gpu_reading
+    from oceanbench.core import gpu_evaluation, gpu_reading
 
-    order, decoding, *calculation = way.split("-")
-    calculation = calculation[0] if calculation else "cpu"
     read_from_copernicus, chunk_reader = gpu_reading._read_from_copernicus, gpu_reading._chunk_reader
 
     class TimedStore:
@@ -189,34 +147,22 @@ def apply_way():
 
     gpu_reading._read_from_copernicus = lambda store, keys: read_from_copernicus(TimedStore(store), keys)
     gpu_reading._chunk_reader = lambda store: timed("waiting for data", chunk_reader(store))
-    gpu_decoding._decoded_chunks = timed("decompression", gpu_decoding._decoded_chunks)
-    gpu_decoding._joined_in_pinned_memory = timed("copies", gpu_decoding._joined_in_pinned_memory)
-    decode_chunks = timed(BLOCKED, gpu_decoding.decode_chunks)
-    if calculation == "cpu":
-        decode_for_cpu = {
-            "cpu": timed(
-                "decompression",
-                decoded_on_cpu,
-            ),
-            "card": partial(decoded_on_card_for_cpu, decode_chunks),
-        }[decoding]
-        gpu_reading._selection_on_gpu = timed("copies", partial(selection_on_cpu, decode_for_cpu))
-        calculate_on_cpu(gpu_evaluation)
-    else:
-        gpu_reading.decode_chunks = {
-            "card": decode_chunks,
-            "cpu": decoded_on_cpu_for_card,
-            "row": timed(BLOCKED, decoded_row_by_row_for_card),
-        }[decoding]
-        gpu_reading._selection_on_gpu = timed("copies", gpu_reading._selection_on_gpu)
+    numcodecs.blosc.Blosc.decode = timed("decompression", numcodecs.blosc.Blosc.decode)
+    if way == "card":
+        import cupy
+
+        cupy.asarray = timed("copies", cupy.asarray)
         replace(gpu_evaluation, "_mixed_layer_depth", finished_on_card)
+    else:
+        gpu_reading._selection_on_gpu = timed("copies", selection_on_cpu)
+        calculate_on_cpu(gpu_evaluation)
     replace(gpu_evaluation, "_mixed_layer_depth", partial(in_family, lambda *_arguments: "mixed layer depth"))
     replace(gpu_evaluation, "_scores", partial(in_family, lambda *arguments: family_of_metric(arguments[2].key())))
     replace(gpu_evaluation, "_class4_sums", partial(in_family, lambda *_arguments: "Class IV"))
     for constant in constants:
         name, number = constant.split("=")
         setattr(gpu_evaluation, name, float(number) if "." in number else int(number))
-    if order == "today":
+    if way == "today-new-reading":
         evaluate._gpu_tables = partial(tables_in_the_order_of_today, gpu_reading.reading_on_gpu)
 
 

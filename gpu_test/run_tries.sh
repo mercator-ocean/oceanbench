@@ -37,7 +37,7 @@ POETRY_VIRTUALENVS_CREATE=false POETRY_CACHE_DIR="$WORK/poetry-cache" \
     { tail -20 "$WORK/install.log"; exit 1; }
 packages="obstore==0.12.1"
 if nvidia-smi --query-gpu=name,memory.total,memory.used,driver_version,utilization.gpu --format=csv; then
-    packages="$packages cupy-cuda12x[ctk]==14.3.0 nvidia-nvcomp-cu12==6.1.0.15"
+    packages="$packages cupy-cuda12x[ctk]==14.3.0"
 fi
 pip install --quiet $packages >>"$WORK/install.log" 2>&1 || { tail -20 "$WORK/install.log"; exit 1; }
 log "installed, $(nproc) processors seen, limit $(cat /sys/fs/cgroup/cpu.max 2>/dev/null)"

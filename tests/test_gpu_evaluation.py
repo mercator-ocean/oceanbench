@@ -171,9 +171,7 @@ def test_the_observations_are_reached_as_without_a_gpu(numpy_as_cupy):
 
 
 def test_a_computer_without_a_gpu_gets_a_clear_message(monkeypatch):
-    modules = ["nvidia", "nvidia.nvcomp", "obstore"]
-    for name in modules:
-        monkeypatch.setitem(sys.modules, name, SimpleNamespace())
+    monkeypatch.setitem(sys.modules, "obstore", SimpleNamespace())
     monkeypatch.setitem(sys.modules, "cupy", SimpleNamespace(is_available=lambda: False))
     with pytest.raises(RuntimeError, match="No NVIDIA GPU"):
         check_gpu()

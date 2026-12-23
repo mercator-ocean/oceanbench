@@ -2,10 +2,10 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""Read Zarr fields so that they arrive decompressed on the GPU.
+"""Read Zarr fields so that they arrive on the GPU.
 
-Zarr 2 and xarray only know arrays of the CPU. Inside `reading_on_gpu`, the fields of every dataset are read and
-decompressed by the functions of this file instead, and the lazy datasets of the evaluation stay as they are.
+Zarr 2 and xarray only know arrays of the CPU. Inside `reading_on_gpu`, the fields of every dataset are read by
+the functions of this file instead, and the lazy datasets of the evaluation stay as they are.
 """
 
 import asyncio
@@ -25,10 +25,8 @@ import xarray.core.indexing
 import zarr
 from copernicusmarine.core_functions import custom_open_zarr
 from dask._task_spec import Alias, GraphNode, Task, _execute_subgraph
-from numcodecs.blosc import Blosc
 
 from oceanbench.core.arrays import is_on_gpu
-from oceanbench.core.gpu_decoding import decode_chunks
 
 # Threads of each process. With more of them, the processor spends its time changing from one to the other.
 _TOOLBOX_THREADS = 8
@@ -99,34 +97,26 @@ def _chunk_reader(store: zarr.storage.Store) -> Callable[[list[str]], list[bytes
     return partial(_read_from_store, store)
 
 
-def _is_field_decodable_on_gpu(array: zarr.Array) -> bool:
-    compressor = array.compressor
-    return (
-        array.ndim >= 3
-        and isinstance(compressor, Blosc)
-        and compressor.cname == "lz4"
-        and compressor.shuffle != Blosc.BITSHUFFLE
-        and not array.filters
-        and array.order == "C"
-        and array.dtype.isnative
-    )
+def _is_field_for_gpu(array: zarr.Array) -> bool:
+    is_plain = array.order == "C" and array.dtype.isnative and not array.filters
+    return array.ndim >= 3 and is_plain and array.compressor is not None
 
 
 def _selection_on_gpu(original: Callable, array: zarr.Array, indexer, out=None, fields=None):
-    if out is not None or fields or 0 in indexer.shape or not _is_field_decodable_on_gpu(array):
+    """The chunks are decompressed one after the other in the same memory, which stays in the cache of the processor."""
+    if out is not None or fields or 0 in indexer.shape or not _is_field_for_gpu(array):
         return original(array, indexer, out=out, fields=fields)
     import cupy
 
     chunk_coordinates, chunk_selections, selections = zip(*indexer)
     chunks = _chunk_reader(array.chunk_store)([array._chunk_key(coordinates) for coordinates in chunk_coordinates])
-    present = [position for position, chunk in enumerate(chunks) if chunk is not None]
     selected = cupy.full(indexer.shape, array.fill_value or 0, dtype=array.dtype)
-    if present:
-        chunk_bytes = int(numpy.prod(array.chunks)) * array.dtype.itemsize
-        decoded = decode_chunks([chunks[position] for position in present], chunk_bytes)
-        for position, chunk in zip(present, decoded.view(array.dtype).reshape(-1, *array.chunks)):
-            values = chunk[chunk_selections[position]]
-            selected[selections[position]] = values.squeeze(indexer.drop_axes) if indexer.drop_axes else values
+    decoded = numpy.empty(array.chunks, dtype=array.dtype)
+    for chunk, chunk_selection, selection in zip(chunks, chunk_selections, selections):
+        if chunk is not None:
+            array.compressor.decode(chunk, decoded)
+            values = decoded[chunk_selection].squeeze(indexer.drop_axes or ())
+            selected[selection] = cupy.asarray(values, blocking=True)
     return selected if selected.shape else selected[()]
 
 
@@ -154,7 +144,7 @@ def _wrap_array_of_gpu(original: Callable, adapter, array) -> None:
 
 
 def _variable_in_whole_fields(original: Callable, store, name: str) -> xarray.Variable:
-    """One Dask block holds the whole grid, so that the chunks of a field are read and decompressed together."""
+    """One Dask block holds the whole grid, so that the chunks of a field are read together."""
     variable = original(store, name)
     if variable.ndim >= 3:
         preferred_chunks = {**variable.encoding["preferred_chunks"], **dict(list(variable.sizes.items())[-2:])}

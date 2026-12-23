@@ -8,13 +8,10 @@ import threading
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from types import SimpleNamespace
 
-import numcodecs.blosc
 import numpy
 import pytest
 import xarray
 from fsspec.implementations.http import HTTPFileSystem
-
-from oceanbench.core import gpu_reading
 
 FAILING_CHUNK_KEY = "zos/2.0"
 
@@ -24,17 +21,11 @@ class _SilentRequestHandler(SimpleHTTPRequestHandler):
         pass
 
 
-def _decode_chunks_on_cpu(chunks: list[bytes], chunk_bytes: int) -> numpy.ndarray:
-    decoded = [numpy.frombuffer(numcodecs.blosc.decompress(chunk), dtype=numpy.uint8) for chunk in chunks]
-    assert {len(chunk) for chunk in decoded} == {chunk_bytes}
-    return numpy.stack(decoded)
-
-
 @pytest.fixture
 def numpy_as_cupy(monkeypatch):
-    cupy = SimpleNamespace(**(vars(numpy) | {"ndarray": type("ndarray", (), {})}))
+    own_names = {"ndarray": type("ndarray", (), {}), "asarray": lambda array, blocking=False: numpy.asarray(array)}
+    cupy = SimpleNamespace(**(vars(numpy) | own_names))
     monkeypatch.setitem(sys.modules, "cupy", cupy)
-    monkeypatch.setattr(gpu_reading, "decode_chunks", _decode_chunks_on_cpu)
 
 
 @pytest.fixture(scope="session")
