@@ -4,7 +4,6 @@
 
 """What each process of the evaluation on the GPU does, moment by moment, written to one file for each process."""
 
-import ctypes
 import gc
 import json
 import os
@@ -144,8 +143,7 @@ def result_of_task(evaluation, task):
         raise
     INTERVALS.append((f"whole {task[0].__name__}", began, time.perf_counter()))
     before = host_memory()
-    if "trim" in json.loads(os.environ[OPTIONS]):
-        ctypes.CDLL(None).malloc_trim(0)
+    cupy.get_default_pinned_memory_pool().free_all_blocks()
     HOST_MEMORY.append((time.perf_counter(), task[0].__name__, before, host_memory()))
     measures = {
         "intervals": INTERVALS,

@@ -2,11 +2,11 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""python measured_evaluation.py CHALLENGER.py [plain-reading] [fine-grid] [floor] [card=GB] [trim] [NAME=NUMBER]...
+"""python measured_evaluation.py CHALLENGER.py [plain-reading] [fine-grid] [floor] [card=GB] [NAME=NUMBER]...
 
 The evaluation on the GPU, with a split of its time that adds up. plain-reading leaves the reading to xarray and Zarr.
 fine-grid is a 1/36 degree test. floor reads the same chunks again without any calculation.
-card=12 limits the memory to the one of a 12 GB card. trim gives the free memory of the host back after each task.
+card=12 limits the memory to the one of a 12 GB card.
 NAME=NUMBER changes a constant of the reading, the decoding or the evaluation, such as _TOOLBOX_THREADS=8.
 """
 
@@ -122,7 +122,7 @@ def print_processes(processes, began, ended):
 
 
 def print_host_memory(processes, began):
-    print("  host GB of each process after its tasks (and after giving memory back), with the seconds")
+    print("  host GB of each process after its tasks (and after giving the pinned memory back), with the seconds")
     for process in processes:
         rows = process["host memory"][:: max(1, len(process["host memory"]) // 12)]
         print(

@@ -35,9 +35,14 @@ def gpu_memory() -> int:
 
 
 def limit_gpu_memory(size: int) -> None:
-    """The memory of earlier arrays is given back, because large fields do not fit between its pieces."""
+    """
+    The memory of earlier arrays is given back, because large fields do not fit between its pieces.
+
+    The memory of the computer used for the copies to the GPU is given back too, or it grows with each task.
+    """
     import cupy
 
+    cupy.get_default_pinned_memory_pool().free_all_blocks()
     pool = cupy.get_default_memory_pool()
     pool.free_all_blocks()
     pool.set_limit(size=size)

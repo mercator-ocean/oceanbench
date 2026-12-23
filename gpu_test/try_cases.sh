@@ -6,6 +6,5 @@
 
 # The memory of the host over many starts.
 
-run glonet-global-16-trim glonet-global-16 trim
 run glonet-global-16 glonet-global-16
-run glonet-global-52-trim glonet-global-52 trim
+run glonet-global-52 glonet-global-52
