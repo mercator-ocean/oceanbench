@@ -87,6 +87,7 @@ def _scoring_body(name: str, forecast: str, output_prefix: str, arguments: argpa
         "CHALLENGER": _CHALLENGER,
         "FORECAST_URL": f"{_STORE_URL}/{forecast}",
         "OCEANBENCH_OBSERVATIONS_STORE": arguments.observations_store,
+        "LAST_OBSERVED_DAY": arguments.last_observed_day,
         "OUTPUT_BUCKET": BUCKET,
         "OUTPUT_PREFIX": output_prefix,
         "COMMIT": arguments.commit,
@@ -195,6 +196,7 @@ def _arguments() -> argparse.Namespace:
     parser.add_argument("--forecast-date", required=True, help="date octo ran, the day before the first predicted day")
     parser.add_argument("--models", required=True, help="models separated by commas, scored on the same observations")
     parser.add_argument("--observations-store", required=True, help="folder of the daily observation stores")
+    parser.add_argument("--last-observed-day", required=True, help="later predicted days are not scored")
     parser.add_argument("--output-prefix", required=True, help="folder of the scores, under dev/")
     parser.add_argument("--run-id", required=True)
     parser.add_argument("--repository", required=True)

@@ -51,6 +51,7 @@ def score(monkeypatch, existing_urls, models="glonet", events=()):
         forecast_date="2026-12-09",
         models=models,
         observations_store="https://x/observations",
+        last_observed_day="2026-12-15",
         output_prefix="dev/live",
         run_id="7-1",
         repository="https://x/repo.git",
@@ -75,6 +76,7 @@ def test_a_forecast_octo_keeps_is_scored_where_it_is(monkeypatch):
     inputs = _inputs(edito.bodies["ob-live-glonet-7-1-scores"])
     assert inputs["FORECAST_URL"] == OCTO_GLONET.removesuffix("/_SUCCESS")
     assert inputs["OCEANBENCH_OBSERVATIONS_STORE"] == "https://x/observations"
+    assert inputs["LAST_OBSERVED_DAY"] == "2026-12-15"
     assert list(s3.objects) == ["dev/live/scores/2026-12-09/glonet.json"]
     assert json.loads(s3.objects["dev/live/scores/2026-12-09/glonet.json"])["live"]["forecast_date"] == "2026-12-09"
 

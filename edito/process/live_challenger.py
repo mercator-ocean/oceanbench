@@ -7,7 +7,9 @@ from os import environ
 
 import xarray
 
-forecast: xarray.Dataset = xarray.open_dataset(environ["FORECAST_URL"], engine="zarr", chunks={})
+forecast: xarray.Dataset = xarray.open_dataset(environ["FORECAST_URL"], engine="zarr", chunks={}).sel(
+    time=slice(None, environ.get("LAST_OBSERVED_DAY"))
+)
 
 # octo writes "elevation" as the standard name of depth
 challenger_dataset: xarray.Dataset = (
