@@ -22,6 +22,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import measured_process
+from host_memory import resident_memory
 from oceanbench.core import evaluate, gpu_evaluation
 from oceanbench.core.processes import started_processes
 
@@ -85,7 +86,7 @@ def counters():
         float(card[0]),
         float(card[1]) * 2**20 / 1e9,
         memory - int(files) / 1e9,
-        measured_process.host_memory() / 1e9,
+        resident_memory(),
     )
 
 

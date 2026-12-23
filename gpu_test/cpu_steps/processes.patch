@@ -190,10 +190,10 @@ index bf5a2d9..7496deb 100644
      if output_bucket:
 diff --git a/oceanbench/core/processes.py b/oceanbench/core/processes.py
 new file mode 100644
-index 0000000..a9ad2da
+index 0000000..32a815c
 --- /dev/null
 +++ b/oceanbench/core/processes.py
-@@ -0,0 +1,45 @@
+@@ -0,0 +1,46 @@
 +# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
 +#
 +# SPDX-License-Identifier: EUPL-1.2
@@ -228,14 +228,15 @@ index 0000000..a9ad2da
 +    """
 +    New processes run the main script again, which would start a second evaluation. An empty script takes its place.
 +
-+    Where the system allows it, they are copies of a process that has imported the module.
++    Each computes one task, so that nothing it keeps in memory adds up. Where the system allows it, it is a copy of a
++    process that has imported the module, which starts in some hundredths of a second.
 +    """
 +    context = multiprocessing.get_context(_START_METHOD)
 +    context.set_forkserver_preload([module_name])
 +    main_script = sys.modules["__main__"]
 +    sys.modules["__main__"] = ModuleType("__main__")
 +    try:
-+        with ProcessPoolExecutor(count, mp_context=context) as processes:
++        with ProcessPoolExecutor(count, mp_context=context, max_tasks_per_child=1) as processes:
 +            yield processes
 +    finally:
 +        sys.modules["__main__"] = main_script
