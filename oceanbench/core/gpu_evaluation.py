@@ -165,10 +165,14 @@ def _latitude_bands(dataset: xarray.Dataset, largest_bytes: float) -> list[xarra
     return [dataset.isel({latitude_key: slice(row, row + rows)}) for row in range(0, dataset.sizes[latitude_key], rows)]
 
 
+def _mixed_layer_depth(fields: xarray.Dataset, process_memory: int) -> xarray.Dataset:
+    bands = _latitude_bands(fields, _MEMORY_OF_THE_FIELDS_OF_A_DENSITY * process_memory)
+    return xarray.concat(map(compute_mixed_layer_depth, bands), Dimension.LATITUDE.key())
+
+
 def _scored_quantity(quantity: str, fields: xarray.Dataset, process_memory: int) -> xarray.Dataset:
     if quantity == "mixed_layer_depth":
-        bands = _latitude_bands(fields, _MEMORY_OF_THE_FIELDS_OF_A_DENSITY * process_memory)
-        return xarray.concat(map(compute_mixed_layer_depth, bands), Dimension.LATITUDE.key())
+        return _mixed_layer_depth(fields, process_memory)
     if quantity == "geostrophic_currents":
         return compute_geostrophic_currents(fields).compute()
     return fields
@@ -178,22 +182,21 @@ def _scored_quantities(
     lazy_fields: xarray.Dataset, depths: dict[str, list[float]], largest_bytes: float, process_memory: int
 ) -> dict[str, xarray.Dataset]:
     """
-    The mixed layer needs many depths, which are read in bands on the finest grids.
+    The mixed layer needs many depths, which are read in bands of latitudes on the finest grids.
 
-    The chunks of a field are then read again for each band. The geostrophic currents need the neighbour rows.
+    The chunks of a field are then read again for each band.
     """
-
-    def quantities_of_band(lazy_band: xarray.Dataset) -> list[xarray.Dataset]:
-        fields = read_on_gpu(lazy_band)
-        return [
-            _scored_quantity(quantity, _at_depths(fields, quantity_depths), process_memory)
+    if "mixed_layer_depth" not in depths or lazy_fields.nbytes <= largest_bytes:
+        fields = read_on_gpu(lazy_fields)
+        return {
+            quantity: _scored_quantity(quantity, _at_depths(fields, quantity_depths), process_memory)
             for quantity, quantity_depths in depths.items()
-        ]
-
-    can_be_cut = "geostrophic_currents" not in depths
-    bands = map(quantities_of_band, _latitude_bands(lazy_fields, largest_bytes) if can_be_cut else [lazy_fields])
+        }
+    lazy_bands = _latitude_bands(_at_depths(lazy_fields, depths["mixed_layer_depth"]), largest_bytes)
+    bands = (_mixed_layer_depth(read_on_gpu(band), process_memory) for band in lazy_bands)
     return {
-        quantity: xarray.concat(datasets, Dimension.LATITUDE.key()) for quantity, datasets in zip(depths, zip(*bands))
+        "variables": read_on_gpu(_at_depths(lazy_fields, depths["variables"])),
+        "mixed_layer_depth": xarray.concat(bands, Dimension.LATITUDE.key()),
     }
 
 

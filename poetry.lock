@@ -3075,9 +3075,9 @@ docs = ["numcodecs[msgpack] (!=0.14.0,!=0.14.1)", "numpydoc", "pydata-sphinx-the
 jupyter = ["ipytree (>=0.2.2)", "ipywidgets (>=8.0.0)", "notebook"]
 
 [extras]
-gpu = ["cloudpickle", "cupy-cuda12x", "nvidia-nvcomp-cu12", "obstore"]
+gpu = ["cloudpickle", "cupy-cuda12x", "dask", "nvidia-nvcomp-cu12", "obstore"]
 
 [metadata]
 lock-version = "2.1"
 python-versions = ">=3.12.9"
-content-hash = "8089b09f85d6334ebcfd466653153fd324bb97b6e2ed946579d0f48f821bb5d8"
+content-hash = "80b18d6a9e6e7c60f062d83dbca5d783758622b03a567e7e5af4cfc0a4e0e68d"
