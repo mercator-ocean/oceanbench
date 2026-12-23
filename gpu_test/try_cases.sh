@@ -4,6 +4,8 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+run glonet-global-16 glonet-global-16
+run glonet-global-16-four glonet-global-16 _LARGEST_NUMBER_OF_PROCESSES=4
 bash "$TESTS/try_gain.sh"
 run glo12-global-1 glo12-global-1
 run glonet-global-1 glonet-global-1
@@ -12,4 +14,3 @@ run glo12-global-4 glo12-global-4
 run glo12-global-1-again glo12-global-1
 run glonet-global-1-again glonet-global-1
 run glonet-global-4-again glonet-global-4
-run glonet-global-16 glonet-global-16
