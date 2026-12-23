@@ -119,6 +119,12 @@ export function placeText({ label }) {
 /** What makes the forecasts of a model, from the method in the table of the models. */
 export const methodText = (method = "") => ({ "ML-based": "AI model", "Physics-based": "Physical model" })[method] || method;
 
+/** The group of a model in the menus. The mean of many forecasts is smoother than one forecast, so it is named. */
+export function kindText({ method, resolution, forecast_type: type = "" }) {
+  const members = type.match(/^Ensemble mean \((\d+) members\)$/)?.[1];
+  return `${methodText(method)}, ${resolution}${members ? `, mean of ${members} forecasts` : ""}`;
+}
+
 const UNKNOWN_SOURCE = "Source not known";
 const DRIFTER_LAYERS = ["surface", "0-5m", "15m"];
 

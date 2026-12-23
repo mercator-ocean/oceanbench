@@ -15,7 +15,7 @@ import { canShow, hasPeriods, isPair, needsMaps, periodOf, readAddress, validSta
 import { withPublishedErrors } from "./score-links.js";
 import { areaScores, errorsInside, sharedSums, sumsIn } from "./statistics.js";
 import { LEAD_DAYS, createTime, weekErrors } from "./time.js";
-import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
+import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, kindText, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
 import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
 
 const COLORS = {
@@ -364,7 +364,7 @@ function cameraOf(ofState) {
   return boxAround(areaOf(ofState.area, catalog).boxes);
 }
 
-const groupOf = (title, options, isOff = false) => (options ? `<optgroup label="${title}" ${isOff ? "disabled" : ""}>${options}</optgroup>` : "");
+const groupOf = (title, options) => (options ? `<optgroup label="${title}">${options}</optgroup>` : "");
 const optionsOf = (choices) => choices.map(([value, text]) => `<option value="${value}">${text}</option>`).join("");
 
 const WHAT_OPTIONS = optionsOf(Object.entries(VARIABLES).map(([name, { label }]) => [name, label]));
@@ -374,15 +374,13 @@ function setOptions(select, options, value) {
   select.value = value;
 }
 
-// The models by kind and grid, and those that only the Scores page has.
+// The models by kind and grid. One without files for the viewer is only on the Scores page.
 function modelOptions(view) {
-  const models = Object.entries(publicModels).map(([name, { label, method, resolution }]) => ({ name, label, kind: `${methodText(method)}, ${resolution}` }));
-  const isShown = ({ name }) => catalog.models.some((model) => model.name === name);
-  const groups = Map.groupBy(models.filter(isShown), ({ kind }) => kind);
+  const models = Object.entries(publicModels).filter(([name]) => catalog.models.some((model) => model.name === name));
+  const groups = Map.groupBy(models.map(([name, model]) => ({ name, label: model.label, kind: kindText(model) })), ({ kind }) => kind);
   const choicesOf = (group) => optionsOf(group.map(({ name, label }) => [name, label]));
   return [...[...groups].map(([kind, group]) => groupOf(kind, choicesOf(group))),
-    needsMaps(view) ? groupOf("Not a forecast", optionsOf(Object.entries(REFERENCE_MAPS))) : "",
-    groupOf("No maps yet, see the Scores page", choicesOf(models.filter((model) => !isShown(model))), true)].join("");
+    needsMaps(view) ? groupOf("Not a forecast", optionsOf(Object.entries(REFERENCE_MAPS))) : ""].join("");
 }
 
 // The menus and the time answer at once. The rest of the page follows when the choice is loaded.
