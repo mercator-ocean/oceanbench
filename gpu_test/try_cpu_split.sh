@@ -34,11 +34,13 @@ run() { # run CASE CODE OPTIONS...
     python "$TESTS/upload.py" "$RUN" "$WORK/partial-$commit.log" >/dev/null
 }
 
+bash "$TESTS/read_cost.sh"
 run glo12-global-1 changed
 run glo12-global-1 levels
 run glonet-global-1 changed
 run glonet-global-1 levels
-run glo12-global-1 main
+OCEANBENCH_CLASS4_FAST_INTERPOLATION=1 run glonet-global-1 changed
+OCEANBENCH_CLASS4_FAST_INTERPOLATION=1 run glo12-global-1 changed
 run glo12-global-1 levels
 run glo12-global-1 changed
 run glonet-global-4 changed
