@@ -130,14 +130,14 @@ def print_processes(processes, began, ended):
 
 
 def print_host_memory(processes, began):
-    print("  host GB of each process after its tasks (and after giving the pinned memory back), with the seconds")
+    print("  host GB of each process after its tasks, without the pinned memory, and what Python still uses")
     for process in processes:
         rows = process["host memory"][:: max(1, len(process["host memory"]) // 12)]
         print(
             "   ",
             *(
-                f"{end - began:.0f}s{name[:4]} {before / 1e9:.1f}({after / 1e9:.1f})"
-                for end, name, before, after in rows
+                f"{end - began:.0f}s{name[:4]} {before:.1f} {after:.1f} {used:.1f},"
+                for end, name, before, after, used in rows
             ),
         )
 

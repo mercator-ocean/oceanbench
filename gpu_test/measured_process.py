@@ -19,6 +19,7 @@ import dask.local
 import numcodecs.blosc
 
 from fine_grid import use_fine_grid
+from host_memory import allocated_memory, resident_memory
 from oceanbench.core import classIV_support, gpu_evaluation, gpu_reading, lagrangian_trajectory, metrics
 
 OPTIONS = "MEASURED_OPTIONS"
@@ -126,10 +127,6 @@ def print_large_arrays(task):
             print(f"  {count} times {size / 1e9:.2f} GB", *others, flush=True)
 
 
-def host_memory():
-    return int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
-
-
 def result_of_task(evaluation, task):
     import cupy
 
@@ -142,9 +139,9 @@ def result_of_task(evaluation, task):
         print_large_arrays(task)
         raise
     INTERVALS.append((f"whole {task[0].__name__}", began, time.perf_counter()))
-    before = host_memory()
+    before = resident_memory()
     cupy.get_default_pinned_memory_pool().free_all_blocks()
-    HOST_MEMORY.append((time.perf_counter(), task[0].__name__, before, host_memory()))
+    HOST_MEMORY.append((time.perf_counter(), task[0].__name__, before, resident_memory(), allocated_memory()))
     measures = {
         "intervals": INTERVALS,
         "reads": READS,

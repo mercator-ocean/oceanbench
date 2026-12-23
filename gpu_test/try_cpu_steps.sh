@@ -21,11 +21,9 @@ run glo12-global-1 main
 run glo12-global-1 load+rows+processes
 run glo12-global-1 processes
 run glo12-global-1 rows
-run glo12-global-1 rows+levels
 run glo12-global-1 load
 run glo12-global-1 fields
 run glo12-global-1 main $nostore
-run glo12-global-1 load+rows+levels+processes
 run glonet-global-4 main
 run glonet-global-4 load
 run glonet-global-4 processes
