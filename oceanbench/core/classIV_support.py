@@ -532,9 +532,12 @@ def _assign_model_values_for_first_day_on_gpu(
     model_depths: numpy.ndarray,
 ) -> None:
     lead_day_groups = list(first_day_group.groupby("lead_day", sort=False))
-    first_day_data = model_data.isel({Dimension.FIRST_DAY_DATETIME.key(): first_day_index}).sortby(
-        [Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
-    )
+    unsorted_coordinates = [
+        key
+        for key in (Dimension.LATITUDE.key(), Dimension.LONGITUDE.key())
+        if not model_data.indexes[key].is_monotonic_increasing
+    ]
+    first_day_data = model_data.isel({Dimension.FIRST_DAY_DATETIME.key(): first_day_index}).sortby(unsorted_coordinates)
     lazy_profiles = [
         _lazy_profiles_on_gpu(
             first_day_data.isel({Dimension.LEAD_DAY_INDEX.key(): lead_day_to_index[lead_day]}), observation_group

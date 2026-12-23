@@ -5,10 +5,9 @@
 """
 All the score tables with the fields on the GPU.
 
-The metrics are the ones of the evaluation without a GPU, cut into tasks: the Class IV scores of a start, its drift
-against a reference, and the gridded scores of the lead days that are stored together, for the variables that are
-needed together. Each process does one task after the other. Threads would not do: Python runs one of them at a time
-in a process.
+The metrics are the ones of the evaluation without a GPU, cut into tasks: the drift of a start against a reference, and
+the other scores of the lead days that are stored together, for the variables that are needed together. Each process
+does one task after the other. Threads would not do: Python runs one of them at a time in a process.
 """
 
 import multiprocessing
@@ -16,7 +15,8 @@ import sys
 from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
-from datetime import date
+from dataclasses import replace
+from datetime import date, timedelta
 from functools import lru_cache, partial
 from itertools import chain
 from math import ceil
@@ -32,8 +32,9 @@ import xarray
 from oceanbench.core import metrics, rmsd
 from oceanbench.core.arrays import gpu_memory, limit_gpu_memory, on_cpu, on_gpu, read_on_gpu
 from oceanbench.core.classIV import class4_table_from_sums
+from oceanbench.core.classIV_support import VELOCITY_TARGET_DEPTH_METERS, _bracketing_level_indices
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
-from oceanbench.core.dataset_utils import DepthLevel, Dimension, Variable
+from oceanbench.core.dataset_utils import DEPTH_BINS_DEFAULT, DepthLevel, Dimension, Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
 from oceanbench.core.gpu_reading import reading_on_gpu
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
@@ -65,6 +66,7 @@ _MEMORY_OF_THE_FIELDS_OF_A_DENSITY = 0.04
 _BYTES_OF_THE_LIBRARIES = 600 * 10**6
 
 _CHALLENGER = "challenger"
+_CLASS4 = "class4"
 _REFERENCES = {
     "glorys_reanalysis": metrics._glorys_reanalysis_reference,
     "glo12_analysis": metrics._glo12_analysis_reference,
@@ -95,6 +97,7 @@ _SCORED_DEPTHS = [level.value for level in DepthLevel]
 class _Evaluation(NamedTuple):
     region: RegionLike
     last_start_date: date
+    lead_days_count: int
     runtime_configuration: RuntimeConfiguration
     process_memory: int
 
@@ -121,6 +124,15 @@ def _depths_of_the_mixed_layer(dataset: xarray.Dataset, challenger_dataset: xarr
     return depths[depths <= MAXIMUM_MIXED_LAYER_DEPTH]
 
 
+def _depths_around_the_observations(dataset: xarray.Dataset, variables: list[Variable]) -> numpy.ndarray:
+    """The currents are observed at one depth, the temperature and the salinity at any depth."""
+    depths = numpy.sort(rename_dataset_with_standard_names(dataset)[Dimension.DEPTH.key()].values)
+    if Variable.SEA_WATER_POTENTIAL_TEMPERATURE in variables:
+        deepest_observation = max(bottom for _, bottom in DEPTH_BINS_DEFAULT.values())
+        return depths[: numpy.searchsorted(depths, deepest_observation) + 1]
+    return depths[numpy.unique(_bracketing_level_indices(depths, numpy.array([VELOCITY_TARGET_DEPTH_METERS])))]
+
+
 def _tasks(challenger_dataset: xarray.Dataset, region: RegionLike, lead_days_together: int) -> Iterator[tuple]:
     """The function and the arguments of each task, in the same order for each start: the longest tasks come first."""
     first_day_key, lead_day_key = Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()
@@ -131,7 +143,6 @@ def _tasks(challenger_dataset: xarray.Dataset, region: RegionLike, lead_days_tog
             challenger = {_CHALLENGER: dask.optimize(start_dataset)[0]}
         start = cloudpickle.dumps(challenger)
         first_start = first_start or start
-        yield _class4_sums, start
         for metric_name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
             yield _drift, start, first_start, metric_name
         datasets = challenger | {
@@ -144,12 +155,26 @@ def _tasks(challenger_dataset: xarray.Dataset, region: RegionLike, lead_days_tog
                 yield _gridded_scores, start, slice(lead_day, lead_day + lead_days_together), variables, quantities
 
 
-def _class4_sums(evaluation: _Evaluation, start: bytes) -> tuple[pandas.DataFrame, metrics.Class4StartSums | None]:
-    return metrics.class4_rmsd_and_sums_compared_to_observations(
-        on_gpu(subset_dataset_to_region(_datasets(start)[_CHALLENGER], evaluation.region)),
+def _class4_sums(
+    evaluation: _Evaluation, challenger_dataset: xarray.Dataset, first_lead_day: int, variables: list[Variable]
+) -> tuple[pandas.DataFrame, metrics.Class4StartSums | None]:
+    """The lead days of a task are scored as a shorter forecast that starts later."""
+    first_day_key, lead_day_key = Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()
+    days_before = numpy.timedelta64(first_lead_day, "D")
+    lead_days_count = challenger_dataset.sizes[lead_day_key]
+    table, class4_sums = metrics.class4_rmsd_and_sums_compared_to_observations(
+        challenger_dataset.assign_coords(
+            {first_day_key: challenger_dataset[first_day_key] + days_before, lead_day_key: range(lead_days_count)}
+        ),
         evaluation.region,
-        evaluation.last_start_date,
+        evaluation.last_start_date + timedelta(days=evaluation.lead_days_count - lead_days_count),
+        [variable for variable in metrics._CLASS4_VARIABLES if variable in variables],
     )
+    if class4_sums is None:
+        return table, None
+    sums = class4_sums.sums
+    first_days, lead_days = sums["first_day"] - days_before, sums["lead_day"] + first_lead_day
+    return table, replace(class4_sums, sums=sums.assign(first_day=first_days, lead_day=lead_days))
 
 
 def _drift(evaluation: _Evaluation, start: bytes, first_start: bytes, metric_name: str) -> tuple[numpy.ndarray, ...]:
@@ -194,7 +219,8 @@ def _scored_quantities(
         }
     lazy_bands = _latitude_bands(_at_depths(lazy_fields, depths["mixed_layer_depth"]), largest_bytes)
     bands = (_mixed_layer_depth(read_on_gpu(band), process_memory) for band in lazy_bands)
-    return {
+    lazy_quantities = {_CLASS4: on_gpu(_at_depths(lazy_fields, depths[_CLASS4]))} if _CLASS4 in depths else {}
+    return lazy_quantities | {
         "variables": read_on_gpu(_at_depths(lazy_fields, depths["variables"])),
         "mixed_layer_depth": xarray.concat(bands, Dimension.LATITUDE.key()),
     }
@@ -248,7 +274,7 @@ def _scores_of_variables(
 
 def _gridded_scores(
     evaluation: _Evaluation, start: bytes, lead_days: slice, variables: list[Variable], quantities: list[str]
-) -> dict[tuple[str, str], tuple[xarray.Dataset, xarray.Dataset]]:
+) -> dict:
     datasets = _datasets(start)
     datasets = datasets | {_CHALLENGER: subset_dataset_to_region(datasets[_CHALLENGER], evaluation.region)}
     depths = {
@@ -262,6 +288,7 @@ def _gridded_scores(
         }
         for name, dataset in datasets.items()
     }
+    depths[_CHALLENGER][_CLASS4] = _depths_around_the_observations(datasets[_CHALLENGER], variables)
     lazy_fields = {
         name: _fields_to_read(
             dataset.isel({Dimension.LEAD_DAY_INDEX.key(): lead_days}), variables, [*chain(*depths[name].values())]
@@ -280,6 +307,7 @@ def _gridded_scores(
         return _scored_quantities(lazy_fields[name], depths[name], largest_bytes, evaluation.process_memory)
 
     challenger_quantities = scored_quantities(_CHALLENGER)
+    class4_sums = _class4_sums(evaluation, challenger_quantities.pop(_CLASS4), lead_days.start, variables)
 
     def scores_compared_to(reference: str) -> dict[tuple[str, str], tuple[xarray.Dataset, xarray.Dataset]]:
         """The fields of one reference leave the GPU before the next one is read."""
@@ -293,7 +321,8 @@ def _gridded_scores(
             for quantity in quantities
         }
 
-    return {key: scores for reference in _REFERENCES for key, scores in scores_compared_to(reference).items()}
+    scores = {key: scores for reference in _REFERENCES for key, scores in scores_compared_to(reference).items()}
+    return scores | {_CLASS4: class4_sums}
 
 
 def _joined(datasets: list[xarray.Dataset], starts_count: int, lead_days_count: int) -> xarray.Dataset:
@@ -353,10 +382,11 @@ def _smallest_memory(challenger_dataset: xarray.Dataset) -> float:
 
 
 def _memory_of_a_lead_day(challenger_dataset: xarray.Dataset) -> float:
-    """The mixed layer of one dataset is read at once, beside the fields at the scored depths."""
-    mixed_layer_depths_count = _depths_of_the_mixed_layer(challenger_dataset, challenger_dataset).size
-    mixed_layer_memory = 2 * mixed_layer_depths_count * _grid_bytes(challenger_dataset) / _MEMORY_OF_THE_FIELDS
-    return mixed_layer_memory + _smallest_memory(challenger_dataset)
+    """All the depths of one dataset are read at once, beside the fields at the scored depths."""
+    variables, _ = _GRIDDED_TASKS[0]
+    depths_count = _depths_around_the_observations(challenger_dataset, variables).size
+    all_depths_memory = len(variables) * depths_count * _grid_bytes(challenger_dataset) / _MEMORY_OF_THE_FIELDS
+    return all_depths_memory + _smallest_memory(challenger_dataset)
 
 
 def _lead_days_stored_together(challenger_dataset: xarray.Dataset) -> int:
@@ -425,6 +455,7 @@ def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike)
     evaluation = _Evaluation(
         region=region,
         last_start_date=pandas.Timestamp(start_dates[-1]).date(),
+        lead_days_count=lead_days_count,
         runtime_configuration=current_runtime_configuration(),
         process_memory=memory // processes_count - _BYTES_OF_THE_LIBRARIES,
     )
@@ -432,16 +463,16 @@ def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike)
         tasks = _tasks(challenger_dataset, region, lead_days_together)
         results = list(processes.map(partial(_result_of_task, evaluation), tasks))
     tasks_by_start = len(results) // len(start_dates)
-    class4_results, *drifts = (results[position::tasks_by_start] for position in range(1 + len(_REFERENCES)))
-    gridded_scores = [scores for position, scores in enumerate(results) if position % tasks_by_start > len(_REFERENCES)]
+    drifts = [results[position::tasks_by_start] for position in range(len(_REFERENCES))]
+    scores = [result for position, result in enumerate(results) if position % tasks_by_start >= len(_REFERENCES)]
     tables = {
-        CLASS4_METRIC_FUNCTION_NAME: _class4_table(class4_results, lead_days_count),
+        CLASS4_METRIC_FUNCTION_NAME: _class4_table([task_scores[_CLASS4] for task_scores in scores], lead_days_count),
         **{
             name: lagrangian_score_table(
                 mean_weekly_lagrangian_deviations(list(chain.from_iterable(by_start))), lead_days_count
             )
             for name, by_start in zip(LAGRANGIAN_METRIC_FUNCTION_NAMES, drifts)
         },
-        **_gridded_tables(gridded_scores, len(start_dates), lead_days_count),
+        **_gridded_tables(scores, len(start_dates), lead_days_count),
     }
     return {name: tables[name] for name in METRIC_FUNCTION_NAMES}

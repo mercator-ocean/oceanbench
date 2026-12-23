@@ -116,6 +116,7 @@ def _class4_by_start_compared_to_observations(
     region: RegionLike,
     keep_sums: bool,
     last_start_date: date | None,
+    variables: list[Variable],
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
     try:
         start_observations = _StartObservationsInRegion(
@@ -127,7 +128,7 @@ def _class4_by_start_compared_to_observations(
         challenger_dataset=challenger_dataset,
         start_reference_datasets=start_observations,
         ocean_mask=ocean_mask(),
-        variables=_CLASS4_VARIABLES,
+        variables=variables,
         keep_sums=keep_sums,
     )
     if not keep_sums:
@@ -147,11 +148,13 @@ def _class4_compared_to_observations(
     region: RegionLike,
     keep_sums: bool,
     last_start_date: date | None = None,
+    variables: list[Variable] | None = None,
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
+    variables = variables or _CLASS4_VARIABLES
     regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     if has_increasing_start_dates(regional_challenger_dataset):
         return _class4_by_start_compared_to_observations(
-            regional_challenger_dataset, region, keep_sums, last_start_date
+            regional_challenger_dataset, region, keep_sums, last_start_date, variables
         )
     try:
         observation_dataset = subset_dataset_to_region(observations(regional_challenger_dataset), region)
@@ -161,7 +164,7 @@ def _class4_compared_to_observations(
         challenger_dataset=regional_challenger_dataset,
         reference_dataset=observation_dataset,
         ocean_mask=ocean_mask(),
-        variables=_CLASS4_VARIABLES,
+        variables=variables,
         keep_sums=keep_sums,
     )
     return table, (Class4StartSums(sums=sums, overlaps_region=True, region_overlap_error=None) if keep_sums else None)
@@ -171,8 +174,11 @@ def class4_rmsd_and_sums_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     last_start_date: date | None = None,
+    variables: list[Variable] | None = None,
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
+    return _class4_compared_to_observations(
+        challenger_dataset, region, keep_sums=True, last_start_date=last_start_date, variables=variables
+    )
 
 
 def rmsd_of_variables_compared_to_observations(

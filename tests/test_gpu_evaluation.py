@@ -46,6 +46,30 @@ def _open_reference(path: Path, challenger: xarray.Dataset) -> xarray.Dataset:
     return reference.sel({FIRST_DAY_KEY: challenger[FIRST_DAY_KEY].values})
 
 
+def _with_all_the_variables(observations: xarray.Dataset) -> xarray.Dataset:
+    values = observations[Variable.SEA_WATER_SALINITY.key()] - 35
+    others = set(core_metrics._CLASS4_VARIABLES) - set(synthetic_class4.VARIABLES)
+    return observations.assign({variable.key(): values for variable in others})
+
+
+def _observations_by_start(challenger: xarray.Dataset, last_start_date=None):
+    """The lead days of a start can also be asked as a shorter forecast that starts later."""
+    first_days = challenger[FIRST_DAY_KEY].values
+    duration = numpy.timedelta64(challenger.sizes[Dimension.LEAD_DAY_INDEX.key()], "D")
+    last_start = first_days.max() if last_start_date is None else numpy.datetime64(last_start_date, "ns")
+    for first_day in first_days:
+        start = max(day for day in synthetic_sharding.FIRST_DAYS if day <= first_day)
+        observations = [synthetic_sharding.start_observations(start)]
+        if first_day < last_start:
+            observations.append(synthetic_sharding._next_file_observations(start))
+        observations = _with_all_the_variables(xarray.concat(observations, "observation"))
+        times = observations[Dimension.TIME.key()].values
+        observations = observations.isel(observation=(times >= first_day) & (times < first_day + duration))
+        yield observations.assign(
+            {FIRST_DAY_KEY: ("observation", numpy.full(observations.sizes["observation"], first_day))}
+        )
+
+
 @pytest.fixture
 def challenger_path(tmp_path, monkeypatch) -> Path:
     challenger = synthetic_sharding.challenger_dataset()
@@ -58,10 +82,10 @@ def challenger_path(tmp_path, monkeypatch) -> Path:
 
     monkeypatch.setattr(core_metrics, "glorys_reanalysis_dataset", open_reference)
     monkeypatch.setattr(core_metrics, "glo12_analysis_dataset", open_reference)
-    monkeypatch.setattr(core_metrics, "observations_by_start", synthetic_sharding.observations_by_start)
-    monkeypatch.setattr(core_metrics, "_CLASS4_VARIABLES", synthetic_class4.VARIABLES)
+    monkeypatch.setattr(core_metrics, "observations_by_start", _observations_by_start)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_sharding.ocean_mask)
     monkeypatch.setattr(gpu_evaluation, "_processes", ThreadPoolExecutor)
+    monkeypatch.setattr(gpu_evaluation, "set_runtime_configuration", lambda configuration: None)
     monkeypatch.setattr(gpu_evaluation, "_LARGEST_NUMBER_OF_PROCESSES", 1)
     return tmp_path / "challenger.zarr"
 
