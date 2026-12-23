@@ -98,10 +98,11 @@ def test_a_model_that_cannot_be_made_again_stops_the_run(monkeypatch):
         score(monkeypatch, lambda _url: False, models="glonet,xihe")
 
 
-def test_the_services_of_a_failed_job_are_deleted(monkeypatch):
-    gave_up = event("ob-live-glonet-7-1-forecast", "BackoffLimitExceeded", kind="Job")
+@pytest.mark.parametrize("reason", ["BackoffLimitExceeded", "Completed"])
+def test_a_job_that_ends_without_its_result_stops_the_run(monkeypatch, reason):
+    ended = event("ob-live-glonet-7-1-forecast", reason, kind="Job")
     with pytest.raises(SystemExit, match="Failed on EDITO: ob-live-glonet-7-1-forecast"):
-        score(monkeypatch, lambda _url: False, events=[gave_up])
+        score(monkeypatch, lambda _url: False, events=[ended])
 
 
 @pytest.mark.parametrize(("today", "status"), [(date(2026, 12, 18), "provisional"), (date(2026, 12, 19), "final")])

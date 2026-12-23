@@ -13,7 +13,7 @@ import urllib.error
 import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
-from edito_client import JOB_PREFIX, Edito, delete_service, job_state, pass_events
+from edito_client import JOB_PREFIX, Edito, delete_service, job_state, own_events, pass_events
 from edito_job import s3_client, scores_file_name
 from planning import BUCKET, dev_prefix, launch_body, service_name
 
@@ -108,11 +108,17 @@ def _launch(edito: Edito, name: str, body: dict) -> None:
     print(f"launched {name}", flush=True)
 
 
+def _failed(events: list[dict], name: str, result: str) -> bool:
+    # A scoring job that stops on an error still completes for EDITO, without its result
+    completed = any(event["reason"] == "Completed" for event in own_events(events, name))
+    return job_state(events, name) == "failed" or (completed and not _exists(result))
+
+
 def _wait_for_results(edito: Edito, results: dict[str, str], deadline: float) -> None:
     waiting = list(results)
     while waiting := [name for name in waiting if not _exists(results[name])]:
         events = pass_events(edito)() or []
-        failed = [name for name in waiting if job_state(events, name) == "failed"]
+        failed = [name for name in waiting if _failed(events, name, results[name])]
         if failed:
             sys.exit(f"Failed on EDITO: {', '.join(failed)}")
         if time.monotonic() > deadline:
