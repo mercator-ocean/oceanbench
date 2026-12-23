@@ -246,10 +246,13 @@ async function mapsView(context) {
     };
   };
   const errorColor = (name) => (index) => (matchups.errors[name] ? scale.colorOf(matchups.errors[name][index]) : 0);
-  const forecastColor = (name) => (index, degrees) => (matchups.errors[name] && (fields[name] || !isSeaLevel) ? scale.colorOf(observed(name, index, degrees)) : 0);
+  const shown = isAlone(state) ? [a] : [a, b];
+  // The satellites are on both maps at the same time, once each map has its values there.
+  const isReady = (index, degrees) => !isSeaLevel || shown.every((name) => !fields[name] || !Number.isNaN(fieldValue(fields[name], degrees, matchups.longitude[index], matchups.latitude[index])));
+  const forecastColor = (name) => (index, degrees) => (matchups.errors[name] && (fields[name] || !isSeaLevel) && isReady(index, degrees) ? scale.colorOf(observed(name, index, degrees)) : 0);
   const missingText = (name) => (fields[name] ? "" : stoppedText(context, [name]) || (isErrors ? "" : `No map of ${label(name)} for this date.`));
   return {
-    pictures: (isAlone(state) ? [a] : [a, b]).map((name) => pictureOf(shortLabel(label, name), fields[name], (isErrors ? errorColor : forecastColor)(name), missingText(name))),
+    pictures: shown.map((name) => pictureOf(shortLabel(label, name), fields[name], (isErrors ? errorColor : forecastColor)(name), missingText(name))),
     legend: {
       title: isErrors ? lowHigh("Error", variable) : `<span><b>${variableText(context)}</b> (${variable.unit})</span>`, scale,
       isBeyond: fitted?.isBeyond || [1, -1].map((sign) => compared.some((name) => errorsOf(name).some((error) => sign * error < -variable.gap))),
