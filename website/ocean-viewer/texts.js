@@ -199,7 +199,7 @@ export function proofText(context, scores) {
 }
 
 /** What "certain" means everywhere on the page. */
-export const CERTAIN_TEXT = `Certain means that at most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance, in a paired test of blocks of 4 weeks.`;
+const CERTAIN_TEXT = `Certain means that at most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance, in a paired test of blocks of 4 weeks.`;
 
 /** Why there are no numbers over a longer period. */
 export const NO_YEAR_TEXT = "Current speed is not in the published scores. It has numbers for one forecast only.";

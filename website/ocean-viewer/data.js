@@ -152,7 +152,7 @@ export async function loadInstruments({ catalog, variable, area, state: { layer,
 }
 
 /** The description of the maps of one model, with the size of the tiles of each level, which is the same for all variables. */
-export const loadManifest = (dataset) => once(dataset, async () => {
+const loadManifest = (dataset) => once(dataset, async () => {
   const manifest = await fetchJson(`${mapsOf(dataset)}${dataset}.viewer-manifest.json`);
   const [variable] = Object.keys(manifest.variables);
   const arrays = await Promise.all(manifest.levels.map(({ level }) => fetchJson(`${mapsOf(dataset)}${dataset}.zarr/level/${level}/${variable}/.zarray`)));

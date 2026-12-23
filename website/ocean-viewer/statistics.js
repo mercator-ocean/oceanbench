@@ -112,16 +112,16 @@ export function sumsInside(sums, startCount, cutCells, blocks, steps, isWanted) 
   return inside;
 }
 
-export const total = (values) => values.reduce((sum, value) => sum + value, 0);
+const total = (values) => values.reduce((sum, value) => sum + value, 0);
 
-export function blockSums(startSums) {
+function blockSums(startSums) {
   const blocks = new Float64Array(Math.ceil(startSums.length / STARTS_PER_BLOCK));
   startSums.forEach((value, start) => { blocks[Math.floor(start / STARTS_PER_BLOCK)] += value; });
   return blocks;
 }
 
-/** Mean of `sums` for one unit of `weights`, with its standard error between blocks. */
-export function blockMean(sums, weights) {
+// Mean of `sums` for one unit of `weights`, with its standard error between blocks.
+function blockMean(sums, weights) {
   const weight = total(weights);
   const mean = total(sums) / weight;
   const blocks = weights.filter((value) => value > 0).length;

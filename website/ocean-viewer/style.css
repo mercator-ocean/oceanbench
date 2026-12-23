@@ -34,7 +34,6 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 #ocean-viewer :is(a, button, input, summary, .map, .chart):focus-visible, #ocean-viewer label:has(select:focus-visible), #swipe:focus-visible span { outline: 3px solid var(--ob-accent); outline-offset: 1px; }
 #ocean-viewer button { min-height: 34px; padding: 0 0.7rem; border: 1px solid var(--ob-border); border-radius: var(--ob-radius-sm); background: var(--ob-surface-raised); color: inherit; font: inherit; cursor: pointer; }
 #ocean-viewer button:hover { border-color: var(--ob-accent); }
-#ocean-viewer button[aria-pressed="true"]#all-year { border-color: var(--ob-accent); background: var(--ob-accent); color: var(--ob-accent-contrast); }
 #ocean-viewer .mark { display: inline-block; width: 0.7rem; height: 0.7rem; padding: 0; border-radius: 50%; background: none; }
 #ocean-viewer .mark:is(.a, .b, .other) { background: var(--series); }
 #ocean-viewer .mark.dot { border: 2px solid currentcolor; }
