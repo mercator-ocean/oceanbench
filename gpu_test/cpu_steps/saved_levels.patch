@@ -1,0 +1,910 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+diff --git a/oceanbench/core/environment_variables.py b/oceanbench/core/environment_variables.py
+index 3bc8c3e..0287153 100644
+--- a/oceanbench/core/environment_variables.py
++++ b/oceanbench/core/environment_variables.py
+@@ -18,4 +18,3 @@ class OceanbenchEnvironmentVariable(Enum):
+     OCEANBENCH_START_DATES = "OCEANBENCH_START_DATES"
+     OCEANBENCH_START_COUNT = "OCEANBENCH_START_COUNT"
+     OCEANBENCH_MIXED_LAYER_DEPTH_REUSE = "OCEANBENCH_MIXED_LAYER_DEPTH_REUSE"
+-    OCEANBENCH_MIXED_LAYER_DEPTH_STORE = "OCEANBENCH_MIXED_LAYER_DEPTH_STORE"
+diff --git a/oceanbench/core/metrics.py b/oceanbench/core/metrics.py
+index e6a7b68..a54646e 100644
+--- a/oceanbench/core/metrics.py
++++ b/oceanbench/core/metrics.py
+@@ -20,6 +20,7 @@ from oceanbench.core.lagrangian_trajectory import (
+ )
+ from oceanbench.core import mixed_layer_depth_cache
+ from oceanbench.core.ocean_mask import ocean_mask
++from oceanbench.core.reference_mixed_layer_depth import reference_mixed_layer_depth
+ from oceanbench.core.references.glo12 import glo12_analysis_dataset
+ from oceanbench.core.references.glorys import glorys_reanalysis_dataset
+ from oceanbench.core.references.observations import (
+@@ -279,14 +280,6 @@ def _variables_rmsd_arguments(
+     )
+ 
+ 
+-def _reference_at_challenger_depths(
+-    reference_dataset: xarray.Dataset,
+-    challenger_dataset: xarray.Dataset,
+-) -> xarray.Dataset:
+-    depth_dimension = Dimension.DEPTH.key()
+-    return reference_dataset.sel({depth_dimension: challenger_dataset[depth_dimension].values}, method="nearest")
+-
+-
+ def _mixed_layer_depth_rmsd_arguments(
+     challenger_dataset: xarray.Dataset,
+     region: RegionLike,
+@@ -298,12 +291,10 @@ def _mixed_layer_depth_rmsd_arguments(
+         challenger_dataset=mixed_layer_depth_cache.challenger_mixed_layer_depth(
+             region_key, regional_challenger_dataset, compute_mixed_layer_depth
+         ),
+-        reference_dataset=mixed_layer_depth_cache.reference_mixed_layer_depth(
+-            region_key + (reference_dataset_of.__name__,),
+-            _reference_at_challenger_depths(
+-                subset_dataset_to_region(reference_dataset_of(regional_challenger_dataset), region),
+-                regional_challenger_dataset,
+-            ),
++        reference_dataset=reference_mixed_layer_depth(
++            reference_dataset_of.__name__.removesuffix("_dataset"),
++            subset_dataset_to_region(reference_dataset_of(regional_challenger_dataset), region),
++            regional_challenger_dataset[Dimension.DEPTH.key()].values,
+             compute_mixed_layer_depth,
+         ),
+         variables=[Variable.MIXED_LAYER_DEPTH],
+diff --git a/oceanbench/core/mixed_layer_depth.py b/oceanbench/core/mixed_layer_depth.py
+index 723cfe6..682e715 100644
+--- a/oceanbench/core/mixed_layer_depth.py
++++ b/oceanbench/core/mixed_layer_depth.py
+@@ -16,11 +16,15 @@ from oceanbench.core.dataset_utils import (
+ )
+ 
+ MAXIMUM_MIXED_LAYER_DEPTH = 600.0
+-ALGORITHM_VERSION = 2
++DENSITY_THRESHOLD = 0.03  # kg/m^3 threshold for MLD definition
+ 
+ 
+ def compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
+-    return _compute_mixed_layer_depth(_cap_depth(_harmonise_dataset(dataset)))
++    return _compute_mixed_layer_depth(mixed_layer_levels(dataset))
++
++
++def mixed_layer_levels(dataset: xarray.Dataset) -> xarray.Dataset:
++    return _cap_depth(_harmonise_dataset(dataset))
+ 
+ 
+ def _harmonise_dataset(dataset: xarray.Dataset) -> xarray.Dataset:
+@@ -53,8 +57,7 @@ def _compute_potential_density(
+     return gsw.sigma0(absolute_salinity, conservative_temperature)
+ 
+ 
+-def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
+-    density_threshold = 0.03  # kg/m^3 threshold for MLD definition
++def is_past_density_threshold(dataset: xarray.Dataset) -> xarray.DataArray:
+     temperature = dataset[Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()]
+     salinity = dataset[Variable.SEA_WATER_SALINITY.key()]
+     depth = dataset[Dimension.DEPTH.key()]
+@@ -65,7 +68,13 @@ def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
+     surface_density = potential_density.isel({Dimension.DEPTH.key(): 0})
+ 
+     delta_density = potential_density - surface_density
+-    mask = delta_density >= density_threshold
++    return delta_density >= DENSITY_THRESHOLD
++
++
++def _compute_mixed_layer_depth(dataset: xarray.Dataset) -> xarray.Dataset:
++    temperature = dataset[Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()]
++    depth = dataset[Dimension.DEPTH.key()]
++    mask = is_past_density_threshold(dataset)
+     threshold_crossed = mask.any(dim=Dimension.DEPTH.key())
+ 
+     threshold_mixed_layer_depth_index = mask.argmax(dim=Dimension.DEPTH.key())
+diff --git a/oceanbench/core/mixed_layer_depth_cache.py b/oceanbench/core/mixed_layer_depth_cache.py
+index 94e94e9..44ced84 100644
+--- a/oceanbench/core/mixed_layer_depth_cache.py
++++ b/oceanbench/core/mixed_layer_depth_cache.py
+@@ -3,20 +3,19 @@
+ # SPDX-License-Identifier: EUPL-1.2
+ 
+ """
+-Mixed layer depths computed once per evaluation.
++Challenger mixed layer depths computed once per evaluation.
+ 
+-The challenger mixed layer depth is scored against GLORYS and against the GLO12 analysis, and weekly start dates
+-with 10 lead days share 3 valid dates with the next start, so without reuse the same fields are computed several
+-times. Inside ``evaluation_cache()``, each field is computed once, written to a local zarr store on disk (not kept
+-in memory), and read back with the chunks it was computed with, so that the scores do not move. Outside it, the
+-mixed layer depths are computed as before. The cache and its files are removed when the evaluation ends.
++The challenger mixed layer depth is scored against GLORYS and against the GLO12 analysis, so without reuse the same
++fields are computed several times. Inside ``evaluation_cache()``, each field is computed once, written to a local zarr
++store on disk (not kept in memory), and read back with the chunks it was computed with, so that the scores do not
++move. Outside it, the mixed layer depths are computed as before. The cache and its files are removed when the
++evaluation ends.
+ 
+ The files go to the system temporary directory (``TMPDIR``). ``OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0`` turns the reuse
+ off. A temporary directory on a memory file system (tmpfs, ramfs) is refused: the mixed layer depths are then computed
+ as before.
+ """
+ 
+-import logging
+ import os
+ import shutil
+ import tempfile
+@@ -26,21 +25,13 @@ from contextvars import ContextVar
+ 
+ import dask
+ import dask.array
+-import numpy
+ import xarray
+ 
+-from oceanbench.core import mixed_layer_depth_store, runtime_configuration
+-from oceanbench.core.dataset_utils import Dimension, Variable
++from oceanbench.core import runtime_configuration
++from oceanbench.core.dataset_utils import Variable
+ 
+ _MEMORY_FILE_SYSTEMS = {"tmpfs", "ramfs", "shm"}
+ 
+-logger = logging.getLogger(__name__)
+-
+-
+-def _log_store_use(hits: int, misses: int, store_problem: str = "") -> None:
+-    level = logging.WARNING if store_problem else logging.INFO
+-    logger.log(level, "MLD STORE: %d hits, %d misses%s", hits, misses, f" ({store_problem})" if store_problem else "")
+-
+ 
+ def _reuse_enabled() -> bool:
+     return runtime_configuration.mixed_layer_depth_reuse_enabled()
+@@ -64,16 +55,12 @@ def _uniform_chunks(array: dask.array.Array) -> bool:
+     return all(len(set(axis_chunks[:-1])) <= 1 and axis_chunks[-1] <= axis_chunks[0] for axis_chunks in array.chunks)
+ 
+ 
+-def _read_back(path: str, like: dask.array.Array, component: str | None = None) -> dask.array.Array:
+-    read_back = dask.array.from_zarr(path, component=component, chunks=like.chunks)
+-    if read_back.chunks != like.chunks or read_back.dtype != like.dtype:
+-        raise RuntimeError(f"mixed layer depth read back from {path} has other chunks or dtype than the computed one")
+-    return read_back
+-
+-
+ def _write_and_read_back(array: dask.array.Array, path: str) -> dask.array.Array:
+     dask.array.to_zarr(array, path, overwrite=True)
+-    return _read_back(path, array)
++    read_back = dask.array.from_zarr(path, chunks=array.chunks)
++    if read_back.chunks != array.chunks or read_back.dtype != array.dtype:
++        raise RuntimeError(f"mixed layer depth read back from {path} has other chunks or dtype than the computed one")
++    return read_back
+ 
+ 
+ def _mixed_layer_depth_variable(mixed_layer_depth_dataset: xarray.Dataset) -> xarray.DataArray:
+@@ -85,88 +72,12 @@ def _with_mixed_layer_depth_data(mixed_layer_depth_dataset: xarray.Dataset, data
+     return mixed_layer_depth_dataset.assign({key: mixed_layer_depth_dataset[key].copy(data=data)})
+ 
+ 
+-def _valid_date_indices(mixed_layer_depth_variable: xarray.DataArray) -> tuple[list[tuple[int, int]], numpy.ndarray]:
+-    first_days = mixed_layer_depth_variable[Dimension.FIRST_DAY_DATETIME.key()].values.astype("datetime64[D]")
+-    lead_days_count = mixed_layer_depth_variable.sizes[Dimension.LEAD_DAY_INDEX.key()]
+-    date_numbers = numpy.empty((len(first_days), lead_days_count), dtype=int)
+-    first_fields: list[tuple[int, int]] = []
+-    seen: dict = {}
+-    for start_index, first_day in enumerate(first_days):
+-        for lead_day in range(lead_days_count):
+-            valid_date = first_day + numpy.timedelta64(lead_day, "D")
+-            if valid_date not in seen:
+-                seen[valid_date] = len(first_fields)
+-                first_fields.append((start_index, lead_day))
+-            date_numbers[start_index, lead_day] = seen[valid_date]
+-    return first_fields, date_numbers
+-
+-
+-def _valid_date_names(mixed_layer_depth_variable: xarray.DataArray, first_fields: list[tuple[int, int]]) -> list[str]:
+-    first_days = mixed_layer_depth_variable[Dimension.FIRST_DAY_DATETIME.key()].values.astype("datetime64[D]")
+-    return [str(first_days[start_index] + numpy.timedelta64(lead_day, "D")) for start_index, lead_day in first_fields]
+-
+-
+-def _field_template(mixed_layer_depth_variable: xarray.DataArray, other_dimensions: list[str]) -> xarray.DataArray:
+-    field = mixed_layer_depth_variable.isel(
+-        {Dimension.FIRST_DAY_DATETIME.key(): 0, Dimension.LEAD_DAY_INDEX.key(): 0}
+-    ).transpose(*other_dimensions)
+-    return xarray.DataArray(
+-        dask.array.zeros(field.shape, dtype=field.dtype, chunks=-1),
+-        dims=other_dimensions,
+-        coords={dimension: field[dimension].values for dimension in other_dimensions if dimension in field.coords},
+-    )
+-
+-
+-def _start_and_lead_first(mixed_layer_depth_variable: xarray.DataArray) -> tuple[dask.array.Array, list[str]]:
+-    start_dimension, lead_dimension = Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()
+-    other_dimensions = [
+-        dimension for dimension in mixed_layer_depth_variable.dims if dimension not in (start_dimension, lead_dimension)
+-    ]
+-    return (
+-        mixed_layer_depth_variable.transpose(start_dimension, lead_dimension, *other_dimensions).data,
+-        other_dimensions,
+-    )
+-
+-
+-def _one_chunk_per_field(ordered: dask.array.Array) -> dask.array.Array:
+-    if ordered.chunks[0] == (1,) * ordered.shape[0] and ordered.chunks[1] == (1,) * ordered.shape[1]:
+-        return ordered
+-    return ordered.rechunk({0: 1, 1: 1})
+-
+-
+-def _fields_from_dates(stored_by_date: list[dask.array.Array], date_numbers: numpy.ndarray) -> dask.array.Array:
+-    starts_count, lead_days_count = date_numbers.shape
+-    return dask.array.stack(
+-        [
+-            dask.array.stack(
+-                [stored_by_date[date_numbers[start_index, lead_day]] for lead_day in range(lead_days_count)]
+-            )
+-            for start_index in range(starts_count)
+-        ]
+-    )
+-
+-
+-def _in_computed_layout(
+-    fields: dask.array.Array,
+-    per_field_chunks: tuple,
+-    computed_chunks: tuple,
+-    mixed_layer_depth_variable: xarray.DataArray,
+-    other_dimensions: list[str],
+-) -> dask.array.Array:
+-    if fields.chunks != per_field_chunks:
+-        raise RuntimeError("reference mixed layer depth rebuilt with other chunks than the computed one")
+-    rechunked = fields if fields.chunks == computed_chunks else fields.rechunk(computed_chunks)
+-    dimensions = (Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key(), *other_dimensions)
+-    return xarray.DataArray(rechunked, dims=dimensions).transpose(*mixed_layer_depth_variable.dims).data
+-
+-
+ class _MixedLayerDepthCache:
+-    def __init__(self, store_write: bool = False):
++    def __init__(self):
+         self._directory: str | None = None
+         self._directory_resolved = False
+         self._entries: dict[tuple, xarray.Dataset] = {}
+         self._counter = 0
+-        self._store_write = store_write
+ 
+     def spill_directory(self) -> str | None:
+         if self._directory_resolved:
+@@ -186,18 +97,10 @@ class _MixedLayerDepthCache:
+         self._directory = None
+         self._directory_resolved = False
+ 
+-    def has(self, kind: str, key: tuple) -> bool:
+-        return (kind,) + key in self._entries
+-
+     def _new_store_path(self, name: str) -> str:
+         self._counter += 1
+         return os.path.join(self.spill_directory(), f"{self._counter:03d}-{name}.zarr")
+ 
+-    def _store_directory(self, prefix: str) -> str:
+-        directory = os.path.join(self.spill_directory(), "store", prefix)
+-        os.makedirs(directory, exist_ok=True)
+-        return directory
+-
+     def _spillable(self, mixed_layer_depth_dataset: xarray.Dataset) -> bool:
+         if not isinstance(mixed_layer_depth_dataset, xarray.Dataset):
+             return False
+@@ -207,7 +110,7 @@ class _MixedLayerDepthCache:
+     def challenger_mixed_layer_depth(
+         self, key: tuple, challenger_dataset: xarray.Dataset, compute: Callable[[xarray.Dataset], xarray.Dataset]
+     ) -> xarray.Dataset:
+-        entry = self._entries.get(("challenger",) + key)
++        entry = self._entries.get(key)
+         if entry is not None:
+             return entry
+         mixed_layer_depth_dataset = compute(challenger_dataset)
+@@ -217,107 +120,7 @@ class _MixedLayerDepthCache:
+             _mixed_layer_depth_variable(mixed_layer_depth_dataset).data, self._new_store_path("challenger")
+         )
+         stored = _with_mixed_layer_depth_data(mixed_layer_depth_dataset, data)
+-        self._entries[("challenger",) + key] = stored
+-        return stored
+-
+-    def _read_from_store(
+-        self,
+-        reference_name: str,
+-        reference_dataset: xarray.Dataset,
+-        template: xarray.DataArray,
+-        dates: list[str],
+-        computed_by_date: list[dask.array.Array],
+-    ) -> tuple[str, numpy.ndarray | None, dict[str, str], dict[str, dask.array.Array]]:
+-        computed_of = dict(zip(dates, computed_by_date))
+-        try:
+-            depth_levels = mixed_layer_depth_store.levels(reference_dataset)
+-            prefix = mixed_layer_depth_store.entry_prefix(reference_name, template, depth_levels)
+-            store_entries = {date: mixed_layer_depth_store.entry_key(prefix, date) for date in dates}
+-        except Exception as error:
+-            logger.warning("store unusable (%s: %s), computing all %d dates", type(error).__name__, error, len(dates))
+-            _log_store_use(0, len(dates), "store unusable")
+-            return "", None, {}, {}
+-        try:
+-            local_paths = mixed_layer_depth_store.fetch(store_entries, self._store_directory(prefix), template)
+-            from_store = {
+-                date: _read_back(local_path, computed_of[date], component=mixed_layer_depth_store.VARIABLE)
+-                for date, local_path in local_paths.items()
+-            }
+-        except Exception as error:
+-            logger.warning("store unreadable (%s: %s), computing all %d dates", type(error).__name__, error, len(dates))
+-            _log_store_use(0, len(dates), "store unreadable")
+-            return prefix, depth_levels, store_entries, {}
+-        _log_store_use(len(from_store), len(dates) - len(from_store))
+-        return prefix, depth_levels, store_entries, from_store
+-
+-    def _upload(self, prefix: str, fields: dict, depth_levels: numpy.ndarray) -> None:
+-        try:
+-            mixed_layer_depth_store.upload(fields, depth_levels, self._store_directory(prefix))
+-        except Exception as error:
+-            logger.warning("store upload failed (%s: %s), scores unchanged", type(error).__name__, error)
+-
+-    def _written_by_date(
+-        self, dates: list[str], computed_by_date: list[dask.array.Array], computed_dates: list[str]
+-    ) -> dict[str, dask.array.Array]:
+-        if not computed_dates:
+-            return {}
+-        computed_of = dict(zip(dates, computed_by_date))
+-        written = _write_and_read_back(
+-            dask.array.stack([computed_of[date] for date in computed_dates]),
+-            self._new_store_path("reference-by-date"),
+-        )
+-        return {date: written[index] for index, date in enumerate(computed_dates)}
+-
+-    def _stored_by_date(
+-        self,
+-        reference_name: str,
+-        reference_dataset: xarray.Dataset,
+-        template: xarray.DataArray,
+-        dates: list[str],
+-        computed_by_date: list[dask.array.Array],
+-    ) -> list[dask.array.Array]:
+-        prefix, depth_levels, store_entries, from_store = (
+-            self._read_from_store(reference_name, reference_dataset, template, dates, computed_by_date)
+-            if mixed_layer_depth_store.store_url()
+-            else ("", None, {}, {})
+-        )
+-        computed_dates = [date for date in dates if date not in from_store]
+-        by_date = {**from_store, **self._written_by_date(dates, computed_by_date, computed_dates)}
+-        if store_entries and self._store_write and computed_dates:
+-            self._upload(
+-                prefix,
+-                {date: (store_entries[date], template.copy(data=by_date[date])) for date in computed_dates},
+-                depth_levels,
+-            )
+-        return [by_date[date] for date in dates]
+-
+-    def reference_mixed_layer_depth(
+-        self, key: tuple, reference_dataset: xarray.Dataset, compute: Callable[[xarray.Dataset], xarray.Dataset]
+-    ) -> xarray.Dataset:
+-        entry = self._entries.get(("reference",) + key)
+-        if entry is not None:
+-            return entry
+-        mixed_layer_depth_dataset = compute(reference_dataset)
+-        if not self._spillable(mixed_layer_depth_dataset):
+-            return mixed_layer_depth_dataset
+-        variable = _mixed_layer_depth_variable(mixed_layer_depth_dataset)
+-        if not {Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()} <= set(variable.dims):
+-            return mixed_layer_depth_dataset
+-        ordered, other_dimensions = _start_and_lead_first(variable)
+-        per_field = _one_chunk_per_field(ordered)
+-        first_fields, date_numbers = _valid_date_indices(variable)
+-        computed_by_date = [per_field[start_index, lead_day] for start_index, lead_day in first_fields]
+-        stored_by_date = self._stored_by_date(
+-            str(key[-1]),
+-            reference_dataset,
+-            _field_template(variable, other_dimensions),
+-            _valid_date_names(variable, first_fields),
+-            computed_by_date,
+-        )
+-        fields = _fields_from_dates(stored_by_date, date_numbers)
+-        data = _in_computed_layout(fields, per_field.chunks, ordered.chunks, variable, other_dimensions)
+-        stored = _with_mixed_layer_depth_data(mixed_layer_depth_dataset, data)
+-        self._entries[("reference",) + key] = stored
++        self._entries[key] = stored
+         return stored
+ 
+ 
+@@ -325,8 +128,8 @@ _active_cache: ContextVar[_MixedLayerDepthCache | None] = ContextVar("mixed_laye
+ 
+ 
+ @contextmanager
+-def evaluation_cache(store_write: bool = False) -> Iterator[_MixedLayerDepthCache | None]:
+-    cache = _MixedLayerDepthCache(store_write) if _reuse_enabled() else None
++def evaluation_cache() -> Iterator[_MixedLayerDepthCache | None]:
++    cache = _MixedLayerDepthCache() if _reuse_enabled() else None
+     token = _active_cache.set(cache)
+     try:
+         yield cache
+@@ -343,12 +146,3 @@ def challenger_mixed_layer_depth(
+     if cache is None:
+         return compute(challenger_dataset)
+     return cache.challenger_mixed_layer_depth(key, challenger_dataset, compute)
+-
+-
+-def reference_mixed_layer_depth(
+-    key: tuple, reference_dataset: xarray.Dataset, compute: Callable[[xarray.Dataset], xarray.Dataset]
+-) -> xarray.Dataset:
+-    cache = _active_cache.get()
+-    if cache is None:
+-        return compute(reference_dataset)
+-    return cache.reference_mixed_layer_depth(key, reference_dataset, compute)
+diff --git a/oceanbench/core/mixed_layer_depth_progress.py b/oceanbench/core/mixed_layer_depth_progress.py
+deleted file mode 100644
+index 518590f..0000000
+--- a/oceanbench/core/mixed_layer_depth_progress.py
++++ /dev/null
+@@ -1,16 +0,0 @@
+-# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+-#
+-# SPDX-License-Identifier: EUPL-1.2
+-
+-import logging
+-
+-
+-def print_mixed_layer_depth_progress() -> None:
+-    for name in ("oceanbench.core.mixed_layer_depth_store", "oceanbench.core.mixed_layer_depth_cache"):
+-        named_logger = logging.getLogger(name)
+-        if not named_logger.handlers:
+-            handler = logging.StreamHandler()
+-            handler.setFormatter(logging.Formatter("[%(asctime)s] %(name)s: %(message)s", "%H:%M:%S"))
+-            named_logger.addHandler(handler)
+-            named_logger.setLevel(logging.INFO)
+-            named_logger.propagate = False
+diff --git a/oceanbench/core/mixed_layer_depth_store.py b/oceanbench/core/mixed_layer_depth_store.py
+deleted file mode 100644
+index a2a00ba..0000000
+--- a/oceanbench/core/mixed_layer_depth_store.py
++++ /dev/null
+@@ -1,199 +0,0 @@
+-# SPDX-FileCopyrightText: 2025 Mercator Ocean International <https://www.mercator-ocean.eu/>
+-#
+-# SPDX-License-Identifier: EUPL-1.2
+-
+-"""
+-Persistent store of reference mixed layer depths, one small zarr per valid date.
+-
+-A reference mixed layer depth only depends on the reference, its grid, the depth levels it is computed on (after
+-the selection at the challenger depths and the depth cap) and the valid date, so it can be computed once and read
+-by every later run. The store path is::
+-
+-    <OCEANBENCH_MIXED_LAYER_DEPTH_STORE>/<reference>/grid-<hash>/levels-<count>-<hash>/v<version>/<YYYY-MM-DD>.zarr
+-
+-Each zarr holds the mixed layer depth field with its coordinates and the depth levels, and attributes that guard its
+-use: the store version, the code hash of the mixed layer depth algorithm, the gsw and dask versions, and a sha256 of
+-the field bytes. A date whose entry is missing, whose guard differs from this run or whose checksum fails is computed
+-as before. The code hash is the sha256 of mixed_layer_depth.py and its depth cap when the store was built. It is kept
+-per ``ALGORITHM_VERSION``, so increment that version (and add its hash) when the values change.
+-
+-``OCEANBENCH_MIXED_LAYER_DEPTH_STORE`` is ``s3://bucket/prefix`` (unset: no store).
+-``evaluation_cache(store_write=True)`` uploads the dates a run computed.
+-"""
+-
+-import hashlib
+-import logging
+-import os
+-import shutil
+-from concurrent.futures import ThreadPoolExecutor
+-from importlib import metadata
+-from pathlib import Path
+-
+-import numpy
+-import xarray
+-import zarr
+-
+-from oceanbench.core import runtime_configuration
+-from oceanbench.core import mixed_layer_depth
+-from oceanbench.core.s3_client import s3_client
+-
+-_STORE_VERSION = 1
+-_ALGORITHM_CODE_HASHES = {1: "913fae0b209e", 2: "cc825511ad05"}
+-_GUARD_FIELDS_RECORDED_BUT_NOT_COMPARED = ("dask_version",)
+-VARIABLE = "mixed_layer_depth"
+-
+-logger = logging.getLogger(__name__)
+-
+-
+-def store_url() -> str:
+-    return runtime_configuration.mixed_layer_depth_store_url()
+-
+-
+-def _short_hash(data: bytes) -> str:
+-    return hashlib.sha256(data).hexdigest()[:12]
+-
+-
+-def _guard() -> dict:
+-    return {
+-        "mld_store_version": _STORE_VERSION,
+-        "mld_code_hash": _ALGORITHM_CODE_HASHES[mixed_layer_depth.ALGORITHM_VERSION],
+-        "gsw_version": metadata.version("gsw"),
+-        "dask_version": metadata.version("dask"),
+-    }
+-
+-
+-def levels(reference_dataset: xarray.Dataset) -> numpy.ndarray:
+-    capped = mixed_layer_depth._cap_depth(mixed_layer_depth._harmonise_dataset(reference_dataset))
+-    return numpy.asarray(capped[mixed_layer_depth.Dimension.DEPTH.key()].values, dtype="float64")
+-
+-
+-def _coordinate_hash(field: xarray.DataArray) -> str:
+-    parts = []
+-    for dimension in field.dims:
+-        values = (
+-            numpy.asarray(field[dimension].values)
+-            if dimension in field.coords
+-            else numpy.arange(field.sizes[dimension])
+-        )
+-        parts.append(
+-            f"{dimension}:{values.size}:".encode() + numpy.ascontiguousarray(values.astype("float64")).tobytes()
+-        )
+-    return _short_hash(b"|".join(parts))
+-
+-
+-def entry_prefix(reference_name: str, field: xarray.DataArray, depth_levels: numpy.ndarray) -> str:
+-    level_hash = _short_hash(numpy.round(depth_levels, 4).tobytes())
+-    return f"{reference_name}/grid-{_coordinate_hash(field)}/levels-{depth_levels.size}-{level_hash}/v{_STORE_VERSION}"
+-
+-
+-def _data_checksum(values: numpy.ndarray) -> str:
+-    return hashlib.sha256(numpy.ascontiguousarray(values).tobytes()).hexdigest()
+-
+-
+-def _split(url: str) -> tuple[str, str]:
+-    if not url.startswith("s3://"):
+-        raise ValueError(f"OCEANBENCH_MIXED_LAYER_DEPTH_STORE must be s3://bucket/prefix, not {url}")
+-    bucket, _, prefix = url[len("s3://") :].partition("/")
+-    return bucket, prefix
+-
+-
+-def entry_key(prefix: str, date: str) -> str:
+-    _, store_prefix = _split(store_url())
+-    return "/".join(part.strip("/") for part in (store_prefix, prefix, f"{date}.zarr") if part.strip("/"))
+-
+-
+-def _client():
+-    return s3_client()
+-
+-
+-def _download(client, bucket: str, key_prefix: str, local: str) -> bool:
+-    keys = []
+-    for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=key_prefix + "/"):
+-        keys += [item["Key"] for item in page.get("Contents", [])]
+-    if not keys:
+-        return False
+-    for key in keys:
+-        target = os.path.join(local, key[len(key_prefix) + 1 :])
+-        os.makedirs(os.path.dirname(target), exist_ok=True)
+-        client.download_file(bucket, key, target)
+-    return True
+-
+-
+-def fetch(entries: dict[str, str], local_directory: str, field_template: xarray.DataArray) -> dict[str, str]:
+-    bucket, _ = _split(store_url())
+-    client = _client()
+-    expected = _guard()
+-
+-    def fetch_entry(item):
+-        date, key_prefix = item
+-        local = os.path.join(local_directory, f"{date}.zarr")
+-        shutil.rmtree(local, ignore_errors=True)
+-        try:
+-            if not _download(client, bucket, key_prefix, local):
+-                return date, None, "missing"
+-            group = zarr.open_group(local, mode="r")
+-            attributes = dict(group[VARIABLE].attrs)
+-            mismatched = [
+-                name
+-                for name, value in expected.items()
+-                if name not in _GUARD_FIELDS_RECORDED_BUT_NOT_COMPARED and attributes.get(name) != value
+-            ]
+-            if mismatched:
+-                return date, None, "guard " + ",".join(mismatched)
+-            values = group[VARIABLE][...]
+-            if (
+-                values.shape != field_template.shape
+-                or values.dtype != field_template.dtype
+-                or _data_checksum(values) != attributes.get("sha256")
+-            ):
+-                return date, None, "checksum"
+-            return date, local, "hit"
+-        except Exception as error:
+-            logger.warning("store entry %s unreadable (%s: %s), computed instead", date, type(error).__name__, error)
+-            return date, None, f"error {type(error).__name__}"
+-
+-    found, reasons = {}, {}
+-    with ThreadPoolExecutor(8) as pool:
+-        for date, local, reason in pool.map(fetch_entry, entries.items()):
+-            reasons[reason] = reasons.get(reason, 0) + 1
+-            if local is None:
+-                shutil.rmtree(os.path.join(local_directory, f"{date}.zarr"), ignore_errors=True)
+-            else:
+-                found[date] = local
+-    misses = {reason: count for reason, count in reasons.items() if reason != "hit"}
+-    rejected = {reason: count for reason, count in misses.items() if reason != "missing"}
+-    if rejected:
+-        logger.warning(
+-            "MLD STORE MISMATCH: %d of %d dates rejected (%s), computed instead. Expected guard %s",
+-            sum(rejected.values()),
+-            len(entries),
+-            rejected,
+-            expected,
+-        )
+-    logger.info("store read %d dates: %d hits, misses %s", len(entries), len(found), misses)
+-    return found
+-
+-
+-def upload(fields: dict[str, tuple[str, xarray.DataArray]], depth_levels: numpy.ndarray, local_directory: str) -> None:
+-    bucket, _ = _split(store_url())
+-    client = _client()
+-    attributes = _guard()
+-
+-    def upload_entry(item):
+-        date, (key_prefix, field) = item
+-        values = numpy.asarray(field.values)
+-        local = os.path.join(local_directory, f"upload-{date}.zarr")
+-        shutil.rmtree(local, ignore_errors=True)
+-        dataset = xarray.Dataset(
+-            {VARIABLE: field.copy(data=values).assign_attrs(**attributes, sha256=_data_checksum(values), date=date)},
+-            coords={"depth": ("depth", depth_levels)},
+-        )
+-        dataset.to_zarr(local, mode="w", consolidated=False)
+-        for path in sorted(Path(local).rglob("*")):
+-            if path.is_file():
+-                client.upload_file(str(path), bucket, f"{key_prefix}/{path.relative_to(local).as_posix()}")
+-        shutil.rmtree(local, ignore_errors=True)
+-
+-    with ThreadPoolExecutor(8) as pool:
+-        list(pool.map(upload_entry, fields.items()))
+-    logger.info("uploaded %d dates", len(fields))
+diff --git a/oceanbench/core/reference_depths.py b/oceanbench/core/reference_depths.py
+index 94566f7..4c8f9ae 100644
+--- a/oceanbench/core/reference_depths.py
++++ b/oceanbench/core/reference_depths.py
+@@ -5,8 +5,11 @@
+ import hashlib
+ 
+ import numpy
++import pandas
+ import xarray
+ 
++from oceanbench.core.dataset_utils import Dimension
++
+ REFERENCE_DEPTH_GRID_ROUNDING_DECIMALS = 3
+ REFERENCE_DEPTH_GRID_HASH_ATTRIBUTE = "oceanbench_reference_depth_grid_hash"
+ REFERENCE_DEPTH_GRID_ROUNDING_ATTRIBUTE = "oceanbench_reference_depth_grid_rounding_decimals"
+@@ -35,6 +38,12 @@ def reference_depth_grid_stage_variant(target_depths: numpy.ndarray) -> str:
+     return f"depths-{len(rounded_depths)}-{reference_depth_grid_hash(rounded_depths)}"
+ 
+ 
++def nearest_reference_levels(reference_dataset: xarray.Dataset, target_depths: numpy.ndarray) -> xarray.Dataset:
++    depth_dimension = Dimension.DEPTH.key()
++    levels = reference_dataset[depth_dimension].sel({depth_dimension: target_depths}, method="nearest").values
++    return reference_dataset.sel({depth_dimension: pandas.unique(levels)})
++
++
+ def with_reference_depth_grid_metadata(dataset: xarray.Dataset, target_depths: numpy.ndarray) -> xarray.Dataset:
+     rounded_depths = normalised_reference_depths(target_depths)
+     attrs = dict(dataset.attrs)
+diff --git a/oceanbench/core/reference_mixed_layer_depth.py b/oceanbench/core/reference_mixed_layer_depth.py
+new file mode 100644
+index 0000000..fc79dc6
+--- /dev/null
++++ b/oceanbench/core/reference_mixed_layer_depth.py
+@@ -0,0 +1,124 @@
++# SPDX-FileCopyrightText: 2025 Mercator Ocean International <https://www.mercator-ocean.eu/>
++#
++# SPDX-License-Identifier: EUPL-1.2
++
++"""
++Mixed layer depth of the references, read from two saved bits per level instead of temperature and salinity.
++
++For each day and each reference level down to 600 m, one bit says that the density is past the mixed layer depth
++threshold, and one bit says that the temperature has a value. The mixed layer depth at any set of these levels
++which begins at the first one follows from the bits, so one file per reference and grid serves every model.
++Everything else is computed from the reference. The files hold the result of ``saved_levels``: make them again
++when the mixed layer depth calculation changes.
++"""
++
++import logging
++from collections.abc import Callable
++
++import dask.array
++import numpy
++import xarray
++
++from oceanbench.core.dataset_utils import Dimension, Variable
++from oceanbench.core.local_stage import (
++    local_stage_directory,
++    open_or_create_local_stage_dataset,
++    should_stage_locally,
++    write_dataset_to_local_stage,
++)
++from oceanbench.core.mixed_layer_depth import is_past_density_threshold, mixed_layer_levels
++from oceanbench.core.reference_depths import nearest_reference_levels
++from oceanbench.core.remote_http import open_remote_zarr
++from oceanbench.core.resolution import get_dataset_resolution
++
++SAVED_LEVELS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/julien-test-mld-levels"
++PAST_THRESHOLD = "past_density_threshold"
++HAS_VALUE = "has_value"
++
++logger = logging.getLogger(__name__)
++
++
++def saved_levels(dataset: xarray.Dataset) -> xarray.Dataset:
++    depth_dimension = Dimension.DEPTH.key()
++    levels = mixed_layer_levels(dataset)
++    levels_count = levels.sizes[depth_dimension]
++    has_value = xarray.ufuncs.isfinite(levels[Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()])
++    bits = xarray.DataArray(2 ** numpy.arange(levels_count, dtype="uint32"), dims=depth_dimension)
++    return (
++        xarray.Dataset(
++            {
++                PAST_THRESHOLD: (is_past_density_threshold(levels) * bits).sum(depth_dimension),
++                HAS_VALUE: (has_value * bits).sum(depth_dimension),
++            }
++        ).astype("uint32")
++        # The next level has no bit, only its depth: a model level can be nearest to it.
++        .assign_coords({depth_dimension: dataset[depth_dimension].values[: levels_count + 1]})
++    )
++
++
++def open_saved_levels(reference_name: str, resolution: str) -> xarray.Dataset:
++    file_name = f"{reference_name}_{resolution}.zarr"
++    url = f"{SAVED_LEVELS_URL}/{file_name}"
++    if not should_stage_locally("references"):
++        return open_remote_zarr(url, chunks={})
++    return open_or_create_local_stage_dataset(
++        local_stage_directory() / f"mixed_layer_levels_{file_name}",
++        xarray.open_zarr,
++        lambda stage_path: write_dataset_to_local_stage(open_remote_zarr(url, chunks={}), stage_path),
++    )
++
++
++def _depth_from_levels(
++    past_threshold: numpy.ndarray, has_value: numpy.ndarray, levels: list[int], depths: numpy.ndarray
++) -> numpy.ndarray:
++    mixed_layer_depth = numpy.full(has_value.shape, numpy.nan, dtype=depths.dtype)
++    for level in levels:
++        mixed_layer_depth[has_value >> level & 1 == 1] = depths[level]
++    for level in reversed(levels):
++        mixed_layer_depth[past_threshold >> level & 1 == 1] = depths[level]
++    mixed_layer_depth[has_value >> levels[0] & 1 == 0] = numpy.nan
++    return mixed_layer_depth
++
++
++def _from_saved_levels(
++    saved: xarray.Dataset, template: xarray.DataArray, target_depths: numpy.ndarray
++) -> xarray.DataArray | None:
++    first_day_dimension, lead_day_dimension = Dimension.FIRST_DAY_DATETIME.key(), Dimension.LEAD_DAY_INDEX.key()
++    depth_dimension, time_dimension = Dimension.DEPTH.key(), Dimension.TIME.key()
++    depths = saved[depth_dimension].values
++    chosen_depths = mixed_layer_levels(nearest_reference_levels(saved, target_depths))[depth_dimension].values
++    levels = numpy.flatnonzero(numpy.isin(depths, chosen_depths)).tolist()
++    if 0 not in levels:
++        return None
++    first_days = template[first_day_dimension].values.astype("datetime64[D]")
++    lead_days = numpy.arange(template.sizes[lead_day_dimension])
++    grid = {dimension: template[dimension].values for dimension in template.dims if dimension in saved.dims}
++    try:
++        starts = [saved.sel({time_dimension: (day + lead_days).astype("datetime64[ns]"), **grid}) for day in first_days]
++    except KeyError:
++        return None
++    fields = [
++        dask.array.map_blocks(
++            _depth_from_levels, start[PAST_THRESHOLD].data, start[HAS_VALUE].data, levels, depths, dtype=depths.dtype
++        )
++        for start in starts
++    ]
++    dimensions = (first_day_dimension, lead_day_dimension, *saved[HAS_VALUE].dims[1:])
++    data = xarray.DataArray(dask.array.stack(fields), dims=dimensions).transpose(*template.dims).data
++    return template.copy(data=data.rechunk(template.chunks))
++
++
++def reference_mixed_layer_depth(
++    reference_name: str,
++    reference_dataset: xarray.Dataset,
++    target_depths: numpy.ndarray,
++    compute: Callable[[xarray.Dataset], xarray.Dataset],
++) -> xarray.Dataset:
++    saved = open_saved_levels(reference_name, get_dataset_resolution(reference_dataset))
++    first_level = compute(reference_dataset.isel({Dimension.DEPTH.key(): [0]}))
++    key = Variable.MIXED_LAYER_DEPTH.key()
++    mixed_layer_depth = _from_saved_levels(saved, first_level[key], target_depths)
++    if mixed_layer_depth is not None:
++        return first_level.assign({key: mixed_layer_depth})
++    logger.warning("No saved levels for these dates or depths: %s mixed layer depth is computed", reference_name)
++    return compute(nearest_reference_levels(reference_dataset, target_depths))
+diff --git a/oceanbench/core/references/glo12.py b/oceanbench/core/references/glo12.py
+index 5bef71a..8df9cc8 100644
+--- a/oceanbench/core/references/glo12.py
++++ b/oceanbench/core/references/glo12.py
+@@ -12,6 +12,7 @@ from oceanbench.core.resolution import get_dataset_resolution
+ import copernicusmarine
+ from oceanbench.core.climate_forecast_standard_names import StandardVariable
+ from oceanbench.core.reference_depths import (
++    nearest_reference_levels,
+     reference_depth_grid_stage_variant,
+     with_reference_depth_grid_metadata,
+ )
+@@ -105,9 +106,9 @@ def _glo12_1_12_path(first_day_datetime, days_count: int, target_depths: numpy.n
+         chunk_size_limit=0,
+     )
+ 
+-    dataset_temperature = dataset_temperature.sel(depth=target_depths, method="nearest")
+-    dataset_salinity = dataset_salinity.sel(depth=target_depths, method="nearest")
+-    dataset_current = dataset_current.sel(depth=target_depths, method="nearest")
++    dataset_temperature = nearest_reference_levels(dataset_temperature, target_depths)
++    dataset_salinity = nearest_reference_levels(dataset_salinity, target_depths)
++    dataset_current = nearest_reference_levels(dataset_current, target_depths)
+ 
+     dataset = merge([dataset_temperature, dataset_salinity, dataset_current, dataset_sea_surface_height])
+ 
+diff --git a/oceanbench/core/references/glorys.py b/oceanbench/core/references/glorys.py
+index cd86b03..b4f1e0b 100644
+--- a/oceanbench/core/references/glorys.py
++++ b/oceanbench/core/references/glorys.py
+@@ -12,6 +12,7 @@ from oceanbench.core.resolution import get_dataset_resolution
+ from oceanbench.core.dataset_utils import Dimension, cached_for_the_last_dataset, chunked_by_field
+ from oceanbench.core.climate_forecast_standard_names import StandardVariable
+ from oceanbench.core.reference_depths import (
++    nearest_reference_levels,
+     reference_depth_grid_stage_variant,
+     with_reference_depth_grid_metadata,
+ )
+@@ -81,7 +82,7 @@ def _glorys_1_12_path(first_day_datetime, days_count: int, target_depths: numpy.
+         chunk_size_limit=0,
+     )
+ 
+-    return chunked_by_field(dataset.sel(depth=target_depths, method="nearest"))
++    return chunked_by_field(nearest_reference_levels(dataset, target_depths))
+ 
+ 
+ def _prepare_glorys_1_12_week_dataset(
+diff --git a/oceanbench/core/runtime_configuration.py b/oceanbench/core/runtime_configuration.py
+index badbe4f..678d719 100644
+--- a/oceanbench/core/runtime_configuration.py
++++ b/oceanbench/core/runtime_configuration.py
+@@ -84,18 +84,10 @@ def _environment_integer(
+     return parse_integer(environment_variable.value, os.environ.get(environment_variable.value), default, minimum)
+ 
+ 
+-def _environment_text(environment_variable: OceanbenchEnvironmentVariable) -> str:
+-    return os.environ.get(environment_variable.value, "").strip()
+-
+-
+ def mixed_layer_depth_reuse_enabled() -> bool:
+     return _environment_boolean(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_REUSE, True)
+ 
+ 
+-def mixed_layer_depth_store_url() -> str:
+-    return _environment_text(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_STORE).rstrip("/")
+-
+-
+ def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
+     staged_components = tuple(
+         component.strip()
+diff --git a/oceanbench/core/stage.py b/oceanbench/core/stage.py
+index b329889..c94f109 100644
+--- a/oceanbench/core/stage.py
++++ b/oceanbench/core/stage.py
+@@ -11,6 +11,7 @@ the entries a later ``oceanbench evaluate --stage-dir`` run finds.
+ 
+ from oceanbench.core.evaluate import read_challenger_python_code, open_challenger_dataset, resolve_evaluation_region
+ from oceanbench.core.ocean_mask import ocean_mask
++from oceanbench.core.reference_mixed_layer_depth import open_saved_levels
+ from oceanbench.core.references.glo12 import glo12_analysis_dataset
+ from oceanbench.core.references.glorys import glorys_reanalysis_dataset
+ from oceanbench.core.references.observations import (
+@@ -43,7 +44,10 @@ def stage_challenger_assets(
+         _stage_observations(challenger_dataset)
+     except ObservationDataUnavailableError:
+         pass
+-    load_mean_dynamic_topography(get_dataset_resolution(challenger_dataset))
++    resolution = get_dataset_resolution(challenger_dataset)
++    open_saved_levels("glorys_reanalysis", resolution)
++    open_saved_levels("glo12_analysis", resolution)
++    load_mean_dynamic_topography(resolution)
+     ocean_mask()
+ 
+ 
