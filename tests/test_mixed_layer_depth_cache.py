@@ -12,8 +12,12 @@ import numpy
 import pytest
 import xarray
 
-from oceanbench.core import mixed_layer_depth_cache, mixed_layer_depth_store
+from edito.process import mixed_layer_depth_store_build
+from oceanbench.core import metrics, mixed_layer_depth_cache, mixed_layer_depth_store
 from oceanbench.core.dataset_utils import Dimension, Variable
+from oceanbench.core.references import glo12, glorys
+from oceanbench.core.regions import GLOBAL_REGION_NAME
+from tests import synthetic_sharding
 
 MLD = Variable.MIXED_LAYER_DEPTH.key()
 
@@ -137,6 +141,10 @@ class _LocalBucket:
     def download_file(self, bucket, key, target):
         shutil.copyfile(self.root / key, target)
 
+    def upload_file(self, source, bucket, key):
+        (self.root / key).parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(source, self.root / key)
+
 
 def _store_entry(root, key_prefix, values, **guard_changes):
     attributes = {
@@ -174,6 +182,34 @@ def test_store_reads_entries_of_the_v1_store_and_computes_on_a_guard_mismatch(
     template = xarray.DataArray(numpy.zeros_like(values), dims=("latitude", "longitude"))
     found = mixed_layer_depth_store.fetch({"2024-06-01": key}, str(tmp_path / "local"), template)
     assert (found != {}) == (expected == "hit")
+
+
+_SHARD_CHALLENGER_CODE = """
+from tests import synthetic_sharding
+
+challenger_dataset = synthetic_sharding.challenger_dataset()
+"""
+
+
+@pytest.mark.parametrize("reference", ["glorys_reanalysis", "glo12_analysis"])
+def test_a_shard_reads_the_entries_that_the_store_build_wrote(
+    monkeypatch, tmp_path, spill_directory, caplog, reference
+):
+    monkeypatch.setenv("OCEANBENCH_MIXED_LAYER_DEPTH_STORE", "s3://bucket/store")
+    monkeypatch.setattr(mixed_layer_depth_store, "_client", lambda: _LocalBucket(tmp_path / "bucket"))
+    monkeypatch.setattr(glorys, "_glorys_reanalysis_dataset_1_4", synthetic_sharding.reference_dataset)
+    monkeypatch.setattr(glo12, "_glo12_analysis_dataset_1_4", synthetic_sharding.reference_dataset)
+    monkeypatch.setattr(metrics, "ocean_mask", synthetic_sharding.ocean_mask)
+    mixed_layer_depth_store_build.build(_SHARD_CHALLENGER_CODE)
+
+    shard = synthetic_sharding.challenger_dataset().isel({Dimension.FIRST_DAY_DATETIME.key(): [0, 1]})
+    caplog.set_level("INFO", logger=mixed_layer_depth_cache.logger.name)
+    caplog.clear()
+    with mixed_layer_depth_cache.evaluation_cache():
+        metrics.gridded_metric_with_start_scores(
+            f"rmsd_of_mixed_layer_depth_compared_to_{reference}", shard, GLOBAL_REGION_NAME
+        )
+    assert "MLD STORE: 8 hits, 0 misses" in caplog.messages
 
 
 def test_store_url_must_be_s3():

@@ -67,8 +67,8 @@ _BYTES_OF_THE_LIBRARIES = 600 * 10**6
 _CHALLENGER = "challenger"
 _CLASS4 = "class4"
 _REFERENCES = {
-    "glorys_reanalysis": metrics._glorys_reanalysis_reference,
-    "glo12_analysis": metrics._glo12_analysis_reference,
+    "glorys_reanalysis": metrics.glorys_reanalysis_dataset,
+    "glo12_analysis": metrics.glo12_analysis_dataset,
 }
 _SCORED_VARIABLES = {
     "variables": metrics._SCORED_OCEAN_VARIABLES,

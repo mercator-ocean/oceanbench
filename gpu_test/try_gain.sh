@@ -40,10 +40,8 @@ run() { # run CASE LETTERS
     done
 }
 
-run glonet-global-4 "I E I E"
-run glo12-global-1 "I E I E"
-run glo12-global-4 "I E"
+run glonet-global-4 "E E"
+run glo12-global-1 "E E"
+run glo12-global-4 "E"
 run glonet-global-16 "E"
-run glonet-global-4 "C F G A B E I"
-run glo12-global-1 "B A C F"
 echo "== end, $(date -u +%H:%M:%S)"

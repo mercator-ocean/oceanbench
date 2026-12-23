@@ -20,6 +20,7 @@ from oceanbench.core.arrays import check_gpu, on_gpu
 from oceanbench.core.dataset_utils import DepthLevel, Dimension, Variable
 from oceanbench.core.evaluate import evaluate_metrics
 from oceanbench.core.gpu_reading import reading_on_gpu
+from oceanbench.core.references import glo12, glorys
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.scores import METRIC_FUNCTION_NAMES
 from tests import synthetic_class4, synthetic_sharding
@@ -80,8 +81,8 @@ def challenger_path(tmp_path, monkeypatch) -> Path:
     def open_reference(challenger_dataset):
         return _open_reference(tmp_path / "reference.zarr", challenger_dataset)
 
-    monkeypatch.setattr(core_metrics, "glorys_reanalysis_dataset", open_reference)
-    monkeypatch.setattr(core_metrics, "glo12_analysis_dataset", open_reference)
+    monkeypatch.setattr(glorys, "_glorys_reanalysis_dataset_1_4", open_reference)
+    monkeypatch.setattr(glo12, "_glo12_analysis_dataset_1_4", open_reference)
     monkeypatch.setattr(core_metrics, "observations_by_start", _observations_by_start)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_sharding.ocean_mask)
     monkeypatch.setattr(gpu_evaluation, "started_processes", ThreadPoolExecutor)

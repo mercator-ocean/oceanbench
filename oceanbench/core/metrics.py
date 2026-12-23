@@ -64,9 +64,10 @@ def _lagrangian_deviation_arguments(
     surface_ocean_mask: xarray.DataArray | None,
 ) -> dict:
     regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
+    reference_dataset = beside(reference_dataset_of(regional_challenger_dataset), challenger_dataset)
     return dict(
         challenger_dataset=regional_challenger_dataset,
-        reference_dataset=subset_dataset_to_region(reference_dataset_of(regional_challenger_dataset), region),
+        reference_dataset=subset_dataset_to_region(reference_dataset, region),
         particle_count=_lagrangian_particle_count(challenger_dataset, regional_challenger_dataset, surface_ocean_mask),
         surface_ocean_mask=surface_ocean_mask,
     )
@@ -337,36 +338,28 @@ def _geostrophic_currents_rmsd_arguments(
     )
 
 
-def _glorys_reanalysis_reference(challenger_dataset: xarray.Dataset) -> xarray.Dataset:
-    return beside(glorys_reanalysis_dataset(challenger_dataset), challenger_dataset)
-
-
-def _glo12_analysis_reference(challenger_dataset: xarray.Dataset) -> xarray.Dataset:
-    return beside(glo12_analysis_dataset(challenger_dataset), challenger_dataset)
-
-
 _GRIDDED_METRIC_ARGUMENTS_AND_REFERENCES = {
-    "rmsd_of_variables_compared_to_glorys_reanalysis": (_variables_rmsd_arguments, _glorys_reanalysis_reference),
+    "rmsd_of_variables_compared_to_glorys_reanalysis": (_variables_rmsd_arguments, glorys_reanalysis_dataset),
     "rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis": (
         _mixed_layer_depth_rmsd_arguments,
-        _glorys_reanalysis_reference,
+        glorys_reanalysis_dataset,
     ),
     "rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis": (
         _geostrophic_currents_rmsd_arguments,
-        _glorys_reanalysis_reference,
+        glorys_reanalysis_dataset,
     ),
-    "rmsd_of_variables_compared_to_glo12_analysis": (_variables_rmsd_arguments, _glo12_analysis_reference),
+    "rmsd_of_variables_compared_to_glo12_analysis": (_variables_rmsd_arguments, glo12_analysis_dataset),
     "rmsd_of_mixed_layer_depth_compared_to_glo12_analysis": (
         _mixed_layer_depth_rmsd_arguments,
-        _glo12_analysis_reference,
+        glo12_analysis_dataset,
     ),
     "rmsd_of_geostrophic_currents_compared_to_glo12_analysis": (
         _geostrophic_currents_rmsd_arguments,
-        _glo12_analysis_reference,
+        glo12_analysis_dataset,
     ),
 }
 
 _LAGRANGIAN_METRIC_REFERENCES = {
-    "deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis": _glorys_reanalysis_reference,
-    "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis": _glo12_analysis_reference,
+    "deviation_of_lagrangian_trajectories_compared_to_glorys_reanalysis": glorys_reanalysis_dataset,
+    "deviation_of_lagrangian_trajectories_compared_to_glo12_analysis": glo12_analysis_dataset,
 }
