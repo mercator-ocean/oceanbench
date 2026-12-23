@@ -7,7 +7,8 @@
 Where the time of an evaluation goes, with each step on the processor or on the card. WAY is one of
   today                      the code that is found, without the GPU
   today-cpu, today-card      the same order of work with the new reading, chunks decompressed on the CPU or on the card
-  new-DECODING-CALCULATION   the new order of work, DECODING and CALCULATION being cpu or card
+  new-DECODING-CALCULATION   the new order of work, DECODING and CALCULATION being cpu or card.
+                             With the decoding row, the CPU decodes one chunk after the other to the same memory
 
 Each thread has one state at a time. A moment is shared equally between the threads that do something then, so that the
 seconds of the states add up to the total. With several processes the seconds are the mean of the processes.
@@ -135,6 +136,17 @@ def decoded_on_cpu_for_card(chunks, chunk_bytes):
     return timed("copies", copied)()
 
 
+def decoded_row_by_row_for_card(chunks, chunk_bytes):
+    import cupy
+
+    rows = cupy.empty((len(chunks), chunk_bytes), dtype=cupy.uint8)
+    decoded = numpy.empty(chunk_bytes, dtype=numpy.uint8)
+    for row, chunk in zip(rows, chunks):
+        timed("decompression", numcodecs.blosc.decompress)(chunk, decoded)
+        timed("copies", row.set)(decoded)
+    return rows
+
+
 def selection_on_cpu(decode, original, array, indexer, out=None, fields=None):
     from oceanbench.core import gpu_reading
 
@@ -191,7 +203,11 @@ def apply_way():
         gpu_reading._selection_on_gpu = timed("copies", partial(selection_on_cpu, decode_for_cpu))
         calculate_on_cpu(gpu_evaluation)
     else:
-        gpu_reading.decode_chunks = decode_chunks if decoding == "card" else decoded_on_cpu_for_card
+        gpu_reading.decode_chunks = {
+            "card": decode_chunks,
+            "cpu": decoded_on_cpu_for_card,
+            "row": timed(BLOCKED, decoded_row_by_row_for_card),
+        }[decoding]
         gpu_reading._selection_on_gpu = timed("copies", gpu_reading._selection_on_gpu)
         replace(gpu_evaluation, "_mixed_layer_depth", finished_on_card)
     replace(gpu_evaluation, "_mixed_layer_depth", partial(in_family, lambda *_arguments: "mixed layer depth"))

@@ -84,7 +84,7 @@ def challenger_path(tmp_path, monkeypatch) -> Path:
     monkeypatch.setattr(core_metrics, "glo12_analysis_dataset", open_reference)
     monkeypatch.setattr(core_metrics, "observations_by_start", _observations_by_start)
     monkeypatch.setattr(core_metrics, "ocean_mask", synthetic_sharding.ocean_mask)
-    monkeypatch.setattr(gpu_evaluation, "_processes", ThreadPoolExecutor)
+    monkeypatch.setattr(gpu_evaluation, "started_processes", ThreadPoolExecutor)
     monkeypatch.setattr(gpu_evaluation, "set_runtime_configuration", lambda configuration: None)
     monkeypatch.setattr(gpu_evaluation, "_LARGEST_NUMBER_OF_PROCESSES", 1)
     return tmp_path / "challenger.zarr"
@@ -128,9 +128,9 @@ def test_the_scores_are_the_usual_ones_on_a_gpu(challenger_path):
 def test_the_processes_do_not_run_the_main_script_again(tmp_path):
     script = tmp_path / "script.py"
     script.write_text(
-        "from oceanbench.core.gpu_evaluation import _processes\n"
+        "from oceanbench.core.processes import started_processes\n"
         "print('evaluation')\n"
-        "with _processes(2) as processes:\n"
+        "with started_processes(2, 'oceanbench.core.gpu_evaluation') as processes:\n"
         "    print(*processes.map(abs, [-1, -2]))\n"
     )
     result = subprocess.run([sys.executable, str(script)], capture_output=True, text=True, check=True)

@@ -23,6 +23,7 @@ from tempfile import TemporaryDirectory
 
 import measured_process
 from oceanbench.core import evaluate, gpu_evaluation
+from oceanbench.core.processes import started_processes
 
 SAMPLES = []
 _OWN_GROUP = Path("/sys/fs/cgroup") / Path("/proc/self/cgroup").read_text().split("::")[1].strip().lstrip("/")
@@ -145,7 +146,7 @@ def print_floor(processes, source):
     reads = [read for process in processes for read in process["reads"] if read[0] == source]
     if not reads:
         return
-    with gpu_evaluation._processes(8) as readers:
+    with started_processes(8, gpu_evaluation.__name__) as readers:
         list(readers.map(abs, range(8)))
         began = time.perf_counter()
         results = list(readers.map(measured_process.read_again, [reads[first::8] for first in range(8)]))

@@ -19,6 +19,7 @@ source "$TESTS/case.sh"
 unset OCEANBENCH_GPU
 declare -A ways=(
     [A]=today [B]=today [C]=new-card-cpu [D]=new-cpu-card [E]=new-card-card [F]=new-cpu-cpu [G]=today-card [H]=today-cpu
+    [I]=new-row-card
 )
 
 run() { # run CASE LETTERS
@@ -42,9 +43,10 @@ run() { # run CASE LETTERS
     done
 }
 
-run glonet-global-4 "D E D"
-run glo12-global-1 "D E C F E D"
-run glo12-global-4 "E D"
-run glonet-global-4 "C F G A B E D"
-run glo12-global-1 "B A"
+run glonet-global-4 "I E I E"
+run glo12-global-1 "I E I E"
+run glo12-global-4 "I E"
+run glonet-global-16 "E"
+run glonet-global-4 "C F G A B E I"
+run glo12-global-1 "B A C F"
 echo "== end, $(date -u +%H:%M:%S)"

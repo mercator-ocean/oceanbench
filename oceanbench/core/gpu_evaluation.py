@@ -10,17 +10,13 @@ the other scores of the lead days that are stored together, for the variables th
 does one task after the other. Threads would not do: Python runs one of them at a time in a process.
 """
 
-import multiprocessing
-import sys
 from collections.abc import Iterator
-from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
-from contextlib import contextmanager
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import replace
 from datetime import date, timedelta
 from functools import lru_cache, partial
 from itertools import chain
 from math import ceil
-from types import ModuleType
 from typing import NamedTuple
 
 import cloudpickle
@@ -40,6 +36,7 @@ from oceanbench.core.gpu_reading import reading_on_gpu
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
 from oceanbench.core.lagrangian_trajectory import lagrangian_score_table, seeding_surface_ocean_mask
 from oceanbench.core.mixed_layer_depth import MAXIMUM_MIXED_LAYER_DEPTH
+from oceanbench.core.processes import number_of_processes, started_processes
 from oceanbench.core.regions import RegionLike, subset_dataset_to_region
 from oceanbench.core.resolution import QUARTER_DEGREE_SPACING
 from oceanbench.core.runtime_configuration import (
@@ -55,6 +52,8 @@ from oceanbench.core.scores import (
 from oceanbench.core.sharding import joined_class4_sums
 
 _LARGEST_NUMBER_OF_PROCESSES = 8
+_HOST_MEMORY_OF_A_PROCESS = 2 * 10**9
+_FIELDS_IN_HOST_MEMORY_OF_A_PROCESS = 18
 _LARGEST_NUMBER_OF_DASK_THREADS = 32
 # Shares of the memory of one process on the GPU. The calculations take the rest.
 _MEMORY_OF_THE_FIELDS = 0.75
@@ -398,8 +397,12 @@ def _lead_days_stored_together(challenger_dataset: xarray.Dataset) -> int:
     return max(max(rmsd._chunks_by_dimension(array)[lead_day_key]) for array in challenger_dataset.values())
 
 
-def _number_of_processes(memory: int, task_memory: float) -> int:
-    return min(max(int(memory // (task_memory + _BYTES_OF_THE_LIBRARIES)), 1), _LARGEST_NUMBER_OF_PROCESSES)
+def _number_of_processes(memory: int, task_memory: float, grid_bytes: int) -> int:
+    processes_on_the_gpu = int(memory // (task_memory + _BYTES_OF_THE_LIBRARIES))
+    return number_of_processes(
+        min(processes_on_the_gpu, _LARGEST_NUMBER_OF_PROCESSES),
+        _HOST_MEMORY_OF_A_PROCESS + _FIELDS_IN_HOST_MEMORY_OF_A_PROCESS * grid_bytes,
+    )
 
 
 def _number_of_dask_threads(challenger_dataset: xarray.Dataset, process_memory: int) -> int:
@@ -419,24 +422,6 @@ def _result_of_task(evaluation: _Evaluation, task: tuple):
         return function(evaluation, start, *arguments)
 
 
-@contextmanager
-def _processes(count: int) -> Iterator[ProcessPoolExecutor]:
-    """
-    New processes run the main script again, which would start a second evaluation. An empty script takes its place.
-
-    They are copies of a process that has imported this file and has not used the GPU.
-    """
-    context = multiprocessing.get_context("forkserver")
-    context.set_forkserver_preload([__name__])
-    main_script = sys.modules["__main__"]
-    sys.modules["__main__"] = ModuleType("__main__")
-    try:
-        with ProcessPoolExecutor(count, mp_context=context) as processes:
-            yield processes
-    finally:
-        sys.modules["__main__"] = main_script
-
-
 def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike) -> dict[str, pandas.DataFrame]:
     """The challenger must have been opened inside `reading_on_gpu`."""
     memory = gpu_memory()
@@ -449,7 +434,7 @@ def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike)
         )
     lead_day_memory = _memory_of_a_lead_day(regional_dataset)
     lead_days_together = min(_lead_days_stored_together(challenger_dataset), max(int(memory // lead_day_memory), 1))
-    processes_count = _number_of_processes(memory, lead_days_together * lead_day_memory)
+    processes_count = _number_of_processes(memory, lead_days_together * lead_day_memory, _grid_bytes(regional_dataset))
     start_dates = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
     lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
     evaluation = _Evaluation(
@@ -459,7 +444,7 @@ def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike)
         runtime_configuration=current_runtime_configuration(),
         process_memory=memory // processes_count - _BYTES_OF_THE_LIBRARIES,
     )
-    with _processes(processes_count) as processes:
+    with started_processes(processes_count, __name__) as processes:
         tasks = _tasks(challenger_dataset, region, lead_days_together)
         results = list(processes.map(partial(_result_of_task, evaluation), tasks))
     tasks_by_start = len(results) // len(start_dates)
