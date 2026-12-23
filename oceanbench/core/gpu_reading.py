@@ -136,7 +136,8 @@ def _apply_mask_on_gpu(original: Callable, data, encoded_fill_values: list, deco
 
     values = data.astype(dtype)
     is_missing = reduce(cupy.logical_or, [values == fill_value for fill_value in encoded_fill_values])
-    return cupy.where(is_missing, decoded_fill_value, values).astype(dtype)
+    values[is_missing] = decoded_fill_value
+    return values
 
 
 def _wrap_array_of_gpu(original: Callable, adapter, array) -> None:

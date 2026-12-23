@@ -484,8 +484,8 @@ def _assign_model_values_for_first_day(
         del time_slice
 
 
-def _cells_and_weights(grid: numpy.ndarray, positions: numpy.ndarray) -> tuple:
-    cells = numpy.clip(numpy.searchsorted(grid, positions, side="right") - 1, 0, grid.size - 2)
+def _cells_and_weights(grid: numpy.ndarray, positions: numpy.ndarray, last_cells: int | numpy.ndarray) -> tuple:
+    cells = numpy.clip(numpy.searchsorted(grid, positions, side="right") - 1, 0, last_cells)
     weights = (positions - grid[cells]) / (grid[cells + 1] - grid[cells])
     return on_gpu(cells), on_gpu(numpy.where((weights >= 0) & (weights <= 1), weights, numpy.nan))
 
@@ -493,14 +493,17 @@ def _cells_and_weights(grid: numpy.ndarray, positions: numpy.ndarray) -> tuple:
 def _lazy_profiles_on_gpu(data: xarray.DataArray, observation_group: pandas.DataFrame) -> xarray.DataArray:
     """Each field is interpolated when it is read, because all the depths of a few lead days can fill the GPU."""
     latitude_key, longitude_key = Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()
+    grid_latitudes, latitudes = data[latitude_key].values, observation_group[latitude_key].values
     grid_longitudes, longitudes = data[longitude_key].values, observation_group[longitude_key].values
+    last_cells = grid_longitudes.size - 2
     if is_global_longitude_grid(grid_longitudes):
         first_longitude, last_longitude = grid_longitudes[0], grid_longitudes[-1]
         is_on_grid = (longitudes >= first_longitude) & (longitudes <= last_longitude)
         longitudes = numpy.where(is_on_grid, longitudes, first_longitude + (longitudes - first_longitude) % 360)
+        last_cells = numpy.where(longitudes > last_longitude, last_cells + 1, last_cells)
         grid_longitudes = numpy.append(grid_longitudes, first_longitude + 360)
-    rows, row_weights = _cells_and_weights(data[latitude_key].values, observation_group[latitude_key].values)
-    columns, column_weights = _cells_and_weights(grid_longitudes, longitudes)
+    rows, row_weights = _cells_and_weights(grid_latitudes, latitudes, grid_latitudes.size - 2)
+    columns, column_weights = _cells_and_weights(grid_longitudes, longitudes, last_cells)
     next_columns = (columns + 1) % data.sizes[longitude_key]
 
     def interpolated(fields):

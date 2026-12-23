@@ -96,7 +96,7 @@ def test_the_processes_do_not_run_the_main_script_again(tmp_path):
 
 
 def test_the_observations_are_reached_as_without_a_gpu(numpy_as_cupy):
-    """Descending latitudes, blocks smaller than a field, and observations after the last longitude and the last row."""
+    """Descending latitudes, blocks smaller than a field, and observations on and after the last longitude."""
     generator = numpy.random.default_rng(0)
     first_days = pandas.to_datetime(["2024-01-03", "2024-01-10"])
     coordinates = {
@@ -118,6 +118,7 @@ def test_the_observations_are_reached_as_without_a_gpu(numpy_as_cupy):
             Dimension.LONGITUDE.key(): generator.uniform(-180, 180, count),
         }
     )
+    observations.loc[:50, Dimension.LONGITUDE.key()] = 170.0
     blocks = model_data.chunk(
         {Dimension.LEAD_DAY_INDEX.key(): 2, Dimension.LATITUDE.key(): 5, Dimension.DEPTH.key(): 1}
     )
