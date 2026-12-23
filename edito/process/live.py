@@ -23,6 +23,8 @@ _OCTO_BUCKET = "moiai-octo-bucket"
 _CHALLENGER = "edito/process/live_challenger.py"
 _OBSERVATIONS_FINAL_AFTER = timedelta(days=42)
 _SECONDS_BETWEEN_CHECKS = 60
+# A pod can fail in its first seconds while its node is new. Kubernetes waits longer before each retry, 5 minutes in all
+_SCORING_RETRIES = 6
 
 # The image is octo's process. Its code reads the weights in a bucket that has moved, so the start command corrects the
 # name. The chart runs /code/<entrypoint>, absent from this image: the first word only absorbs that prefix.
@@ -93,7 +95,10 @@ def _scoring_body(name: str, forecast: str, output_prefix: str, arguments: argpa
         "COMMIT": arguments.commit,
         "OVERWRITE": "true",
     }
-    return _body(name, inputs, arguments)
+    body = _body(name, inputs, arguments)
+    target = body["options"]["target"]
+    edito = {**target["edito"], "backoffLimit": _SCORING_RETRIES}
+    return {**body, "options": {**body["options"], "target": {**target, "edito": edito}}}
 
 
 def _launch(edito: Edito, name: str, body: dict) -> None:
