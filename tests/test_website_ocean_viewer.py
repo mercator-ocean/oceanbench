@@ -526,7 +526,8 @@ def test_the_answer_names_a_model_only_when_the_difference_is_certain(run_in_nod
     answers = run_in_node(
         "texts.js",
         "given.map((scores) => api.answerText({ label: (name) => name, period: [0, 1],"
-        " catalog: { start_dates: ['2024-01-03', '2024-01-10'] }, variable: { label: 'Temperature', mapDepth: 'surface' },"
+        " catalog: { start_dates: ['2024-01-03', '2024-01-10'] },"
+        " variable: { label: 'Temperature', mapDepth: 'surface' },"
         " state: { a: 'one', b: 'two', layer: 'surface', lead: 10, area: 'whole-ocean' } }, scores))",
         [
             sure,
