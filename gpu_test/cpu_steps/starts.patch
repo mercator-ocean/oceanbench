@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 diff --git a/oceanbench/core/rmsd.py b/oceanbench/core/rmsd.py
-index 31d8a11..671d8b1 100644
+index 31d8a11..3730a80 100644
 --- a/oceanbench/core/rmsd.py
 +++ b/oceanbench/core/rmsd.py
 @@ -3,6 +3,7 @@
@@ -60,7 +60,22 @@ index 31d8a11..671d8b1 100644
  def _rmsd_by_start(
      challenger_dataset: xarray.Dataset,
      reference_dataset: xarray.Dataset,
-@@ -358,7 +327,6 @@ class _PreparedRmsdInputs:
+@@ -266,14 +235,6 @@ def _mean_over_starts(rmsd_by_start_dataset: xarray.Dataset) -> xarray.Dataset:
+     return rmsd_by_start_dataset.mean(dim=Dimension.FIRST_DAY_DATETIME.key())
+ 
+ 
+-def _rmsd(
+-    challenger_dataset: xarray.Dataset,
+-    reference_dataset: xarray.Dataset,
+-    ocean_mask: xarray.DataArray,
+-) -> xarray.Dataset:
+-    return _mean_over_starts(_rmsd_by_start(challenger_dataset, reference_dataset, ocean_mask))
+-
+-
+ def _has_depths(dataset: xarray.Dataset, variable_name: str) -> bool:
+     return Dimension.DEPTH.key() in dataset[variable_name].coords
+ 
+@@ -358,7 +319,6 @@ class _PreparedRmsdInputs:
      challenger_dataset: xarray.Dataset
      reference_dataset: xarray.Dataset
      challenger_ocean_mask: xarray.DataArray
@@ -68,7 +83,7 @@ index 31d8a11..671d8b1 100644
  
  
  def _prepared_rmsd_inputs(
-@@ -376,12 +344,50 @@ def _prepared_rmsd_inputs(
+@@ -376,12 +336,50 @@ def _prepared_rmsd_inputs(
          challenger_dataset=prepared_challenger_dataset,
          reference_dataset=prepared_reference_dataset,
          challenger_ocean_mask=challenger_ocean_mask,
@@ -122,22 +137,22 @@ index 31d8a11..671d8b1 100644
  def rmsd(
      challenger_dataset: xarray.Dataset,
      reference_dataset: xarray.Dataset,
-@@ -399,22 +405,12 @@ def rmsd(
+@@ -399,22 +397,12 @@ def rmsd(
      The score is the mean over start dates of the RMSD of each start date.
      """
      inputs = _prepared_rmsd_inputs(challenger_dataset, reference_dataset, variables, ocean_mask)
 -    missing_fraction_dataset = _missing_fractions_computed_first_when_depth_resolved(
 -        inputs.lazy_missing_fraction_dataset
--    )
--    lazy_rmsd_dataset = _rmsd(inputs.challenger_dataset, inputs.reference_dataset, inputs.challenger_ocean_mask)
--    ((computed_missing_fraction_dataset, computed_rmsd_dataset),) = dask.compute(
--        (missing_fraction_dataset, lazy_rmsd_dataset)
 +    rmsd_by_start_dataset, missing_fraction_by_forecast_dataset = _rmsd_and_missing_fractions_by_start(inputs)
 +    return _to_pretty_dataframe(
 +        _mean_over_starts(rmsd_by_start_dataset).compute(),
 +        variables,
 +        missing_fractions_over_forecasts(missing_fraction_by_forecast_dataset).compute(),
      )
+-    lazy_rmsd_dataset = _rmsd(inputs.challenger_dataset, inputs.reference_dataset, inputs.challenger_ocean_mask)
+-    ((computed_missing_fraction_dataset, computed_rmsd_dataset),) = dask.compute(
+-        (missing_fraction_dataset, lazy_rmsd_dataset)
+-    )
 -    return _to_pretty_dataframe(computed_rmsd_dataset, variables, computed_missing_fraction_dataset)
 -
 -
@@ -150,7 +165,7 @@ index 31d8a11..671d8b1 100644
  
  
  def _start_tables(
-@@ -448,39 +444,18 @@ def rmsd_with_start_scores(
+@@ -448,39 +436,18 @@ def rmsd_with_start_scores(
      ocean_mask: xarray.DataArray,
  ) -> tuple[pandas.DataFrame, GriddedStartScores]:
      inputs = _prepared_rmsd_inputs(challenger_dataset, reference_dataset, variables, ocean_mask)

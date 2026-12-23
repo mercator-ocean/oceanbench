@@ -197,15 +197,16 @@ index bf5a2d9..fafcfd0 100644
      if output_bucket:
 diff --git a/oceanbench/core/processes.py b/oceanbench/core/processes.py
 new file mode 100644
-index 0000000..32a815c
+index 0000000..44ee853
 --- /dev/null
 +++ b/oceanbench/core/processes.py
-@@ -0,0 +1,46 @@
+@@ -0,0 +1,49 @@
 +# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
 +#
 +# SPDX-License-Identifier: EUPL-1.2
 +
 +import multiprocessing
++import os
 +import sys
 +from collections.abc import Iterator
 +from concurrent.futures import ProcessPoolExecutor
@@ -238,6 +239,8 @@ index 0000000..32a815c
 +    Each computes one task, so that nothing it keeps in memory adds up. Where the system allows it, it is a copy of a
 +    process that has imported the module, which starts in some hundredths of a second.
 +    """
++    # Otherwise the C library of Linux keeps freed memory apart for each thread, up to 4 GB more in an evaluation.
++    os.environ.setdefault("MALLOC_ARENA_MAX", "2")
 +    context = multiprocessing.get_context(_START_METHOD)
 +    context.set_forkserver_preload([module_name])
 +    main_script = sys.modules["__main__"]

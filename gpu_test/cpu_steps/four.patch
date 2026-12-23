@@ -1,0 +1,15 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+--- a/oceanbench/core/evaluate.py
++++ b/oceanbench/core/evaluate.py
+@@ -61,7 +61,7 @@
+     tuple(name for name in METRIC_FUNCTION_NAMES if "geostrophic" in name),
+ )
+ _MEMORY_OF_A_METRIC = 4 * 10**9
+-_FIELDS_IN_MEMORY_OF_A_METRIC = 80
++_FIELDS_IN_MEMORY_OF_A_METRIC = 45
+ # More threads need more memory for each metric and are not faster.
+ _LARGEST_NUMBER_OF_THREADS_OF_A_METRIC = 16
+ 
