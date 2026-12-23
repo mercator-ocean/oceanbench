@@ -10,7 +10,7 @@ import { instrumentsIn, sumsInside } from "./statistics.js";
 import { cellBox, isInArea, layersOf } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
-const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v4.0.0/`;
+const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v4.0.0-njord/`;
 const POSITIONS_ROOT = `${YEARLY_ROOT}positions/`;
 // As in position_errors.py.
 const [POSITION_STEP, ERROR_STEP, INSTRUMENT_COLUMNS] = [0.0001, 0.001, 3];
@@ -22,10 +22,10 @@ const SMALL_GAP_BYTES = 30000;
 const [FEWEST_CELLS, MOST_SAMPLES] = [20, 120];
 const MATCHUPS_ROOT = `${YEARLY_ROOT}matchups/`;
 // The runs that made the maps. All others come from the first one.
-const MAP_RUNS = { xihe: "180-1", langya: "180-1", hclimrep: "180-1", glo12_persistence: "181-1" };
+const MAP_RUNS = { xihe: "next/180-1", langya: "next/180-1", hclimrep: "next/180-1", glo12_persistence: "next/181-1", njord: "njord/199-1" };
 // The maps below the surface are in files of their own.
 const mapsOf = (dataset, isDeep) => (isDeep
-  ? `${BENCHMARK}viewer-v2/site-depth-maps-2024/${dataset}/` : `${BENCHMARK}viewer-v2/julien-test-viewer-next/${MAP_RUNS[dataset] || "176-1"}/${dataset}/merged/viewer/`);
+  ? `${BENCHMARK}viewer-v2/site-depth-maps-2024/${dataset}/` : `${BENCHMARK}viewer-v2/julien-test-viewer-${MAP_RUNS[dataset] || "next/176-1"}/${dataset}/merged/viewer/`);
 
 const LAND = 65535;
 const LARGEST_SPEED = 10;

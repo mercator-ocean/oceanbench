@@ -312,6 +312,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #ocean-viewer #stage:has(.stacked) .model:not([hidden]) { width: 100%; max-width: none; justify-content: space-between; padding: 1px 16px; border-radius: 0; box-shadow: none; }
   #stage:has(.stacked) .model :is(b, .choice small) { display: inline; }
   #stage:has(.stacked) .model .choice small { margin-left: 8px; }
+  #stage:has(.stacked) .empty { align-items: end; padding: 0 12px 6px; }
   /* It has its own place below the maps, as high before the first map as after it. */
   /* The title may take two lines, and the maps keep their size. */
   #stage > #answer { grid-row: 4; justify-self: stretch; max-width: none; min-height: 2.9rem; padding: 4px 12px; }
