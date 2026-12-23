@@ -13,7 +13,7 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "website"))
 
 from helpers.ocean_areas import cell_numbers  # noqa: E402
-from helpers.position_errors import build_position_errors  # noqa: E402
+from helpers.position_errors import SATELLITE_VARIABLE, build_position_errors, write_part  # noqa: E402
 from test_website_yearly_errors import VARIABLE, _matchups, _read  # noqa: E402
 
 FIRST_CELL, SECOND_CELL = cell_numbers(numpy.array([2.5, 52.5]), numpy.array([-177.5, 12.5]))
@@ -58,6 +58,16 @@ def test_each_instrument_is_listed_once_for_each_start_date_in_a_cell(tmp_path):
     cells, starts, numbers = (pairs[:, 0] + 256 * pairs[:, 1].astype(int)).tolist()
     assert cells == [FIRST_CELL, FIRST_CELL, SECOND_CELL, SECOND_CELL]
     assert (starts, numbers) == ([0, 1, 0, 1], [1, 1, 2, 2])
+
+
+def test_the_instrument_of_the_sea_level_is_the_mission(tmp_path):
+    matchups = Path(_matchups(tmp_path / "matchups"))
+    starts = [path.name for path in (matchups / "observations").glob("*-*")]
+    for file in matchups.glob(f"*/**/{VARIABLE}.parquet"):
+        file.rename(file.with_name(f"{SATELLITE_VARIABLE}.parquet"))
+    write_part(str(matchups), tmp_path, ["glonet"], sorted(starts), SATELLITE_VARIABLE, (1, "0-5m"))
+    directory = tmp_path / SATELLITE_VARIABLE / "0-5m" / "1"
+    assert _block(directory, 0, "positions.bin", SECOND_CELL, 5)[4] == [1, 1]
 
 
 def test_only_cells_and_models_with_numbers_take_place(tmp_path):

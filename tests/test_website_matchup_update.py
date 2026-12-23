@@ -17,8 +17,10 @@ import xarray
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "website"))
 
 from helpers.matchup_files import open_matchups  # noqa: E402
-from helpers.matchup_update import new_values, update_matchups  # noqa: E402
+from helpers.matchup_update import LAYER_DEPTHS, layers_of, new_values, update_matchups  # noqa: E402
 from helpers.score_check import compared_scores, is_equal  # noqa: E402
+
+from oceanbench.core.dataset_utils import DEPTH_BINS_DEFAULT
 
 VARIABLE = "sea_water_salinity"
 START = "2024-01-03"
@@ -90,6 +92,18 @@ def test_a_repeated_observation_is_kept_once():
     rows = pandas.DataFrame([place | {"observation": 20.0}] * 2)
     assert new_values(rows, stored).dropna().tolist() == [20.0]
     assert new_values(rows[:1], stored).tolist() == [20.0]
+
+
+def test_each_stored_observation_belongs_to_the_layer_of_its_exact_depth():
+    depths = numpy.array([0.5, 4.998, 5.002, 599.998, 600.002])
+    float_layers = ["0-5m", "5-100m", "100-300m", "300-600m"]
+    assert layers_of(depths, float_layers).tolist() == ["0-5m", "0-5m", "5-100m", "300-600m", ""]
+    assert layers_of(depths, ["0-5m", "surface"]).tolist() == ["surface", "0-5m", "", "", ""]
+    assert layers_of(depths, ["15m"]).tolist() == ["15m"] * 5
+
+
+def test_the_layers_are_the_layers_of_the_scores():
+    assert {layer: depths for layer, depths in LAYER_DEPTHS.items() if layer != "surface"} == DEPTH_BINS_DEFAULT
 
 
 def test_scores_are_compared_with_the_scores_files(tmp_path):

@@ -21,6 +21,8 @@ import xarray
 from helpers.matchup_files import open_matchups, read_errors, read_indexes
 
 PLACE = ["latitude", "longitude", "depth", "time"]
+# Depths in metres, the deepest not included. A depth of two layers belongs to the first.
+LAYER_DEPTHS = {"surface": (-1, 1), "0-5m": (0, 5), "5-100m": (5, 100), "100-300m": (100, 300), "300-600m": (300, 600)}
 MISSING = -(2**31)
 
 
@@ -71,31 +73,57 @@ def _paired(candidates: pandas.DataFrame) -> pandas.DataFrame:
     return pandas.concat([pairs[["row", "value"]], *([] if others.empty else [_paired(others)])])
 
 
+def layers_of(depths: numpy.ndarray, layers: list[str]) -> numpy.ndarray:
+    """The layer of each depth in metres. A variable with a single layer has all its observations in it."""
+    if len(layers) == 1:
+        return numpy.full(len(depths), layers[0], dtype=object)
+    limits = {layer: limit for layer, limit in LAYER_DEPTHS.items() if layer in layers}
+    is_inside = [(depths >= low) & (depths < high) for low, high in limits.values()]
+    return numpy.select(is_inside, list(limits), default="").astype(object)
+
+
 def _update_start(start: str, matchups: str, output: Path, store: str, variables: list[str], models: list[str]) -> set:
-    days, versions = {}, set()
-    for variable in variables:
+    files = {
+        variable: open_matchups(Path(matchups) / "observations" / start / f"{variable}.parquet")
+        for variable in variables
+    }
+    lead_days = sorted({lead_day for _, parts, _ in files.values() for lead_day, _ in parts})
+    days = [_update_day(store, start, lead_day, files) for lead_day in lead_days]
+    for variable, (file, parts, steps) in files.items():
         name = f"{start}/{variable}.parquet"
-        file, parts, steps = open_matchups(Path(matchups) / "observations" / name)
-        observations, kept, shifts = {}, {}, {}
-        for (lead_day, layer), (row_group, _) in parts.items():
-            if lead_day not in days:
-                days[lead_day], version = _read_day(store, start, lead_day, variables, steps)
-                versions.add(version)
-            stored = days[lead_day][[*PLACE, variable]].rename(columns={variable: "value"})
-            table = file.read_row_group(row_group)
-            rows = table.select([*PLACE, "observation"]).to_pandas().astype(float)
-            values = new_values(rows, stored)
-            part = (lead_day, layer)
-            kept[part] = values.notna().to_numpy()
-            shifts[part] = (rows["observation"] - values).to_numpy()[kept[part]]
-            place = table.schema.get_field_index("observation")
-            numbers = pyarrow.array(values, pyarrow.int32(), from_pandas=True)
-            observations[part] = table.set_column(place, "observation", numbers).filter(kept[part])
-        checksums = {part: _checksum(table, steps) for part, table in observations.items()}
-        _write_parts(output / "observations" / name, file, observations, checksums)
+        updated = {part: day[variable][part] for part in parts for day, _ in days if part in day[variable]}
+        checksums = {part: _checksum(table, steps) for part, (table, _, _) in updated.items()}
+        tables = {part: table for part, (table, _, _) in updated.items()}
+        _write_parts(output / "observations" / name, file, tables, checksums)
         for model in models:
-            _update_errors(Path("errors") / model / name, Path(matchups), output, parts, kept, shifts, checksums)
-    return versions
+            _update_errors(Path("errors") / model / name, Path(matchups), output, parts, updated, checksums)
+    return {version for _, version in days}
+
+
+def _update_day(store: str, start: str, lead_day: int, files: dict) -> tuple[dict, str]:
+    """The new table, the kept rows and their change for each variable and layer, and the version of the store."""
+    day, version = _read_day(store, start, lead_day, list(files), next(iter(files.values()))[2])
+    updated = {
+        variable: {
+            part: _update_part(file.read_row_group(row_group), day[day_layers == part[1]], variable)
+            for day_layers in [layers_of(day["exact_depth"].to_numpy(), list({layer for _, layer in parts}))]
+            for part, (row_group, _) in parts.items()
+            if part[0] == lead_day
+        }
+        for variable, (file, parts, _) in files.items()
+    }
+    return updated, version
+
+
+def _update_part(
+    table: pyarrow.Table, day: pandas.DataFrame, variable: str
+) -> tuple[pyarrow.Table, numpy.ndarray, numpy.ndarray]:
+    rows = table.select([*PLACE, "observation"]).to_pandas().astype(float)
+    values = new_values(rows, day[[*PLACE, variable]].rename(columns={variable: "value"}))
+    kept = values.notna().to_numpy()
+    numbers = pyarrow.array(values, pyarrow.int32(), from_pandas=True)
+    updated = table.set_column(table.schema.get_field_index("observation"), "observation", numbers).filter(kept)
+    return updated, kept, (rows["observation"] - values).to_numpy()[kept]
 
 
 def _read_day(store: str, start: str, lead_day: int, variables: list[str], steps: dict) -> tuple[pandas.DataFrame, str]:
@@ -105,16 +133,18 @@ def _read_day(store: str, start: str, lead_day: int, variables: list[str], steps
     columns = {name: dataset[name].values.astype(float) for name in ["latitude", "longitude", "depth", *variables]}
     seconds = (pandas.to_datetime(dataset["time"].values) - pandas.Timestamp(start)).total_seconds()
     numbers = {name: numpy.rint(values / steps.get(name, steps["observation"])) for name, values in columns.items()}
-    return pandas.DataFrame(numbers | {"time": numpy.rint(seconds)}), dataset.attrs["obs_basis_version"]
+    return (
+        pandas.DataFrame(numbers | {"time": numpy.rint(seconds), "exact_depth": columns["depth"]}),
+        dataset.attrs["obs_basis_version"],
+    )
 
 
-def _update_errors(
-    name: Path, matchups: Path, output: Path, parts: dict, kept: dict, shifts: dict, checksums: dict
-) -> None:
+def _update_errors(name: Path, matchups: Path, output: Path, parts: dict, updated: dict, checksums: dict) -> None:
     file, error_parts, _ = open_matchups(matchups / name)
     tables = {}
     for part, error_part in error_parts.items():
-        errors = read_errors(file, error_part, parts[part][1], 1)[kept[part]] + shifts[part]
+        _, kept, change = updated[part]
+        errors = read_errors(file, error_part, parts[part][1], 1)[kept] + change
         tables[part] = pyarrow.table({"error": pyarrow.array(errors, pyarrow.int32(), from_pandas=True)})
     _write_parts(output / name, file, tables, checksums)
 

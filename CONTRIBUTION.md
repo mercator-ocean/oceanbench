@@ -105,7 +105,7 @@ It reads four kinds of files: the match-ups (observations and forecast errors, f
 The yearly files and the position files are built from the match-ups, from the `website` directory:
 
 ```sh
-python build_viewer_data.py <match-ups directory> <output directory> --processes 4
+python build_viewer_data.py <match-ups directory> <output directory>
 ```
 
 When the observations get a new version, the same command makes the match-ups again, without a new evaluation, and compares the result with the new scores files:
@@ -113,6 +113,8 @@ When the observations get a new version, the same command makes the match-ups ag
 ```sh
 python build_viewer_data.py <match-ups directory> <output directory> --observations <address of the daily stores> --scores <scores files directory>
 ```
+
+A year needs less than 18 GB of memory with the default of two processes. More processes are faster and need more.
 
 It writes the new match-ups in the `matchups` folder of the output, lists each score that differs, and ends with an error if there is one.
 

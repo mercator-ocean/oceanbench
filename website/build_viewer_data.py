@@ -19,7 +19,7 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("matchups", help="folder with observations/ and errors/")
     parser.add_argument("output", type=Path, help="folder for the yearly files")
-    parser.add_argument("--processes", type=int, default=4)
+    parser.add_argument("--processes", type=int, default=2)
     parser.add_argument("--observations", help="address of the daily stores of another version of the observations")
     parser.add_argument("--scores", type=Path, help="folder of scores files to compare the yearly files with")
     arguments = parser.parse_args()
