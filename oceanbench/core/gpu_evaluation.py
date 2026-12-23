@@ -344,10 +344,10 @@ def _memory_of_a_lead_day(challenger_dataset: xarray.Dataset) -> float:
 
 
 def _lead_days_stored_together(challenger_dataset: xarray.Dataset) -> int:
-    """The references hold all the lead days in one chunk at 1/4 degree, and one lead day at 1/12 degree."""
+    """The references hold all the lead days in one chunk at 1/4 degree, and one lead day on the other grids."""
     lead_day_key = Dimension.LEAD_DAY_INDEX.key()
     latitudes = rename_dataset_with_standard_names(challenger_dataset)[Dimension.LATITUDE.key()].values
-    if abs(latitudes[1] - latitudes[0]) > 0.9 * QUARTER_DEGREE_SPACING:
+    if numpy.isclose(abs(latitudes[1] - latitudes[0]), QUARTER_DEGREE_SPACING, rtol=0.1):
         return challenger_dataset.sizes[lead_day_key]
     return max(max(rmsd._chunks_by_dimension(array)[lead_day_key]) for array in challenger_dataset.values())
 
