@@ -22,7 +22,7 @@ export function scoreAddress(catalog, { region, model, baseline, standardName, d
   const published = scores?.published[model]?.[scores.lead_days.indexOf(Number(leadDay))];
   if (!published || Math.abs(published.error - value) > ROUNDING) return "";
   const variable = Object.keys(VARIABLES).find((name) => VARIABLES[name].name === standardName);
-  return `ocean-viewer/${addressOf(validState({ view: "errors", area: "whole-ocean", variable, layer, lead: leadDay, a: model, b: baseline }, catalog))}`;
+  return `viewer/${addressOf(validState({ view: "errors", area: "whole-ocean", variable, layer, lead: leadDay, a: model, b: baseline }, catalog))}`;
 }
 
 // An error of the page further from the published one is another number.

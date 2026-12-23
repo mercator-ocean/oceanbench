@@ -4,6 +4,7 @@ pagetitle: "Ocean viewer"
 description: "Compare two ocean forecasts with each other and with the observations, for one week or a longer period."
 page-layout: custom
 toc: false
+aliases: [/viewer.html]
 css: [vendor/openlayers.css, style.css]
 include-in-header:
   text: |

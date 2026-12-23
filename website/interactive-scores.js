@@ -2224,7 +2224,7 @@ function attachTapTooltipClicks() {
 }
 
 function addViewerLinks() {
-  import("./ocean-viewer/score-links.js")
+  import("./viewer/score-links.js")
     .then((links) => links.loadScoreAddresses())
     .then((address) => {
       viewerAddress = address;

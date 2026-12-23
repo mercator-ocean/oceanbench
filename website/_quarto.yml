@@ -26,8 +26,8 @@ project:
     - assets/edito.png
     - assets/mercator-ocean.png
     - external-links.js
-    - ocean-viewer/*.js
-    - ocean-viewer/vendor/*.js
+    - viewer/*.js
+    - viewer/vendor/*.js
     - news/posts/your-scores-on-the-website/BestModelEver.global.scores.json
 website:
   title: "OceanBench"
@@ -64,7 +64,7 @@ website:
     left:
       - href: index.qmd
         text: Scores
-      - href: ocean-viewer/index.qmd
+      - href: viewer/index.qmd
         text: Viewer
       - challengers/index.qmd
       - news/index.qmd

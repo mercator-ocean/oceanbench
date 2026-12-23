@@ -23,7 +23,7 @@ from helpers.yearly_errors import build_yearly_errors  # noqa: E402
 from generate_pages import _viewer_models_block  # noqa: E402
 from test_website_yearly_errors import VARIABLE, _matchups  # noqa: E402
 
-VIEWER_DIRECTORY = Path(__file__).resolve().parents[1] / "website" / "ocean-viewer"
+VIEWER_DIRECTORY = Path(__file__).resolve().parents[1] / "website" / "viewer"
 START_COUNT = 52
 CELL_COUNT = 40
 CATALOG = {
@@ -1254,7 +1254,7 @@ def test_a_score_opens_the_view_that_shows_it(run_in_node):
         {"states": states, "catalog": PUBLISHED_CATALOG},
     )
 
-    assert set(pages) == {"ocean-viewer/"}
+    assert set(pages) == {"viewer/"}
     assert shown == list(hashes)
     assert [(state["variable"], state["layer"], state["lead"], state["a"], state["b"]) for state in states] == [
         ("sea-level", "surface", "1", "glonet", "glo12"),

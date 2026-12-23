@@ -17,7 +17,7 @@ from helpers.version_bundles import version_bundles
 
 SCORES_DATA_FILE = Path("_scores-data.html")
 CHALLENGERS_TABLE_FILE = Path("challengers/_challengers-table.md")
-VIEWER_MODELS_FILE = Path("ocean-viewer/_models.html")
+VIEWER_MODELS_FILE = Path("viewer/_models.html")
 STANDARD_NAME_DEFINITIONS_FILE = Path("cf_standard_name_definitions.json")
 CHANGELOG_FILE = Path("..") / "CHANGELOG.md"
 GET_STARTED_NOTEBOOK_SOURCE = Path("..") / "assets" / "evaluate_challenger_example.ipynb"
