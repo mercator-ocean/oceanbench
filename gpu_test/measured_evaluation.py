@@ -2,11 +2,11 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""python measured_evaluation.py CHALLENGER.py [plain-reading] [fine-grid] [floor] [card=GB] [NAME=NUMBER]...
+"""python measured_evaluation.py CHALLENGER.py [plain-reading] [fine-grid] [floor] [card=GB] [trim] [NAME=NUMBER]...
 
 The evaluation on the GPU, with a split of its time that adds up. plain-reading leaves the reading to xarray and Zarr.
 fine-grid is a 1/36 degree test. floor reads the same chunks again without any calculation.
-card=12 limits the memory to the one of a 12 GB card.
+card=12 limits the memory to the one of a 12 GB card. trim gives the free memory of the host back after each task.
 NAME=NUMBER changes a constant of the reading, the decoding or the evaluation, such as _TOOLBOX_THREADS=8.
 """
 
@@ -77,6 +77,7 @@ def counters():
         float(card[0]),
         float(card[1]) * 2**20 / 1e9,
         memory - int(files) / 1e9,
+        measured_process.host_memory() / 1e9,
     )
 
 
@@ -86,7 +87,7 @@ def sample(stop):
 
 
 def print_samples(rows=16):
-    print("  from s  cores  MB/s  card busy %  card GB  pod GB without files")
+    print("  from s  cores  MB/s  card busy %  card GB  pod GB without files  first process GB")
     step = max(1, len(SAMPLES) // rows)
     for first, last in zip(SAMPLES[::step], SAMPLES[step::step]):
         seconds = last[0] - first[0]
@@ -96,6 +97,7 @@ def print_samples(rows=16):
             f"{first[0] - SAMPLES[0][0]:8.0f} {(last[1] - first[1]) / seconds:6.1f}"
             f" {(last[2] - first[2]) / seconds:5.0f}"
             f" {busy:12.0f} {max(row[4] for row in inside):8.1f} {max(row[5] for row in inside):7.1f}"
+            f" {last[6]:21.1f}"
         )
 
 
@@ -117,6 +119,19 @@ def print_processes(processes, began, ended):
     print("  mean of the processes, adds up to the total")
     for name, seconds in split.most_common():
         print(f"  {seconds / len(processes):7.1f} s  {name}")
+
+
+def print_host_memory(processes, began):
+    print("  host GB of each process after its tasks (and after giving memory back), with the seconds")
+    for process in processes:
+        rows = process["host memory"][:: max(1, len(process["host memory"]) // 12)]
+        print(
+            "   ",
+            *(
+                f"{end - began:.0f}s{name[:4]} {before / 1e9:.1f}({after / 1e9:.1f})"
+                for end, name, before, after in rows
+            ),
+        )
 
 
 def print_floor(processes, source):
@@ -149,10 +164,14 @@ def main():
         os.environ[measured_process.FOLDER] = folder
         threading.Thread(target=sample, args=(stop,), daemon=True).start()
         first = counters()
-        evaluate.evaluate_challenger(challenger, gpu=True)
-        last = counters()
-        stop.set()
-        processes = [pickle.loads(path.read_bytes()) for path in Path(folder).iterdir()]
+        try:
+            evaluate.evaluate_challenger(challenger, gpu=True)
+        finally:
+            last = counters()
+            stop.set()
+            processes = [pickle.loads(path.read_bytes()) for path in Path(folder).iterdir()]
+            print_samples()
+            print_host_memory(processes, first[0])
     began, ended = first[0], last[0]
     print(
         f"TOTAL {ended - began:.1f} s, processor {last[1] - first[1]:.0f} s,"
@@ -164,7 +183,6 @@ def main():
         f" card {max(row[4] for row in SAMPLES):.1f} GB"
     )
     print_processes(processes, began, ended)
-    print_samples()
     if "floor" in options:
         print_floor(processes, "bucket")
         print_floor(processes, "copernicus")

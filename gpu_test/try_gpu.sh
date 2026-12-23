@@ -19,7 +19,8 @@ run() { # run NAME CASE OPTIONS...
     sed -E "s/(sername|assword)[^,]*/\1 HIDDEN/g" "$WORK/output.txt" >"$WORK/partial-$commit.log"
     python "$TESTS/upload.py" "$RUN" "$WORK/partial-$commit.log" >/dev/null
     mkdir -p "$WORK/$name" && cd "$WORK/$name" || return 1
-    python "$TESTS/measured_evaluation.py" "$REPOSITORY/challenger_datasets/$MODEL.py" "$@" 2>&1 | grep -v INFO | tail -76
+    python "$TESTS/measured_evaluation.py" "$REPOSITORY/challenger_datasets/$MODEL.py" "$@" 2>&1 | grep -v INFO | tail -86
+    grep oom_kill /sys/fs/cgroup/memory.events
     mv ./*.scores.json "$name.json" || return 1
     python "$TESTS/compare.py" "$reference/$case.json" "$name.json" 2>&1 | awk 'NR == 1 || $NF + 0 > 1e-7' | tail -40
     python "$TESTS/upload.py" "$RUN/$commit" "$name.json"

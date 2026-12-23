@@ -4,6 +4,7 @@
 
 """What each process of the evaluation on the GPU does, moment by moment, written to one file for each process."""
 
+import ctypes
 import gc
 import json
 import os
@@ -24,6 +25,7 @@ OPTIONS = "MEASURED_OPTIONS"
 FOLDER = "MEASURED_FOLDER"
 INTERVALS = []
 READS = []
+HOST_MEMORY = []
 BYTES = {"copernicus": 0, "bucket": 0, "decoded": 0}
 REQUESTS = {"copernicus": 0, "bucket": 0}
 RESULT_OF_TASK = gpu_evaluation._result_of_task
@@ -49,7 +51,8 @@ def measured_chunk_reader(chunk_reader):
             chunks = timed(f"wait {source}", read)(keys)
             BYTES[source] += sum(len(chunk) for chunk in chunks if chunk is not None)
             REQUESTS[source] += len(keys)
-            READS.append((source, read, keys))
+            if "floor" in json.loads(os.environ[OPTIONS]):
+                READS.append((source, read, keys))
             return chunks
 
         return measured_read
@@ -124,6 +127,10 @@ def print_large_arrays(task):
             print(f"  {count} times {size / 1e9:.2f} GB", *others, flush=True)
 
 
+def host_memory():
+    return int(Path("/proc/self/statm").read_text().split()[1]) * os.sysconf("SC_PAGE_SIZE")
+
+
 def result_of_task(evaluation, task):
     import cupy
 
@@ -136,9 +143,14 @@ def result_of_task(evaluation, task):
         print_large_arrays(task)
         raise
     INTERVALS.append((f"whole {task[0].__name__}", began, time.perf_counter()))
+    before = host_memory()
+    if "trim" in json.loads(os.environ[OPTIONS]):
+        ctypes.CDLL(None).malloc_trim(0)
+    HOST_MEMORY.append((time.perf_counter(), task[0].__name__, before, host_memory()))
     measures = {
         "intervals": INTERVALS,
         "reads": READS,
+        "host memory": HOST_MEMORY,
         "bytes": BYTES,
         "requests": REQUESTS,
         "processor": time.process_time(),
