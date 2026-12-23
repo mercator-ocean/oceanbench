@@ -8,9 +8,11 @@
 // - `empty` fills the part of the world without images, a colour or `empty(context, ratio, left, top)`, which makes a pattern.
 // - `images(degreesPerPixel, box)` returns `[{ image, box, isSmooth }]`, ready to be drawn. Nothing is computed while the map moves.
 // - `load(degreesPerPixel, box)` reads what these images need.
-// - `points(degreesPerPixel)` is null, or `{ longitude, latitude, colorOf, width, spacing, ring, diamonds }`: `colorOf(index)`
-//   is the colour of a point, `ring` the one around it, `width` and `spacing` are in pixels. One point is drawn in each square of `spacing`.
-//   The first `diamonds` points have that shape, and lie above the others.
+// - `points(degreesPerPixel)` is null, or `{ longitude, latitude, order, colorOf, width, spacing, ring, diamonds, isOnColors }`: `colorOf(index)`
+//   is the colour of a point, `ring` the one around it, `width` and `spacing` are in pixels. Points closer than
+//   `spacing` hide each other: the first one in the `order` is drawn, and lies above the others.
+//   The first `diamonds` points have that shape.
+//   Those which lie on a map of colours keep their ring when they are small.
 //   Where there are few points on the screen, they are drawn larger.
 // - `message` stands in the middle of the picture when it has nothing to show.
 
@@ -69,16 +71,17 @@ const LIT_COLOR = "#ffffff59";
 
 // The first point of each square of the world. The choice is kept, and does not change when the map moves.
 const selections = new WeakMap();
-function onePerSquare({ longitude, latitude }, wantedDegrees) {
-  const degrees = 2 ** (Math.floor(2 * Math.log2(wantedDegrees)) / 2);
+function onePerSquare(points, degreesPerPixel) {
+  const { longitude, latitude, spacing, order = longitude } = points;
+  const degrees = 2 ** (Math.floor(2 * Math.log2(spacing * degreesPerPixel)) / 2);
   const [columns, rows] = [Math.ceil(360 / degrees) + 1, Math.ceil(180 / degrees) + 1];
-  if (columns * rows > LARGEST_GRID) return null;
-  if (!selections.has(longitude)) selections.set(longitude, new Map());
-  const ofPoints = selections.get(longitude);
+  if (columns * rows > LARGEST_GRID) return points.order || null;
+  if (!selections.has(order)) selections.set(order, new Map());
+  const ofPoints = selections.get(order);
   if (!ofPoints.has(degrees)) {
     const isTaken = new Uint8Array(columns * rows);
     const chosen = [];
-    for (let index = 0; index < longitude.length; index += 1) {
+    for (const index of points.order || longitude.keys()) {
       const square = Math.floor((latitude[index] + 90) / degrees) * columns + Math.floor((longitude[index] + 180) / degrees);
       if (!isTaken[square]) { isTaken[square] = 1; chosen.push(index); }
     }
@@ -124,7 +127,7 @@ function createStamps(radius, side, rim, ring) {
     context.fill();
   };
   return {
-    radius, canvas,
+    radius, rim, canvas,
     columnOf: (color) => {
       if (!columns.has(color)) {
         const middle = (columns.size + 0.5) * side;
@@ -138,8 +141,8 @@ function createStamps(radius, side, rim, ring) {
   };
 }
 let stamps = null;
-function stampsOf(radius, side, ...ring) {
-  if (stamps?.radius !== radius) stamps = createStamps(radius, side, ...ring);
+function stampsOf(radius, side, rim, ring) {
+  if (stamps?.radius !== radius || stamps.rim !== rim) stamps = createStamps(radius, side, rim, ring);
   return stamps;
 }
 
@@ -147,15 +150,15 @@ function stampsOf(radius, side, ...ring) {
 function drawPoints(context, frames, points, [first, last]) {
   const [{ height, north, degrees, ratio }] = frames;
   const { longitude, latitude, colorOf } = points;
-  const zoomed = pointsAt(ratio * degrees);
-  const indices = onePerSquare(points, zoomed.spacing * points.spacing * ratio * degrees);
+  const { size, hasRing } = pointsAt(ratio * degrees);
+  const indices = onePerSquare(points, ratio * degrees);
   const near = frames.map((frame) => pointsNear(points, indices, frame));
   const onScreen = near.reduce((sum, part) => sum + part.onScreen, 0);
   const pointWidth = points.isTrack ? points.width : Math.max(points.width, (LARGE_POINTS.find(([count]) => onScreen < count) || [0, 0])[1]);
-  const radius = (Math.round(zoomed.width * pointWidth) * ratio) / 2;
+  const radius = (Math.round(size * pointWidth) * ratio) / 2;
   const side = 2 * Math.ceil(DIAMOND_SIZE * (radius + 1.5 * ratio)) + 2;
   const places = [];
-  const colors = stampsOf(radius, side, ratio, points.ring);
+  const colors = stampsOf(radius, side, hasRing || points.isOnColors ? ratio : 0, points.ring);
   near.forEach(({ chosen }, part) => {
     for (const index of chosen) {
       const x = Math.round((longitude[index] - frames[part].west) / degrees - side / 2);
@@ -399,8 +402,8 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     const [longitude, latitude] = inWorld(position);
     const distanceTo = (index) => Math.hypot(points.longitude[index] - longitude, points.latitude[index] - latitude);
     let [nearest, smallest] = [-1, pixels * resolution];
-    for (const index of onePerSquare(points, pointsAt(resolution).spacing * points.spacing * resolution) || points.longitude.keys()) {
-      if (distanceTo(index) <= smallest) [nearest, smallest] = [index, distanceTo(index)];
+    for (const index of onePerSquare(points, resolution) || points.longitude.keys()) {
+      if (distanceTo(index) < smallest) [nearest, smallest] = [index, distanceTo(index)];
     }
     return nearest < 0 ? null : [points.longitude[nearest] + position[0] - longitude, points.latitude[nearest]];
   };

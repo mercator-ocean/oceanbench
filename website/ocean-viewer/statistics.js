@@ -228,6 +228,27 @@ export function compareModels(sums, startCount, period = [0, startCount - 1], in
   return compared.map((cell, number) => cell && { ...cell, certain: certain[number] });
 }
 
+const ERROR_STEPS = 2000;
+const LARGEST_ERROR = 20;
+/** The numbers of the observations from the largest error of any model to the smallest, in steps of a hundredth. */
+export function largestFirst(errors) {
+  const count = errors[0].length;
+  const steps = new Uint16Array(count);
+  errors.forEach((values) => {
+    for (let index = 0; index < count; index += 1) {
+      const step = Math.min(ERROR_STEPS, Math.round((ERROR_STEPS / LARGEST_ERROR) * Math.abs(values[index]))) || 0;
+      if (step > steps[index]) steps[index] = step;
+    }
+  });
+  // The place of the first observation of each step, then of the next one.
+  const places = new Uint32Array(ERROR_STEPS + 2);
+  steps.forEach((step) => { places[ERROR_STEPS - step + 1] += 1; });
+  for (let step = 1; step < places.length; step += 1) places[step] += places[step - 1];
+  const order = new Uint32Array(count);
+  steps.forEach((step, index) => { order[places[ERROR_STEPS - step]++] = index; });
+  return order;
+}
+
 /** The shares of the compared ones of `cells` where the first and where the second model is closer for certain. */
 export function certainShares(compared, cells) {
   const measured = cells.filter((cell) => compared[cell]);

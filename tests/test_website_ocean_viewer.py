@@ -781,12 +781,18 @@ def test_the_direct_choices_of_time_are_the_year_and_its_quarters(run_in_node):
     ]
 
 
-def test_the_points_are_small_on_the_world_and_all_come_back_close_up(run_in_node):
-    close, usual, world = run_in_node("scales.js", "[0.0125, 0.05, 0.6].map(api.pointsAt)", None)
+def test_the_points_are_small_and_without_a_ring_on_the_world(run_in_node):
+    close, world = run_in_node("scales.js", "[0.05, 0.6].map(api.pointsAt)", None)
 
-    assert close == {"width": 1, "spacing": 0.5}
-    assert usual == {"width": 1, "spacing": 1}
-    assert world["width"] < 0.5 and world["spacing"] > 1.5
+    assert close == {"size": 1, "hasRing": True}
+    assert world["size"] < 0.5 and not world["hasRing"]
+
+
+def test_the_largest_errors_come_first(run_in_node):
+    errors = [[0.1, -2.5, 0.2, None, 0.3], [0.1, 0.4, -3.1, 1.2, None]]
+    order = run_in_node("statistics.js", "Object.values(api.largestFirst(given))", errors)
+
+    assert order == [2, 1, 3, 4, 0]
 
 
 def test_a_new_view_keeps_the_question(run_in_node):

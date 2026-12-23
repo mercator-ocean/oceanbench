@@ -10,14 +10,15 @@
 import { comparedModels, drawnField, fieldValue, loadInstruments, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { EMPTY_COLORS, SEA_COLORS, fewPattern, imageOf, modelTints, pixelColor, scaleOf } from "./scales.js";
-import { MINIMUM_OBSERVATIONS, NEEDED_WEEKS, cellErrors, certainShares, closerBy, isTooFew, periodSums, sharedSums, sumsIn } from "./statistics.js";
+import { MINIMUM_OBSERVATIONS, NEEDED_WEEKS, cellErrors, certainShares, closerBy, isTooFew, largestFirst, periodSums, sharedSums, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
 import { biasText, dayText, fewText, forecastAt, kindsOf, instrumentText, numberText, observationsText, periodText, sourcesText, timeText, variableText } from "./texts.js";
 import { CELL_COLUMNS, CELL_ROWS, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasYear, isInArea } from "./variables.js";
 
 // Satellites measure along lines, so their points are small and close.
-const [POINTS, TRACKS] = [{ width: 11, spacing: 26 }, { width: 6, spacing: 10, isTrack: true }];
+const [POINTS, TRACKS] = [{ width: 11, spacing: 4 }, { width: 6, spacing: 4, isTrack: true }];
+const TRACKS_ON_COLORS = { ...TRACKS, spacing: 14 };
 const RING = pixelColor("#1f2529");
 // From this size on, a square of 5 degrees shows its measurements.
 const LARGE_SQUARE_PIXELS = 150;
@@ -285,6 +286,7 @@ const indexAt = ({ longitude: longitudes, latitude: latitudes }, longitude, lati
 
 const detailOf = (context, places, index, numbers) => `${CLOSE_BUTTON}
   <b>${instrumentText(places.instrument[index], places.platform[index])}</b><small>${timeText(context.state.start, places.time[index])}</small>${numbers}`;
+const orderOnce = ({ latitude, errors }) => madeOnce(latitude, `order/${Object.keys(errors)}`, () => largestFirst(Object.values(errors)));
 const placesOnce = (matchups) => matchups && madeOnce(matchups.latitude, `places/${Object.keys(matchups.errors)}`, () => placesOf(matchups));
 const profileOnce = (context, places, index) => madeOnce(places, `profile/${index}/${context.state.a}`, () => profileOf(context, places, index));
 
@@ -309,8 +311,11 @@ async function mapsView(context) {
   // The map value minus the error is the observation, from the zero of the map.
   const observed = (name, index, degrees) => (isSeaLevel
     ? fieldValue(fields[name], degrees, matchups.longitude[index], matchups.latitude[index]) - matchups.errors[name][index] : matchups.observation[index]);
+  const tracks = isErrors ? TRACKS : TRACKS_ON_COLORS;
+  const style = isSeaLevel ? tracks : POINTS;
   const pointsOf = (colorOf) => (degrees) => (matchups ? {
-    longitude: matchups.longitude, latitude: matchups.latitude, ...(isSeaLevel ? TRACKS : POINTS), ring: RING, diamonds: matchups.floatCount, colorOf: (index) => colorOf(index, degrees),
+    longitude: matchups.longitude, latitude: matchups.latitude, order: orderOnce(matchups), ...style, ring: RING, diamonds: matchups.floatCount, isOnColors: !isErrors,
+    colorOf: (index) => colorOf(index, degrees),
   } : null);
   if (isErrors) await loadObservations();
   const errorsOf = (name) => matchups?.errors[name] || [];
