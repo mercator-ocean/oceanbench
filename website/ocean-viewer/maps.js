@@ -475,7 +475,6 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     element.classList.toggle("stacked", isPair && isStackedFor(suited()));
     panes[1].element.hidden = !isPair;
     view.setMinZoom(smallestZoom(sizeFor(isPair, suited())));
-    view.setMaxZoom(isChoosing || corners ? CLOSEST_ZOOM : pictures[0]?.closestZoom ?? CLOSEST_ZOOM);
     panes.forEach((pane) => pane.map.updateSize());
   };
   new ResizeObserver(arrange).observe(element);
@@ -677,6 +676,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     }
   };
   const positionText = () => [...inWorld(view.getCenter()), view.getZoom()].map((value) => value.toFixed(4)).join(",");
+  const here = () => fitted?.box || positionText();
   const aim = (ofView, [west, south, east, north], size = map.getSize()) => {
     const isRound = east - west === 360;
     const padding = handlers.margins(size).map((margin, side) => (side % 2 && isRound ? 0 : margin));
@@ -802,7 +802,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     },
     /** Shows the world with the lines and the names of the areas, and that of `name` lit, until `moveTo` or `goBack`. */
     chooseArea: (name) => {
-      before = fitted?.box || positionText();
+      before = here();
       [isChoosing, pointed, lit] = [true, null, choices.find((one) => one.name === name) || null];
       setCard(null);
       arrange();
@@ -812,14 +812,15 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
       panes[0].element.focus({ preventScroll: true });
     },
     /** Goes back to where the maps were before the choice of an area. */
-    goBack: () => { moveTo(before); drawn(); },
-    /** Starts to draw a shape corner by corner, on the map of the world. */
-    drawShape: () => { [isChoosing, lit] = [false, null]; setCorners([]); panes[0].element.focus({ preventScroll: true }); },
+    goBack: () => { moveTo(before || here()); drawn(); },
+    /** Goes back to where the maps were, to draw a shape there corner by corner. */
+    drawShape: () => { moveTo(before); setCorners([]); panes[0].element.focus({ preventScroll: true }); },
     closeShape,
     undoCorner: () => setCorners(corners.slice(0, -1)),
     /** Opens the card of a place, "longitude,latitude,map", or closes the open one without a place. */
     openCard,
     degreesPerPixel: () => view.getResolution(),
+    position: positionText,
     isAtRest: () => !view.getInteracting() && !view.getAnimating(),
     /** Moves to a position, "longitude,latitude,zoom", or to a box. */
     moveTo,

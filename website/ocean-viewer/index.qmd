@@ -38,7 +38,7 @@ SPDX-License-Identifier: EUPL-1.2
       <details class="menu" id="depth"><summary class="choice" aria-label="Depth"></summary><nav aria-label="Depth"></nav></details>
       <button type="button" class="choice" id="area" aria-expanded="false" title="Choose an area"></button>
     </div>
-    <button type="button" class="box" id="use-view" title="The numbers of what is on the screen" hidden>Use this view</button>
+    <button type="button" class="box" id="use-view" title="The numbers of what is on the screen" hidden>Errors of this map area</button>
     <div class="model a"><label class="choice"><b></b><select name="a" aria-label="Model A"></select><small></small></label><button type="button" aria-expanded="false"></button><div class="proof"></div></div>
     <div class="model b"><label class="choice"><b></b><select name="b" aria-label="Model B"></select><small></small></label><button type="button" aria-expanded="false"></button><div class="proof"></div></div>
     <fieldset class="switch box" id="views"><legend>View</legend>

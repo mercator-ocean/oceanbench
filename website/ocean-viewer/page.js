@@ -11,7 +11,7 @@ import { fieldEnds, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
 import { once } from "./read.js";
 import { LAND_COLORS } from "./scales.js";
-import { hasPeriods, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
+import { canShow, hasPeriods, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside, sharedSums, sumsIn } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
 import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
@@ -51,6 +51,8 @@ let methods;
 // What the page shows and what it loads. Both are the same when nothing is on its way.
 let state;
 let wanted;
+// The depth that the reader chose last. A variable without it does not make the page forget it.
+let chosenLayer;
 // Where the camera goes with the wanted state: a position, a box, or null when it stays.
 let target = null;
 let map;
@@ -427,8 +429,10 @@ function change(changes, isDragged = false, isPlayed = false) {
   if (!isPlayed) time.stop();
   if (!("area" in changes)) closeAreas();
   const before = wanted;
+  chosenLayer = changes.layer || chosenLayer;
+  const layer = changes.variable && canShow({ ...before, variable: changes.variable, layer: chosenLayer }) ? { layer: chosenLayer } : {};
   const isSamePicture = Object.keys(changes).every((key) => ["lead", "observations", "maps"].includes(key));
-  wanted = validState({ ...wanted, colors: isSamePicture ? wanted.colors : "", ...changes }, catalog);
+  wanted = validState({ ...wanted, colors: isSamePicture ? wanted.colors : "", ...layer, ...changes }, catalog);
   noteSwap("view" in changes ? changes.view : before.view);
   // Another view can have maps of another size, so the area is fitted again unless the reader has moved them.
   if ("area" in changes || (wanted.view !== before.view && !wanted.position)) target = cameraOf(wanted);
@@ -543,6 +547,7 @@ function followAddress() {
   time.stop();
   const asked = readAddress();
   wanted = validState(asked, catalog);
+  chosenLayer = wanted.layer;
   noteSwap(asked.view);
   target = cameraOf(wanted);
   return load(false, false);
@@ -575,7 +580,7 @@ async function begin() {
     onArea: chooseArea,
     onForecasts: (area) => change({ view: "forecasts", area, position: "" }),
     onCorners: showCorners,
-    onShape: (corners) => { byId("drawing").hidden = true; chooseArea(corners.flat().join(",")); },
+    onShape: (corners) => { byId("drawing").hidden = true; change({ area: corners.flat().join(","), position: map.position() }); },
     onMove: (position) => {
       hasMoved ||= position !== null && position !== state.position;
       if (hasMoved) fitColorsSoon();

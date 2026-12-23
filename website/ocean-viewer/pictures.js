@@ -22,8 +22,6 @@ const TRACKS_ON_COLORS = { ...TRACKS, spacing: 14 };
 const RING = pixelColor("#1f2529");
 // From this size on, a square of 5 degrees shows its measurements.
 const LARGE_SQUARE_PIXELS = 150;
-// The closest look at squares with their measurements, and at flat ones, of which several stay on the screen.
-const [MEASURED_CLOSEST_ZOOM, FLAT_CLOSEST_ZOOM] = [7, 5.4];
 const SQUARE_CURVE_WIDTH = 270;
 // The forecasts have colours for this share of the values on the screen, and for no fewer values than `SMALLEST_SAMPLE`.
 const [LOWEST_SHARE, HIGHEST_SHARE, SMALLEST_SAMPLE] = [0.02, 0.98, 10];
@@ -43,7 +41,7 @@ function rowsOf(rows, note = "") {
 }
 
 // The cells of 5 degrees. Those with few observations have no colour, only the dots below. Those without any have the colour of the sea.
-const cellPicture = (name, theme, countOf, colorOfCell, measurements = { closestZoom: FLAT_CLOSEST_ZOOM }) => {
+const cellPicture = (name, theme, countOf, colorOfCell, measurements = {}) => {
   const nothing = pixelColor(SEA_COLORS[theme]);
   const colorOf = (number) => {
     const observations = countOf(number);
@@ -70,7 +68,6 @@ function measurementsIn(context, names) {
   };
   return {
     pictureOf: (colorOf) => ({
-      closestZoom: MEASURED_CLOSEST_ZOOM,
       load: (degrees, box, onLoad, isCoarse) => (isLarge(degrees) && !isCoarse ? loadIn(box, onLoad) : null),
       points: (degrees) => (shown && isLarge(degrees) ? { ...shown, ...POINTS, ring: RING, diamonds: 0, colorOf: (index) => colorOf(shown, index) } : null),
     }),
