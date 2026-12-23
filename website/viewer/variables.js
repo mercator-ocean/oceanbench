@@ -16,7 +16,7 @@ const [DRIFTER, FLOAT] = [["circle", "Drifter"], ["diamond", "Argo float"]];
 
 // The depth in meters of the map of a layer below the surface: a level of the models, without interpolation. Only `DEEP_MODELS` have these maps.
 const DEEP_MAPS = { "5-100m": 92, "100-300m": 222, "300-600m": 318 };
-const DEEP_MODELS = ["glonet", "hclimrep"];
+const DEEP_MODELS = ["glonet", "glo12", "hclimrep", "njord"];
 
 // The layers have the names of the score table. `name` is the name in the data files, `mapName` the one in the map files.
 // Every model has a map for `mapLayer`, at `mapDepth`. The layers of `deepMaps` have one too.
