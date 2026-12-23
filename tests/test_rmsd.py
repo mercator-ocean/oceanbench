@@ -560,8 +560,8 @@ def test_each_metric_has_one_return_type_and_a_variant_that_keeps_the_start_scor
         ), name
     assert set(metrics._GRIDDED_METRIC_ARGUMENTS_AND_REFERENCES) == set(GRIDDED_METRIC_FUNCTION_NAMES)
     assert set(metrics._LAGRANGIAN_METRIC_REFERENCES) == set(LAGRANGIAN_METRIC_FUNCTION_NAMES)
-    assert return_annotation(metrics.gridded_metric_with_start_scores) == return_annotation(
-        rmsd_module.rmsd_with_start_scores
+    assert return_annotation(metrics.gridded_metric_with_start_scores) == (
+        tuple[pandas.DataFrame, rmsd_module.GriddedStartScores | None]
     )
     assert return_annotation(metrics.lagrangian_metric_with_start_deviations) == return_annotation(
         lagrangian_trajectory.deviation_of_lagrangian_trajectories_with_start_deviations

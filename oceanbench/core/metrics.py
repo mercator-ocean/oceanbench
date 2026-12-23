@@ -20,6 +20,7 @@ from oceanbench.core.lagrangian_trajectory import (
 )
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.ocean_mask import ocean_mask
+from oceanbench.core.reference_depths import SharedReferenceLevelError, mixed_layer_reference_levels
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
 from oceanbench.core.references.observations import (
@@ -192,7 +193,7 @@ def rmsd_of_mixed_layer_depth_compared_to_glorys_reanalysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return rmsd(**_mixed_layer_depth_rmsd_arguments(challenger_dataset, region, glorys_reanalysis_dataset))
+    return _mixed_layer_depth_rmsd(challenger_dataset, region, glorys_reanalysis_dataset)
 
 
 def rmsd_of_geostrophic_currents_compared_to_glorys_reanalysis(
@@ -223,7 +224,7 @@ def rmsd_of_mixed_layer_depth_compared_to_glo12_analysis(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return rmsd(**_mixed_layer_depth_rmsd_arguments(challenger_dataset, region, glo12_analysis_dataset))
+    return _mixed_layer_depth_rmsd(challenger_dataset, region, glo12_analysis_dataset)
 
 
 def rmsd_of_geostrophic_currents_compared_to_glo12_analysis(
@@ -247,9 +248,12 @@ def gridded_metric_with_start_scores(
     metric_function_name: str,
     challenger_dataset: xarray.Dataset,
     region: RegionLike,
-) -> tuple[pandas.DataFrame, GriddedStartScores]:
+) -> tuple[pandas.DataFrame, GriddedStartScores | None]:
     arguments_of, reference_dataset_of = _GRIDDED_METRIC_ARGUMENTS_AND_REFERENCES[metric_function_name]
-    return rmsd_with_start_scores(**arguments_of(challenger_dataset, region, reference_dataset_of))
+    try:
+        return rmsd_with_start_scores(**arguments_of(challenger_dataset, region, reference_dataset_of))
+    except SharedReferenceLevelError as error:
+        return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
 
 
 def lagrangian_metric_with_start_deviations(
@@ -279,14 +283,6 @@ def _variables_rmsd_arguments(
     )
 
 
-def _reference_at_challenger_depths(
-    reference_dataset: xarray.Dataset,
-    challenger_dataset: xarray.Dataset,
-) -> xarray.Dataset:
-    depth_dimension = Dimension.DEPTH.key()
-    return reference_dataset.sel({depth_dimension: challenger_dataset[depth_dimension].values}, method="nearest")
-
-
 def _mixed_layer_depth_rmsd_arguments(
     challenger_dataset: xarray.Dataset,
     region: RegionLike,
@@ -300,15 +296,26 @@ def _mixed_layer_depth_rmsd_arguments(
         ),
         reference_dataset=mixed_layer_depth_cache.reference_mixed_layer_depth(
             region_key + (reference_dataset_of.__name__,),
-            _reference_at_challenger_depths(
+            mixed_layer_reference_levels(
                 subset_dataset_to_region(reference_dataset_of(regional_challenger_dataset), region),
-                regional_challenger_dataset,
+                regional_challenger_dataset[Dimension.DEPTH.key()].values,
             ),
             compute_mixed_layer_depth,
         ),
         variables=[Variable.MIXED_LAYER_DEPTH],
         ocean_mask=ocean_mask(),
     )
+
+
+def _mixed_layer_depth_rmsd(
+    challenger_dataset: xarray.Dataset,
+    region: RegionLike,
+    reference_dataset_of: Callable[[xarray.Dataset], xarray.Dataset],
+) -> pandas.DataFrame:
+    try:
+        return rmsd(**_mixed_layer_depth_rmsd_arguments(challenger_dataset, region, reference_dataset_of))
+    except SharedReferenceLevelError as error:
+        return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]})
 
 
 def _geostrophic_currents_rmsd_arguments(

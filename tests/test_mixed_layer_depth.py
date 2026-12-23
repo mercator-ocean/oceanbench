@@ -9,6 +9,8 @@ import xarray
 
 from oceanbench.core import metrics, mixed_layer_depth
 from oceanbench.core.dataset_utils import Dimension, Variable
+from oceanbench.core.reference_depths import nearest_reference_levels
+from oceanbench.core.scores import score_rows
 
 
 def _dataset(temperature_values: list[float], density_values: list[float]) -> xarray.Dataset:
@@ -294,3 +296,25 @@ def test_reference_mixed_layer_depth_is_computed_at_the_challenger_depth_levels(
     assert float(full_reference.values.squeeze()) == 6.441
     assert float(expected.values.squeeze()) == 47.374
     xarray.testing.assert_identical(reference_mixed_layer_depth.compute(), expected.compute())
+
+
+def test_levels_that_share_a_reference_level_give_a_message_and_no_mixed_layer_depth_score(monkeypatch) -> None:
+    challenger_dataset = _stratified_dataset([0.5, 45.0, 50.0, 90.0, 700.0, 800.0])
+    reference_dataset = nearest_reference_levels(
+        _stratified_dataset(REFERENCE_DEPTHS), challenger_dataset[Dimension.DEPTH.key()].values
+    )
+    monkeypatch.setattr(metrics, "glo12_analysis_dataset", lambda _challenger_dataset: reference_dataset)
+    metric = metrics.rmsd_of_mixed_layer_depth_compared_to_glo12_analysis
+
+    table = metric(challenger_dataset)
+    monkeypatch.setitem(
+        metrics._GRIDDED_METRIC_ARGUMENTS_AND_REFERENCES,
+        metric.__name__,
+        (metrics._mixed_layer_depth_rmsd_arguments, metrics.glo12_analysis_dataset),
+    )
+    shard_table, start_scores = metrics.gridded_metric_with_start_scores(metric.__name__, challenger_dataset, "global")
+
+    assert reference_dataset[Dimension.DEPTH.key()].values.tolist() == [0.494, 47.374, 92.326, 643.567]
+    assert "4 depth levels down to 600 m but the reference has only 3" in table[metrics.MESSAGE_COLUMN][0]
+    assert shard_table.equals(table) and start_scores is None
+    assert score_rows(metric.__name__, table) == []

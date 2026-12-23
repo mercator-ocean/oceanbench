@@ -12,6 +12,7 @@ from oceanbench.core.resolution import get_dataset_resolution
 import copernicusmarine
 from oceanbench.core.climate_forecast_standard_names import StandardVariable
 from oceanbench.core.reference_depths import (
+    nearest_reference_levels,
     reference_depth_grid_stage_variant,
     with_reference_depth_grid_metadata,
 )
@@ -105,9 +106,9 @@ def _glo12_1_12_path(first_day_datetime, days_count: int, target_depths: numpy.n
         chunk_size_limit=0,
     )
 
-    dataset_temperature = dataset_temperature.sel(depth=target_depths, method="nearest")
-    dataset_salinity = dataset_salinity.sel(depth=target_depths, method="nearest")
-    dataset_current = dataset_current.sel(depth=target_depths, method="nearest")
+    dataset_temperature = nearest_reference_levels(dataset_temperature, target_depths)
+    dataset_salinity = nearest_reference_levels(dataset_salinity, target_depths)
+    dataset_current = nearest_reference_levels(dataset_current, target_depths)
 
     dataset = merge([dataset_temperature, dataset_salinity, dataset_current, dataset_sea_surface_height])
 

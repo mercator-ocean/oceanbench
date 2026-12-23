@@ -49,6 +49,7 @@ and the affected reports are re-published (never silently overwritten).
 - Scoring several challengers in one Python session no longer compares one with the GLORYS or GLO12 reference of another. `oceanbench evaluate` was not affected ([#406](https://github.com/mercator-ocean/oceanbench/pull/406)).
 - The mixed layer depth is computed from the TEOS-10 potential density σ₀. The previous formula expected in situ temperature but received potential temperature ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)).
 - Class IV no longer scores repeated profiles of one Argo dive, eight faulty instruments, drifter temperatures far from the World Ocean Atlas 2023 and warm drifter temperatures under sea ice. It reads the new `observations2024-v4` store ([#405](https://github.com/mercator-ocean/oceanbench/pull/405)).
+- A challenger with several depth levels nearest to the same reference level no longer stops the evaluation. Only its mixed layer depth is not scored, and a message says why ([#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
 
 ## 0.7.0 - 2026-11-18
 
