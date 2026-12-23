@@ -4,11 +4,13 @@
 
 """What each process of the evaluation on the GPU does, moment by moment, written to one file for each process."""
 
+import gc
 import json
 import os
 import pickle
 import resource
 import time
+from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
@@ -107,13 +109,32 @@ def read_again(reads):
         return sum(sizes), time.process_time() - began
 
 
+def print_large_arrays(task):
+    import cupy
+
+    pool = cupy.get_default_memory_pool()
+    arrays = {
+        array.data.mem.ptr: (array.data.mem.size, str(array.dtype), array.shape)
+        for array in gc.get_objects()
+        if isinstance(array, cupy.ndarray)
+    }
+    print("OUT OF MEMORY in", task[0].__name__, *task[2:], f"used {pool.used_bytes() / 1e9:.2f} GB", flush=True)
+    for (size, *others), count in Counter(arrays.values()).most_common():
+        if size * count > 5e7:
+            print(f"  {count} times {size / 1e9:.2f} GB", *others, flush=True)
+
+
 def result_of_task(evaluation, task):
     import cupy
 
     apply_options()
     measure()
     began = time.perf_counter()
-    result = RESULT_OF_TASK(evaluation, task)
+    try:
+        result = RESULT_OF_TASK(evaluation, task)
+    except cupy.cuda.memory.OutOfMemoryError:
+        print_large_arrays(task)
+        raise
     INTERVALS.append((f"whole {task[0].__name__}", began, time.perf_counter()))
     measures = {
         "intervals": INTERVALS,

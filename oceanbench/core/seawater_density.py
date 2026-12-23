@@ -145,7 +145,7 @@ def _longitudes_to_sample(longitudes: numpy.ndarray) -> numpy.ndarray:
 
 
 @lru_cache(maxsize=256)
-def _salinity_fields(depths: tuple, latitudes: bytes, longitudes: bytes, is_on_gpu: bool) -> tuple:
+def _salinity_fields(depths: tuple, latitudes: bytes, longitudes: bytes) -> tuple:
     """The salinity anomalies at some longitudes, how to interpolate them, and the salinity offset of one grid."""
     grid_latitudes, grid_longitudes = numpy.frombuffer(latitudes), numpy.frombuffer(longitudes)
     sampled = _longitudes_to_sample(grid_longitudes)
@@ -156,8 +156,7 @@ def _salinity_fields(depths: tuple, latitudes: bytes, longitudes: bytes, is_on_g
     first, last = grid_longitudes[sampled[right - 1]], grid_longitudes[sampled[right]]
     offset = _salinity_offset(grid_latitudes, grid_longitudes).astype("f4")
     weight = ((grid_longitudes - first) / (last - first)).astype("f4")
-    fields = anomalies, right, weight, offset
-    return tuple(map(on_gpu, fields)) if is_on_gpu else fields
+    return anomalies, right, weight, offset
 
 
 def potential_density(practical_salinity: xarray.DataArray, temperature: xarray.DataArray) -> xarray.DataArray:
@@ -165,8 +164,9 @@ def potential_density(practical_salinity: xarray.DataArray, temperature: xarray.
     grid_dimensions = [Dimension.DEPTH.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
     depths, latitudes, longitudes = (practical_salinity[name].values.astype("f8") for name in grid_dimensions)
     is_salinity_on_gpu = is_on_gpu(practical_salinity)
-    sampled_anomalies, right, weight, salinity_offset = _salinity_fields(
-        tuple(depths.tolist()), latitudes.tobytes(), longitudes.tobytes(), is_salinity_on_gpu
+    salinity_fields = _salinity_fields(tuple(depths.tolist()), latitudes.tobytes(), longitudes.tobytes())
+    sampled_anomalies, right, weight, salinity_offset = (
+        map(on_gpu, salinity_fields) if is_salinity_on_gpu else salinity_fields
     )
     salinity_anomalies = sampled_anomalies[..., right - 1] * (1 - weight) + sampled_anomalies[..., right] * weight
     return xarray.apply_ufunc(
