@@ -6,8 +6,9 @@
 All the score tables with the fields on the GPU.
 
 The metrics are the ones of the evaluation without a GPU, cut into tasks: the Class IV scores of a start, its drift
-against a reference, and the gridded scores of one variable for the lead days that are stored together. Each process
-does one task after the other. Threads would not do: Python runs one of them at a time in a process.
+against a reference, and the gridded scores of the lead days that are stored together, for the variables that are
+needed together. Each process does one task after the other. Threads would not do: Python runs one of them at a time
+in a process.
 """
 
 import multiprocessing
@@ -18,7 +19,7 @@ from contextlib import contextmanager
 from datetime import date
 from functools import lru_cache, partial
 from itertools import chain
-from math import ceil, prod
+from math import ceil
 from types import ModuleType
 from typing import NamedTuple
 
@@ -53,32 +54,33 @@ from oceanbench.core.scores import (
 _LARGEST_NUMBER_OF_PROCESSES = 8
 _LARGEST_NUMBER_OF_DASK_THREADS = 32
 # Shares of the memory of one process on the GPU. The calculations take the rest.
-_MEMORY_OF_THE_SCORED_FIELDS = 0.5
+_MEMORY_OF_THE_FIELDS = 0.55
 _MEMORY_OF_THE_DASK_THREADS = 0.2
+# A density takes about five times the memory of its temperature and salinity while it is computed.
+_MEMORY_OF_THE_FIELDS_OF_A_DENSITY = 0.05
 # What CUDA and nvCOMP take in each process, beside the memory of the arrays.
 _BYTES_OF_THE_LIBRARIES = 600 * 10**6
-# Points of the grid whose densities are computed together, at all the depths and for all the lead days.
-_POINTS_AT_ONCE = 512 * 4320
-# Bands of latitudes start where Copernicus Marine starts a new chunk, so that no chunk is read twice.
-_ROWS_STORED_TOGETHER = 512
 
 _CHALLENGER = "challenger"
 _REFERENCES = {
     "glorys_reanalysis": metrics._glorys_reanalysis_reference,
     "glo12_analysis": metrics._glo12_analysis_reference,
 }
-_SCORED_QUANTITIES = [
-    *(("variables", [variable]) for variable in metrics._SCORED_OCEAN_VARIABLES),
-    ("mixed_layer_depth", [Variable.MIXED_LAYER_DEPTH]),
-    (
-        "geostrophic_currents",
-        [Variable.GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY, Variable.GEOSTROPHIC_EASTWARD_SEA_WATER_VELOCITY],
-    ),
-]
-_FIELDS_TO_READ = {
-    "mixed_layer_depth": [Variable.SEA_WATER_POTENTIAL_TEMPERATURE, Variable.SEA_WATER_SALINITY],
-    "geostrophic_currents": [Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID],
+_SCORED_VARIABLES = {
+    "variables": metrics._SCORED_OCEAN_VARIABLES,
+    "mixed_layer_depth": [Variable.MIXED_LAYER_DEPTH],
+    "geostrophic_currents": [
+        Variable.GEOSTROPHIC_NORTHWARD_SEA_WATER_VELOCITY,
+        Variable.GEOSTROPHIC_EASTWARD_SEA_WATER_VELOCITY,
+    ],
 }
+# The variables that a task reads, and the quantities that it scores with them.
+_GRIDDED_TASKS = [
+    ([Variable.SEA_WATER_POTENTIAL_TEMPERATURE, Variable.SEA_WATER_SALINITY], ["variables", "mixed_layer_depth"]),
+    ([Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID], ["variables", "geostrophic_currents"]),
+    ([Variable.NORTHWARD_SEA_WATER_VELOCITY], ["variables"]),
+    ([Variable.EASTWARD_SEA_WATER_VELOCITY], ["variables"]),
+]
 
 
 class _Evaluation(NamedTuple):
@@ -93,14 +95,20 @@ def _datasets(start: bytes) -> dict[str, xarray.Dataset]:
     return cloudpickle.loads(start)
 
 
-def _fields_to_read(
-    dataset: xarray.Dataset, quantity: str, variables: list[Variable], mixed_layer_depths: list[float]
-) -> xarray.Dataset:
-    dataset, depth_key = rename_dataset_with_standard_names(dataset), Dimension.DEPTH.key()
-    depths = mixed_layer_depths if quantity == "mixed_layer_depth" else [level.value for level in DepthLevel]
+def _at_depths(dataset: xarray.Dataset, depths: list[float]) -> xarray.Dataset:
+    depth_key = Dimension.DEPTH.key()
     levels = numpy.unique(dataset.indexes[depth_key].get_indexer(depths, method="nearest"))
-    fields = rmsd._select_variables(dataset, _FIELDS_TO_READ.get(quantity, variables))
-    return fields.assign_coords({depth_key: dataset[depth_key]}).isel({depth_key: levels})
+    return dataset.isel({depth_key: levels})
+
+
+def _fields_to_read(dataset: xarray.Dataset, variables: list[Variable], depths: list[float]) -> xarray.Dataset:
+    dataset, depth_key = rename_dataset_with_standard_names(dataset), Dimension.DEPTH.key()
+    return _at_depths(rmsd._select_variables(dataset, variables).assign_coords({depth_key: dataset[depth_key]}), depths)
+
+
+def _depths_of_the_mixed_layer(dataset: xarray.Dataset) -> numpy.ndarray:
+    depths = dataset[Dimension.DEPTH.key()].values
+    return depths[depths <= MAXIMUM_MIXED_LAYER_DEPTH]
 
 
 def _lead_days_stored_together(datasets: Iterable[xarray.Dataset]) -> int:
@@ -125,8 +133,8 @@ def _tasks(challenger_dataset: xarray.Dataset, region: RegionLike) -> Iterator[t
             yield _drift, start, first_start, metric_name
         days_together = _lead_days_stored_together(datasets.values())
         for lead_day in range(0, challenger_dataset.sizes[lead_day_key], days_together):
-            for quantity, variables in _SCORED_QUANTITIES:
-                yield _gridded_scores, start, slice(lead_day, lead_day + days_together), quantity, variables
+            for variables, quantities in _GRIDDED_TASKS:
+                yield _gridded_scores, start, slice(lead_day, lead_day + days_together), variables, quantities
 
 
 def _class4_sums(evaluation: _Evaluation, start: bytes) -> tuple[pandas.DataFrame, metrics.Class4StartSums | None]:
@@ -142,29 +150,35 @@ def _drift(evaluation: _Evaluation, start: bytes, first_start: bytes, metric_nam
     )[1].by_start
 
 
-def _latitude_bands(dataset: xarray.Dataset, bands_count: int, rows_together: int = 1) -> list[xarray.Dataset]:
+def _latitude_bands(dataset: xarray.Dataset, largest_bytes: float) -> list[xarray.Dataset]:
     latitude_key = Dimension.LATITUDE.key()
-    rows = ceil(dataset.sizes[latitude_key] / bands_count / rows_together) * rows_together
+    rows = ceil(dataset.sizes[latitude_key] / ceil(dataset.nbytes / largest_bytes))
     return [dataset.isel({latitude_key: slice(row, row + rows)}) for row in range(0, dataset.sizes[latitude_key], rows)]
 
 
-def _mixed_layer_depth(lazy_fields: xarray.Dataset, fields_memory: int) -> xarray.Dataset:
-    """The fields of all the depths are read in bands when they are too large, and so are their densities."""
-
-    def mixed_layer_depths(lazy_band: xarray.Dataset) -> list[xarray.Dataset]:
-        fields = read_on_gpu(lazy_band)
-        points_count = prod(size for name, size in fields.sizes.items() if name != Dimension.DEPTH.key())
-        return list(map(compute_mixed_layer_depth, _latitude_bands(fields, ceil(points_count / _POINTS_AT_ONCE))))
-
-    lazy_bands = _latitude_bands(lazy_fields, ceil(lazy_fields.nbytes / fields_memory), _ROWS_STORED_TOGETHER)
-    return xarray.concat(chain.from_iterable(map(mixed_layer_depths, lazy_bands)), Dimension.LATITUDE.key())
-
-
-def _scored_dataset(quantity: str, lazy_fields: xarray.Dataset, fields_memory: int) -> xarray.Dataset:
+def _scored_quantity(quantity: str, fields: xarray.Dataset, process_memory: int) -> xarray.Dataset:
     if quantity == "mixed_layer_depth":
-        return _mixed_layer_depth(lazy_fields, fields_memory)
-    fields = read_on_gpu(lazy_fields)
-    return compute_geostrophic_currents(fields).compute() if quantity == "geostrophic_currents" else fields
+        bands = _latitude_bands(fields, _MEMORY_OF_THE_FIELDS_OF_A_DENSITY * process_memory)
+        return xarray.concat(map(compute_mixed_layer_depth, bands), Dimension.LATITUDE.key())
+    if quantity == "geostrophic_currents":
+        return compute_geostrophic_currents(fields).compute()
+    return _at_depths(fields, [level.value for level in DepthLevel])
+
+
+def _scored_quantities(
+    lazy_fields: xarray.Dataset, quantities: list[str], process_memory: int
+) -> dict[str, xarray.Dataset]:
+    """The chunks of a field are read again for each band. There is one band, except for the finest grids."""
+
+    def quantities_of_band(lazy_band: xarray.Dataset) -> list[xarray.Dataset]:
+        fields = read_on_gpu(lazy_band)
+        return [_scored_quantity(quantity, fields, process_memory) for quantity in quantities]
+
+    bands = map(quantities_of_band, _latitude_bands(lazy_fields, _MEMORY_OF_THE_FIELDS * process_memory))
+    return {
+        quantity: xarray.concat(datasets, Dimension.LATITUDE.key())
+        for quantity, datasets in zip(quantities, zip(*bands))
+    }
 
 
 def _scores(
@@ -194,27 +208,28 @@ def _scores(
 
 
 def _gridded_scores(
-    evaluation: _Evaluation, start: bytes, lead_days: slice, quantity: str, variables: list[Variable]
-) -> dict[str, tuple[xarray.Dataset, xarray.Dataset]]:
-    fields_memory = int(_MEMORY_OF_THE_SCORED_FIELDS * evaluation.process_memory)
+    evaluation: _Evaluation, start: bytes, lead_days: slice, variables: list[Variable], quantities: list[str]
+) -> dict[tuple[str, str], tuple[xarray.Dataset, xarray.Dataset]]:
     datasets = _datasets(start)
     datasets = datasets | {_CHALLENGER: subset_dataset_to_region(datasets[_CHALLENGER], evaluation.region)}
-    depths = datasets[_CHALLENGER][Dimension.DEPTH.key()].values
-    scored_datasets = {
-        name: _scored_dataset(
-            quantity,
-            _fields_to_read(
-                dataset.isel({Dimension.LEAD_DAY_INDEX.key(): lead_days}),
-                quantity,
-                variables,
-                depths[depths <= MAXIMUM_MIXED_LAYER_DEPTH],
-            ),
-            fields_memory,
+    depths = [level.value for level in DepthLevel]
+    if "mixed_layer_depth" in quantities:
+        depths = [*depths, *_depths_of_the_mixed_layer(datasets[_CHALLENGER])]
+    scored = {
+        name: _scored_quantities(
+            _fields_to_read(dataset.isel({Dimension.LEAD_DAY_INDEX.key(): lead_days}), variables, depths),
+            quantities,
+            evaluation.process_memory,
         )
         for name, dataset in datasets.items()
     }
     return {
-        reference: _scores(scored_datasets[_CHALLENGER], scored_datasets[reference], variables)
+        (quantity, reference): _scores(
+            scored[_CHALLENGER][quantity],
+            scored[reference][quantity],
+            variables if quantity == "variables" else _SCORED_VARIABLES[quantity],
+        )
+        for quantity in quantities
         for reference in _REFERENCES
     }
 
@@ -233,10 +248,10 @@ def _joined(datasets: list[xarray.Dataset], starts_count: int, lead_days_count: 
 
 def _gridded_tables(scores: list[dict], starts_count: int, lead_days_count: int) -> dict[str, pandas.DataFrame]:
     def table(quantity: str, reference: str) -> pandas.DataFrame:
-        positions = [position for position, (name, _) in enumerate(_SCORED_QUANTITIES) if name == quantity]
         scores_by_variables = [
-            [task_scores[reference] for task_scores in scores[position :: len(_SCORED_QUANTITIES)]]
-            for position in positions
+            [task_scores[quantity, reference] for task_scores in scores[position :: len(_GRIDDED_TASKS)]]
+            for position, (_, quantities) in enumerate(_GRIDDED_TASKS)
+            if quantity in quantities
         ]
         rmsd_by_start, missing_fractions = (
             xarray.merge([_joined(datasets, starts_count, lead_days_count) for datasets in datasets_by_variables])
@@ -244,13 +259,13 @@ def _gridded_tables(scores: list[dict], starts_count: int, lead_days_count: int)
         )
         return rmsd._to_pretty_dataframe(
             rmsd._mean_over_starts(rmsd_by_start),
-            [variable for position in positions for variable in _SCORED_QUANTITIES[position][1]],
+            _SCORED_VARIABLES[quantity],
             rmsd.missing_fractions_over_forecasts(missing_fractions),
         )
 
     return {
         f"rmsd_of_{quantity}_compared_to_{reference}": table(quantity, reference)
-        for quantity in dict(_SCORED_QUANTITIES)
+        for quantity in _SCORED_VARIABLES
         for reference in _REFERENCES
     }
 
@@ -271,8 +286,9 @@ def _grid_bytes(challenger_dataset: xarray.Dataset) -> int:
 
 
 def _number_of_processes(challenger_dataset: xarray.Dataset, memory: int) -> int:
-    fields_bytes = (1 + len(_REFERENCES)) * len(DepthLevel) * _grid_bytes(challenger_dataset)
-    process_bytes = fields_bytes / _MEMORY_OF_THE_SCORED_FIELDS + _BYTES_OF_THE_LIBRARIES
+    """The largest fields of a task are the temperature and the salinity of the mixed layer, in one dataset."""
+    fields_bytes = 2 * _depths_of_the_mixed_layer(challenger_dataset).size * _grid_bytes(challenger_dataset)
+    process_bytes = fields_bytes / _MEMORY_OF_THE_FIELDS + _BYTES_OF_THE_LIBRARIES
     return min(max(int(memory // process_bytes), 1), _LARGEST_NUMBER_OF_PROCESSES)
 
 

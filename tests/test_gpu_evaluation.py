@@ -73,7 +73,7 @@ def test_the_scores_are_the_usual_ones_without_a_gpu(gpu_bytes, numpy_as_cupy, c
     monkeypatch.setattr(gpu_evaluation, "gpu_memory", lambda: gpu_bytes)
     monkeypatch.setattr(gpu_evaluation, "limit_gpu_memory", lambda size: None)
     monkeypatch.setattr(gpu_evaluation, "_BYTES_OF_THE_LIBRARIES", 0)
-    monkeypatch.setattr(gpu_evaluation, "_POINTS_AT_ONCE", 100)
+    monkeypatch.setattr(gpu_evaluation, "_MEMORY_OF_THE_FIELDS_OF_A_DENSITY", 1e-6)
     _assert_same_scores(challenger_path)
 
 

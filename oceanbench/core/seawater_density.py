@@ -155,7 +155,8 @@ def _salinity_fields(depths: tuple, latitudes: bytes, longitudes: bytes, is_on_g
     right = numpy.searchsorted(sampled, numpy.arange(grid_longitudes.size)).clip(1)
     first, last = grid_longitudes[sampled[right - 1]], grid_longitudes[sampled[right]]
     offset = _salinity_offset(grid_latitudes, grid_longitudes).astype("f4")
-    fields = anomalies, right, (grid_longitudes - first) / (last - first), offset
+    weight = ((grid_longitudes - first) / (last - first)).astype("f4")
+    fields = anomalies, right, weight, offset
     return tuple(map(on_gpu, fields)) if is_on_gpu else fields
 
 

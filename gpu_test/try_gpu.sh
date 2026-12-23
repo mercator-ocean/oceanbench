@@ -32,7 +32,6 @@ cd "$REPOSITORY" && python -m pytest -q -p no:cacheprovider tests/test_gpu_decod
 
 run glo12-global-1 glo12-global-1 floor
 run glonet-global-1 glonet-global-1 floor
-run glo12-global-1-5-processes glo12-global-1 _LARGEST_NUMBER_OF_PROCESSES=5
 run glonet-global-4 glonet-global-4
 run glo12-global-4 glo12-global-4
 echo "== end, $(date -u +%H:%M:%S)"
