@@ -18,7 +18,6 @@ import re
 import socket
 import sys
 import time
-from collections.abc import Iterable
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from urllib.request import urlopen
@@ -155,14 +154,6 @@ def download_shard(bucket: str, prefix: str, destination: Path) -> None:
     with ThreadPoolExecutor(max_workers=_UPLOAD_THREADS) as executor:
         list(executor.map(download_one, keys))
     print(f"Downloaded {len(keys)} files of s3://{bucket}/{prefix} to {destination}")
-
-
-def download_files(bucket: str, prefix: str, names: Iterable[str], destination: Path) -> None:
-    client = s3_client()
-    for name in names:
-        path = Path(destination) / name
-        path.parent.mkdir(parents=True, exist_ok=True)
-        client.download_file(bucket, f"{_normalized_prefix(prefix)}/{name}", str(path))
 
 
 def cgroup_cpu_limit() -> float | None:

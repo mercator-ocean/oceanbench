@@ -11,6 +11,7 @@ import numpy
 import pyarrow.parquet
 
 Part = tuple[int, str]
+OpenMatchups = tuple[pyarrow.parquet.ParquetFile, dict[Part, tuple[int, str]], dict[str, float]]
 
 
 def read_indexes(matchups: str) -> tuple[dict, dict[str, dict]]:
@@ -20,9 +21,7 @@ def read_indexes(matchups: str) -> tuple[dict, dict[str, dict]]:
     }
 
 
-def open_matchups(
-    path: Path,
-) -> tuple[pyarrow.parquet.ParquetFile, dict[Part, tuple[int, str]], dict[str, float]]:
+def open_matchups(path: Path) -> OpenMatchups:
     """The file, the row group and checksum of each lead day and layer, and the step of each column."""
     file = pyarrow.parquet.ParquetFile(path)
     description = json.loads(file.schema_arrow.metadata[b"oceanbench"])
@@ -31,6 +30,25 @@ def open_matchups(
         for row_group, part in enumerate(description["parts"])
     }
     return file, parts, description["steps"]
+
+
+def open_start(
+    matchups: str, models: list[str], start: str, variable: str
+) -> tuple[OpenMatchups, dict[str, OpenMatchups]]:
+    """The observations of one start date and variable, and the errors of each model."""
+    name = f"{start}/{variable}.parquet"
+    return open_matchups(Path(matchups) / "observations" / name), {
+        model: open_matchups(Path(matchups) / "errors" / model / name) for model in models
+    }
+
+
+def errors_of_part(files: dict[str, OpenMatchups], part: Part, checksum: str) -> dict[str, numpy.ndarray]:
+    """The errors of each model that forecasts this lead day and layer."""
+    return {
+        model: read_errors(file, parts[part], checksum, steps["error"])
+        for model, (file, parts, steps) in files.items()
+        if part in parts
+    }
 
 
 def read_errors(

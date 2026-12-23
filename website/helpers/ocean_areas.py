@@ -79,10 +79,3 @@ def cell_numbers(latitude: numpy.ndarray, longitude: numpy.ndarray) -> numpy.nda
     rows = numpy.clip((latitude + 90) // CELL_DEGREES, 0, CELL_ROWS - 1)
     columns = ((longitude + 180) % 360) // CELL_DEGREES
     return (rows * CELL_COLUMNS + columns).astype(int)
-
-
-def cells_in(boxes: list[list[int]]) -> numpy.ndarray:
-    """In how many of the boxes each map cell is."""
-    rows, columns = numpy.divmod(numpy.arange(CELL_COUNT), CELL_COLUMNS)
-    south, west = rows * CELL_DEGREES - 90, columns * CELL_DEGREES - 180
-    return sum(((west >= box[0]) & (west < box[2]) & (south >= box[1]) & (south < box[3])).astype(int) for box in boxes)

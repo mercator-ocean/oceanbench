@@ -8,23 +8,20 @@ The ocean viewer reads the positions where a drawn area cuts a map cell. Each in
 variable, layer and lead day, 0 when it is not known. The instrument of the sea level is the satellite mission.
 """
 
-import gzip
 from concurrent.futures import Executor
+from itertools import repeat
 from pathlib import Path
 
 import numpy
-import pyarrow.parquet
 
-from helpers.matchup_files import Part, open_matchups, read_errors, read_indexes
+from helpers.matchup_files import OpenMatchups, Part, errors_of_part, open_start, read_indexes
 from helpers.ocean_areas import CELL_COLUMNS, CELL_COUNT, CELL_DEGREES, cell_numbers
-from helpers.yearly_errors import packed
+from helpers.yearly_errors import packed, write_numbers
 
 POSITION_STEP = 0.0001
 ERROR_STEP = 0.001
 LARGEST_NUMBER = 65535
 SATELLITE_VARIABLE = "sea_surface_height_above_geoid"
-
-OpenMatchups = tuple[pyarrow.parquet.ParquetFile, dict[Part, tuple[int, str]], dict[str, float]]
 
 
 def build_position_errors(matchups: str, output: Path, executor: Executor) -> None:
@@ -34,26 +31,17 @@ def build_position_errors(matchups: str, output: Path, executor: Executor) -> No
     parts = [
         (variable, part)
         for variable in index["variables"]
-        for part in open_matchups(Path(matchups) / "observations" / starts[0] / f"{variable}.parquet")[1]
+        for part in open_start(matchups, [], starts[0], variable)[0][1]
     ]
-    for _ in executor.map(
-        write_part,
-        [matchups] * len(parts),
-        [output] * len(parts),
-        [list(models)] * len(parts),
-        [starts] * len(parts),
-        *zip(*parts),
-    ):
-        pass
+    list(executor.map(write_part, repeat(matchups), repeat(output), repeat(list(models)), repeat(starts), *zip(*parts)))
 
 
 def write_part(matchups: str, output: Path, models: list[str], starts: list[str], variable: str, part: Part) -> None:
     """Write the positions, the error of each model there, the length of each block, and the instruments."""
-    folder = Path(matchups)
-    files = [open_matchups(folder / "observations" / start / f"{variable}.parquet") for start in starts]
+    files = [open_start(matchups, [], start, variable)[0] for start in starts]
     numbers = _instrument_numbers(files, variable, part)
     by_start = [
-        _tables_of_start(_errors_of_start(folder, models, start, variable, part, numbers) | {"start": number})
+        _tables_of_start(_errors_of_start(matchups, models, start, variable, part, numbers) | {"start": number})
         for number, (start, (_, parts, _)) in enumerate(zip(starts, files))
         if part in parts
     ]
@@ -64,14 +52,14 @@ def write_part(matchups: str, output: Path, models: list[str], starts: list[str]
     lead_day, layer = part
     directory = output / variable / layer / str(lead_day)
     directory.mkdir(parents=True, exist_ok=True)
-    (directory / "instruments.bin").write_bytes(_block(instruments[:, numpy.argsort(instruments[0], kind="stable")]))
+    (directory / "instruments.bin").write_bytes(packed(instruments[:, numpy.argsort(instruments[0], kind="stable")]))
     lengths = []
     for name in ["positions", *(f"error.{model}" for model in models if f"error.{model}" in by_start[0])]:
         table = numpy.concatenate([tables[name] for tables in by_start], axis=1)[:, order]
-        blocks = [_block(table[:, start:end]) for start, end in zip(edges[:-1], edges[1:])]
+        blocks = [packed(table[:, start:end]) for start, end in zip(edges[:-1], edges[1:])]
         (directory / f"{name}.bin").write_bytes(b"".join(blocks))
         lengths.append([len(block) for block in blocks])
-    (directory / "lengths.bin").write_bytes(packed(numpy.array(lengths).T))
+    write_numbers(directory / "lengths.bin", numpy.array(lengths).T)
 
 
 def _instrument_column(variable: str) -> str:
@@ -90,18 +78,11 @@ def _instrument_numbers(files: list[OpenMatchups], variable: str, part: Part) ->
 
 
 def _errors_of_start(
-    matchups: Path, models: list[str], start: str, variable: str, part: Part, numbers: dict[str, int]
+    matchups: str, models: list[str], start: str, variable: str, part: Part, numbers: dict[str, int]
 ) -> dict[str, numpy.ndarray]:
-    file, parts, steps = open_matchups(matchups / "observations" / start / f"{variable}.parquet")
+    (file, parts, steps), error_files = open_start(matchups, models, start, variable)
     row_group, checksum = parts[part]
-    error_files = {
-        model: open_matchups(matchups / "errors" / model / start / f"{variable}.parquet") for model in models
-    }
-    errors = {
-        f"error.{model}": read_errors(error_file, error_parts[part], checksum, error_steps["error"])
-        for model, (error_file, error_parts, error_steps) in error_files.items()
-        if part in error_parts
-    }
+    errors = {f"error.{model}": values for model, values in errors_of_part(error_files, part, checksum).items()}
     column = _instrument_column(variable)
     rows = file.read_row_group(row_group, columns=["latitude", "longitude", column])
     latitude, longitude = (rows[name].to_numpy() * steps[name] for name in ("latitude", "longitude"))
@@ -160,11 +141,3 @@ def _sixteen_bits(columns: numpy.ndarray) -> numpy.ndarray:
     if columns.size and (columns.min() < 0 or columns.max() > LARGEST_NUMBER):
         raise ValueError("A number does not fit in 16 bits.")
     return columns.astype("<u2")
-
-
-def _block(columns: numpy.ndarray) -> bytes:
-    """Compressed 16-bit numbers, column after column, with all low bytes of a column before its high bytes."""
-    if columns.shape[1] == 0:
-        return b""
-    byte_table = numpy.ascontiguousarray(columns).view("u1").reshape(*columns.shape, 2)
-    return gzip.compress(byte_table.transpose(0, 2, 1).tobytes(), compresslevel=9, mtime=0)

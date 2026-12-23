@@ -18,7 +18,7 @@ from tempfile import TemporaryDirectory
 
 PROCESS_DIRECTORY = Path(__file__).resolve().parent
 sys.path[:0] = [str(PROCESS_DIRECTORY), str(PROCESS_DIRECTORY.parents[1] / "website")]
-from edito_job import download_files, download_shard, key_exists, s3_client  # noqa: E402
+from edito_job import download_shard, key_exists, s3_client  # noqa: E402
 from planning import BUCKET  # noqa: E402
 from helpers.challenger_metadata import CHALLENGERS  # noqa: E402
 from helpers.matchup_alignment import align_errors  # noqa: E402
@@ -26,7 +26,8 @@ from helpers.position_errors import build_position_errors  # noqa: E402
 from helpers.viewer_scores import lost_observations, with_published_errors  # noqa: E402
 from helpers.yearly_errors import build_yearly_errors  # noqa: E402
 
-VIEWER_DATA_PREFIX = "dev/benchmark/edito-button/julien-test-viewer-data/206-1/viewer-data/merged/viewer"
+# The page reads the same line.
+VIEWER_DATA_PREFIX = (PROCESS_DIRECTORY.parents[1] / "website/viewer/data_folder.js").read_text().split('"')[1]
 FOLDERS = ("maps", "deep_maps", "scores")
 DEEP_MAPS = ("_92m", "_222m", "_318m")
 
@@ -48,7 +49,7 @@ def update(runs: list[str], output: Path, executor: Executor) -> None:
     _write_matchups(models, matchups, executor)
     catalog = build_yearly_errors(str(matchups), output, executor)
     build_position_errors(str(matchups), output / "positions", executor)
-    catalog = _checked_catalog(catalog, models)
+    catalog = _checked_catalog(client, catalog, models)
     lost = lost_observations(catalog)
     _check_lost_observations(lost, max(lost_observations(present).values()), new_models)
     for entry in catalog["models"]:
@@ -110,11 +111,10 @@ def _write_matchups(models: dict[str, dict], output: Path, executor: Executor) -
             align_errors(source, name, output, executor)
 
 
-def _checked_catalog(catalog: dict, models: dict[str, dict]) -> dict:
+def _checked_catalog(client, catalog: dict, models: dict[str, dict]) -> dict:
     with TemporaryDirectory() as directory:
         for model in models.values():
-            prefix, name = model["scores"].rsplit("/", 1)
-            download_files(BUCKET, prefix, [name], Path(directory))
+            client.download_file(BUCKET, model["scores"], str(Path(directory) / Path(model["scores"]).name))
         catalog, different = with_published_errors(catalog, Path(directory))
     if different:
         sys.exit("\n".join(["These scores are not those of the scores files:", *different]))

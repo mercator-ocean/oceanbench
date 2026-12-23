@@ -15,8 +15,8 @@ import pytest
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "website"))
 
-from helpers.ocean_areas import AREAS, CELL_COUNT, cell_numbers, cells_in  # noqa: E402
-from helpers.yearly_errors import build_yearly_errors, packed, rounded  # noqa: E402
+from helpers.ocean_areas import AREAS, CELL_COLUMNS, CELL_COUNT, CELL_DEGREES, cell_numbers  # noqa: E402
+from helpers.yearly_errors import build_yearly_errors, rounded, write_numbers  # noqa: E402
 
 VARIABLE = "sea_water_salinity"
 STARTS = ["2024-01-03", "2024-01-10"]
@@ -107,9 +107,16 @@ def test_cells_start_at_the_south_west_corner_and_wrap_at_180_degrees():
     assert numbers.tolist() == [0, 1, CELL_COUNT - 1, 18 * 72]
 
 
+def _cells_in(boxes: list[list[int]]) -> numpy.ndarray:
+    """In how many of the boxes each map cell is."""
+    rows, columns = numpy.divmod(numpy.arange(CELL_COUNT), CELL_COLUMNS)
+    south, west = rows * CELL_DEGREES - 90, columns * CELL_DEGREES - 180
+    return sum(((west >= box[0]) & (west < box[2]) & (south >= box[1]) & (south < box[3])).astype(int) for box in boxes)
+
+
 def test_every_cell_is_in_one_area_or_on_land():
-    in_areas = sum(cells_in(area["boxes"]) for area in AREAS.values())
-    on_land = cells_in(LAND) > 0
+    in_areas = sum(_cells_in(area["boxes"]) for area in AREAS.values())
+    on_land = _cells_in(LAND) > 0
     assert numpy.array_equal(in_areas, numpy.where(on_land, 0, 1))
 
 
@@ -125,7 +132,7 @@ def test_seas_are_in_the_expected_areas():
         "arctic": (65.2, 36),
     }
     found = {
-        name: [area for area in AREAS if cells_in(AREAS[area]["boxes"])[cell_numbers(*numpy.array([place]).T)[0]]]
+        name: [area for area in AREAS if _cells_in(AREAS[area]["boxes"])[cell_numbers(*numpy.array([place]).T)[0]]]
         for name, place in places.items()
     }
     assert found == {name: [name] for name in places}
@@ -138,7 +145,7 @@ def test_rounded_values_stay_within_0_4_percent():
 
 def test_packed_numbers_are_read_back(tmp_path):
     values = numpy.arange(CELL_COUNT * 2, dtype=float).reshape(CELL_COUNT, 2)
-    (tmp_path / "numbers.bin").write_bytes(packed(values))
+    write_numbers(tmp_path / "numbers.bin", values)
     assert numpy.array_equal(_read(tmp_path / "numbers.bin"), values)
 
 

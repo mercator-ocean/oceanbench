@@ -11,13 +11,14 @@ has a table `count.<model>` of its own.
 
 import gzip
 from concurrent.futures import Executor
+from itertools import repeat
 from pathlib import Path
 
 import numpy
 import pyarrow.parquet
 
 from helpers.challenger_metadata import CHALLENGERS, challenger_label
-from helpers.matchup_files import Part, open_matchups, read_errors, read_indexes
+from helpers.matchup_files import Part, errors_of_part, open_start, read_indexes
 from helpers.ocean_areas import AREAS, CELL_COUNT, CELL_DEGREES, cell_numbers
 
 Sums = dict[str, numpy.ndarray]
@@ -33,29 +34,26 @@ def rounded(values: numpy.ndarray) -> numpy.ndarray:
     return ((bits + unit // 2) & ~numpy.uint32(unit - 1)).view("<f4")
 
 
-def packed(values: numpy.ndarray) -> bytes:
-    """Compressed 32-bit floats, with all first bytes together, then all second bytes, and so on."""
-    byte_table = numpy.ascontiguousarray(values, "<f4").view("u1").reshape(-1, 4)
-    return gzip.compress(byte_table.T.tobytes(), compresslevel=9, mtime=0)
+def packed(columns: numpy.ndarray) -> bytes:
+    """Compressed numbers, column after column, with all first bytes of a column before its second bytes, and so on."""
+    if not columns.size:
+        return b""
+    byte_table = numpy.ascontiguousarray(columns).view("u1").reshape(*columns.shape, columns.itemsize)
+    return gzip.compress(byte_table.swapaxes(-1, -2).tobytes(), compresslevel=9, mtime=0)
+
+
+def write_numbers(path: Path, values: numpy.ndarray) -> None:
+    """Write a table as one column of 32-bit floats, row after row."""
+    path.write_bytes(packed(values.astype("<f4").ravel()))
 
 
 def sums_of_start(matchups: str, models: list[str], start: str, variable: str) -> dict[Part, Sums]:
     """Sums per cell of one start date and variable, for each lead day and layer."""
-    observations_file, observation_parts, steps = open_matchups(
-        Path(matchups) / "observations" / start / f"{variable}.parquet"
-    )
-    error_files = {
-        model: open_matchups(Path(matchups) / "errors" / model / start / f"{variable}.parquet") for model in models
+    (file, parts, steps), error_files = open_start(matchups, models, start, variable)
+    return {
+        part: _part_sums(_observed_cells(file, row_group, steps), errors_of_part(error_files, part, checksum))
+        for part, (row_group, checksum) in parts.items()
     }
-    sums = {}
-    for part, (row_group, checksum) in observation_parts.items():
-        errors = {
-            model: read_errors(file, parts[part], checksum, error_steps["error"])
-            for model, (file, parts, error_steps) in error_files.items()
-            if part in parts
-        }
-        sums[part] = _part_sums(_observed_cells(observations_file, row_group, steps), errors)
-    return sums
 
 
 def build_yearly_errors(matchups: str, output: Path, executor: Executor) -> dict:
@@ -64,15 +62,7 @@ def build_yearly_errors(matchups: str, output: Path, executor: Executor) -> dict
     starts = index["start_dates"]
     layers = {}
     for variable in index["variables"]:
-        by_start = list(
-            executor.map(
-                sums_of_start,
-                [matchups] * len(starts),
-                [list(models)] * len(starts),
-                starts,
-                [variable] * len(starts),
-            )
-        )
+        by_start = list(executor.map(sums_of_start, repeat(matchups), repeat(list(models)), starts, repeat(variable)))
         layers[variable] = _write_variable(output / variable, by_start)
     return {
         "format": 2,
@@ -138,10 +128,10 @@ def _write_lead_day(directory: Path, by_start: list[dict[Part, Sums]], part: Par
     counts = ["count", *(f"count.{model}" for model in with_own_count)]
     directory.mkdir(parents=True, exist_ok=True)
     for name in counts:
-        (directory / f"{name}.bin").write_bytes(packed(tables[name]))
+        write_numbers(directory / f"{name}.bin", tables[name])
     for name in names:
         if not name.startswith("count"):
-            (directory / f"{name}.bin").write_bytes(packed(rounded(tables[name])))
+            write_numbers(directory / f"{name}.bin", rounded(tables[name]))
     return {
         model: _score(tables[f"count.{model}"], tables[f"squared.{model}"])
         | ({"has_own_count": True} if model in with_own_count else {})

@@ -78,7 +78,7 @@ To show a new model, or a new version of a model, in the viewer:
 
 1. Launch its full year with `all` in `viewer`.
 2. Run action `update viewer data` with the number of that launch in `run`. One job takes the models that the viewer shows now, adds or replaces those of the launch, and writes the new data in `viewer-data/merged/viewer/` of its own output prefix. The present data stays as it is.
-3. Open the viewer on the new data. When it is right, put its folder in `VIEWER_DATA_PREFIX` of `update_viewer_data.py` and in `YEARLY_ROOT` of the viewer page.
+3. Open the viewer on the new data. When it is right, put its folder in `website/viewer/data_folder.js`. The page and this action both read it there.
 
 The maps of the errors leave out an observation where one of the models has no value, so a model with many missing values costs all others. The job stops before it uploads anything when its scores are not those of the scores files, or when a new model loses more observations than any present one. In the second case a person decides, and accepts the loss with `accepted_lost_observations` in `website/helpers/challenger_metadata.py`.
 
