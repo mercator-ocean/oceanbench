@@ -28,7 +28,7 @@ from helpers.yearly_errors import build_yearly_errors  # noqa: E402
 
 VIEWER_DATA_PREFIX = "dev/benchmark/edito-button/julien-test-viewer-data/206-1/viewer-data/merged/viewer"
 FOLDERS = ("maps", "deep_maps", "scores")
-FIRST_MAP_DEPTHS = {"surface", "15m"}
+DEEP_MAPS = ("_92m", "_222m", "_318m")
 
 
 def update(runs: list[str], output: Path, executor: Executor) -> None:
@@ -85,8 +85,7 @@ def _folders_of_model(client, merged: str, name: str) -> dict[str, str]:
     manifest = f"{merged}/viewer/{name}.viewer-manifest.json"
     if key_exists(client, BUCKET, manifest):
         folders["maps"] = f"{merged}/viewer"
-        depths = {variable.get("depth", "surface") for variable in _read_json(client, manifest)["variables"].values()}
-        if depths - FIRST_MAP_DEPTHS:
+        if any(layer.endswith(DEEP_MAPS) for layer in _read_json(client, manifest)["variables"]):
             folders["deep_maps"] = f"{merged}/viewer"
     matchups = f"{merged}/viewer/matchups/global"
     if key_exists(client, BUCKET, f"{matchups}/errors/{name}/index.json"):

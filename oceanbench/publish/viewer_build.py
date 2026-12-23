@@ -11,7 +11,6 @@ The kinds of files are the ones of ``oceanbench.core.viewer_parts``: the maps, t
 from collections.abc import Sequence
 from pathlib import Path
 
-import pandas
 import xarray
 
 from oceanbench.core.classIV_matchups import Class4Matchups
@@ -20,8 +19,8 @@ from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.regions import GLOBAL_REGION_NAME, RegionSpec
 from oceanbench.core.viewer_parts import VIEWER_PARTS
 from oceanbench.publish import viewer_matchups
-from oceanbench.pyramids import build_pyramid, viewer_layers
-from oceanbench.pyramids.builder import LEAD_DAY_DIMENSION
+from oceanbench.pyramids.builder import LEAD_DAY_DIMENSION, build_pyramid
+from oceanbench.pyramids.challenger_layers import viewer_layers
 from oceanbench.pyramids.joining import join_pyramids
 
 
@@ -30,14 +29,11 @@ def _lead_days_count(challenger_dataset: xarray.Dataset) -> int:
 
 
 def _write_maps(directory: Path, challenger_name: str, challenger_dataset: xarray.Dataset) -> None:
-    layers, specs = viewer_layers(challenger_dataset)
+    layers = viewer_layers(challenger_dataset)
     is_constant = has_constant_lead_days(challenger_dataset)
     build_pyramid(
         layers.isel({LEAD_DAY_DIMENSION: [0]}) if is_constant else layers,
-        specs,
-        output_path=str(directory / f"{challenger_name}.zarr"),
-        dataset_slug=challenger_name,
-        year=pandas.Timestamp(challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values[0]).year,
+        directory / f"{challenger_name}.zarr",
         constant_lead_days=layers[LEAD_DAY_DIMENSION].values.tolist() if is_constant else None,
     )
 

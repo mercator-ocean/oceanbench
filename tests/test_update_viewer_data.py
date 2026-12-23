@@ -92,7 +92,7 @@ def _new_matchups(directory: Path, errors: list, observations: dict = OBSERVATIO
 def _add_run(bucket: Path, errors: list = NEW_ERRORS, error: float = (0.14 / 3) ** 0.5) -> None:
     merged = bucket / RUN / "njord" / "merged"
     _new_matchups(merged / "viewer" / "matchups" / "global", errors)
-    variables = {"surface": {}, "deep": {"depth": "92m"}}
+    variables = {VARIABLE: {}, f"{VARIABLE}_92m": {}}
     _write_json(merged / "viewer" / "njord.viewer-manifest.json", {"variables": variables})
     _write_json(merged / "njord.global.scores.json", _scores([error, error]))
 

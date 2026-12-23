@@ -2,8 +2,8 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-from dataclasses import dataclass
-import datetime
+"""Write the maps of one model as zarr v2 tiles, at the resolution of the model and at coarser levels."""
+
 import json
 import logging
 import math
@@ -15,319 +15,179 @@ import numpy
 import xarray
 import zarr
 
-from oceanbench.core.attribution import copernicus_marine_attribution_attrs
-from oceanbench.core.dataset_utils import Dimension
-from oceanbench.core.schema_validation import validate_against_schema
-from oceanbench.core.version import __version__ as OCEANBENCH_VERSION
-from oceanbench.pyramids import levels as level_planning
-from oceanbench.pyramids.quantization import (
-    Quantization,
-    STORED_VALUE_RANGES,
-    clip_to_stored_range,
-    variable_quantization,
-    zarr_encoding,
-)
+from oceanbench.core.dataset_utils import Dimension, Variable
 
 START_DATE_DIMENSION = "start_date"
 LEAD_DAY_DIMENSION = "lead_day"
-# A native 1/12 degree tile of about 1024 cells is under 1 MB compressed, one browser-friendly fetch,
-# and the coarse levels collapse to a single tile. The pyramid is zarr v2 since zarr 2 cannot write shards.
-DEFAULT_TILE_SIZE = 1024
-_DEFLATE_COMPRESSION_LEVEL = 6
-# Neighbouring cells have close values: their differences compress better.
-# The zarrita library decodes this filter in the browser.
-TILE_FILTERS = [numcodecs.Delta(dtype="<u2")]
-# The one-day units do not depend on the first start, so stores written apart have the same start encoding.
-START_DATE_ENCODING = {"units": "days since 1970-01-01", "dtype": "int64", "chunks": (1,)}
-# The display range of a layer is the 2nd-98th percentile of its coarsest level, so a few outliers do not
-# stretch the colour scale. The percentiles are taken on a regular subsample (every k-th
-# cell in latitude and longitude, all starts and lead days) of at most ROBUST_RANGE_SAMPLE_SIZE values.
-ROBUST_RANGE_PERCENTILES = (2.0, 98.0)
-ROBUST_RANGE_SAMPLE_SIZE = 4_000_000
+_LATITUDE = Dimension.LATITUDE.key()
+_LONGITUDE = Dimension.LONGITUDE.key()
+# The lowest and highest stored value of each variable and the step between two stored values. They are the same for
+# all models and starts, so starts written apart can be joined. The steps are finer than a map shows.
+STORED_VALUES = {
+    Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(): (-10.0, 10.0, 0.001),
+    Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(): (-10.0, 50.0, 0.01),
+    Variable.SEA_WATER_SALINITY.key(): (-5.0, 50.0, 0.005),
+    Variable.EASTWARD_SEA_WATER_VELOCITY.key(): (-5.0, 5.0, 0.002),
+    Variable.NORTHWARD_SEA_WATER_VELOCITY.key(): (-5.0, 5.0, 0.002),
+}
+_MISSING_VALUE = 65535
+# A tile of about 1024 x 1024 cells is under 1 MB, one quick request for a browser.
+_TILE_SIZE = 1024
+_COARSEST_CELL_DEGREES = 1.0
+# Browsers read zlib without a library. Neighbouring cells are close, so their differences take less space.
+_COMPRESSOR = numcodecs.Zlib(level=6)
+_FILTERS = [numcodecs.Delta(dtype="<u2")]
+_ATTRIBUTION = {
+    "attribution": (
+        "Generated using E.U. Copernicus Marine Service Information; "
+        "https://doi.org/10.48670/moi-00021 ; https://doi.org/10.48670/moi-00016"
+    ),
+    "disclaimer": (
+        "This is an OceanBench-generated derived product and is not the authoritative "
+        "Copernicus Marine product. The E.U. Copernicus Marine Service Information is "
+        "provided without any warranty, express or implied, including the warranties of "
+        "merchantability and fitness for a particular purpose. Neither the European Union, "
+        "Mercator Ocean International nor OceanBench is liable for any consequence stemming "
+        "from the use of this derived product."
+    ),
+    "source_products": {
+        "GLORYS12": "GLOBAL_MULTIYEAR_PHY_001_030",
+        "GLO12": "GLOBAL_ANALYSISFORECAST_PHY_001_024",
+    },
+    "derived_product": "OceanBench-generated",
+}
 
 _logger = logging.getLogger(__name__)
 
 
-@dataclass(frozen=True)
-class VariableSpec:
-    """Display and provenance metadata for one viewer layer (encoding is derived)."""
-
-    standard_name: str
-    depth: str
-    units: str
-    default_colormap: str
+def variable_of_layer(layer_name: str) -> str:
+    return next(variable for variable in STORED_VALUES if layer_name.startswith(variable))
 
 
-@dataclass(frozen=True)
-class PyramidResult:
-    zarr_path: str
-    manifest_path: str
-    manifest: dict
-    level_count: int
+def manifest_path_of(store_path: Path) -> Path:
+    return store_path.with_suffix(".viewer-manifest.json")
 
 
-def _fitted_tile_size(grid_size: int, tile_size: int) -> int:
-    tile_count = max(1, round(grid_size / tile_size))
-    return math.ceil(grid_size / tile_count)
+def write_manifest(store_path: Path, manifest: dict) -> None:
+    manifest_path_of(store_path).write_text(json.dumps(manifest, sort_keys=True, indent=2), encoding="utf-8")
 
 
-def _tile_chunks(latitude_size: int, longitude_size: int, tile_size: int) -> dict[str, int]:
+def _check_values(layers: xarray.Dataset) -> None:
+    lowest_values, highest_values = dask.compute(layers.min(), layers.max())
+    for name in layers.data_vars:
+        lowest, highest = float(lowest_values[name]), float(highest_values[name])
+        if not numpy.isfinite([lowest, highest]).all():
+            raise ValueError(f"Layer {name!r} has no finite value, or an infinite one")
+        minimum, maximum, _ = STORED_VALUES[variable_of_layer(name)]
+        if lowest < minimum or highest > maximum:
+            _logger.warning(
+                f"Layer {name!r} spans [{lowest:.6g}, {highest:.6g}], it is stored within [{minimum}, {maximum}]."
+            )
+
+
+def _clip_to_stored_values(layer: xarray.DataArray) -> xarray.DataArray:
+    minimum, maximum, _ = STORED_VALUES[variable_of_layer(layer.name)]
+    return layer.clip(minimum, maximum, keep_attrs=True)
+
+
+def _coarse_coordinate(coordinate: numpy.ndarray, coarse_size: int) -> numpy.ndarray:
+    step = float(coordinate[1] - coordinate[0])
+    if not numpy.allclose(numpy.diff(coordinate), step, rtol=1e-3, atol=0.0):
+        raise ValueError("The maps need a regular grid: the coordinate steps are not constant.")
+    return float(coordinate[0]) + step / 2.0 + 2.0 * step * numpy.arange(coarse_size)
+
+
+def coarsen_by_two(layers: xarray.Dataset) -> xarray.Dataset:
+    """
+    Mean of each 2 x 2 block of cells without the land.
+
+    The last block of an odd grid is centred like the others, since the viewer places a level from its first
+    coordinate and a constant step.
+    """
+    coarse = layers.coarsen({_LATITUDE: 2, _LONGITUDE: 2}, boundary="pad").mean(skipna=True)
+    return coarse.assign_coords(
+        {name: _coarse_coordinate(layers[name].values, coarse.sizes[name]) for name in (_LATITUDE, _LONGITUDE)}
+    )
+
+
+def _levels(layers: xarray.Dataset) -> list[xarray.Dataset]:
+    """The layers on their own grid, then each time half as fine, up to cells of about one degree."""
+    levels = [layers]
+    cell_degrees = float(numpy.median(numpy.abs(numpy.diff(layers[_LATITUDE].values))))
+    while cell_degrees < _COARSEST_CELL_DEGREES and min(levels[-1].sizes[_LATITUDE], levels[-1].sizes[_LONGITUDE]) >= 4:
+        levels.append(coarsen_by_two(levels[-1]))
+        cell_degrees *= 2.0
+    return levels
+
+
+def tile_size(grid_size: int) -> int:
+    """Close to 1024 cells, chosen so that the last tile is about as large as the others."""
+    return math.ceil(grid_size / max(1, round(grid_size / _TILE_SIZE)))
+
+
+def _layer_encoding(layer_name: str) -> dict:
+    minimum, _, step = STORED_VALUES[variable_of_layer(layer_name)]
     return {
-        START_DATE_DIMENSION: 1,
-        LEAD_DAY_DIMENSION: 1,
-        Dimension.LATITUDE.key(): _fitted_tile_size(latitude_size, tile_size),
-        Dimension.LONGITUDE.key(): _fitted_tile_size(longitude_size, tile_size),
+        "dtype": "uint16",
+        "scale_factor": step,
+        "add_offset": minimum,
+        "_FillValue": _MISSING_VALUE,
+        "compressor": _COMPRESSOR,
+        "filters": _FILTERS,
     }
 
 
-def robust_range_stride(layers: xarray.Dataset) -> int:
-    """Latitude and longitude stride of the subsample the robust display ranges are computed on."""
-    value_count = math.prod(int(size) for size in layers.sizes.values())
-    return max(1, math.ceil(math.sqrt(value_count / ROBUST_RANGE_SAMPLE_SIZE)))
-
-
-def _robust_range(sample: numpy.ndarray, data_range: tuple[float, float]) -> tuple[float, float]:
-    finite = sample[numpy.isfinite(sample)]
-    if finite.size == 0:
-        return data_range
-    low, high = (float(value) for value in numpy.percentile(finite, ROBUST_RANGE_PERCENTILES))
-    return (low, high) if high > low else data_range
-
-
-def _data_ranges(layers: xarray.Dataset) -> dict[str, tuple[float, float]]:
-    minimums, maximums = dask.compute(layers.min(skipna=True), layers.max(skipna=True))
-    data_ranges = {name: (float(minimums[name].values), float(maximums[name].values)) for name in layers.data_vars}
-    empty_layers = [name for name, data_range in data_ranges.items() if not numpy.isfinite(data_range).all()]
-    if empty_layers:
-        raise ValueError(f"Layers without any finite value, or with an infinite one: {empty_layers}")
-    return data_ranges
-
-
-def _warn_about_clipped_values(name: str, data_range: tuple[float, float], standard_name: str) -> None:
-    minimum_value, maximum_value = STORED_VALUE_RANGES[standard_name]
-    if data_range[0] < minimum_value or data_range[1] > maximum_value:
-        _logger.warning(
-            f"Layer {name!r} spans [{data_range[0]:.6g}, {data_range[1]:.6g}], "
-            f"it is stored within [{minimum_value:.6g}, {maximum_value:.6g}]."
-        )
-
-
-def robust_ranges(
-    store_path: Path, coarsest_level: int, data_ranges: dict[str, tuple[float, float]]
-) -> dict[str, tuple[float, float]]:
-    """The display range of each layer, read from the coarsest level of a written pyramid."""
-    with xarray.open_zarr(store_path, group=f"level/{coarsest_level}", consolidated=False) as layers:
-        stride = robust_range_stride(layers)
-        sample = layers.isel(
-            {Dimension.LATITUDE.key(): slice(None, None, stride), Dimension.LONGITUDE.key(): slice(None, None, stride)}
-        ).compute()
-    return {
-        name: _robust_range(numpy.asarray(sample[name].values, dtype="float64"), data_range)
-        for name, data_range in data_ranges.items()
-    }
-
-
-def deflate_compressor() -> numcodecs.abc.Codec:
-    """Zlib, which browsers decode natively with ``DecompressionStream('deflate')``, so the viewer needs no codec."""
-    return numcodecs.Zlib(level=_DEFLATE_COMPRESSION_LEVEL)
-
-
-def _write_level(
-    layers: xarray.Dataset,
-    quantizations: dict[str, Quantization],
-    *,
-    store_path: Path,
-    level_index: int,
-    tile_size: int,
-    is_first_level: bool,
-) -> None:
-    latitude_size = int(layers.sizes[Dimension.LATITUDE.key()])
-    longitude_size = int(layers.sizes[Dimension.LONGITUDE.key()])
-    chunks = _tile_chunks(latitude_size, longitude_size, tile_size)
-    tiled_layers = layers.chunk(chunks)
-    for variable_name in tiled_layers.variables:
-        tiled_layers[variable_name].encoding = {}
-    compressor = deflate_compressor()
-    encoding = {
-        variable_name: zarr_encoding(quantizations[variable_name], compressor) | {"filters": TILE_FILTERS}
-        for variable_name in tiled_layers.data_vars
-    }
-    coordinate_names = set(tiled_layers.variables) - set(tiled_layers.data_vars)
-    for coordinate_name in coordinate_names:
-        encoding[coordinate_name] = {"compressor": compressor}
-    encoding[START_DATE_DIMENSION].update(START_DATE_ENCODING)
-    tiled_layers.to_zarr(
+def _write_level(level: xarray.Dataset, store_path: Path, level_index: int) -> None:
+    grid_tiles = {name: tile_size(level.sizes[name]) for name in (_LATITUDE, _LONGITUDE)}
+    encoding = {name: {"compressor": _COMPRESSOR} for name in level.coords}
+    encoding |= {name: _layer_encoding(name) for name in level.data_vars}
+    # Days since a fixed date, since xarray counts from the first start otherwise, and joined starts must agree.
+    encoding[START_DATE_DIMENSION] |= {"units": "days since 1970-01-01", "dtype": "int64", "chunks": (1,)}
+    level.chunk({START_DATE_DIMENSION: 1, LEAD_DAY_DIMENSION: 1} | grid_tiles).drop_encoding().to_zarr(
         store_path,
         group=f"level/{level_index}",
-        mode="w" if is_first_level else "a",
+        mode="a" if level_index else "w",
         encoding=encoding,
         consolidated=False,
     )
 
 
-def _variable_manifest_entry(
-    spec: VariableSpec,
-    quantization: Quantization,
-    data_range: tuple[float, float],
-    display_range: tuple[float, float],
-) -> dict:
-    return {
-        "standard_name": spec.standard_name,
-        "depth": spec.depth,
-        "units": spec.units,
-        "scale_factor": quantization.scale_factor,
-        "add_offset": quantization.add_offset,
-        "quantization_step": quantization.quantization_step,
-        "fill_value": quantization.fill_value,
-        "default_colormap": spec.default_colormap,
-        "default_range": [float(display_range[0]), float(display_range[1])],
-        "data_range": [float(data_range[0]), float(data_range[1])],
-    }
-
-
-def _bounds(layers: xarray.Dataset) -> dict:
-    latitudes = layers[Dimension.LATITUDE.key()].values
-    longitudes = layers[Dimension.LONGITUDE.key()].values
-    return {
-        "minimum_latitude": float(numpy.min(latitudes)),
-        "maximum_latitude": float(numpy.max(latitudes)),
-        "minimum_longitude": float(numpy.min(longitudes)),
-        "maximum_longitude": float(numpy.max(longitudes)),
-    }
-
-
-def manifest_provenance() -> dict:
-    # The viewer uses generated_at as the cache token of the dataset stores.
-    return {
-        "oceanbench_version": OCEANBENCH_VERSION,
-        "generated_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
-    }
-
-
-def _manifest(
-    layers: xarray.Dataset,
-    specs: dict[str, VariableSpec],
-    quantizations: dict[str, Quantization],
-    data_ranges: dict[str, tuple[float, float]],
-    display_ranges: dict[str, tuple[float, float]],
-    level_plans: list[level_planning.LevelPlan],
-    *,
-    dataset_slug: str | None,
-    year: int | None,
-    tile_size: int,
-    constant_lead_days: list[int] | None = None,
-) -> dict:
-    start_dates = [numpy.datetime_as_string(value, unit="D") for value in layers[START_DATE_DIMENSION].values]
-    lead_days = [int(value) for value in layers[LEAD_DAY_DIMENSION].values]
+def _manifest(levels: list[xarray.Dataset], constant_lead_days: list[int] | None) -> dict:
+    layers = levels[0]
     manifest = {
         "levels": [
             {
-                "level": plan.level,
-                "cell_size_deg": plan.cell_size_deg,
-                "latitude_size": plan.latitude_size,
-                "longitude_size": plan.longitude_size,
+                "level": index,
+                "latitude_size": level.sizes[_LATITUDE],
+                "longitude_size": level.sizes[_LONGITUDE],
             }
-            for plan in level_plans
+            for index, level in enumerate(levels)
         ],
-        "tile_size": tile_size,
-        "bounds": _bounds(layers),
+        "bounds": {
+            "minimum_latitude": float(layers[_LATITUDE].min()),
+            "minimum_longitude": float(layers[_LONGITUDE].min()),
+        },
         "variables": {
-            name: _variable_manifest_entry(specs[name], quantizations[name], data_ranges[name], display_ranges[name])
+            name: {key: _layer_encoding(name)[key] for key in ("scale_factor", "add_offset")}
             for name in layers.data_vars
         },
-        "start_dates": start_dates,
-        "lead_days": lead_days,
-        "provenance": manifest_provenance(),
+        "start_dates": [numpy.datetime_as_string(value, unit="D") for value in layers[START_DATE_DIMENSION].values],
+        "lead_days": layers[LEAD_DAY_DIMENSION].values.tolist(),
     }
-    if dataset_slug is not None:
-        manifest["dataset"] = dataset_slug
-    if year is not None:
-        manifest["year"] = year
-    if constant_lead_days is not None:
-        manifest["constant_lead_days"] = constant_lead_days
-    return manifest
+    return manifest | ({"constant_lead_days": constant_lead_days} if constant_lead_days else {})
 
 
-def _write_root_attributes(store_path: Path, dataset_slug: str | None, year: int | None, tile_size: int) -> None:
-    root_group = zarr.open_group(str(store_path), mode="a")
-    root_group.attrs.update(copernicus_marine_attribution_attrs())
-    root_group.attrs["tile_size"] = tile_size
-    if dataset_slug is not None:
-        root_group.attrs["dataset"] = dataset_slug
-    if year is not None:
-        root_group.attrs["year"] = year
-
-
-def manifest_path_of(store_path: Path) -> Path:
-    """The manifest beside a pyramid store."""
-    return store_path.with_name(store_path.name.replace(".zarr", "") + ".viewer-manifest.json")
-
-
-def build_pyramid(
-    layers: xarray.Dataset,
-    specs: dict[str, VariableSpec],
-    *,
-    output_path: str,
-    dataset_slug: str | None = None,
-    year: int | None = None,
-    tile_size: int = DEFAULT_TILE_SIZE,
-    constant_lead_days: list[int] | None = None,
-) -> PyramidResult:
+def build_pyramid(layers: xarray.Dataset, store_path: Path, constant_lead_days: list[int] | None = None) -> None:
     """
-    Build the pyramid zarr and its ``<slug>.viewer-manifest.json`` beside it.
+    Write the maps of ``layers`` to ``store_path`` and, beside it, the manifest the viewer starts from.
 
-    ``layers`` has dims ``(start_date, lead_day, latitude, longitude)`` and one float variable per
-    viewer layer, stored as quantized uint16 tiles in groups ``level/<k>`` from the native grid up to
-    about one degree. The tiles of a level divide its grid evenly, in pieces of about ``tile_size`` cells.
-    ``constant_lead_days`` lists the lead days that all show the only stored one.
+    ``layers`` has the dimensions ``(start_date, lead_day, latitude, longitude)`` and the names given by
+    ``viewer_layers``. ``constant_lead_days`` lists the lead days that all show the only stored one.
     """
-    missing_specs = set(layers.data_vars) - set(specs)
-    if missing_specs:
-        raise ValueError(f"Missing variable specs for: {sorted(missing_specs)}")
-    store_path = Path(output_path)
-    manifest_path = manifest_path_of(store_path)
-
-    data_ranges = _data_ranges(layers)
-    for name, data_range in data_ranges.items():
-        _warn_about_clipped_values(name, data_range, specs[name].standard_name)
-    quantizations = {name: variable_quantization(specs[name].standard_name) for name in layers.data_vars}
-
-    level_plans = level_planning.plan_levels(layers)
-    current_layers = layers.map(lambda layer: clip_to_stored_range(layer, specs[layer.name].standard_name))
-    for plan in level_plans:
-        _write_level(
-            current_layers,
-            quantizations,
-            store_path=store_path,
-            level_index=plan.level,
-            tile_size=tile_size,
-            is_first_level=(plan.level == 0),
-        )
-        if plan.level != level_plans[-1].level:
-            current_layers = level_planning.coarsen_by_two(current_layers)
-
-    _write_root_attributes(store_path, dataset_slug, year, tile_size)
+    _check_values(layers)
+    levels = _levels(layers.map(_clip_to_stored_values))
+    for level_index, level in enumerate(levels):
+        _write_level(level, store_path, level_index)
+    zarr.open_group(str(store_path), mode="a").attrs.update(_ATTRIBUTION)
     zarr.consolidate_metadata(str(store_path))
-    display_ranges = robust_ranges(store_path, level_plans[-1].level, data_ranges)
-
-    manifest = _manifest(
-        layers,
-        specs,
-        quantizations,
-        data_ranges,
-        display_ranges,
-        level_plans,
-        dataset_slug=dataset_slug,
-        year=year,
-        tile_size=tile_size,
-        constant_lead_days=constant_lead_days,
-    )
-    validate_against_schema(manifest, "viewer-manifest")
-    manifest_path.write_text(json.dumps(manifest, sort_keys=True, indent=2), encoding="utf-8")
-
-    return PyramidResult(
-        zarr_path=str(store_path),
-        manifest_path=str(manifest_path),
-        manifest=manifest,
-        level_count=len(level_plans),
-    )
+    write_manifest(store_path, _manifest(levels, constant_lead_days))
