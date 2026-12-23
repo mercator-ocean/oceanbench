@@ -11,7 +11,8 @@ import { VARIABLES } from "./variables.js";
 const SCORE_TABLE = "../index.html";
 const SECTION = "comparison-to-observations";
 
-const ROUNDING = 0.00001;
+// The match-ups are stored in small steps, so their errors are not equal to the last digit. The same limit as in score_check.py.
+const ROUNDING = 0.00005;
 
 /** Address of the view that shows this score. Empty when the viewer does not have it, or has another value. */
 export function scoreAddress(catalog, { region, model, baseline, standardName, depth, leadDay, value }) {
