@@ -10,6 +10,7 @@ import xarray
 from datetime import datetime, timedelta
 from collections.abc import Callable
 
+from oceanbench.core.dataset_source import with_constant_lead_days
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.start_date_selection import selected_first_day_datetimes
 from oceanbench.core.dataset_utils import FIELD_CHUNKS, LEAD_DAYS_COUNT
@@ -181,8 +182,10 @@ def _langya_dataset_path(start_datetime: datetime) -> str:
 
 
 def glo12_persistence(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return _open_multizarr_forecasts_as_challenger_dataset(
-        _glo12_persistence_dataset_path, first_day_datetimes=first_day_datetimes
+    return with_constant_lead_days(
+        _open_multizarr_forecasts_as_challenger_dataset(
+            _glo12_persistence_dataset_path, first_day_datetimes=first_day_datetimes
+        )
     )
 
 
