@@ -51,5 +51,8 @@ for model in glonet glo12 hclimrep njord xihe wenhai langya glo12_persistence; d
     run "$model-ibi-1" "$model-ibi-1"
 done
 for case in glonet-global-1 glo12-global-1 glonet-global-4 glo12-global-4; do run "$case" "$case"; done
+run glo12-global-1-fine-grid glo12-global-1 fine-grid
+run glo12-global-1-more-processes glo12-global-1 _MEMORY_OF_THE_FIELDS=0.8
+run glo12-global-1-fine-grid-card-24 glo12-global-1 fine-grid card=24
 for case in glonet-global-1 glonet-ibi-1; do run_without_gpu "$case"; done
 echo "== end, $(date -u +%H:%M:%S)"

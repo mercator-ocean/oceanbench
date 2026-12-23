@@ -35,9 +35,12 @@ def gpu_memory() -> int:
 
 
 def limit_gpu_memory(size: int) -> None:
+    """The memory of earlier arrays is given back, because large fields do not fit between its pieces."""
     import cupy
 
-    cupy.get_default_memory_pool().set_limit(size=size)
+    pool = cupy.get_default_memory_pool()
+    pool.free_all_blocks()
+    pool.set_limit(size=size)
 
 
 def is_on_gpu(data: ArrayLike) -> bool:

@@ -107,7 +107,7 @@ def _datasets(start: bytes) -> dict[str, xarray.Dataset]:
 def _at_depths(dataset: xarray.Dataset, depths: list[float]) -> xarray.Dataset:
     depth_key = Dimension.DEPTH.key()
     levels = numpy.unique(dataset.indexes[depth_key].get_indexer(depths, method="nearest"))
-    return dataset.isel({depth_key: levels})
+    return dataset if levels.size == dataset.sizes[depth_key] else dataset.isel({depth_key: levels})
 
 
 def _fields_to_read(dataset: xarray.Dataset, variables: list[Variable], depths: list[float]) -> xarray.Dataset:
@@ -245,24 +245,32 @@ def _gridded_scores(
         name: _fields_to_read(dataset.isel({Dimension.LEAD_DAY_INDEX.key(): lead_days}), variables, depths)
         for name, dataset in datasets.items()
     }
-    kept_bytes = sum(_at_depths(fields, _SCORED_DEPTHS).nbytes for fields in lazy_fields.values())
+    kept_bytes = {name: _at_depths(fields, _SCORED_DEPTHS).nbytes for name, fields in lazy_fields.items()}
     largest_bytes = max(
-        _MEMORY_OF_THE_FIELDS * evaluation.process_memory - kept_bytes,
+        _MEMORY_OF_THE_FIELDS * evaluation.process_memory
+        - kept_bytes[_CHALLENGER]
+        - max(kept_bytes[reference] for reference in _REFERENCES),
         _SMALLEST_MEMORY_OF_A_BAND * evaluation.process_memory,
     )
-    scored = {
-        name: _scored_quantities(fields, quantities, largest_bytes, evaluation.process_memory)
-        for name, fields in lazy_fields.items()
-    }
-    return {
-        (quantity, reference): _scores_of_variables(
-            scored[_CHALLENGER][quantity],
-            scored[reference][quantity],
-            variables if quantity == "variables" else _SCORED_VARIABLES[quantity],
-        )
-        for quantity in quantities
-        for reference in _REFERENCES
-    }
+
+    def scored_quantities(name: str) -> dict[str, xarray.Dataset]:
+        return _scored_quantities(lazy_fields[name], quantities, largest_bytes, evaluation.process_memory)
+
+    challenger_quantities = scored_quantities(_CHALLENGER)
+
+    def scores_compared_to(reference: str) -> dict[tuple[str, str], tuple[xarray.Dataset, xarray.Dataset]]:
+        """The fields of one reference leave the GPU before the next one is read."""
+        reference_quantities = scored_quantities(reference)
+        return {
+            (quantity, reference): _scores_of_variables(
+                challenger_quantities[quantity],
+                reference_quantities[quantity],
+                variables if quantity == "variables" else _SCORED_VARIABLES[quantity],
+            )
+            for quantity in quantities
+        }
+
+    return {key: scores for reference in _REFERENCES for key, scores in scores_compared_to(reference).items()}
 
 
 def _joined(datasets: list[xarray.Dataset], starts_count: int, lead_days_count: int) -> xarray.Dataset:
@@ -317,9 +325,8 @@ def _grid_bytes(challenger_dataset: xarray.Dataset) -> int:
 
 
 def _memory_of_a_lead_day(challenger_dataset: xarray.Dataset) -> float:
-    """Temperature and salinity: down to the mixed layer for one dataset, at the scored depths for three datasets."""
-    datasets_count = 1 + len(_REFERENCES)
-    depths_count = _depths_of_the_mixed_layer(challenger_dataset).size + datasets_count * len(DepthLevel)
+    """Temperature and salinity: down to the mixed layer for one dataset, at the scored depths for two datasets."""
+    depths_count = _depths_of_the_mixed_layer(challenger_dataset).size + 2 * len(DepthLevel)
     return 2 * depths_count * _grid_bytes(challenger_dataset) / _MEMORY_OF_THE_FIELDS
 
 
