@@ -9,17 +9,12 @@
 source "$TESTS/cpu_steps/run.sh"
 
 all=load+rows+starts+processes
+without_blocks=load+starts+processes
 
+run glonet-global-4 "$without_blocks"
+run glonet-global-4 "$all"
+run glonet-global-4 "$without_blocks"
+run glonet-global-4 "$all"
 run glonet-global-1 main
-run glonet-global-1 starts
-run glonet-global-1 "$all"
-run glonet-global-1 "$all"
 run glonet-global-4 main
-run glonet-global-4 starts
-run glonet-global-4 "$all"
-run glonet-global-4 "$all"
-run glonet-global-4 "$all" "$nostore"
-run glonet-global-16 "$all"
-run glonet-global-16 "$all" "$nostore"
-run glonet-global-52 "$all" "$nostore"
 echo "== end, $(date -u +%H:%M:%S)"

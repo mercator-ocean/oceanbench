@@ -7,7 +7,7 @@ import numpy
 import pytest
 import xarray
 
-from oceanbench.core import metrics, mixed_layer_depth
+from oceanbench.core import derived_quantities, metrics, mixed_layer_depth
 from oceanbench.core.dataset_utils import Dimension, Variable
 
 
@@ -294,3 +294,19 @@ def test_reference_mixed_layer_depth_is_computed_at_the_challenger_depth_levels(
     assert float(full_reference.values.squeeze()) == 6.441
     assert float(expected.values.squeeze()) == 47.374
     xarray.testing.assert_identical(reference_mixed_layer_depth.compute(), expected.compute())
+
+
+def test_blocks_of_latitudes_change_neither_the_depths_nor_the_chunks() -> None:
+    latitude, temperature = Dimension.LATITUDE.key(), Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()
+    column = _dataset([10.0] * 4, [0.0] * 4).drop_vars("potential_density")
+    latitudes = numpy.linspace(-60.0, 60.0, 300)
+    dataset = column.isel({latitude: [0] * latitudes.size}).assign_coords({latitude: latitudes})
+    cooling = dataset[Dimension.DEPTH.key()] * abs(dataset[latitude]) * 3e-4
+    challenger_dataset = dataset.assign({temperature: dataset[temperature] - cooling}).chunk({latitude: (200, 100)})
+
+    expected = mixed_layer_depth.compute_mixed_layer_depth(challenger_dataset)
+    computed = derived_quantities.compute_mixed_layer_depth(challenger_dataset)
+
+    assert set(numpy.unique(expected[Variable.MIXED_LAYER_DEPTH.key()])) == {47.0, 600.0}
+    assert computed.chunksizes == expected.chunksizes
+    xarray.testing.assert_identical(computed, expected)
