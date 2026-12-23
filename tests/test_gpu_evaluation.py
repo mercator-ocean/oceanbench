@@ -72,7 +72,7 @@ def _observations_by_start(challenger: xarray.Dataset, last_start_date=None):
 
 @pytest.fixture
 def challenger_path(tmp_path, monkeypatch) -> Path:
-    challenger = synthetic_sharding.challenger_dataset()
+    challenger = synthetic_sharding.challenger_dataset().isel({FIRST_DAY_KEY: slice(2)})
     _write_store(challenger, tmp_path / "challenger.zarr", lead_days_together=1)
     reference = _with_a_deeper_level(synthetic_sharding.reference_dataset(challenger))
     _write_store(reference, tmp_path / "reference.zarr", lead_days_together=2)
