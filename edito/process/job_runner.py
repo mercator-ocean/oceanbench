@@ -15,7 +15,6 @@ import signal
 import subprocess
 import sys
 import threading
-import re
 import time
 from collections import deque
 from collections.abc import Callable, Iterator
@@ -394,16 +393,6 @@ def _start_dates_label(settings: _JobSettings) -> str:
     return f"first {settings.start_count}" if settings.start_count else "all"
 
 
-def _mixed_layer_depth_store_line(step_markers: Path) -> str:
-    hits = misses = 0
-    found = False
-    text = step_markers.read_text() if step_markers.is_file() else ""
-    for match in re.finditer(r" mld store ([0-9]+) hits ([0-9]+) misses", text):
-        found = True
-        hits, misses = hits + int(match.group(1)), misses + int(match.group(2))
-    return f"MLD store: {hits} hits, {misses} misses" if found else ""
-
-
 def _summary_lines(
     settings: _JobSettings,
     durations: list[tuple[str, int]],
@@ -411,7 +400,6 @@ def _summary_lines(
     job_peak: memory_monitor.MemoryPeak,
     kernel_peak: int | None,
     commit: str,
-    mixed_layer_depth_store: str = "",
 ) -> list[str]:
     return [
         "BEGIN JOB SUMMARY",
@@ -421,7 +409,6 @@ def _summary_lines(
         *[f"    {seconds}\t{name}" for name, seconds in durations],
         f"total wall time: {total_seconds} s",
         memory_monitor.summary_line(job_peak, kernel_peak),
-        *([mixed_layer_depth_store] if mixed_layer_depth_store else []),
         "END JOB SUMMARY",
     ]
 
@@ -837,7 +824,6 @@ def main(environment: dict = os.environ, print_line: Callable[[str], None] = pri
         monitor.job_peak(),
         memory_monitor.kernel_peak_bytes(),
         _repository_commit(),
-        _mixed_layer_depth_store_line(paths.step_markers),
     ):
         print_line(line)
     scores = paths.run / scores_file_name(settings)

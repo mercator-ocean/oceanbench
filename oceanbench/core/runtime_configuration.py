@@ -84,16 +84,8 @@ def _environment_integer(
     return parse_integer(environment_variable.value, os.environ.get(environment_variable.value), default, minimum)
 
 
-def _environment_text(environment_variable: OceanbenchEnvironmentVariable) -> str:
-    return os.environ.get(environment_variable.value, "").strip()
-
-
 def mixed_layer_depth_reuse_enabled() -> bool:
     return _environment_boolean(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_REUSE, True)
-
-
-def mixed_layer_depth_store_url() -> str:
-    return _environment_text(OceanbenchEnvironmentVariable.OCEANBENCH_MIXED_LAYER_DEPTH_STORE).rstrip("/")
 
 
 def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
