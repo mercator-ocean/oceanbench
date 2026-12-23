@@ -313,8 +313,8 @@ export function createMap({ element, handle, labels, boxes, neighbours, texts, a
   // On a small screen the map moves away from under a large label that stays.
   let needsRoom = false;
   const makeRoom = () => {
-    const pixel = pixelOf(1);
-    needsRoom = !pixel;
+    const pixel = places[1] && pixelOf(1);
+    needsRoom = Boolean(places[1]) && !pixel;
     const up = pixel && (handlers.isNarrow() ? upForBottomCard : upForLabel)(pixel, map.getSize());
     if (typeof up !== "number") return;
     const [longitude, latitude] = places[1];
