@@ -585,7 +585,6 @@ def test_the_observations_of_the_numbers_say_when_they_cover_another_time_than_t
             "starts": ["2024-01-03", "2024-01-10", "2024-01-17"],
             "cases": [
                 ["forecasts", [1, 1], 1, False],
-                ["forecasts", [0, 2], 9, False],
                 ["errors", [0, 2], 9, False],
                 ["errors", [0, 2], 9, True],
                 ["errors", [0, 2], 0, False],
@@ -595,10 +594,9 @@ def test_the_observations_of_the_numbers_say_when_they_cover_another_time_than_t
 
     plain = [re.sub("<[^>]*>", "", line).replace("\u00a0", " ") for line in lines]
     assert plain[0] == "1 observation from 1 float"
-    assert plain[1].startswith("9 observations from 1 float, ")
-    assert plain[2] == "9 observations from 1 float"
-    assert plain[3].startswith("9 observations from 1 float, ")
-    assert plain[4] == ""
+    assert plain[1] == "9 observations from 1 float"
+    assert plain[2].startswith("9 observations from 1 float, ")
+    assert plain[3] == ""
 
 
 def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
@@ -700,7 +698,7 @@ def test_the_address_keeps_the_open_card(run_in_node):
     assert states == [["-39.512345,42.7,1", True], *[["", False]] * 6]
 
 
-def test_an_address_always_has_a_period_in_its_order_with_the_forecast_inside(run_in_node):
+def test_an_address_always_has_a_period_in_its_order_and_the_forecasts_view_shows_one_forecast_of_it(run_in_node):
     catalog = {**CATALOG, "start_dates": ["2024-01-03", "2024-01-10", "2024-01-17"]}
     periods = run_in_node(
         "state.js",
@@ -723,8 +721,8 @@ def test_an_address_always_has_a_period_in_its_order_with_the_forecast_inside(ru
         ["2024-01-10", "2024-01-17", 1, 2],
         ["2024-01-03", "2024-01-17", 0, 2],
         ["2024-01-03", "2024-01-17", 0, 2],
-        ["2024-01-03", "2024-01-10", 0, 1],
-        ["2024-01-10", "2024-01-10", 1, 1],
+        ["2024-01-03", "2024-01-10", 2, 2],
+        ["2024-01-03", "2024-01-17", 1, 1],
         ["2024-01-03", "2024-01-17", 0, 2],
     ]
 
@@ -733,12 +731,14 @@ def test_a_chosen_time_moves_the_forecast_only_when_it_has_to(run_in_node):
     catalog = {"start_dates": ["2024-01-03", "2024-01-10", "2024-01-17"]}
     changes = run_in_node(
         "state.js",
-        "given.cases.map(([state, period]) => api.timeChanges(state, period, given.catalog))",
+        "given.cases.map(([state, period]) =>"
+        " api.timeChanges({ variable: 'temperature', ...state }, period, given.catalog))",
         {
             "cases": [
-                [{"start": "2024-01-03"}, [1, 1]],
-                [{"start": "2024-01-17"}, [1, 2]],
-                [{"start": "2024-01-03"}, [1, 2]],
+                [{"view": "closer", "start": "2024-01-03"}, [1, 1]],
+                [{"view": "closer", "start": "2024-01-17"}, [1, 2]],
+                [{"view": "closer", "start": "2024-01-03"}, [1, 2]],
+                [{"view": "forecasts", "from": "2024-01-03", "to": "2024-01-17"}, [1, 1]],
             ],
             "catalog": catalog,
         },
@@ -748,6 +748,7 @@ def test_a_chosen_time_moves_the_forecast_only_when_it_has_to(run_in_node):
         {"start": "2024-01-10", "from": "2024-01-10", "to": "2024-01-10"},
         {"start": "2024-01-17", "from": "2024-01-10", "to": "2024-01-17"},
         {"start": "2024-01-10", "from": "2024-01-10", "to": "2024-01-17"},
+        {"start": "2024-01-10"},
     ]
 
 
@@ -849,16 +850,64 @@ def test_the_memory_of_the_page_lets_go_of_what_was_used_longest_ago(run_in_node
     assert reads == ["a", "b", "c", "b", "broken", "broken"]
 
 
-def test_the_year_curve_marks_the_week_of_the_maps_only_when_there_is_one(run_in_node):
+def test_the_year_curve_has_a_knob_on_one_forecast_and_two_ends_on_a_longer_period(run_in_node):
     curves = run_in_node(
         "time.js",
-        "given.marks.map((marked) => api.curveOf({ ...given, series: [], chosen: [0, 1], marked, width: 242 }))",
-        {"starts": ["2024-01-03", "2024-01-10"], "marks": [None, 1], "markedText": "Map: 13 Jan"},
+        "given.periods.map((chosen) => api.curveOf({ ...given, series: [], chosen, width: 242 }))",
+        {"starts": ["2024-01-03", "2024-01-10"], "periods": [[0, 1], [1, 1]]},
     )
 
-    assert ['class="marker"' in curve for curve in curves] == [False, True]
-    assert ["Map: 13 Jan" in curve for curve in curves] == [False, True]
-    assert '<circle cx="182"' in curves[1]
+    assert [curve.count('<circle class="marker"') for curve in curves] == [0, 1]
+    assert [curve.count('class="handle"') for curve in curves] == [2, 0]
+
+
+def test_the_two_numbers_of_the_year_curve_never_touch(run_in_node):
+    curves = run_in_node(
+        "time.js",
+        "given.map((errors) => api.curveOf({ starts: ['2024-01-03', '2024-01-10'], chosen: [0, 1], width: 242,"
+        " series: [{ mark: 'a', errors }] }))",
+        [[0, 1], [0.79, 0.81], [0.95, 1.2], [3, 40]],
+    )
+
+    for curve in curves:
+        places = [float(place) for place in re.findall(r'y="([0-9.]+)" text-anchor="end"', curve)]
+        assert places
+        assert len(places) == 1 or abs(places[0] - places[1]) >= 12
+
+
+def test_a_drag_on_the_year_curve_resizes_moves_or_draws_a_period(run_in_node):
+    chosen = run_in_node(
+        "time.js",
+        "given.map(({ week, ...press }) => { const gesture = api.gestureOf({ count: 52, reach: 0.5, ...press });"
+        " return [gesture.cursor, ...gesture.weeksAt(week)]; })",
+        [
+            {"chosen": [10, 19], "place": 10.1, "week": 5},
+            {"chosen": [10, 19], "place": 19.9, "week": 30},
+            {"chosen": [10, 19], "place": 19.9, "week": 4},
+            {"chosen": [10, 19], "place": 15.5, "week": 18},
+            {"chosen": [10, 19], "place": 15.5, "week": 51},
+            {"chosen": [10, 19], "place": 15.5, "week": 0},
+            {"chosen": [10, 19], "place": 30.5, "week": 25},
+            {"chosen": [0, 51], "place": 30.5, "week": 35},
+            {"chosen": [8, 8], "place": 8.5, "week": 12},
+            {"chosen": [8, 8], "place": 20.5, "week": 24},
+            {"chosen": [8, 8], "isOne": True, "place": 20.5, "week": 24},
+        ],
+    )
+
+    assert chosen == [
+        ["ew-resize", 5, 19],
+        ["ew-resize", 10, 30],
+        ["ew-resize", 4, 10],
+        ["grab", 13, 22],
+        ["grab", 42, 51],
+        ["grab", 0, 9],
+        ["crosshair", 25, 30],
+        ["crosshair", 30, 35],
+        ["grab", 12, 12],
+        ["crosshair", 20, 24],
+        ["pointer", 24, 24],
+    ]
 
 
 def test_the_curve_of_the_forecast_days_has_each_day_above_its_stop_of_the_slider(run_in_node):

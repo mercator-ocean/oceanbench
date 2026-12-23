@@ -167,15 +167,13 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 :is(#scale, #answer):empty { visibility: hidden; }
 /* It lies over the map and takes no room, so that nothing moves when it comes and goes. */
 #stage > #status { grid-area: 3 / 1 / auto / -1; place-self: end center; font-weight: 600; }
-/* The year curve covers the lower part of the map, so the line goes above it. */
-#stage:has(#weeks:not([hidden])) > #status { z-index: 13; align-self: start; }
 #stage #status:has(span:empty) { position: absolute; clip-path: inset(50%); }
 #status button { margin-left: 10px; }
 #stage::after { content: ""; position: absolute; z-index: 20; top: 0; left: 0; width: 30%; height: 3px; background: var(--ob-accent); opacity: 0; }
 #stage:is(.waiting, .loading)::after { opacity: 1; animation: waiting 1.1s linear 0.25s infinite backwards; }
 /* The numbers of the choice before are pale while those of the new one are on their way. */
 #stage :is(.model button, .chart path, #answer > *) { transition: opacity 0.1s; }
-#stage.waiting :is(.model button, .chart path, #answer > *) { opacity: 0.4; transition-delay: 0.15s; }
+#stage .old path, #stage.waiting :is(.model button, #answer > *) { opacity: 0.4; transition-delay: 0.15s; }
 /* Under a moving hand the open card is that of the day before. */
 #stage.moving .tip.detail { opacity: 0.5; }
 @keyframes waiting { 0% { translate: -100%; } 100% { translate: 340%; } }
@@ -215,30 +213,37 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #stage .profile table { width: 100%; }
 #stage .profile td { text-align: right; }
 
-/* The bar of the day with the curve of the year, and the panel of the curve above it */
-#time { grid-area: 5 / 1 / auto / -1; display: flex; align-items: center; gap: 14px; min-height: 56px; padding: 4px 14px; }
-#ocean-viewer #time > button { min-height: 40px; border: 0; background: none; }
+/* The bar of the day with the curve of the year. Its columns are fixed, so that no text moves the slider or the curve under a hand. */
+#time { grid-area: 5 / 1 / auto / -1; display: grid; grid-template-columns: 26px 5.4rem clamp(150px, 18vw, 230px) 13.2rem minmax(0, 1fr); align-items: center; gap: 0 14px; height: 74px; padding: 4px 14px; }
+#ocean-viewer #time button { border: 0; background: none; white-space: nowrap; }
+#ocean-viewer #play { min-height: 40px; }
 #ocean-viewer #play { padding: 0; }
 #play svg { display: block; width: 18px; height: 18px; fill: currentcolor; }
-#ocean-viewer #date { padding: 0; text-align: left; }
-#date .valid { display: none; font-weight: 700; }
-#day { min-width: 3.4em; }
-.days { width: 190px; }
-.days .chart { height: 24px; }
-#time input { display: block; width: 100%; height: 20px; margin: 0; accent-color: var(--ob-accent); cursor: pointer; }
-.year { flex: 1; min-width: 0; }
-.year .chart { height: 46px; cursor: pointer; touch-action: none; }
-.year .handle { fill: var(--ob-accent); stroke: none; cursor: ew-resize; }
-/* The panel stands between the sentence and the legend. */
-#weeks { position: absolute; bottom: calc(100% + 8px); left: calc(26rem + 8px); width: max-content; max-width: clamp(16.4rem, 100% - 63rem, 34rem); padding: 8px 14px 10px; }
-#weeks small { color: var(--ob-muted); }
-#weeks p { margin: 2px 0 6px; min-height: 1.5em; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
-#weeks p span { white-space: nowrap; }
-#weeks p .mark { margin: 0 4px 0 8px; vertical-align: -1px; }
-.periods { display: flex; flex-wrap: wrap; gap: 6px; }
-#ocean-viewer .periods button { min-height: 32px; padding: 0 10px; }
-#ocean-viewer .periods [aria-pressed="true"] { background: var(--bs-body-color); color: var(--ob-surface-raised); }
-.periods button:disabled { opacity: 0.45; }
+#day :is(b, small) { display: block; min-height: 1.3em; line-height: 1.3; white-space: nowrap; }
+#day small { color: var(--ob-muted); font-size: 0.75rem; }
+.days { position: relative; }
+.days .chart { height: 20px; }
+#time input { display: block; width: 100%; height: 34px; margin: 0; padding-bottom: 14px; accent-color: var(--ob-accent); cursor: pointer; }
+/* Each number stands under its stop. The thumb of the slider is 16 pixels wide. */
+.stops { position: absolute; right: 0; bottom: 0; left: 0; display: flex; justify-content: space-between; pointer-events: none; color: var(--ob-muted); font-size: 11px; line-height: 14px; }
+.stops i { width: 16px; font-style: normal; text-align: center; }
+.stops .on { color: var(--bs-body-color); font-weight: 700; }
+.dates { position: relative; align-self: stretch; display: grid; grid-template-rows: 1fr 1fr; justify-items: start; }
+#ocean-viewer .dates > button { min-height: 0; padding: 0; font-size: 0.9rem; }
+#ocean-viewer #date { font-weight: 600; }
+#ocean-viewer #date:disabled { opacity: 1; color: inherit; cursor: default; }
+#ocean-viewer #date:disabled::after { content: none; }
+#ocean-viewer #whole { color: var(--ob-accent); }
+#weeks { position: absolute; z-index: 21; bottom: calc(100% + 12px); left: -14px; min-width: 11rem; padding: 6px; }
+#ocean-viewer #weeks button { display: block; width: 100%; min-height: 36px; padding: 0 10px; text-align: left; }
+#ocean-viewer #weeks button:hover { background: var(--ob-surface); }
+#ocean-viewer #weeks [aria-pressed="true"] { font-weight: 700; }
+.year { position: relative; min-width: 0; }
+.year .chart { height: 62px; touch-action: none; }
+.year .handle { fill: var(--ob-accent); stroke: none; }
+/* It stands above the week under the pointer, and never leaves the bar at its ends. */
+.year .label { position: absolute; z-index: 21; bottom: calc(100% + 6px); left: calc(var(--place) * 100%); transform: translateX(calc(var(--place) * -100%)); padding: 2px 8px; border-radius: 4px; background: var(--ob-surface-raised); box-shadow: var(--float); font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.label .mark { margin: 0 4px 0 6px; vertical-align: -1px; }
 
 /* The proof behind the error of a model, under its name, for a pointer on it and after a click */
 #ocean-viewer .proof { display: none; position: absolute; top: 100%; left: 0; width: 20rem; max-width: calc(100cqw - 40px); padding: 10px 14px; border-radius: 6px; background: var(--ob-surface-raised); color: var(--bs-body-color); font-size: 0.82rem; text-align: left; box-shadow: var(--float); }
@@ -267,9 +272,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .chart .weeks { fill: var(--ob-accent); opacity: 0.22; }
 .chart .grid { stroke: var(--ob-border); stroke-width: 0.6; }
 .chart .cursor { stroke: var(--ob-muted); }
-.chart .marker { fill: var(--bs-body-color); stroke: var(--ob-surface-raised); cursor: ew-resize; }
-.chart .marker text { fill: var(--bs-body-color); stroke-width: 3; paint-order: stroke; font-weight: 700; }
-.chart .marker line { stroke: var(--bs-body-color); stroke-width: 2; }
+.chart .marker { fill: var(--ob-accent); stroke: var(--ob-accent); stroke-width: 2; }
 
 #help { max-width: 34rem; padding: 1rem 1.4rem; border: 0; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: inherit; box-shadow: var(--float); }
 #ocean-viewer #help p { margin: 0.4rem 0; }
@@ -328,14 +331,15 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   .marks span { white-space: normal; }
   .marks:not(:has(:nth-child(4))) { grid-template-rows: repeat(3, auto); }
   #views { grid-area: 6 / 1 / auto / 3; }
-  #time { grid-row: 7; display: grid; grid-template-columns: auto auto 1fr; gap: 0 12px; padding: 2px 12px; }
-  .days { order: 1; width: auto; min-width: 60px; }
-  .year { order: 2; grid-column: 1 / -1; }
-  #weeks { right: 0; left: 0; width: auto; max-width: none; padding: 8px 12px; }
-  #ocean-viewer #time #date { min-height: 28px; }
-  #date .valid { display: inline; }
-  #ocean-viewer #date::after { content: none; }
-  #date .start, #day { display: none; }
+  #time { grid-row: 7; grid-template-columns: 40px 5rem minmax(0, 1fr); gap: 0 8px; height: auto; padding: 2px 12px; }
+  .days .chart { display: none; }
+  #time input { height: 40px; padding-bottom: 12px; }
+  .dates { grid-column: 1 / -1; grid-template: 40px / 1fr auto; }
+  .year { grid-column: 1 / -1; }
+  /* Above the dates, which change during a drag. */
+  .year .label { bottom: calc(100% + 40px); }
+  #weeks { bottom: 100%; left: 0; }
+  #ocean-viewer #weeks button { min-height: 40px; }
   #stage .tip.detail > div:is(div, :has(.profile)) { width: calc(100cqw - 16px); max-width: none; }
   .profile { display: grid; grid-template-columns: 200px minmax(0, 1fr); column-gap: 12px; width: auto; }
   .profile > :is(b, small, .switch) { grid-column: 1 / -1; }

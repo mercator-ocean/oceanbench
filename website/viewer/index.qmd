@@ -61,11 +61,11 @@ SPDX-License-Identifier: EUPL-1.2
     <div id="status" class="box" role="status"><span></span><button type="button" hidden>Try again</button></div>
     <section id="time" class="box" aria-label="Time">
       <button type="button" id="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path/></svg></button>
-      <b id="day"></b>
-      <div class="days"><div class="chart"></div><input type="range" name="lead" min="1" max="10" step="1" aria-label="Forecast day"></div>
-      <button type="button" id="date" class="choice" aria-expanded="false" aria-controls="weeks"><span class="start"></span><span class="valid"></span></button>
-      <div class="year"><div class="chart" tabindex="0" role="slider" aria-label="Start date"></div>
-        <div id="weeks" class="box" hidden><small></small><p></p><div class="periods" role="group" aria-label="Period"></div></div></div>
+      <div id="day"><b></b><small></small></div>
+      <div class="days"><div class="chart"></div><input type="range" name="lead" min="1" max="10" step="1" aria-label="Forecast day"><div class="stops" aria-hidden="true"></div></div>
+      <div class="dates"><button type="button" id="date" class="choice" aria-expanded="false" aria-controls="weeks"></button><button type="button" id="whole">Whole year</button>
+        <div id="weeks" class="box" role="group" aria-label="Period" hidden></div></div>
+      <div class="year"><div class="chart" tabindex="0" role="slider" aria-label="Start date"></div><div class="label" hidden></div></div>
     </section>
   </form>
   <div id="help" popover></div>

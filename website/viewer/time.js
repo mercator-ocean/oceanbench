@@ -5,31 +5,32 @@
 // The bar below the map with the forecast day and the curve of the year, where one forecast or a period is chosen.
 
 import { linePath, tickDigits, ticks } from "./charts.js";
-import { needsMaps, timeChanges } from "./state.js";
-import { NO_YEAR_TEXT, aheadText, dateText, dayText, numberText, observationsText, periodText, placeText, yearOf } from "./texts.js";
+import { isOneForecast, timeChanges } from "./state.js";
+import { aheadText, dateText, dayText, periodText, placeText } from "./texts.js";
 
 const PLAY_MILLISECONDS = 900;
-const CLOSE_MILLISECONDS = 500;
 export const LEAD_DAYS = 10;
-const HEIGHT = 46;
-const BOX = { left: 32, right: 10, top: 4, bottom: 14 };
+const HEIGHT = 62;
+const BOX = { left: 32, right: 10, top: 5, bottom: 15 };
+const LINE_HEIGHT = 13;
 const HANDLE = 5;
-const KNOB = 5;
-// The text beside the marker of the maps goes to its left where the curve ends.
-const MARKER_TEXT_WIDTH = 84;
-const DAYS_BOX = { height: 24, side: 8, top: 2 };
-// A pointer this near to an end of the period or to the marker of the maps takes it. A press that moves less than a drag is a click.
-const REACH = { mouse: 7, touch: 16 };
+const KNOB = 6;
+const DAYS_BOX = { height: 20, side: 8, top: 2 };
+// A pointer this near to a marker or to an end of the period takes it. A press that moves less than a drag is a click.
+const REACH = { mouse: 7, touch: 18 };
 const DRAG_PIXELS = 4;
 const PLAY_SHAPE = "M3 1 14 8 3 15z";
 const PAUSE_SHAPE = "M3 1h4v14H3zM9 1h4v14H9z";
 const ARROWS = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1 };
 
-// What the errors belong to, without the forecast day.
-const choiceOf = ({ state, period }) => [...["variable", "layer", "a", "b", "area"].map((key) => state[key]), ...period].join("/");
+// What the errors of the weeks and those of the days belong to.
+const choiceOf = ({ state }) => ["variable", "layer", "a", "b", "area"].map((key) => state[key]).join("/");
+const weeksKeyOf = (context) => [choiceOf(context), context.state.lead].join("/");
+const daysKeyOf = (context) => [choiceOf(context), ...context.period].join("/");
 const wait = (milliseconds) => new Promise((resolve) => { setTimeout(resolve, milliseconds); });
 const capital = (text) => text[0].toUpperCase() + text.slice(1);
 const ordered = (weeks) => [Math.min(...weeks), Math.max(...weeks)];
+const within = (value, lowest, highest) => Math.max(lowest, Math.min(highest, value));
 const monthText = (start) => dateText(start, 0, { month: "short" });
 
 /** The error of each model for each week, from the sums of `sumsIn`. */
@@ -62,8 +63,8 @@ export function dayCurveOf(series, width) {
 
 const stepOf = (starts, width) => (width - BOX.left - BOX.right) / starts.length;
 
-/** The errors of the year with their scale, the chosen weeks between two handles, if any, the week under the pointer, and a marker with its text on the week of the maps. */
-export function curveOf({ series, starts, chosen, pointed = null, marked = null, markedText = "", width }) {
+/** The errors of the year with their scale and the week under the pointer. One chosen week is a marker, more are a band between two handles. */
+export function curveOf({ series, starts, chosen: [first, last], pointed = null, width }) {
   const range = rangeOf(series);
   const [lowest, highest] = range || [0, 1];
   const levels = ticks(lowest, highest).filter((level) => level >= lowest && level <= highest);
@@ -71,107 +72,158 @@ export function curveOf({ series, starts, chosen, pointed = null, marked = null,
   const x = (week) => BOX.left + (week + 0.5) * step;
   const y = (error) => bottom - ((error - lowest) / (highest - lowest)) * (bottom - BOX.top);
   const isQuarter = (start, week) => ["01", "04", "07", "10"].includes(start.slice(5, 7)) && start.slice(0, 7) !== starts[week - 1]?.slice(0, 7);
-  const months = starts.map((start, week) => (isQuarter(start, week) ? `<text x="${x(week) - step / 2}" y="${HEIGHT - 2}">${monthText(start)}</text>` : ""));
-  const lines = range ? [...new Set([levels[0], levels.at(-1)])].map((level) => `<line class="grid" x1="${BOX.left}" x2="${right}" y1="${y(level)}" y2="${y(level)}"/>
+  const months = starts.map((start, week) => (isQuarter(start, week) ? `<text x="${x(week) - step / 2}" y="${HEIGHT - 3}">${monthText(start)}</text>` : ""));
+  const ends = [levels[0], levels.at(-1)].filter((level, index) => index || y(level) - y(levels.at(-1)) >= LINE_HEIGHT);
+  const lines = range && levels.length ? ends.map((level) => `<line class="grid" x1="${BOX.left}" x2="${right}" y1="${y(level)}" y2="${y(level)}"/>
     <text x="${BOX.left - 5}" y="${Math.max(9, y(level) + 4)}" text-anchor="end">${level.toFixed(tickDigits(levels))}</text>`) : [];
-  const [from, to] = chosen ? [x(chosen[0]) - step / 2, x(chosen[1]) + step / 2] : [];
-  const isAtEnd = x(marked) > right - MARKER_TEXT_WIDTH;
+  const [from, to] = [x(first) - step / 2, x(last) + step / 2];
+  const upright = (name, week) => `<line class="${name}" x1="${x(week)}" x2="${x(week)}" y1="0" y2="${bottom + 2}"/>`;
   return `<svg height="${HEIGHT}" aria-hidden="true">${lines.join("")}${months.join("")}
-    ${chosen ? `<rect class="weeks" x="${from}" width="${to - from}" y="0" height="${bottom + 2}"/>` : ""}
+    ${first === last ? "" : `<rect class="weeks" x="${from}" width="${to - from}" y="0" height="${bottom + 2}"/>`}
     ${linesOf(series, x, y)}
-    ${pointed === null ? "" : `<line class="cursor" x1="${x(pointed)}" x2="${x(pointed)}" y1="0" y2="${bottom}"/>`}
-    ${(chosen ? [from - HANDLE, to] : []).map((left) => `<rect class="handle" x="${left}" width="${HANDLE}" y="0" height="${bottom + 2}" rx="2"/>`).join("")}
-    ${marked === null ? "" : `<g class="marker"><line x1="${x(marked)}" x2="${x(marked)}" y1="0" y2="${bottom + 2}"/><circle cx="${x(marked)}" cy="${KNOB + 1}" r="${KNOB}"/>
-      <text x="${x(marked) + (isAtEnd ? -2 : 2) * KNOB}" y="${2 * KNOB}" text-anchor="${isAtEnd ? "end" : "start"}">${markedText}</text></g>`}</svg>`;
+    ${pointed === null ? "" : upright("cursor", pointed)}
+    ${first === last ? `${upright("marker", first)}<circle class="marker" cx="${x(first)}" cy="${KNOB + 1}" r="${KNOB}"/>`
+    : [from - HANDLE, to].map((left) => `<rect class="handle" x="${left}" width="${HANDLE}" y="0" height="${bottom + 2}" rx="2"/>`).join("")}</svg>`;
 }
 
 /**
- * The bar with the curve of the year, and the panel of its values and choices. `onChoose(changes, isDragged, isPlayed)` gets
- * the changes of the state, and returns a promise that ends when the choice is on the screen.
+ * What a press at `place` does, in weeks from the start of the year: the shape of the pointer, and the chosen weeks once the
+ * pointer is over another week. `isOne` when the view shows one forecast and no period.
  */
-export function createTime({ bar, panel }, starts, onChoose) {
-  const [slider, play, date, day, chart, dayChart] = ["input", "#play", "#date", "#day", ".year .chart", ".days .chart"].map((selector) => bar.querySelector(selector));
-  const [title, hint, periods] = ["small", "p", ".periods"].map((selector) => panel.querySelector(selector));
+export function gestureOf({ chosen: [first, last], count, isOne, place, reach }) {
+  const pressed = Math.floor(place);
+  const length = last - first + 1;
+  const isNear = Math.abs(place - first - 0.5) <= reach + 0.5;
+  if (isOne || (length === 1 && isNear)) return { cursor: isNear ? "grab" : "pointer", weeksAt: (week) => [week, week] };
+  const inside = Math.min(reach, length / 3);
+  if (length > 1 && place >= first - reach && place <= first + inside) return { cursor: "ew-resize", weeksAt: (week) => ordered([week, last]) };
+  if (length > 1 && place >= last + 1 - inside && place <= last + 1 + reach) return { cursor: "ew-resize", weeksAt: (week) => ordered([first, week]) };
+  if (length > 1 && length < count && pressed >= first && pressed <= last) {
+    return { cursor: "grab", weeksAt: (week) => [0, length - 1].map((more) => within(first + week - pressed, 0, count - length) + more) };
+  }
+  return { cursor: "crosshair", weeksAt: (week) => ordered([pressed, week]) };
+}
+
+/**
+ * The bar with the forecast day and the curve of the year, and the menu of the periods. `onChoose(changes, isDragged, isPlayed)`
+ * gets the changes of the state, and returns a promise that ends when the choice is on the screen.
+ */
+export function createTime({ bar, menu }, starts, onChoose) {
+  const [slider, play, day, valid, stops, date, whole, chart, label, dayChart] = ["input", "#play", "#day b", "#day small", ".stops", "#date", "#whole", ".year .chart", ".year .label", ".days .chart"]
+    .map((selector) => bar.querySelector(selector));
   const choices = periodChoices(starts);
   let shown = null;
   let width = chart.clientWidth;
-  // Whether the errors of the chosen weeks are still on their way.
-  let isEarly = false;
-  let series = [];
-  let exact = null;
-  let sources = "";
-  // The errors of each forecast day, and the choice they belong to.
-  let [ofDays, daysOf] = [[], ""];
+  // The errors of each week and of each forecast day, and the choices they belong to.
+  let [series, seriesKey] = [[], ""];
+  let [ofDays, daysKey] = [[], ""];
   let playing = 0;
-  // The week where the press began or the other end of the period, and the place of the pointer then.
-  let anchor = null;
-  let pressed = null;
+  // The press under way, the weeks it has chosen until the page shows them, and the week under the pointer.
+  let press = null;
+  let moving = null;
   let pointed = null;
-  // Whether the pointer moves the marker of the maps.
-  let isMoving = false;
-  // Whether the panel stays open without the pointer.
-  let isKept = false;
-  let closeTimer = 0;
 
-  const isDragging = () => anchor !== null && pressed === null && !isMoving;
-  // The week of the maps inside a longer period, null when they show no single forecast of one.
-  const mapWeek = () => (needsMaps(shown.state.view) && shown.period[0] !== shown.period[1] ? starts.indexOf(shown.state.start) : null);
-  const mapDay = () => dateText(shown.state.start, shown.state.lead - 1, { day: "numeric", month: "short" });
-  const insidePeriod = (week) => Math.max(shown.period[0], Math.min(shown.period[1], week));
-  const showHint = ([first, last]) => {
-    const week = isDragging() ? first : pointed ?? first;
-    const isPeriod = (isDragging() || pointed === null) && first !== last;
-    const isExact = Boolean(exact) && week === shown.period[0];
-    const errors = series.map(({ name, mark, label, errors: ofWeeks }) => [mark, label, isExact ? exact.errors[name] : ofWeeks[week]]);
-    const when = capital(periodText({ catalog: shown.catalog, period: isPeriod ? [first, last] : [week, week] }));
-    const texts = isPeriod || isEarly ? [] : errors.filter(([, , error]) => Number.isFinite(error)).map(([mark, label, error]) => `<span><i class="mark ${mark}"></i>${label} ${numberText(error, shown.variable)}</span>`);
-    hint.innerHTML = [`<b>${when}</b>`, !isPeriod && week === mapWeek() ? "on the maps" : "", ...texts, isExact && !isPeriod && !isEarly ? `${observationsText(exact.count)}${sources}` : "", shown.hasPeriods ? "" : NO_YEAR_TEXT].join(" ");
+  const chosen = () => moving || shown.period;
+  const showLabel = () => {
+    label.hidden = pointed === null;
+    if (label.hidden) return;
+    const errors = seriesKey === weeksKeyOf(shown) ? series.filter(({ errors: ofWeeks }) => Number.isFinite(ofWeeks[pointed])) : [];
+    const values = errors.map(({ mark, errors: ofWeeks }) => `<span><i class="mark ${mark}"></i>${ofWeeks[pointed].toFixed(2)}</span>`);
+    label.innerHTML = [`<b>${dayText(starts[pointed], 1)}</b>`, ...values, values.length ? shown.variable.unit : ""].join(" ");
+    label.style.setProperty("--place", (BOX.left + (pointed + 0.5) * stepOf(starts, width)) / width);
   };
   let isAsked = false;
   // What changes at the same moment is drawn once.
   const draw = () => {
-    if (isAsked) return;
+    if (isAsked || !shown) return;
     isAsked = true;
-    queueMicrotask(() => { isAsked = false; drawNow(); });
+    queueMicrotask(() => {
+      isAsked = false;
+      chart.innerHTML = curveOf({ series, starts, chosen: chosen(), pointed, width });
+      dayChart.innerHTML = dayCurveOf(ofDays, dayChart.clientWidth);
+      chart.classList.toggle("old", seriesKey !== weeksKeyOf(shown));
+      dayChart.classList.toggle("old", daysKey !== daysKeyOf(shown));
+      showLabel();
+    });
   };
-  const drawNow = () => {
-    if (!shown) return;
-    const chosen = isDragging() ? ordered([anchor, pointed]) : shown.period;
-    chart.innerHTML = curveOf({ series, starts, chosen, pointed: isMoving ? null : pointed, marked: mapWeek(), markedText: `Map: ${mapDay()}`, width });
-    dayChart.innerHTML = dayCurveOf(ofDays, dayChart.clientWidth);
-    if (!panel.hidden) showHint(chosen);
-  };
-  const weekAt = ({ clientX }) => {
-    const { left, width } = chart.getBoundingClientRect();
-    return Math.max(0, Math.min(starts.length - 1, Math.floor((clientX - left - BOX.left) / stepOf(starts, width))));
-  };
-  // What the pointer takes: "marker", or the other end of the period when it is at one of its ends.
-  const takenAt = ({ clientX, pointerType }) => {
-    const [first, last] = shown.period;
-    const { left, width } = chart.getBoundingClientRect();
-    const ends = first === last ? [] : [[first, last], [last + 1, first]];
-    const [away, taken] = [...(mapWeek() === null ? [] : [[mapWeek() + 0.5, "marker"]]), ...ends]
-      .map(([week, name]) => [Math.abs(clientX - left - BOX.left - week * stepOf(starts, width)), name])
-      .reduce((nearest, next) => (next[0] < nearest[0] ? next : nearest), [Infinity, null]);
-    return away > (REACH[pointerType] || REACH.touch) ? null : taken;
-  };
-  const choose = (weeks) => onChoose(timeChanges(shown.state, weeks, shown.catalog));
+  const choose = (weeks, isDragged = false) => onChoose(timeChanges(shown.state, weeks, shown.catalog), isDragged);
 
-  const show = (isOpen, isStaying = isKept) => {
-    clearTimeout(closeTimer);
-    isKept = isOpen && isStaying;
-    if (panel.hidden !== isOpen) return;
-    panel.hidden = !isOpen;
+  const placeOf = ({ clientX }) => (clientX - chart.getBoundingClientRect().left - BOX.left) / stepOf(starts, width);
+  const weekAt = (event) => within(Math.floor(placeOf(event)), 0, starts.length - 1);
+  const gestureAt = (event) => gestureOf({
+    chosen: chosen(), count: starts.length, isOne: isOneForecast(shown.state), place: within(placeOf(event), 0, starts.length - 0.01),
+    reach: (REACH[event.pointerType] || REACH.touch) / stepOf(starts, width),
+  });
+  const point = (week) => { pointed = week; draw(); };
+  chart.addEventListener("pointerdown", (event) => {
+    chart.setPointerCapture(event.pointerId);
+    press = { ...gestureAt(event), from: event.clientX, isDrag: false };
+    point(weekAt(event));
+  });
+  chart.addEventListener("pointermove", (event) => {
+    const week = weekAt(event);
+    chart.style.cursor = press ? press.cursor.replace(/^grab$/, "grabbing") : gestureAt(event).cursor;
+    if (press && Math.abs(event.clientX - press.from) > DRAG_PIXELS) press.isDrag = true;
+    if (press?.isDrag && String(press.weeksAt(week)) !== String(chosen())) {
+      moving = press.weeksAt(week);
+      // A period that begins with one week is not yet a choice of one forecast.
+      if (moving[0] !== moving[1] || shown.period[0] === shown.period[1]) choose(moving, true);
+    }
+    point(week);
+  });
+  chart.addEventListener("pointerup", (event) => {
+    if (!press) return;
+    const week = weekAt(event);
+    moving = press.isDrag ? press.weeksAt(week) : [week, week];
+    press = null;
+    choose(moving);
+    chart.style.cursor = gestureAt(event).cursor;
+    point(event.pointerType === "mouse" ? week : null);
+  });
+  chart.addEventListener("pointercancel", () => { [press, moving] = [null, null]; point(null); });
+  chart.addEventListener("pointerleave", () => { if (!press) point(null); });
+  // The arrows move the chosen weeks. With Shift they make the period longer or shorter.
+  chart.addEventListener("keydown", (event) => {
+    const step = ARROWS[event.key];
+    if (!step) return;
+    event.preventDefault();
+    const [first, last] = shown.period;
+    const [length, isYear] = [last - first, last - first === starts.length - 1];
+    const next = within(first + step, 0, starts.length - 1 - length);
+    if (event.shiftKey && !isOneForecast(shown.state)) choose([first, within(last + step, first, starts.length - 1)]);
+    else choose(isYear ? [step > 0 ? first : last, step > 0 ? first : last] : [next, next + length]);
+  });
+  new ResizeObserver(() => { width = chart.clientWidth; draw(); }).observe(chart);
+
+  const showMenu = (isOpen) => {
+    menu.hidden = !isOpen;
     date.setAttribute("aria-expanded", isOpen);
-    draw();
+    if (!isOpen) return;
+    const [first, last] = shown.period;
+    const week = starts.indexOf(shown.state.start);
+    menu.innerHTML = [["One forecast", first === last ? [first, first] : [week, week]], ...choices]
+      .map(([text, weeks]) => `<button type="button" value="${weeks}" aria-pressed="${String(weeks) === String([first, last])}">${text}</button>`).join("");
   };
+  const close = () => {
+    if (menu.hidden) return false;
+    if (menu.contains(document.activeElement)) date.focus();
+    showMenu(false);
+    return true;
+  };
+  date.addEventListener("click", () => showMenu(menu.hidden));
+  menu.addEventListener("click", ({ target: { value } }) => {
+    if (!value) return;
+    close();
+    choose(value.split(",").map(Number));
+  });
+  document.addEventListener("pointerdown", ({ target }) => { if (!menu.contains(target) && !date.contains(target)) close(); });
+  whole.addEventListener("click", () => choose([0, starts.length - 1]));
 
   const showPlay = (isPlaying) => {
     play.setAttribute("aria-label", isPlaying ? "Pause" : "Play");
     play.title = isPlaying ? "Pause" : "Play";
     play.querySelector("path").setAttribute("d", isPlaying ? PAUSE_SHAPE : PLAY_SHAPE);
   };
-  const stop = () => { playing = 0; showPlay(false); };
   const start = async () => {
     playing = Date.now();
     showPlay(true);
@@ -181,125 +233,40 @@ export function createTime({ bar, panel }, starts, onChoose) {
       await Promise.all([onChoose({ lead }, true, true), wait(PLAY_MILLISECONDS)]);
     }
   };
-
-  const chooseMoving = (weeks) => {
-    if (String(weeks) !== String(shown.period)) onChoose(timeChanges(shown.state, weeks, shown.catalog), true);
-  };
-
-  const point = (week) => { pointed = week; draw(); };
-  chart.addEventListener("pointerdown", (event) => {
-    chart.setPointerCapture(event.pointerId);
-    [anchor, pressed] = [weekAt(event), event.clientX];
-    show(true, event.pointerType !== "mouse" || isKept);
-    point(anchor);
-  });
-  chart.addEventListener("pointermove", (event) => {
-    if (pressed !== null && Math.abs(event.clientX - pressed) > DRAG_PIXELS && shown.hasPeriods) {
-      const taken = takenAt({ clientX: pressed, pointerType: event.pointerType });
-      isMoving = taken === "marker";
-      [anchor, pressed] = [isMoving ? anchor : taken ?? anchor, null];
-    }
-    point(isMoving ? insidePeriod(weekAt(event)) : weekAt(event));
-    if (isMoving && pointed !== mapWeek()) onChoose({ start: starts[pointed] }, true);
-    // The errors of any period are in memory, the maps of a week are not.
-    if (isDragging() && !needsMaps(shown.state.view)) chooseMoving(ordered([anchor, pointed]));
-  });
-  chart.addEventListener("pointerup", ({ pointerType }) => {
-    if (anchor === null) return;
-    const isPeriod = isDragging();
-    const isDragged = pressed === null;
-    const weeks = isPeriod ? ordered([anchor, pointed]) : [pointed, pointed];
-    const isForMaps = isMoving || (!isPeriod && mapWeek() !== null && pointed === insidePeriod(pointed));
-    [anchor, pressed, isMoving] = [null, null, false];
-    if (isForMaps) onChoose({ start: starts[pointed] });
-    else choose(weeks);
-    // On a phone the panel is over the map, and a finger has no way to leave it.
-    if (isDragged && pointerType !== "mouse") show(false);
-  });
-  chart.addEventListener("pointercancel", () => { [anchor, pressed, isMoving] = [null, null, false]; point(null); });
-  chart.addEventListener("pointerenter", (event) => {
-    if (event.pointerType !== "mouse") return;
-    show(true);
-    point(weekAt(event));
-  });
-  chart.addEventListener("pointerleave", () => { if (anchor === null) point(null); });
-  // The panel stays while the pointer goes from the curve to it.
-  [chart, panel].forEach((part) => {
-    part.addEventListener("pointerenter", () => clearTimeout(closeTimer));
-    part.addEventListener("pointerleave", () => { if (!isKept && anchor === null) closeTimer = setTimeout(() => show(false), CLOSE_MILLISECONDS); });
-  });
-  // The arrows move the week, or the marker inside a longer period. With Shift they make the period longer or shorter.
-  chart.addEventListener("keydown", (event) => {
-    const step = ARROWS[event.key];
-    if (!step) return;
-    event.preventDefault();
-    show(true, true);
-    const [first, last] = shown.period;
-    const next = (week) => Math.max(0, Math.min(starts.length - 1, week + step));
-    if (mapWeek() !== null && !event.shiftKey) {
-      pointed = insidePeriod(next(mapWeek()));
-      onChoose({ start: starts[pointed] });
-    } else choose(event.shiftKey && shown.hasPeriods ? [first, Math.max(first, next(last))] : [next(first), next(first)]);
-  });
-  new ResizeObserver(() => { width = chart.clientWidth; draw(); }).observe(chart);
-  date.addEventListener("click", () => show(panel.hidden || !isKept, true));
-  document.addEventListener("pointerdown", (event) => { if (!event.composedPath().some(({ id }) => ["weeks", "time", "status"].includes(id))) show(false); });
-  periods.addEventListener("click", ({ target: { value } }) => {
-    if (value === "one") choose([starts.indexOf(shown.state.start), starts.indexOf(shown.state.start)]);
-    else if (value) choose(choices[value][1]);
-  });
+  play.addEventListener("click", () => (playing ? onChoose({}) : start()));
+  stops.innerHTML = Array.from({ length: LEAD_DAYS }, (_, index) => `<i>${index + 1}</i>`).join("");
   slider.addEventListener("input", () => onChoose({ lead: slider.value }, true));
   slider.addEventListener("change", () => onChoose({ lead: slider.value }));
-  play.addEventListener("click", () => (playing ? onChoose({}) : start()));
-
-  const showPeriods = ({ period: [first, last], hasPeriods }) => {
-    const buttonOf = (value, text, isChosen, isOff) => `<button type="button" value="${value}" aria-pressed="${isChosen}" ${isOff ? "disabled" : ""}>${text}</button>`;
-    const focused = periods.contains(document.activeElement) ? document.activeElement.value : null;
-    periods.innerHTML = [buttonOf("one", "One forecast", first === last, false),
-      ...choices.map(([text, [from, to]], index) => buttonOf(index, text, first === from && last === to, !hasPeriods))].join("");
-    if (focused) periods.querySelector(`[value="${focused}"]`).focus();
-  };
 
   return {
-    stop,
+    stop: () => { playing = 0; showPlay(false); },
     isPlaying: () => playing > 0,
-    /** Closes the panel of the year. Returns whether it was open. */
-    close: () => {
-      if (panel.hidden) return false;
-      if (panel.contains(document.activeElement)) date.focus();
-      show(false);
-      return true;
-    },
-    /** Shows the chosen weeks and the day at once. The curve keeps the errors it has, `isWaiting` when they are those of the choice before. */
-    show: (context, isWaiting = false) => {
-      // Another forecast on the maps leaves the errors as they are.
-      isEarly = isWaiting && (isEarly || Object.keys(context.state).some((key) => key !== "start" && context.state[key] !== shown?.state[key]));
+    /** Closes the menu of the periods. Returns whether it was open. */
+    close,
+    /** Shows the chosen weeks and the day at once. The curves keep the errors they have until the new ones come. */
+    show: (context) => {
       shown = context;
-      if (!isWaiting && daysOf !== choiceOf(context)) ofDays = [];
-      const { state: { lead, start: shownStart }, period: [first, last], variable, area, catalog } = context;
+      if (!press) moving = null;
+      const { state, period: [first, last], variable, area } = context;
+      const [isOne, isYear] = [isOneForecast(state), last - first === starts.length - 1];
       const period = capital(periodText(context));
-      const when = first === last ? dayText(shownStart, lead) : "";
-      const isMarked = mapWeek() !== null;
-      date.title = `Past forecasts, ${yearOf(catalog)}`;
-      date.querySelector(".start").textContent = isMarked ? `Numbers: ${periodText(context)}` : period;
-      date.querySelector(".valid").textContent = `Day ${lead}, ${when || periodText(context)}`;
-      day.textContent = `Day ${lead}${when && `, ${when}`}`;
-      slider.value = lead;
-      slider.title = aheadText(lead);
-      day.title = slider.title;
-      slider.setAttribute("aria-valuetext", day.textContent);
-      title.innerHTML = `<b>Average error of each week</b> (RMSE, ${variable.unit})`;
-      title.title = `${date.title}, ${placeText(area)}, day ${lead}`;
-      showPeriods(context);
-      Object.entries({ min: 0, max: starts.length - 1, now: mapWeek() ?? first, text: isMarked ? `${period}, maps of ${mapDay()}` : period }).forEach(([key, value]) => chart.setAttribute(`aria-value${key}`, value));
+      day.textContent = `Day ${state.lead}`;
+      valid.textContent = first === last ? dayText(state.start, state.lead) : "";
+      day.parentElement.title = aheadText(state.lead);
+      slider.value = state.lead;
+      slider.setAttribute("aria-valuetext", [day.textContent, valid.textContent].filter(Boolean).join(", "));
+      [...stops.children].forEach((stop, index) => stop.classList.toggle("on", index + 1 === Number(state.lead)));
+      date.textContent = period;
+      date.disabled = isOne;
+      whole.style.visibility = isOne || isYear ? "hidden" : "";
+      if (isOne) close();
+      const values = { label: `Start date. Average error (RMSE, ${variable.unit}) of each week, ${placeText(area)}, day ${state.lead}`, valuemin: 0, valuemax: starts.length - 1, valuenow: first, valuetext: period };
+      Object.entries(values).forEach(([key, value]) => chart.setAttribute(`aria-${key}`, value));
       draw();
     },
-    /**
-     * The errors of the weeks, `[{ name, mark, label, errors }]`. The speed of a current has none, but
-     * `ofChosen`, `{ count, errors: { name: error } }`, holds those of the chosen week.
-     */
-    showErrors: (next, ofChosen = null, madeBy = "") => { [series, exact, sources] = [next, ofChosen, madeBy]; draw(); },
+    /** The errors of the weeks of the shown choice, `[{ name, mark, label, errors }]`. The speed of a current has none. */
+    showErrors: (next) => { [series, seriesKey] = [next, weeksKeyOf(shown)]; draw(); },
     /** The errors of each forecast day of one choice, for the curve above the slider. */
-    showDays: (context, next) => { if (ofDays.length && daysOf === choiceOf(context)) return; [ofDays, daysOf] = [next, choiceOf(context)]; draw(); },
+    showDays: (context, next) => { if (daysKey === daysKeyOf(context)) return; [ofDays, daysKey] = [next, daysKeyOf(context)]; draw(); },
   };
 }

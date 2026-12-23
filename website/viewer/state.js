@@ -48,10 +48,9 @@ function nearest(wanted, values, fallback) {
 }
 
 // The first and the last start date of a period in their order. An address without one asks for one forecast in Forecasts and for the year elsewhere.
-function validPeriod({ from, to }, view, start, starts) {
+function validPeriod({ from, to }, starts) {
   const [first, last] = [from, to].map((date) => starts.indexOf(date)).sort((one, other) => one - other);
-  if (first >= 0) return { from: starts[first], to: starts[last] };
-  return needsMaps(view) ? { from: start, to: start } : { from: starts[0], to: starts.at(-1) };
+  return first >= 0 ? { from: starts[first], to: starts[last] } : { from: starts[0], to: starts.at(-1) };
 }
 
 const isRange = (text) => {
@@ -86,8 +85,8 @@ export function validState(wanted, catalog) {
   const lead = state.lead === "" ? NaN : Number(state.lead);
   const starts = catalog.start_dates.map(Date.parse);
   const nearestStart = catalog.start_dates[nearest(Date.parse(state.start), starts, starts.length - 1)];
-  const { from, to } = validPeriod(state, asked, nearestStart, catalog.start_dates);
-  const start = nearestStart >= from && nearestStart <= to ? nearestStart : from;
+  const { from, to } = validPeriod(state, catalog.start_dates);
+  const start = from === to ? from : nearestStart;
   return {
     view, variable, layer, a, start, from, to, error: chosen("error"),
     lead: leadDays[nearest(lead, leadDays, leadDays.indexOf(Number(OPENING.lead)))],
@@ -104,15 +103,20 @@ export function validState(wanted, catalog) {
 /** Whether a longer period has numbers. The speed of a current has them for one forecast only. */
 export const hasPeriods = ({ variable }) => hasYear(VARIABLES[variable]);
 
+/** Whether the page shows one forecast, whatever period is chosen for the other views. */
+export const isOneForecast = (state) => needsMaps(state.view) || !hasPeriods(state);
+
 /** The first and the last start date of the numbers, as places in the list of start dates. */
 export function periodOf(state, catalog) {
-  const [first, last] = hasPeriods(state) ? [state.from, state.to] : [state.start, state.start];
+  const [first, last] = isOneForecast(state) ? [state.start, state.start] : [state.from, state.to];
   return [first, last].map((date) => catalog.start_dates.indexOf(date));
 }
 
-/** The changes for a chosen time. The maps show a forecast of the period. */
-export function timeChanges({ start }, [first, last], { start_dates: starts }) {
+/** The changes for a chosen time. A view of one forecast leaves a longer period as it is, for the views that show it. */
+export function timeChanges(state, [first, last], { start_dates: starts }) {
+  const { start } = state;
   const [from, to] = [starts[first], starts[last]];
+  if (isOneForecast(state) && state.from !== state.to) return { start: from };
   return { from, to, start: start >= from && start <= to ? start : from };
 }
 

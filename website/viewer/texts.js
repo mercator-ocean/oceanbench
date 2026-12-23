@@ -162,22 +162,23 @@ export function modelText(name, { state: { lead }, variable, models }, scores) {
 const kindsText = (context) => ` by ${kindsOf(context).map(([, name]) => `${name[0] === "A" ? name : name.toLowerCase()}s`).join(" and ")}`;
 
 /** Whether the choice compares two models over a period, which one sentence sums up. */
-export const hasAnswer = ({ hasPeriods, period: [first, last], models, state: { a, b } }) => hasPeriods && first !== last && [a, b].every((name) => models.includes(name));
+export const hasAnswer = ({ models, state: { a, b } }) => [a, b].every((name) => models.includes(name));
 
 /** The days between the start of a forecast and the day it is for. */
 export const aheadText = (lead) => `${countOf(Number(lead), "day")} ahead`;
 
 const uncapital = (text) => text.replace(/^./, (letter) => letter.toLowerCase());
 
-/** What the numbers of a period say in one sentence, which is true without the rest of the page. */
+/** What the numbers say in one sentence, which is true without the rest of the page. For one forecast it is the two errors. */
 export function answerText(context, scores) {
-  const { state: { a, b, area: areaName, lead }, label, area, period: [first, last], catalog } = context;
+  const { state: { a, b, area: areaName, lead }, label, area, variable, period: [first, last], catalog } = context;
   const { winner, observations, instruments } = scores;
   if (!observations) return "<b>Nothing was measured here</b>";
   const isWholeYear = last - first === catalog.start_dates.length - 1;
   const choice = [variableText(context), areaName !== "whole-ocean" && shortLabel(area), !isWholeYear && periodText(context), aheadText(lead)].filter(Boolean).join(", ");
-  const answer = winner ? `${label(winner)} is closer to real measurements than ${label(winner === a ? b : a)}` : `no certain difference between ${label(a)} and ${label(b)}`;
-  return `<b>${choice}: ${uncapital(fewText(scores)) || answer}</b><small>${["Past forecasts", isWholeYear && yearOf(catalog), countOf(observations, "measurement") + sourcesText(instruments, context)].filter(Boolean).join(", ")}</small>`;
+  const errorOf = (name) => `${numberText(scores.models.find((model) => model.name === name)?.error, variable)} for ${label(name)}`;
+  const answer = first === last ? `average error ${errorOf(a)}, ${errorOf(b)}` : uncapital(fewText(scores)) || (winner ? `${label(winner)} is closer to real measurements than ${label(winner === a ? b : a)}` : `no certain difference between ${label(a)} and ${label(b)}`);
+  return `<b>${choice}: ${answer}</b><small>${["Past forecasts", isWholeYear && yearOf(catalog), countOf(observations, "measurement") + sourcesText(instruments, context)].filter(Boolean).join(", ")}</small>`;
 }
 
 /** How many observations are behind the numbers. */
@@ -185,7 +186,7 @@ export function basisText(context, scores) {
   if (!scores?.observations) return "";
   const sources = sourcesText(scores.instruments, context);
   const { state: { view, from, to }, period: [first, last] } = context;
-  const isOther = needsMaps(view) ? first !== last : first === last && from !== to;
+  const isOther = !needsMaps(view) && first === last && from !== to;
   const when = isOther ? `, ${periodText(context)}` : "";
   // The map is one depth, the numbers are those of the layer.
   const where = needsMaps(view) && mapOf(context.variable, context.state.layer).depth ? `, ${layerText(context.state.layer)}` : "";
@@ -219,7 +220,7 @@ export function proofText(context, scores) {
 const CERTAIN_TEXT = `Certain means that at most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance, in a paired test of blocks of 4 weeks.`;
 
 /** Why there are no numbers over a longer period. */
-export const NO_YEAR_TEXT = "Current speed is not in the published scores. It has numbers for one forecast only.";
+const NO_YEAR_TEXT = "Current speed is not in the published scores. It has numbers for one forecast only.";
 
 /** Why a view cannot show the choice, empty when it can. */
 export function missingText({ view, variable, layer, a, b }) {
@@ -233,6 +234,7 @@ export function missingText({ view, variable, layer, a, b }) {
 export function noteOf(context) {
   const { state: { view, from, to }, catalog } = context;
   const { start_dates: starts } = catalog;
+  if (needsMaps(view)) return null;
   if (!context.hasPeriods) return from !== to || view === "closer" ? { text: NO_YEAR_TEXT } : null;
   if (view !== "closer" || from !== to) return null;
   return { text: fewText({ reason: "weeks", weeks: 1 }), choice: `All ${yearOf(catalog)}`, changes: { from: starts[0], to: starts.at(-1) } };

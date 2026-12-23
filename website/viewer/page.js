@@ -15,7 +15,7 @@ import { canShow, hasPeriods, isPair, needsMaps, periodOf, readAddress, validSta
 import { withPublishedErrors } from "./score-links.js";
 import { areaScores, errorsInside, sharedSums, sumsIn } from "./statistics.js";
 import { LEAD_DAYS, createTime, weekErrors } from "./time.js";
-import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, kindText, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
+import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, kindText, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, titleOf, variableText } from "./texts.js";
 import { CELL_DEGREES, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
 
 const COLORS = {
@@ -34,7 +34,7 @@ const KEY_PIXELS = 10;
 const GLANCE_MILLISECONDS = 1000;
 const SLOW_LINES = ["slow-2g", "2g", "3g"];
 const LATE_TEXT = "Loading. Still showing the choice before.";
-const NO_NUMBERS = { series: [], exact: null, scores: null };
+const NO_NUMBERS = { series: [], scores: null };
 
 const root = document.getElementById("ocean-viewer");
 const byId = (id) => document.getElementById(id);
@@ -196,7 +196,7 @@ async function load(isDragged = false, isNewStep = true) {
   } else {
     showChoice(wanted);
     // While the days play, the day in words waits for its map.
-    if (!time.isPlaying()) time.show(contextOf(wanted), true);
+    if (!time.isPlaying()) time.show(contextOf(wanted));
     await afterPicture();
     if (isDragged) await loading;
   }
@@ -243,15 +243,16 @@ function showChosen(context, { view, numbers }, aim, frame) {
 }
 
 // The map, the errors, the curve and the title of another day under a moving hand.
-function showMoving(context, { view, numbers: { series, exact, scores } }, frame) {
+function showMoving(context, { view, numbers: { series, scores } }, frame) {
   state = { ...context.state, position: state.position, card: state.card };
   [wanted, shownTurn, shownView] = [state, turn, view];
   stage.classList.add("moving");
   map.show(view.pictures, COLORS[context.theme], isPair(state), frame, true);
   byId("map-title").textContent = titleOf(context);
   time.show(context);
-  time.showErrors(series, exact, sourcesText(scores?.instruments, context));
+  time.showErrors(series);
   showErrors(context, scores);
+  showAnswer(context, scores);
   setWaiting(false);
 }
 
@@ -405,17 +406,21 @@ async function readNumbers(context) {
   const [sums, exact, instruments] = await Promise.all([names.length && context.hasPeriods ? readSums(context, names) : null, exactErrors(context), loadInstruments(context)]);
   const errors = sums ? weekErrors(sums.shown, names) : names.map(() => []);
   return {
-    series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })), exact,
+    series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })),
     scores: withPublishedErrors(context, areaScores(context.period, names, sums, exact, instruments && instruments.inArea)),
   };
 }
 
-function showNumbers(context, { series, exact, scores, error }) {
-  time.showErrors(series, exact, sourcesText(scores?.instruments, context));
+function showNumbers(context, { series, scores, error }) {
+  time.showErrors(series);
   showModels(context, scores);
-  if (scores && hasAnswer(context)) byId("answer").innerHTML = answerText(context, scores);
+  showAnswer(context, scores);
   if (error) fail("numbers", error, load);
   else setNote("numbers", "");
+}
+
+function showAnswer(context, scores) {
+  if (scores && hasAnswer(context)) byId("answer").innerHTML = answerText(context, scores);
 }
 
 function showErrors(context, scores) {
@@ -744,7 +749,7 @@ async function begin() {
     keyStep: (degreesPerPixel) => (needsMaps(state.view) || (state.view === "errors" && state.from === state.to) ? KEY_PIXELS * degreesPerPixel : CELL_DEGREES),
     margins,
   });
-  time = createTime({ bar: byId("time"), panel: byId("weeks") }, catalog.start_dates, change);
+  time = createTime({ bar: byId("time"), menu: byId("weeks") }, catalog.start_dates, change);
   connect();
   await followAddress();
 }
