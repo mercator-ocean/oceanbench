@@ -1,0 +1,205 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+--- a/oceanbench/core/classIV.py
++++ b/oceanbench/core/classIV.py
+@@ -5,6 +5,7 @@
+ import contextlib
+ import itertools
+ from collections.abc import Callable, Iterable, Iterator
++from dataclasses import dataclass
+ 
+ import numpy
+ import pandas
+@@ -24,11 +25,19 @@
+ )
+ from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
+ from oceanbench.core.dataset_utils import Dimension, Variable
++from oceanbench.core.regions import RegionDoesNotOverlapError
+ 
+ CLASS4_SUM_COLUMNS = ["variable", "first_day", "depth_bin", "lead_day", "sum_of_squares", "scored", "count", "missing"]
+ _CLASS4_OBSERVATION_TABLES_PREPARED_AHEAD = 1
+ 
+ ModelVariable = Callable[[], xarray.DataArray]
++
++
++@dataclass(frozen=True)
++class Class4StartSums:
++    sums: pandas.DataFrame
++    overlaps_region: bool
++    region_overlap_error: str | None
+ 
+ 
+ def _create_observations_dataframe(
+@@ -196,6 +205,22 @@
+     return format_class4_results(
+         scores[["variable", "depth_bin", "lead_day", "rmsd", "count", "missing"]], lead_days_count
+     )
++
++
++def class4_table_of_start_dates(
++    results: list[tuple[pandas.DataFrame, Class4StartSums | None]], lead_days_count: int
++) -> pandas.DataFrame:
++    messages = [table for table, sums in results if sums is None]
++    if messages:
++        return messages[0]
++    return class4_table_from_sums(joined_class4_sums([sums for _, sums in results]), lead_days_count)
++
++
++def joined_class4_sums(start_sums: list[Class4StartSums]) -> pandas.DataFrame:
++    region_overlap_errors = [sums.region_overlap_error for sums in start_sums]
++    if not any(sums.overlaps_region for sums in start_sums) and any(region_overlap_errors):
++        raise RegionDoesNotOverlapError(next(error for error in region_overlap_errors if error))
++    return pandas.concat([sums.sums for sums in start_sums], ignore_index=True)
+ 
+ 
+ def _class4_sums_by_start(
+--- a/oceanbench/core/evaluate.py
++++ b/oceanbench/core/evaluate.py
+@@ -23,6 +23,7 @@
+ from oceanbench import metrics
+ from oceanbench.core import metrics as core_metrics
+ from oceanbench.core import mixed_layer_depth_cache
++from oceanbench.core.classIV import class4_table_of_start_dates
+ from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
+ from oceanbench.core.dataset_utils import Dimension
+ from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
+@@ -54,7 +55,6 @@
+ # The longest first. The two mixed layer depths share the ones of the challenger.
+ _METRICS_COMPUTED_TOGETHER = (
+     tuple(name for name in METRIC_FUNCTION_NAMES if "mixed_layer_depth" in name),
+-    (CLASS4_METRIC_FUNCTION_NAME,),
+     *((name,) for name in METRIC_FUNCTION_NAMES if "rmsd_of_variables_compared_to_gl" in name),
+     *((name,) for name in LAGRANGIAN_METRIC_FUNCTION_NAMES),
+     tuple(name for name in METRIC_FUNCTION_NAMES if "geostrophic" in name),
+@@ -322,13 +322,37 @@
+     return results.tables, timings
+ 
+ 
++def _class4_of_start_date(
++    challenger_python_code: str,
++    selection: StartDateSelection,
++    region: RegionSpec,
++    runtime_configuration: RuntimeConfiguration,
++    start_date_position: int,
++) -> tuple[tuple[pandas.DataFrame, core_metrics.Class4StartSums | None], float]:
++    set_runtime_configuration(runtime_configuration)
++    challenger_dataset = open_challenger_dataset(challenger_python_code, selection)
++    start_dates = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
++    timings: dict[str, float] = {}
++    result = timed_step(
++        timings,
++        CLASS4_METRIC_FUNCTION_NAME,
++        lambda: core_metrics.class4_rmsd_and_sums_compared_to_observations(
++            challenger_dataset.isel({Dimension.FIRST_DAY_DATETIME.key(): [start_date_position]}),
++            region,
++            last_start_date=pandas.Timestamp(start_dates.max()).date(),
++        ),
++    )
++    return result, timings[CLASS4_METRIC_FUNCTION_NAME]
++
++
+ def _number_of_processes(challenger_dataset: xarray.Dataset, runtime_configuration: RuntimeConfiguration) -> int:
+     if runtime_configuration.has_local_stage() or multiprocessing.parent_process():
+         return 1
+     sizes = rename_dataset_with_standard_names(challenger_dataset).sizes
+     field_memory = 8 * sizes[Dimension.LATITUDE.key()] * sizes[Dimension.LONGITUDE.key()]
+     metric_memory = _MEMORY_OF_A_METRIC + _FIELDS_IN_MEMORY_OF_A_METRIC * field_memory
+-    return number_of_processes(min(len(_METRICS_COMPUTED_TOGETHER), CPU_COUNT), metric_memory)
++    tasks_count = len(_METRICS_COMPUTED_TOGETHER) + challenger_dataset.sizes[Dimension.FIRST_DAY_DATETIME.key()]
++    return number_of_processes(min(tasks_count, CPU_COUNT), metric_memory)
+ 
+ 
+ def _metric_tables(
+@@ -342,13 +366,21 @@
+     processes_count = _number_of_processes(challenger_dataset, runtime_configuration)
+     if processes_count == 1:
+         return evaluate_metrics(challenger_dataset, region, timings).tables
+-    tables_of = partial(_tables_of_metrics, challenger_python_code, selection, region, runtime_configuration)
++    inputs = (challenger_python_code, selection, region, runtime_configuration)
++    sizes = challenger_dataset.sizes
+     with started_processes(processes_count, __name__) as processes:
+-        results = list(processes.map(tables_of, _METRICS_COMPUTED_TOGETHER))
++        metric_results = processes.map(partial(_tables_of_metrics, *inputs), _METRICS_COMPUTED_TOGETHER)
++        start_dates = range(sizes[Dimension.FIRST_DAY_DATETIME.key()])
++        class4_results = list(processes.map(partial(_class4_of_start_date, *inputs), start_dates))
++        results = list(metric_results)
+     for _, timings_of_metrics in results:
+         timings.update(timings_of_metrics)
++    timings[CLASS4_METRIC_FUNCTION_NAME] = sum(seconds for _, seconds in class4_results)
++    class4_table = class4_table_of_start_dates(
++        [result for result, _ in class4_results], sizes[Dimension.LEAD_DAY_INDEX.key()]
++    )
+     tables = {name: table for tables_of_metrics, _ in results for name, table in tables_of_metrics.items()}
+-    return {name: tables[name] for name in METRIC_FUNCTION_NAMES}
++    return {name: tables.get(name, class4_table) for name in METRIC_FUNCTION_NAMES}
+ 
+ 
+ def format_evaluation_timings(timings: dict[str, float], scores_name: str) -> str:
+--- a/oceanbench/core/metrics.py
++++ b/oceanbench/core/metrics.py
+@@ -3,13 +3,12 @@
+ # SPDX-License-Identifier: EUPL-1.2
+ 
+ from collections.abc import Callable, Iterator
+-from dataclasses import dataclass
+ from datetime import date
+ 
+ import pandas
+ import xarray
+ 
+-from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
++from oceanbench.core.classIV import Class4StartSums, class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
+ from oceanbench.core.dataset_utils import Dimension, Variable
+ from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
+ from oceanbench.core.lagrangian_trajectory import (
+@@ -81,13 +80,6 @@
+ _CLASS4_VARIABLES = _SCORED_OCEAN_VARIABLES
+ 
+ 
+-@dataclass(frozen=True)
+-class Class4StartSums:
+-    sums: pandas.DataFrame
+-    overlaps_region: bool
+-    region_overlap_error: str | None
+-
+-
+ class _StartObservationsInRegion:
+     def __init__(self, start_observations_datasets: Iterator[xarray.Dataset], region: RegionLike) -> None:
+         self.start_observations_datasets = start_observations_datasets
+--- a/oceanbench/core/sharding.py
++++ b/oceanbench/core/sharding.py
+@@ -39,12 +39,17 @@
+ import xarray
+ 
+ from oceanbench.core import evaluate, lagrangian_trajectory, rmsd
+-from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
++from oceanbench.core.classIV import (
++    CLASS4_SUM_COLUMNS,
++    Class4StartSums,
++    class4_table_from_sums,
++    joined_class4_sums,
++)
+ from oceanbench.core.dataset_utils import Dimension
+ from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
+ from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
+-from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums
+-from oceanbench.core.regions import RegionDoesNotOverlapError, RegionSpec, region_to_dict
++from oceanbench.core.metrics import MESSAGE_COLUMN
++from oceanbench.core.regions import RegionSpec, region_to_dict
+ from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
+ from oceanbench.core.schema_validation import validate_against_schema
+ from oceanbench.core.scores import (
+@@ -450,10 +455,7 @@
+         )
+     if any(shard.class4_sums is None for shard in shards):
+         raise ValueError("Some shards hold no Class IV sums")
+-    region_overlap_errors = [shard.class4_sums.region_overlap_error for shard in shards]
+-    if not any(shard.class4_sums.overlaps_region for shard in shards) and any(region_overlap_errors):
+-        raise RegionDoesNotOverlapError(next(error for error in region_overlap_errors if error))
+-    sums = pandas.concat([shard.class4_sums.sums for shard in shards], ignore_index=True)
++    sums = joined_class4_sums([shard.class4_sums for shard in shards])
+     if sums.duplicated(["variable", "first_day", "depth_bin", "lead_day"]).any():
+         raise ValueError("Two shards hold the Class IV sums of the same start date")
+     return sums
