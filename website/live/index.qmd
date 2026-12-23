@@ -1,0 +1,22 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+---
+title: "Live scores"
+format:
+  html:
+    echo: false
+    page-layout: full
+---
+
+RMSD scores of recent forecasts against observations (Class IV validation), for each predicted day.
+All systems of one forecast are scored on the same observations.
+
+Observations keep arriving for several weeks after the day they were measured.
+Scores are [provisional]{.live-status .live-status-provisional} until all of them have arrived, and then computed again and [final]{.live-status .live-status-final}.
+An empty cell is a day that has no observations yet.
+
+{{< include _live-scores.md >}}

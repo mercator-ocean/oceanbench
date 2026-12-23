@@ -1173,6 +1173,57 @@ body.quarto-dark #comparison-to-observations > h2 {
   align-items: center;
 }
 
+/* --- Live tab and page --- */
+
+.live-dot {
+  display: inline-block;
+  width: 0.55rem;
+  height: 0.55rem;
+  margin-right: 0.4rem;
+  border-radius: 50%;
+  background: #e5484d;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-dot {
+    animation: live-pulse 2s ease-out infinite;
+  }
+}
+
+@keyframes live-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgba(229, 72, 77, 0.6);
+  }
+  70%, to {
+    box-shadow: 0 0 0 0.45rem rgba(229, 72, 77, 0);
+  }
+}
+
+.live-status {
+  padding: 0.1rem 0.55rem;
+  border: 1px solid currentColor;
+  border-radius: var(--ob-radius-pill);
+  font-size: 0.8rem;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.live-status-provisional {
+  color: #9a5b00;
+}
+
+.live-status-final {
+  color: #1a7f37;
+}
+
+body.quarto-dark .live-status-provisional {
+  color: #e0b058;
+}
+
+body.quarto-dark .live-status-final {
+  color: #6cc784;
+}
+
 /* --- EDITO credit --- */
 
 .edito-credit {
