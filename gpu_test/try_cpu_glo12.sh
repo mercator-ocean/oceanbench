@@ -4,15 +4,13 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# GLO12 with the final CPU change, with and without the blocks of latitudes.
+# Why the memory of a process grows with the start dates, and which setting of the C library stops it.
 
 source "$TESTS/cpu_steps/run.sh"
 
-run glo12-global-1 load+rows+processes
-run glo12-global-1 load+processes
-run glo12-global-1 load+rows+processes
-run glo12-global-1 load+processes
-run glo12-global-1 main
-run glo12-global-4 load+rows+processes
-run glo12-global-4 main
+groups glo12-global-1
+groups glo12-global-1 MALLOC_TRIM_THRESHOLD_=65536
+groups glo12-global-1 MALLOC_MMAP_THRESHOLD_=1048576
+groups glo12-global-1 MALLOC_ARENA_MAX=2
+groups glo12-global-4 MALLOC_TRIM_THRESHOLD_=65536
 echo "== end, $(date -u +%H:%M:%S)"

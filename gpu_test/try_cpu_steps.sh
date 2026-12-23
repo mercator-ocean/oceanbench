@@ -4,9 +4,17 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# The whole CPU change on a whole year, to see whether the memory still grows with the start dates.
+# Why the memory of a process grows with the start dates, and which setting of the C library stops it.
 
 source "$TESTS/cpu_steps/run.sh"
 
-run glonet-global-52 load+rows+processes
+groups glonet-global-1
+groups glonet-global-4
+groups glonet-global-4 MALLOC_TRIM_THRESHOLD_=65536
+groups glonet-global-4 MALLOC_MMAP_THRESHOLD_=1048576
+groups glonet-global-4 MALLOC_ARENA_MAX=2
+groups glonet-global-16
+groups glonet-global-16 MALLOC_TRIM_THRESHOLD_=65536
+groups glonet-global-16 MALLOC_MMAP_THRESHOLD_=1048576
+groups glonet-global-52 MALLOC_TRIM_THRESHOLD_=65536
 echo "== end, $(date -u +%H:%M:%S)"
