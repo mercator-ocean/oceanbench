@@ -47,6 +47,7 @@ MINUTES_PER_START = {
     "glonet": 2.5,
     "hclimrep": 2.0,
     "njord": 2.7,
+    "glonet3": 1.5,
     "glo12_1_degree": 5.0,
     "glo12_persistence_1_degree": 6.5,
     "wenhai_1_degree": 10.0,
@@ -55,6 +56,7 @@ MINUTES_PER_START = {
     "glonet_1_degree": 2.5,
     "hclimrep_1_degree": 2.0,
     "njord_1_degree": 2.7,
+    "glonet3_1_degree": 1.5,
 }
 DEFAULT_MINUTES_PER_START = 15.0
 _SHARD_OVERHEAD_HOURS = 0.5
