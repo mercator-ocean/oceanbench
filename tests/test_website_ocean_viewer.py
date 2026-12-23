@@ -848,6 +848,7 @@ def test_cells_of_a_box_hold_the_positions_inside_it(run_in_node):
     assert cells == [1610, 1611]
     assert number == 1610
     assert box == [-50, 20, -45, 25]
+    assert run_in_node("variables.js", "api.cellsInBox(given)", [-48, 21, -44, 25]) == [1610, 1611]
 
 
 def test_a_drawn_area_holds_what_is_inside_its_corners(run_in_node):
@@ -893,6 +894,47 @@ def test_only_the_cells_under_the_edge_of_a_shape_are_cut(run_in_node):
     assert run_in_node("variables.js", "api.areaOf('0,0,20,0,20,20,0,20', given).cutCells", CATALOG) == []
 
 
+FILES_OF_A_FOLDER = """
+          globalThis.fetch = async (address, { headers } = {}) => {
+            const [folder, ...file] = address.split("/viewer-v2/")[1].split("/");
+            const place = [...(folder.startsWith("site-positions") ? ["positions"] : []), ...file].join("/");
+            const [start, end] = headers?.Range.match(/[0-9]+/g).map(Number) || [0, Infinity];
+            return new Response(readFileSync(`${given.folder}/${place}`).subarray(start, end + 1));
+          };"""
+
+
+def _build_errors(tmp_path):
+    matchups = _matchups(tmp_path / "matchups")
+    with ThreadPoolExecutor(1) as executor:
+        build_yearly_errors(matchups, tmp_path / "yearly", executor)
+        build_position_errors(matchups, tmp_path / "positions", executor)
+    return json.loads((tmp_path / "yearly" / "catalog.json").read_text())
+
+
+def test_a_large_square_shows_the_measurements_of_the_period(tmp_path, run_in_node):
+    catalog = _build_errors(tmp_path)
+    measurements = run_in_node(
+        "data.js",
+        "await (async () => {"
+        + FILES_OF_A_FOLDER
+        + """
+          const context = { ...given, variable: { name: given.variable }, state: { layer: "0-5m", lead: 1 }, period: [1, 1] };
+          const { errors, ...places } = await api.loadMeasurements(context, ["glonet", "langya"], given.cells);
+          return Object.entries({ ...places, ...errors }).map(([name, values]) => [name, ...values]);
+        })()""",
+        {"folder": str(tmp_path), "catalog": catalog, "variable": VARIABLE, "cells": [28 * 72 + 38]},
+    )
+
+    assert measurements == [
+        ["longitude", 12.5],
+        ["latitude", 52.5],
+        ["start", 1],
+        ["count", 1],
+        ["glonet", 0.2],
+        ["langya", 0.4],
+    ]
+
+
 @pytest.mark.parametrize(
     ("shape", "expected"),
     [
@@ -903,20 +945,12 @@ def test_only_the_cells_under_the_edge_of_a_shape_are_cut(run_in_node):
     ],
 )
 def test_a_drawn_area_has_the_errors_of_the_observations_inside(tmp_path, run_in_node, shape, expected):
-    matchups = _matchups(tmp_path / "matchups")
-    with ThreadPoolExecutor(1) as executor:
-        build_yearly_errors(matchups, tmp_path / "yearly", executor)
-        build_position_errors(matchups, tmp_path / "positions", executor)
-    catalog = json.loads((tmp_path / "yearly" / "catalog.json").read_text())
+    catalog = _build_errors(tmp_path)
     sums = run_in_node(
         "data.js",
-        """await (async () => {
-          globalThis.fetch = async (address, { headers } = {}) => {
-            const [folder, ...file] = address.split("/viewer-v2/")[1].split("/");
-            const place = [...(folder.startsWith("site-positions") ? ["positions"] : []), ...file].join("/");
-            const [start, end] = headers?.Range.match(/[0-9]+/g).map(Number) || [0, Infinity];
-            return new Response(readFileSync(`${given.folder}/${place}`).subarray(start, end + 1));
-          };
+        "await (async () => {"
+        + FILES_OF_A_FOLDER
+        + """
           const { areaOf } = await import("./variables.js");
           const { columnSums } = await import("./statistics.js");
           const area = areaOf(given.shape, given.catalog);

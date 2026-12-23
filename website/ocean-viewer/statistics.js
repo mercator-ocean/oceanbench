@@ -165,7 +165,7 @@ export function areaScores(period, names, sums, exact) {
 }
 
 // How much smaller the smaller error is, negative when it is that of the first model. Both models count alike.
-function closerBy(first, second) {
+export function closerBy(first, second) {
   const smaller = 1 - Math.sqrt(Math.min(first, second) / Math.max(first, second));
   return first < second ? -smaller : smaller;
 }

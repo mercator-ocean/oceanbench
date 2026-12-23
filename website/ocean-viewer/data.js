@@ -7,7 +7,7 @@
 import { fetchFile, once, readers } from "./read.js";
 import { imageOf } from "./scales.js";
 import { sumsInside } from "./statistics.js";
-import { isInArea, layersOf } from "./variables.js";
+import { cellBox, isInArea, layersOf } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/yearly/`;
@@ -76,8 +76,10 @@ async function loadBlocks(address, lengthOf, cells, columnCount) {
   return blocks.flat();
 }
 
-// The errors at each position of a year in some cells, for one lead day. `allModels` are those with this lead day, in the order of the catalog.
-async function loadPositions(folder, models, allModels, cells) {
+// The errors at each position of a year in some cells, for one lead day, of those of the `names` with this lead day.
+async function loadPositions(catalog, folder, lead, names, cells) {
+  const allModels = catalog.models.filter(({ last_lead_day: last }) => last >= lead).map(({ name }) => name);
+  const models = names.filter((name) => allModels.includes(name));
   const lengths = await loadFloats(`${folder}lengths.bin`);
   const width = allModels.length + 1;
   const measured = cells.filter((cell) => lengths[cell * width] > 0);
@@ -91,6 +93,24 @@ async function loadPositions(folder, models, allModels, cells) {
   }));
 }
 
+const folderOf = (variable, layer, lead) => `${POSITIONS_ROOT}${variable.name}/${layer}/${lead}/`;
+
+/**
+ * The measurements of a period in some cells: `{ longitude, latitude, start, count, errors: { model: values } }`, one for each place
+ * and forecast, with the size of its error.
+ */
+export async function loadMeasurements({ catalog, variable, state: { layer, lead }, period: [first, last] }, names, cells) {
+  const blocks = await loadPositions(catalog, folderOf(variable, layer, lead), lead, names, cells);
+  const inPeriod = blocks.map(({ columns: [starts] }) => starts.reduce((rows, start, row) => { if (start >= first && start <= last) rows.push(row); return rows; }, []));
+  const columnOf = (valueOf) => Float64Array.from(blocks.flatMap((block, number) => inPeriod[number].map((row) => valueOf(block, row))));
+  return {
+    longitude: columnOf(({ cell, columns }, row) => cellBox(cell)[0] + columns[2][row] * POSITION_STEP),
+    latitude: columnOf(({ cell, columns }, row) => cellBox(cell)[1] + columns[1][row] * POSITION_STEP),
+    start: columnOf(({ columns }, row) => columns[0][row]), count: columnOf(({ columns }, row) => columns[3][row]),
+    errors: Object.fromEntries(names.map((name) => [name, columnOf(({ errors }, row) => (errors[name] ? errors[name][row] * ERROR_STEP : NaN))])),
+  };
+}
+
 /**
  * The counts and squared errors of some models as from `loadSums`, for an area of any shape: a cell that its edge cuts has only
  * the observations inside.
@@ -99,10 +119,7 @@ export async function loadAreaSums({ catalog, variable, area, state: { layer } }
   const sums = await loadSums(variable.name, layer, part, { squared: models });
   if (!area.cutCells.length) return sums;
   const leadDays = part === "year" ? layersOf(catalog, variable)[layer].lead_days : [part];
-  const blocks = await Promise.all(leadDays.map((lead) => {
-    const modelsOf = (names) => names.filter((name) => catalog.models.find((model) => model.name === name).last_lead_day >= lead);
-    return loadPositions(`${POSITIONS_ROOT}${variable.name}/${layer}/${lead}/`, modelsOf(models), modelsOf(catalog.models.map(({ name }) => name)), area.cutCells);
-  }));
+  const blocks = await Promise.all(leadDays.map((lead) => loadPositions(catalog, folderOf(variable, layer, lead), lead, models, area.cutCells)));
   const columnCount = part === "year" ? leadDays.length : catalog.start_dates.length;
   return sumsInside(sums, columnCount, area.cutCells, blocks.flatMap((ofLead, number) => ofLead.map(({ cell, columns: [start, latitude, longitude, count], errors }) => ({
     cell, latitude, longitude, count, errors, columnOf: (index) => (part === "year" ? number : start[index]),

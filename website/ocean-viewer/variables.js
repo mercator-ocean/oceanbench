@@ -91,6 +91,12 @@ const CELL_DEGREES = 5;
 const CELL_COLUMNS = 360 / CELL_DEGREES;
 const CELL_ROWS = 180 / CELL_DEGREES;
 
+/** Numbers of the 5 degree cells in a box of one world, in rising order. */
+export const cellsInBox = ([west, south, east, north]) => Array.from({ length: CELL_ROWS * CELL_COLUMNS }, (_, cell) => cell).filter((cell) => {
+  const [left, low, right, high] = cellBox(cell);
+  return left < east && right > west && low < north && high > south;
+});
+
 /** Number of the 5 degree cell of a position, as in the yearly files. */
 export function cellNumber(longitude, latitude) {
   const row = Math.min(CELL_ROWS - 1, Math.floor((latitude + 90) / CELL_DEGREES));

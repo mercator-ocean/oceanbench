@@ -306,6 +306,8 @@ function createPane(element, view, marks, sides, drawLand, veil, choice) {
 // The pixels of the world at zoom 0 of OpenLayers.
 const WORLD_PIXELS = 256;
 const STACKING_GAIN = 1.4;
+// The closest look at a picture that does not name one.
+const CLOSEST_ZOOM = 9;
 // Where the middle of the maps can be. They go on around the world.
 const ROOM = [-Infinity, -86, Infinity, 86];
 
@@ -321,7 +323,7 @@ const ROOM = [-Infinity, -86, Infinity, 86];
 export function createMap({ element, handle, labels, boxes, neighbours, areas }, handlers) {
   // The whole world is the smallest map.
   const smallestZoom = ([width, height]) => Math.log2(360 / WORLD_PIXELS / Math.max(360 / width, 180 / height));
-  const newView = (size) => new View({ projection: "EPSG:4326", center: [0, 0], extent: ROOM, constrainOnlyCenter: true, zoom: 1, maxZoom: 9, minZoom: smallestZoom(size) });
+  const newView = (size) => new View({ projection: "EPSG:4326", center: [0, 0], extent: ROOM, constrainOnlyCenter: true, zoom: 1, maxZoom: CLOSEST_ZOOM, minZoom: smallestZoom(size) });
   const wholeSize = () => [element.clientWidth, element.clientHeight];
   const view = newView(wholeSize());
   let pictures = [];
@@ -458,6 +460,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     element.classList.toggle("stacked", isPair && isStackedFor(suited()));
     panes[1].element.hidden = !isPair;
     view.setMinZoom(smallestZoom(sizeFor(isPair, suited())));
+    view.setMaxZoom(isChoosing || corners ? CLOSEST_ZOOM : pictures[0]?.closestZoom ?? CLOSEST_ZOOM);
     panes.forEach((pane) => pane.map.updateSize());
   };
   new ResizeObserver(arrange).observe(element);

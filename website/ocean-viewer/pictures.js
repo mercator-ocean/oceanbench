@@ -7,19 +7,23 @@
 // `context` is `{ state, variable, catalog, area, seen, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day
 // and `seen` the boxes that the colours of the forecasts have to fit.
 
-import { comparedModels, drawnField, fieldValue, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
+import { comparedModels, drawnField, fieldValue, loadMatchups, loadMeasurements, loadSums, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, faded, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
-import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, periodSums, sumsIn } from "./statistics.js";
+import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, closerBy, periodSums, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
-import { UNKNOWN_SOURCE, biasText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
-import { REFERENCE_MAPS, WORLD, cellBox, cellNumber, hasYear, isInArea } from "./variables.js";
+import { UNKNOWN_SOURCE, biasText, dayText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
+import { REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasYear, isInArea } from "./variables.js";
 
 const [CELL_ROWS, CELL_COLUMNS] = [36, 72];
 // Satellites measure along lines, so their points are small and close.
 const [POINTS, TRACKS] = [{ width: 11, spacing: 26 }, { width: 6, spacing: 10, isTrack: true }];
 const RING = pixelColor("#1f2529");
+// From this size on, a square of 5 degrees shows its measurements.
+const LARGE_SQUARE_PIXELS = 150;
+// The closest look at squares with their measurements, and at flat ones, of which several stay on the screen.
+const [MEASURED_CLOSEST_ZOOM, FLAT_CLOSEST_ZOOM] = [7, 5.4];
 const SQUARE_CURVE_WIDTH = 270;
 // The forecasts have colours for this share of the values on the screen, and for no fewer values than `SMALLEST_SAMPLE`.
 const [LOWEST_SHARE, HIGHEST_SHARE, SMALLEST_SAMPLE] = [0.02, 0.98, 10];
@@ -36,7 +40,7 @@ function rowsOf(rows, note = "") {
 }
 
 // The cells of 5 degrees. Those with few observations have no colour, only the dots below. Those without any have the colour of the sea.
-const cellPicture = (name, theme, countOf, colorOfCell) => {
+const cellPicture = (name, theme, countOf, colorOfCell, measurements = { closestZoom: FLAT_CLOSEST_ZOOM }) => {
   const nothing = pixelColor(SEA_COLORS[theme]);
   const colorOf = (number) => {
     const observations = countOf(number);
@@ -44,8 +48,37 @@ const cellPicture = (name, theme, countOf, colorOfCell) => {
     return observations < MINIMUM_OBSERVATIONS ? 0 : colorOfCell(number);
   };
   const image = imageOf(CELL_ROWS, CELL_COLUMNS, colorOf);
-  return { name, images: () => [{ image, box: WORLD }], empty: fewPattern, isCells: true };
+  return { name, images: () => [{ image, box: WORLD }], empty: fewPattern, isCells: true, ...measurements };
 };
+
+// The measurements inside the squares, once these are large. `pictureOf(colorOf)` is the part of them in a picture, with `colorOf(measurements, index)`,
+// and `label` tells the errors of the one at a position. Satellites have far too many to load for a year, so there the look stops at the squares.
+function measurementsIn(context, names) {
+  const { state: { a, lead }, catalog: { start_dates: starts }, variable, label } = context;
+  if (variable.hasOwnZero) return { pictureOf: () => undefined };
+  const isLarge = (degreesPerPixel) => 5 / degreesPerPixel >= LARGE_SQUARE_PIXELS;
+  let shown = null;
+  const loadIn = async (box, onLoad) => {
+    const cells = cellsInBox(box);
+    if (cells.every((cell) => shown?.cells.has(cell))) return;
+    const measurements = await loadMeasurements(context, names, cells);
+    shown = { ...measurements, cells: new Set(cells) };
+    onLoad();
+  };
+  return {
+    pictureOf: (colorOf) => ({
+      closestZoom: MEASURED_CLOSEST_ZOOM,
+      load: (degrees, box, onLoad, isCoarse) => (isLarge(degrees) && !isCoarse ? loadIn(box, onLoad) : null),
+      points: (degrees) => (shown && isLarge(degrees) ? { ...shown, ...POINTS, ring: RING, diamonds: 0, colorOf: (index) => colorOf(shown, index) } : null),
+    }),
+    label: (longitude, latitude) => {
+      const index = shown ? indexAt(shown, longitude, latitude) : -1;
+      if (index < 0) return "";
+      const rows = names.map((name) => [name === a ? "a" : "b", label(name), `error ${numberText(shown.errors[name][index], variable)}`]);
+      return rowsOf(rows, `${observationsText(shown.count[index])}, ${dayText(starts[shown.start[index]], lead)}`);
+    },
+  };
+}
 const cellMarks = (theme) => [["patch few", "Few observations"], ["patch", "None", SEA_COLORS[theme]], ["patch", "Land", LAND_COLORS[theme]]];
 
 const CLOSE_BUTTON = '<button type="button" class="close" aria-label="Close">×</button>';
@@ -129,15 +162,17 @@ async function closerView(context) {
   const { count, squared } = await loadSums(variable.name, layer, lead, { squared: [a, b] });
   const cells = await comparedSquares(context, { count, squared });
   const counts = periodSums(count, catalog.start_dates.length, period);
+  const measurements = measurementsIn(context, [a, b]);
   return {
     ...common,
     pictures: [{
       ...cellPicture("", theme, (number) => counts[number], (number) => {
         const { difference, certain } = cells[number];
         return certain ? scale.colorOf(difference) : faded(scale.colorOf(difference), pixelColor(SEA_COLORS[theme]));
-      }),
+      }, measurements.pictureOf(({ errors }, index) => scale.colorOf(closerBy(errors[a][index] ** 2, errors[b][index] ** 2)))),
     }],
     label: (longitude, latitude, isObservation, isDetail) => {
+      if (isObservation && !isDetail) return measurements.label(longitude, latitude);
       const number = cellNumber(longitude, latitude);
       const cell = cells[number];
       if (!cell) return isDetail ? "" : rowsOf([], fewText(counts[number]));
@@ -171,15 +206,19 @@ async function cellErrorsView(context) {
   const values = names.flatMap((name) => cells[name].filter((cell) => cell?.observations >= MINIMUM_OBSERVATIONS).map((cell) => cell[kind]));
   const end = errorEnd(values.map(Math.abs));
   const scale = scaleOf(kind, variable, theme, kind === "size" ? [0, end] : [-end, end]);
+  // The files have the size of the errors of the measurements, not their direction.
+  const measurements = kind === "size" ? measurementsIn(context, names) : null;
   return {
     pictures: [a, b].map((name) => (cells[name]
-      ? cellPicture(shortLabel(label, name), theme, (number) => cells[name][number]?.observations, (number) => scale.colorOf(cells[name][number][kind]))
+      ? cellPicture(shortLabel(label, name), theme, (number) => cells[name][number]?.observations, (number) => scale.colorOf(cells[name][number][kind]),
+        measurements?.pictureOf(({ errors }, index) => scale.colorOf(errors[name][index])))
       : { name: shortLabel(label, name), message: stoppedText(context, [name]) })),
     legend: {
       title: kind === "size" ? `<span><b>Average error</b> (RMSE, ${variable.unit})</span>` : lowHigh("Bias", variable), scale, choices: errorChoice(kind),
       isBeyond: [values.some((value) => value < scale.minimum), values.some((value) => value > scale.maximum)], marks: cellMarks(theme),
     },
     label: (longitude, latitude, isObservation, isDetail) => {
+      if (isObservation && !isDetail) return measurements.label(longitude, latitude);
       const number = cellNumber(longitude, latitude);
       const observations = cells[names[0]]?.[number]?.observations;
       if (!observations) return isDetail ? "" : rowsOf([], NOTHING_TEXT);
