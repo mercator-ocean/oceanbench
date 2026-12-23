@@ -26,6 +26,7 @@ project:
     - assets/edito.png
     - assets/mercator-ocean.png
     - external-links.js
+    - live-scores.js
     - news/posts/your-scores-on-the-website/BestModelEver.global.scores.json
 website:
   title: "OceanBench"

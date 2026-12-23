@@ -93,14 +93,15 @@ sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64
 
 ## Live forecasts
 
-The "Score live forecasts" workflow (`make score-live-forecasts`) scores the forecasts octo started on one date against observations only.
+The "Score live forecasts" workflow (`make score-live-forecasts`) brings the live scores up to date. It is made to run once a day. A second run on the same day changes nothing, and what failed is tried again in the next run. `live_plan.py` finds what there is to do, `live.py` does it on EDITO, `live_job.py` scores the forecasts one after the other in one job.
 
-1. It builds the observations of the 10 predicted days, up to yesterday, from the current Copernicus files (`helper_scripts/observations2024_v2`). Later predicted days are not scored yet.
-2. It reads each forecast where octo keeps it. octo keeps the last 7 days. After that, octo's process makes it again from the inputs octo saves for 90 days. The models that can be made again are in `_FORECAST_IMAGES` in `live.py`, one forecast at a time on one GPU.
-3. It scores each forecast on EDITO with `run-evaluation.sh` and `live_challenger.py`.
-4. It writes `<output prefix>/scores/<forecast date>/<model>.json` over the earlier scores, then deletes the run folder with the observations and the forecasts made again.
+1. **Observations.** `live.py days` lists the days that can still change, and `helper_scripts/observations2024_v2` builds them again from the current Copernicus files.
+2. **Provisional scores.** As long as octo keeps the forecasts of a start, they are read there and scored on the days observed so far.
+3. **Final scores.** When the observations of the 10 predicted days are final (about 7 weeks after the start, checked in the list of files each day was built from), octo's process makes the forecasts again from the inputs octo saves for 90 days, one at a time on one GPU. They are scored, then deleted.
 
-The scores are `provisional` until 42 days after the last predicted day, when Copernicus no longer changes the observations, then `final`. Give all the models of a date in one run, so that they are scored on the same observations.
+All the forecasts of a start are scored on the same observations. The scores are in `<output prefix>/scores/<start>.json`. A model that could not be scored is not in the file.
+
+Every start is followed from `_FIRST_DAILY_START` in `live_plan.py`, and only the Wednesdays before it.
 
 ## When something fails
 

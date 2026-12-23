@@ -8,7 +8,7 @@ from pathlib import Path
 
 from helpers.challengers_table import challengers_table
 from helpers.compatible_versions import compatible_versions
-from helpers.live_scores import live_scores_sections, published_live_scores
+from helpers.live_scores import live_scores_block
 from helpers.metric_definitions import METRIC_TITLES, SECTIONS
 from helpers.scores_export import SCORES_API_DIRECTORY, write_scores_exports
 from helpers.scores_payload import SCORES_DIRECTORY, scores_file_path, scores_payload
@@ -54,7 +54,7 @@ def main() -> None:
         encoding="utf-8",
     )
     CHALLENGERS_TABLE_FILE.write_text(challengers_table(), encoding="utf-8")
-    LIVE_SCORES_FILE.write_text(live_scores_sections(published_live_scores()), encoding="utf-8")
+    LIVE_SCORES_FILE.write_text(live_scores_block(), encoding="utf-8")
     _copy_get_started_notebook()
     print(f"Generated the scores pages data of {len(bundles)} versions.")
 

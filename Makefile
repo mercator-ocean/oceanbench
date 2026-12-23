@@ -189,13 +189,13 @@ OBSERVATIONS_ENVIRONMENT = /tmp/oceanbench-observations
 score-live-forecasts: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
 score-live-forecasts:
 	${ACTIVATE_ENVIRONMENT}
-	LAST_OBSERVED_DAY="$$(printf '%s\n' "$$(date --date "$$FORECAST_DATE + 10 days" +%F)" "$$(date --date yesterday +%F)" | sort | head -1)"
-	python -m venv --system-site-packages ${OBSERVATIONS_ENVIRONMENT}
-	${OBSERVATIONS_ENVIRONMENT}/bin/pip install s3fs==2025.2.0
-	${OBSERVATIONS_ENVIRONMENT}/bin/python helper_scripts/observations2024_v2/build_observations.py \
-		--start "$$(date --date "$$FORECAST_DATE + 1 day" +%F)" --end "$$LAST_OBSERVED_DAY" \
-		--target "s3://oceanbench-bucket/$$OUTPUT_PREFIX/runs/$$RUN_ID/observations" --workers 2 \
-		--obs-basis-version "$${FORECAST_DATE%%-*}-v4.0.0" --near-real-time-sla --allow-missing-in-situ --allow-missing-sla
-	python edito/process/live.py --forecast-date "$$FORECAST_DATE" --models "$$MODELS" --run-id "$$RUN_ID" \
-		--observations-store "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/$$OUTPUT_PREFIX/runs/$$RUN_ID/observations" \
-		--last-observed-day "$$LAST_OBSERVED_DAY" --output-prefix "$$OUTPUT_PREFIX" --repository "$$REPOSITORY" --branch "$$BRANCH" --commit "$$COMMIT"
+	OBSERVATION_DAYS="$$(python edito/process/live.py days --output-prefix "$$OUTPUT_PREFIX")"
+	if [ -n "$$OBSERVATION_DAYS" ]; then
+		python -m venv --system-site-packages ${OBSERVATIONS_ENVIRONMENT}
+		${OBSERVATIONS_ENVIRONMENT}/bin/pip install s3fs==2025.2.0
+		${OBSERVATIONS_ENVIRONMENT}/bin/python helper_scripts/observations2024_v2/build_observations.py --dates $$OBSERVATION_DAYS \
+			--target "s3://oceanbench-bucket/$$OUTPUT_PREFIX/observations" --workers 2 --overwrite \
+			--obs-basis-version 2026-v4.0.0 --near-real-time-sla --allow-missing-in-situ --allow-missing-sla
+	fi
+	python edito/process/live.py score --output-prefix "$$OUTPUT_PREFIX" --run-id "$$RUN_ID" \
+		--repository "$$REPOSITORY" --branch "$$BRANCH" --commit "$$COMMIT"

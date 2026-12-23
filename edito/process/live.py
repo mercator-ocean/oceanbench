@@ -2,27 +2,37 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""Score the live forecasts of one date: read each forecast where octo keeps it, or make it again with octo's process,
-score it on EDITO and keep only the scores."""
+"""Keep the live scores up to date, once a day. "days" prints the days whose observations have to be built, and "score"
+scores the forecasts octo keeps, then makes the older ones again and scores them on the final observations."""
 
 import argparse
 import json
 import sys
 import time
-import urllib.error
-import urllib.request
 from datetime import date, datetime, timedelta, timezone
 
 from edito_client import JOB_PREFIX, Edito, delete_service, job_state, own_events, pass_events
-from edito_job import s3_client, scores_file_name
+from edito_job import DONE_MARKER, marker_message, s3_client
+from live_job import FORECASTS_FILE, forecast_scores_key
+from live_plan import (
+    OCTO_BUCKET,
+    OCTO_INPUTS_DAYS,
+    STORE_URL,
+    early_forecasts,
+    exists,
+    forecasts_to_make_again,
+    live_forecast,
+    observation_days,
+    predicted_days,
+    read_json,
+    scores_key,
+)
 from planning import BUCKET, dev_prefix, launch_body, service_name
 
 SERVICE_PREFIX = f"{JOB_PREFIX}live-"
-_STORE_URL = "https://s3.waw3-1.cloudferro.com"
-_OCTO_BUCKET = "moiai-octo-bucket"
-_CHALLENGER = "edito/process/live_challenger.py"
-_OBSERVATIONS_FINAL_AFTER = timedelta(days=42)
 _SECONDS_BETWEEN_CHECKS = 60
+_FORECAST_MINUTES = 60
+_SCORING_MINUTES = 120
 # The clone fails in the first minutes of a new node, and a new pod starts about every 15 seconds: 7 minutes in all
 _SCORING_RETRIES = 30
 
@@ -39,20 +49,6 @@ _FORECAST_IMAGES = {
 }
 
 
-def _exists(url: str) -> bool:
-    try:
-        with urllib.request.urlopen(urllib.request.Request(url, method="HEAD"), timeout=60):
-            return True
-    except urllib.error.HTTPError as error:
-        if error.code == 404:
-            return False
-        raise
-
-
-def _octo_forecast(model: str, forecast_date: str) -> str:
-    return f"{_OCTO_BUCKET}/public/octo/v0/ai-gallery/octo-{model}-p1d/{forecast_date}/{forecast_date}.zarr"
-
-
 def _body(name: str, inputs: dict, arguments: argparse.Namespace) -> dict:
     body = launch_body(name, inputs, arguments.repository, arguments.branch)
     options = {key: value for key, value in body["options"].items() if key != "copernicusMarine"}
@@ -64,7 +60,7 @@ def _start_command(model: str) -> str:
     # The chart runs /code/<command>, absent from these images: the first word only absorbs that prefix.
     return (
         "none 2>/dev/null; cp -r /app /tmp/app && cd /tmp/app"
-        f" && sed -i s/project-moiai-octo/{_OCTO_BUCKET}/ *.py"
+        f" && sed -i s/project-moiai-octo/{OCTO_BUCKET}/ *.py"
         f" && exec /usr/local/bin/_entrypoint.sh python run_{model}_inference.py # .sh"
     )
 
@@ -73,8 +69,8 @@ def _forecast_body(name: str, model: str, forecast_date: str, output: str, argum
     inputs = {
         "FORECAST_DATE": forecast_date,
         "S3_OUTPUT_FOLDER": output,
-        "GLO12_BACKUP_URL": f"{_OCTO_BUCKET}/public/data_backup/glo12",
-        "IFS_BACKUP_URL": f"{_OCTO_BUCKET}/public/data_backup/ifs",
+        "GLO12_BACKUP_URL": f"{OCTO_BUCKET}/public/data_backup/glo12",
+        "IFS_BACKUP_URL": f"{OCTO_BUCKET}/public/data_backup/ifs",
     }
     body = _body(name, inputs, arguments)
     options = {
@@ -98,16 +94,13 @@ def _forecast_body(name: str, model: str, forecast_date: str, output: str, argum
     return {**body, "options": options}
 
 
-def _scoring_body(name: str, forecast: str, output_prefix: str, arguments: argparse.Namespace) -> dict:
+def _scoring_body(name: str, prefix: str, output_prefix: str, arguments: argparse.Namespace) -> dict:
     inputs = {
-        "CHALLENGER": _CHALLENGER,
-        "FORECAST_URL": f"{_STORE_URL}/{forecast}",
-        "OCEANBENCH_OBSERVATIONS_STORE": arguments.observations_store,
-        "LAST_OBSERVED_DAY": arguments.last_observed_day,
+        "JOB_SCRIPT": "live_job.py",
+        "OCEANBENCH_OBSERVATIONS_STORE": f"{STORE_URL}/{BUCKET}/{prefix}/observations",
         "OUTPUT_BUCKET": BUCKET,
         "OUTPUT_PREFIX": output_prefix,
         "COMMIT": arguments.commit,
-        "OVERWRITE": "true",
     }
     body = _body(name, inputs, arguments)
     target = body["options"]["target"]
@@ -115,56 +108,79 @@ def _scoring_body(name: str, forecast: str, output_prefix: str, arguments: argpa
     return {**body, "options": {**body["options"], "target": {**target, "edito": edito}}}
 
 
-def _launch(edito: Edito, name: str, body: dict) -> None:
-    status, _payload = edito.call("PUT", "/my-lab/app", body)
-    if status != 200:
-        sys.exit(f"Launching {name} failed with HTTP {status}")
-    print(f"launched {name}", flush=True)
-
-
-def _failed(events: list[dict], name: str, result: str) -> bool:
-    # A scoring job that stops on an error still completes for EDITO, without its result
-    completed = any(event["reason"] == "Completed" for event in own_events(events, name))
-    return job_state(events, name) == "failed" or (completed and not _exists(result))
-
-
-def _wait_for_results(edito: Edito, results: dict[str, str], deadline: float) -> None:
-    waiting = list(results)
-    while waiting := [name for name in waiting if not _exists(results[name])]:
-        events = pass_events(edito)() or []
-        failed = [name for name in waiting if _failed(events, name, results[name])]
-        if failed:
-            sys.exit(f"Failed on EDITO: {', '.join(failed)}")
-        if time.monotonic() > deadline:
-            sys.exit(f"Not finished in time: {', '.join(waiting)}")
-        time.sleep(_SECONDS_BETWEEN_CHECKS)
-
-
-def _run_jobs(edito: Edito, bodies: dict[str, dict], results: dict[str, str], deadline: float) -> None:
+def _result_exists(url: str) -> bool:
     try:
-        for name, body in bodies.items():
-            _launch(edito, name, body)
-        _wait_for_results(edito, results, deadline)
+        return exists(url)
+    except OSError as error:
+        print(f"{url} could not be read, it is read again later: {error}", flush=True)
+        return False
+
+
+def _ended_without_result(events: list[dict], name: str, result: str) -> bool:
+    # A job that stops on an error can still complete for EDITO, without its result
+    completed = any(event["reason"] == "Completed" for event in own_events(events, name))
+    return job_state(events, name) == "failed" or (completed and not _result_exists(result))
+
+
+def _wait_for_result(edito: Edito, name: str, result: str, deadline: float) -> bool:
+    while not _result_exists(result):
+        if _ended_without_result(pass_events(edito)() or [], name, result):
+            print(f"{name} failed on EDITO", flush=True)
+            return False
+        if time.monotonic() > deadline:
+            print(f"{name} did not finish in time", flush=True)
+            return False
+        time.sleep(_SECONDS_BETWEEN_CHECKS)
+    return True
+
+
+def _run_job(edito: Edito, name: str, body: dict, result: str, minutes: float) -> bool:
+    """Run one job, delete it, and tell whether its result exists. What failed is tried again the next day."""
+    try:
+        status, _payload = edito.call("PUT", "/my-lab/app", body)
+        print(f"launched {name}: {status}", flush=True)
+        return status == 200 and _wait_for_result(edito, name, result, time.monotonic() + minutes * 60)
     finally:
-        for name in bodies:
-            print(f"deleted {name}: {delete_service(edito, name)}", flush=True)
+        print(f"deleted {name}: {delete_service(edito, name)}", flush=True)
 
 
-def live_status(forecast_date: str, lead_days: int, today: date) -> str:
-    last_day = date.fromisoformat(forecast_date) + timedelta(days=lead_days)
-    return "final" if today - last_day >= _OBSERVATIONS_FINAL_AFTER else "provisional"
+def _make_again(edito: Edito, start: date, model: str, run_folder: str, arguments: argparse.Namespace) -> list[dict]:
+    # The process reads its start date from the parent folder of the forecast
+    output = f"{BUCKET}/{run_folder}/forecasts/{model}/{start}/{start}.zarr"
+    name = service_name(SERVICE_PREFIX, model, arguments.run_id, f"{start:%m%d}")
+    body = _forecast_body(name, model, start.isoformat(), output, arguments)
+    made = _run_job(edito, name, body, f"{STORE_URL}/{output}/_SUCCESS", _FORECAST_MINUTES)
+    return [live_forecast(start, model, output, predicted_days(start)[-1])] if made else []
 
 
-def _with_status(scores: dict, forecast_date: str, today: date) -> dict:
-    status = live_status(forecast_date, scores["lead_days_count"], today)
-    return {**scores, "live": {"forecast_date": forecast_date, "status": status, "scored_on": today.isoformat()}}
+def _score(
+    edito: Edito, client, forecasts: list[dict], status: str, prefix: str, arguments: argparse.Namespace
+) -> None:
+    """Score these forecasts in one job, then publish one file per start."""
+    folder = f"{prefix}/runs/{arguments.run_id}/{status}"
+    client.put_object(Bucket=BUCKET, Key=f"{folder}/{FORECASTS_FILE}", Body=json.dumps(forecasts).encode())
+    name = service_name(SERVICE_PREFIX, "scores", arguments.run_id, status)
+    marker = f"{folder}/{DONE_MARKER}"
+    body = _scoring_body(name, prefix, folder, arguments)
+    if not _run_job(edito, name, body, f"{STORE_URL}/{BUCKET}/{marker}", _SCORING_MINUTES):
+        return
+    print(marker_message(client.get_object(Bucket=BUCKET, Key=marker)["Body"].read()), flush=True)
+    for start in sorted({forecast["forecast_date"] for forecast in forecasts}):
+        of_start = [forecast for forecast in forecasts if forecast["forecast_date"] == start]
+        results = {forecast["model"]: read_json(client, forecast_scores_key(folder, forecast)) for forecast in of_start}
+        scored = {model: {"rows": scores["rows"]} for model, scores in results.items() if scores}
+        if scored:
+            _publish(client, prefix, start, status, scored)
 
 
-def _publish_scores(client, source_key: str, key: str, forecast_date: str, today: date) -> None:
-    scores = json.loads(client.get_object(Bucket=BUCKET, Key=source_key)["Body"].read())
-    published = _with_status(scores, forecast_date, today)
-    client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(published).encode(), ContentType="application/json")
-    print(f"{published['live']['status']} scores in s3://{BUCKET}/{key}", flush=True)
+def _publish(client, prefix: str, start: str, status: str, scored: dict) -> None:
+    key = scores_key(prefix, date.fromisoformat(start))
+    published = read_json(client, key)
+    # Final observations never change, so final scores can be added later. Early ones are only compared within one run.
+    kept = published["models"] if status == published.get("status") == "final" else {}
+    scores = {"forecast_date": start, "status": status, "scored_on": f"{_today()}", "models": {**kept, **scored}}
+    client.put_object(Bucket=BUCKET, Key=key, Body=json.dumps(scores).encode(), ContentType="application/json")
+    print(f"{status} scores of {', '.join(scored)} in s3://{BUCKET}/{key}", flush=True)
 
 
 def _delete_folder(client, folder: str) -> None:
@@ -175,58 +191,54 @@ def _delete_folder(client, folder: str) -> None:
                 sys.exit(f"{len(errors)} objects of {folder} could not be deleted")
 
 
+def _today() -> date:
+    return datetime.now(timezone.utc).date()
+
+
+def print_observation_days(arguments: argparse.Namespace) -> None:
+    print(*observation_days(s3_client(), dev_prefix(arguments.output_prefix), _today()))
+
+
 def score_live_forecasts(arguments: argparse.Namespace) -> None:
-    models, forecast_date = arguments.models.replace(" ", "").split(","), arguments.forecast_date
-    prefix = dev_prefix(arguments.output_prefix)
+    edito, client, prefix = Edito(), s3_client(), dev_prefix(arguments.output_prefix)
     run_folder = f"{prefix}/runs/{arguments.run_id}"
-    deadline = time.monotonic() + arguments.max_minutes * 60
-    remade = [model for model in models if not _exists(f"{_STORE_URL}/{_octo_forecast(model, forecast_date)}/_SUCCESS")]
-    if unknown := [model for model in remade if model not in _FORECAST_IMAGES]:
-        sys.exit(f"octo no longer keeps the forecast of {', '.join(unknown)}, and it cannot be made again here yet")
-    # The process reads its start date from the parent folder of the forecast
-    remade_forecasts = {
-        model: f"{BUCKET}/{run_folder}/forecasts/{model}/{forecast_date}/{forecast_date}.zarr" for model in remade
-    }
-    forecasts = {model: _octo_forecast(model, forecast_date) for model in models} | remade_forecasts
-    forecast_names = {model: service_name(SERVICE_PREFIX, model, arguments.run_id, "forecast") for model in remade}
-    scoring_names = {model: service_name(SERVICE_PREFIX, model, arguments.run_id, "scores") for model in models}
-    scores_keys = {model: f"{run_folder}/scores/{model}/{scores_file_name(_CHALLENGER, '')}" for model in models}
-    edito, client = Edito(), s3_client()
-    # One forecast at a time: the project shares a few GPUs
-    for model, name in forecast_names.items():
-        body = _forecast_body(name, model, forecast_date, forecasts[model], arguments)
-        _run_jobs(edito, {name: body}, {name: f"{_STORE_URL}/{forecasts[model]}/_SUCCESS"}, deadline)
-    _run_jobs(
-        edito,
-        {
-            name: _scoring_body(name, forecasts[model], f"{run_folder}/scores/{model}", arguments)
-            for model, name in scoring_names.items()
-        },
-        {name: f"{_STORE_URL}/{BUCKET}/{scores_keys[model]}" for model, name in scoring_names.items()},
-        deadline,
-    )
-    today = datetime.now(timezone.utc).date()
-    for model in models:
-        _publish_scores(
-            client, scores_keys[model], f"{prefix}/scores/{forecast_date}/{model}.json", forecast_date, today
-        )
-    _delete_folder(client, run_folder)
+    try:
+        if early := early_forecasts(client, prefix, _today()):
+            _score(edito, client, early, "provisional", prefix, arguments)
+        to_make_again = list(forecasts_to_make_again(client, prefix, _today()).items())[
+            : arguments.maximum_final_starts
+        ]
+        # One forecast at a time: the project shares a few GPUs
+        made_again = [
+            forecast
+            for start, models in to_make_again
+            for model in models
+            for forecast in _make_again(edito, start, model, run_folder, arguments)
+        ]
+        if made_again:
+            _score(edito, client, made_again, "final", prefix, arguments)
+    finally:
+        _delete_folder(client, run_folder)
+    # After that day octo has no inputs to make a forecast again
+    _delete_folder(client, f"{prefix}/observations/{_today() - timedelta(days=OCTO_INPUTS_DAYS + 1):%Y%m%d}.zarr")
 
 
 def _arguments() -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--forecast-date", required=True, help="date octo ran, the day before the first predicted day")
-    parser.add_argument("--models", required=True, help="models separated by commas, scored on the same observations")
-    parser.add_argument("--observations-store", required=True, help="folder of the daily observation stores")
-    parser.add_argument("--last-observed-day", required=True, help="later predicted days are not scored")
-    parser.add_argument("--output-prefix", required=True, help="folder of the scores, under dev/")
-    parser.add_argument("--run-id", required=True)
-    parser.add_argument("--repository", required=True)
-    parser.add_argument("--branch", required=True)
-    parser.add_argument("--commit", required=True)
-    parser.add_argument("--max-minutes", type=float, default=300)
+    commands = parser.add_subparsers(required=True)
+    days, score = commands.add_parser("days"), commands.add_parser("score")
+    days.set_defaults(run=print_observation_days)
+    score.set_defaults(run=score_live_forecasts)
+    for command in (days, score):
+        command.add_argument("--output-prefix", required=True, help="folder of scores and observations, under dev/")
+    score.add_argument("--run-id", required=True)
+    score.add_argument("--repository", required=True)
+    score.add_argument("--branch", required=True)
+    score.add_argument("--commit", required=True)
+    score.add_argument("--maximum-final-starts", type=int, default=2, help="starts to make again in one run")
     return parser.parse_args()
 
 
 if __name__ == "__main__":
-    score_live_forecasts(_arguments())
+    arguments = _arguments()
+    arguments.run(arguments)

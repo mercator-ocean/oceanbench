@@ -5,18 +5,9 @@
 name: Score live forecasts
 on:
   workflow_dispatch:
-    inputs:
-      forecast_date:
-        description: 'Date octo ran the forecasts, YYYY-MM-DD: the day before the first predicted day.'
-        required: true
-        type: string
-      models:
-        description: 'Models separated by commas, scored on the same observations.'
-        required: true
-        default: glonet,wenhai,xihe,langya
-        type: string
 permissions:
   contents: read
+concurrency: score-live-forecasts
 env:
   TEST_ENVIRONMENT_NAME: oceanbench_test_${{ github.ref_name }}_${{ github.sha }}
 jobs:
@@ -37,8 +28,6 @@ jobs:
           AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
-          FORECAST_DATE: ${{ inputs.forecast_date }}
-          MODELS: ${{ inputs.models }}
           OUTPUT_PREFIX: dev/benchmark/live
           RUN_ID: ${{ github.run_number }}-${{ github.run_attempt }}
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
