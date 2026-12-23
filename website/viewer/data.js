@@ -162,24 +162,25 @@ const loadManifest = (dataset) => once(dataset, async () => {
 const fields = createMemory(40, 120);
 
 /** The map files of one model and variable for a start date and lead day. Tiles are loaded when they are drawn. */
-export function openField(dataset, variable, startDate, leadDay) {
-  return once(`${dataset}/${variable}/${startDate}/${leadDay}`, async () => {
-    if (Array.isArray(variable)) return speedField(await Promise.all(variable.map((name) => openField(dataset, name, startDate, leadDay))));
-    const manifest = await loadManifest(dataset);
-    const { scale_factor: scale, add_offset: offset } = manifest.variables[variable];
-    const start = manifest.start_dates.indexOf(startDate);
-    // A model that keeps the same field on all days has it in the files only once.
-    const lead = manifest.constant_lead_days?.includes(leadDay) ? 0 : manifest.lead_days.indexOf(leadDay);
-    if (start < 0 || lead < 0) return null;
-    const cellDegrees = 360 / manifest.levels[0].longitude_size;
-    const levels = manifest.levels.map(({ level, latitude_size: rows, longitude_size: columns, tileSize: [tileRows, tileColumns] }) => {
-      const address = (row, column) => `${mapsOf(dataset)}${dataset}.zarr/level/${level}/${variable}/${start}.${lead}.${row}.${column}`;
-      return { degrees: cellDegrees * 2 ** level, rows, columns, tileRows, tileColumns, address, tiles: new Map() };
-    });
-    const { minimum_longitude: west, minimum_latitude: south } = manifest.bounds;
-    return { west: west - cellDegrees / 2, south: south - cellDegrees / 2, levels, scale, offset };
-  }, fields);
+export async function readField(dataset, variable, startDate, leadDay) {
+  if (Array.isArray(variable)) return speedField(await Promise.all(variable.map((name) => readField(dataset, name, startDate, leadDay))));
+  const manifest = await loadManifest(dataset);
+  const { scale_factor: scale, add_offset: offset } = manifest.variables[variable];
+  const start = manifest.start_dates.indexOf(startDate);
+  // A model that keeps the same field on all days has it in the files only once.
+  const lead = manifest.constant_lead_days?.includes(leadDay) ? 0 : manifest.lead_days.indexOf(leadDay);
+  if (start < 0 || lead < 0) return null;
+  const cellDegrees = 360 / manifest.levels[0].longitude_size;
+  const levels = manifest.levels.map(({ level, latitude_size: rows, longitude_size: columns, tileSize: [tileRows, tileColumns] }) => {
+    const address = (row, column) => `${mapsOf(dataset)}${dataset}.zarr/level/${level}/${variable}/${start}.${lead}.${row}.${column}`;
+    return { degrees: cellDegrees * 2 ** level, rows, columns, tileRows, tileColumns, address, tiles: new Map() };
+  });
+  const { minimum_longitude: west, minimum_latitude: south } = manifest.bounds;
+  return { west: west - cellDegrees / 2, south: south - cellDegrees / 2, levels, scale, offset };
 }
+
+/** The same field, with its tiles, as long as it is in memory. */
+export const openField = (...choice) => once(choice.join("/"), () => readField(...choice), fields);
 
 /** The speed of a current as a field, from the fields of its two components on one grid. */
 export function speedField([east, north]) {

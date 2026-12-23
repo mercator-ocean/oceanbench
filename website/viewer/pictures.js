@@ -7,7 +7,7 @@
 // `context` is `{ state, variable, catalog, area, seen, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day
 // and `seen` the boxes that the colours of the forecasts have to fit.
 
-import { comparedModels, drawnField, fieldValue, loadInstruments, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, valuesInside } from "./data.js";
+import { comparedModels, drawnField, fieldValue, loadInstruments, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, readField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { CLOSER_COLORS, EMPTY_COLORS, SEA_COLORS, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, NEEDED_WEEKS, cellErrors, certainShares, closerBy, isTooFew, largestFirst, periodSums, sharedSums, sumsIn } from "./statistics.js";
@@ -281,12 +281,26 @@ const orderOnce = ({ latitude, errors }) => madeOnce(latitude, `order/${Object.k
 const placesOnce = (matchups) => matchups && madeOnce(matchups.latitude, `places/${Object.keys(matchups.errors)}`, () => placesOf(matchups));
 const profileOnce = (context, places, index) => madeOnce(places, `profile/${index}/${context.state.a}`, () => profileOf(context, places, index));
 
+const hasMap = ({ models }, name) => models.includes(name) || Boolean(REFERENCE_MAPS[name]);
+
+/** The coarsest maps of the whole world in the colours of the state, one for each side, for a week under a moving hand. Null when a map is not there. */
+export async function coarseMaps(context) {
+  const { state: { a, b, start, lead, colors }, variable, theme } = context;
+  const { colorOf } = scaleOf("field", variable, theme, colors.split(",").map(Number));
+  const isShown = [a, b].map((name) => hasMap(context, name));
+  const fields = await Promise.all([a, b].map((name, side) => isShown[side] && readField(name, variable.mapName, start, lead)));
+  if (fields.includes(null)) return null;
+  const maps = fields.map((field) => field && drawnField(field, colorOf, pixelColor(EMPTY_COLORS[theme])));
+  await Promise.all(maps.map((map) => map && map.load(Infinity, WORLD, () => {}, true)));
+  return maps;
+}
+
 // Maps of the forecasts with the observations when the reader asks for them, or the errors of one forecast at the observations.
 async function mapsView(context) {
   const { state, variable, models, label, theme, degreesPerPixel } = context;
   const { start, lead, a, b, layer } = state;
   const isErrors = !needsMaps(state.view);
-  const isShown = (name) => !isErrors && (models.includes(name) || REFERENCE_MAPS[name]);
+  const isShown = (name) => !isErrors && hasMap(context, name);
   const [first, second, fitted] = await Promise.all([
     ...[a, b].map((name) => (isShown(name) ? openField(name, variable.mapName, start, lead) : null)), isErrors ? null : fieldEnds(context)]);
   const fields = { [a]: first, [b]: second };

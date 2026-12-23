@@ -7,7 +7,7 @@
 
 import { loadAreaSums, loadCatalog, loadInstruments, loadMatchups } from "./data.js";
 import { createMap } from "./maps.js";
-import { fieldEnds, viewOf } from "./pictures.js";
+import { coarseMaps, fieldEnds, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
 import { createMemory, once } from "./read.js";
 import { LAND_COLORS } from "./scales.js";
@@ -67,6 +67,9 @@ let turn = 0;
 let shownTurn = 0;
 // The choices with their map and numbers in memory, `{ view, numbers, place }`, `place` the part of the world with all its files.
 const prepared = createMemory(12, 40);
+// The coarse maps of the weeks around the one on the screen, for a hand that moves the week.
+const weeks = createMemory(26, 52);
+const WEEKS_AT_ONCE = 4;
 
 const theme = () => (document.body.classList.contains("quarto-dark") ? "dark" : "light");
 const labelOf = (name) => REFERENCE_MAPS[name] || catalog.models.find((model) => model.name === name).label;
@@ -83,6 +86,7 @@ const contextAt = (ofState, place, aim = null) => {
   return { ...context, seen: aim || !ofState.colors ? partInside(place.boxes, context.area) : seen };
 };
 const keyOf = ({ state: { card, maps, position, ...choice }, theme: inTheme, seen: boxes }) => JSON.stringify([choice, inTheme, needsMaps(choice.view) && boxes]);
+const weekKeyOf = ({ state: ofState, theme: inTheme }) => ["variable", "layer", "lead", "a", "b", "colors", "start"].map((key) => ofState[key]).concat(inTheme).join("/");
 const placeNow = () => map.placeOf(null, isPair(wanted));
 
 // One line over the map: what happens, or what went wrong with a way to try again.
@@ -146,6 +150,14 @@ let restTimer = 0;
 // What a hand moves loads one choice at a time.
 let loading = Promise.resolve();
 
+// A week under a moving hand, from its coarse maps in memory. It has no points, and no value can be read from it. The fine maps come when the hand stops.
+async function coarseWeek(context) {
+  const maps = needsMaps(context.state.view) && weeks.get(weekKeyOf(context));
+  if (!maps) return null;
+  const pictures = shownView.pictures.map((picture, side) => ({ ...picture, images: maps[side]?.images, points: () => null, load: async () => {} }));
+  return { view: { ...shownView, pictures, label: () => "" }, numbers: context.hasPeriods ? await numbersOf(context) : NO_NUMBERS };
+}
+
 /**
  * Loads the wanted state, then shows all of it at once. Until then, and when it fails, the page stays as it is.
  * Only the first map of the page does not wait for its points and numbers. The promise ends when the state is on the screen.
@@ -160,8 +172,10 @@ async function load(isDragged = false, isNewStep = true) {
   const frame = boxAround(areaOf(wanted.area, catalog).boxes);
   const place = map.placeOf(aim, isPair(wanted), frame);
   const context = contextAt(wanted, place, aim);
-  const known = aim ? null : prepared.get(keyOf(context));
-  if (known?.place === JSON.stringify(place)) {
+  const inMemory = aim ? null : prepared.get(keyOf(context));
+  const known = inMemory?.place === JSON.stringify(place) ? inMemory : isDragged && !aim && await coarseWeek(context).catch(() => null);
+  if (!isWanted()) return;
+  if (known) {
     await nextPicture();
     if (!isWanted()) return;
     if (isDragged) {
@@ -321,6 +335,21 @@ function neighbours({ view, error, a, b }) {
   ];
 }
 
+// The coarse maps of the weeks, the nearest first, a few at a time.
+async function prepareWeeks(isWanted) {
+  if (!needsMaps(state.view)) return;
+  const distance = (start) => Math.abs(catalog.start_dates.indexOf(start) - catalog.start_dates.indexOf(state.start));
+  const nearest = [...catalog.start_dates].sort((one, two) => distance(one) - distance(two)).slice(0, weeks.size);
+  const missing = nearest.map((start) => contextOf({ ...state, start })).filter((context) => weeks.get(weekKeyOf(context)) === undefined);
+  const prepareNext = async () => {
+    while (missing.length && isWanted()) {
+      const context = missing.shift();
+      weeks.keep(weekKeyOf(context), await coarseMaps(context));
+    }
+  };
+  await Promise.all(Array.from({ length: WEEKS_AT_ONCE }, prepareNext));
+}
+
 // Not on a slow line or where data is saved.
 async function loadAhead(isWanted) {
   const { saveData, effectiveType } = navigator.connection || {};
@@ -334,6 +363,7 @@ async function loadAhead(isWanted) {
       await map.load((await viewOf(context)).pictures, "glance");
       if (isWanted()) await numbersOf(context);
     }
+    await prepareWeeks(isWanted);
   } catch (error) { console.warn(error); }
 }
 
@@ -344,7 +374,7 @@ function prepareSoon() {
   moveTimer = setTimeout(() => { if (turn === shownTurn && map.isAtRest()) loadAhead(((mine) => () => mine === turn)(turn)); }, REST_MILLISECONDS);
 }
 
-// The errors of both models on each forecast day, above the slider.// The errors of both models on each forecast day, above the slider.
+// The errors of both models on each forecast day, above the slider.
 function showDays() {
   const place = placeNow();
   const days = daysAround(0).map((lead) => prepared.get(keyOf(contextAt({ ...state, lead }, place)))?.numbers.scores);
@@ -537,7 +567,9 @@ function change(changes, isDragged = false, isPlayed = false) {
   const before = wanted;
   chosenLayer = changes.layer || chosenLayer;
   const layer = changes.variable && canShow({ ...before, variable: changes.variable, layer: chosenLayer }) ? { layer: chosenLayer } : {};
-  const isSamePicture = Object.keys(changes).every((key) => ["lead", "observations", "maps"].includes(key));
+  const isSamePicture = Object.keys(changes).every((key) => ["lead", "start", "observations", "maps"].includes(key));
+  // Another week keeps the colours as long as they fit.
+  if ("start" in changes) hasMoved = true;
   wanted = validState({ ...wanted, colors: isSamePicture ? wanted.colors : "", ...layer, ...changes }, catalog);
   noteSwap("view" in changes ? changes.view : before.view);
   // Another view can have maps of another size, so the area is fitted again unless the reader has moved them.

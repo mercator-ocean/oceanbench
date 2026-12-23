@@ -8,17 +8,18 @@ const PARQUET_FOOTER_BYTES = 60000;
 // A browser that does not tell its memory counts as a phone.
 const HAS_ROOM = (globalThis.navigator?.deviceMemory || 4) >= 8;
 
-/** Keeps the values that were used last: at most `onPhone` of them, or `onLaptop` where there is more memory. */
+/** Keeps the values that were used last: at most `size`, which is `onPhone`, or `onLaptop` where there is more memory. */
 export function createMemory(onPhone, onLaptop) {
   const values = new Map();
+  const size = HAS_ROOM ? onLaptop : onPhone;
   const forget = (key) => values.delete(key);
   const keep = (key, value) => {
     forget(key);
     values.set(key, value);
-    if (values.size > (HAS_ROOM ? onLaptop : onPhone)) forget(values.keys().next().value);
+    if (values.size > size) forget(values.keys().next().value);
     return value;
   };
-  return { keep, forget, get: (key) => (values.has(key) ? keep(key, values.get(key)) : undefined) };
+  return { size, keep, forget, get: (key) => (values.has(key) ? keep(key, values.get(key)) : undefined) };
 }
 
 const files = createMemory(120, 480);
