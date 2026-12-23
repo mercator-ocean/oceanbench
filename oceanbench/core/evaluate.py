@@ -14,6 +14,7 @@ from time import perf_counter
 from typing import Callable
 from urllib.request import urlopen
 
+import numpy
 import pandas
 import xarray
 
@@ -21,6 +22,8 @@ from oceanbench import metrics
 from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
+from oceanbench.core.dataset_utils import Dimension
+from oceanbench.core.references.glorys import BENCHMARK_LAST_DAY
 from oceanbench.core.s3_client import s3_client
 from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
 from oceanbench.core.runtime_configuration import (
@@ -231,6 +234,13 @@ def _printed(metric_function_name: str, result: tuple) -> tuple:
     return result
 
 
+def _metric_function_names(challenger_dataset: xarray.Dataset) -> list[str]:
+    last_start_date = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values.max()
+    if last_start_date > numpy.datetime64(BENCHMARK_LAST_DAY):
+        return [CLASS4_METRIC_FUNCTION_NAME]
+    return METRIC_FUNCTION_NAMES
+
+
 def _metric_results(
     challenger_dataset: xarray.Dataset,
     region: RegionSpec,
@@ -257,7 +267,7 @@ def _metric_results(
                 ),
             ),
         )
-        for metric_function_name in METRIC_FUNCTION_NAMES
+        for metric_function_name in _metric_function_names(challenger_dataset)
     }
 
 

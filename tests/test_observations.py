@@ -10,7 +10,9 @@ import xarray
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.classIV import _create_observations_dataframe
 from oceanbench.core import runtime_configuration
+from oceanbench.core.evaluate import _metric_function_names
 from oceanbench.core.references import observations
+from oceanbench.core.scores import CLASS4_METRIC_FUNCTION_NAME, METRIC_FUNCTION_NAMES
 
 
 def _observation_source() -> xarray.Dataset:
@@ -225,6 +227,38 @@ def test_unexpected_observation_basis_version_raises_with_found_version(tmp_path
 
     assert "2024-v2.0.1" in str(raised_error.value)
     assert observations.EXPECTED_OBSERVATIONS_BASIS_VERSION in str(raised_error.value)
+
+
+def test_benchmark_observations_are_read_from_the_2024_store_by_default(monkeypatch) -> None:
+    monkeypatch.delenv("OCEANBENCH_OBSERVATIONS_STORE", raising=False)
+
+    assert observations.observation_path(numpy.datetime64("2025-01-03")) == (
+        "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v4/20250103.zarr"
+    )
+    assert observations._has_expected_basis_version("2024-v4.0.0")
+    assert not observations._has_expected_basis_version("2026-v4.0.0")
+
+
+def test_another_observations_store_needs_the_same_cleaning_rules(monkeypatch) -> None:
+    monkeypatch.setenv("OCEANBENCH_OBSERVATIONS_STORE", "https://example.org/live/")
+
+    assert observations.observation_path(numpy.datetime64("2026-10-29")) == "https://example.org/live/20261029.zarr"
+    assert observations._has_expected_basis_version("2026-v4.0.0")
+    assert not observations._has_expected_basis_version("2026-v3.0.0")
+    assert not observations._has_expected_basis_version(None)
+
+
+@pytest.mark.parametrize(
+    ("start_dates", "metric_function_names"),
+    [
+        (["2024-01-03", "2024-12-25"], METRIC_FUNCTION_NAMES),
+        (["2026-10-29"], [CLASS4_METRIC_FUNCTION_NAME]),
+    ],
+)
+def test_starts_after_the_reanalysis_are_only_scored_on_observations(start_dates, metric_function_names) -> None:
+    challenger_dataset = xarray.Dataset(coords={"first_day_datetime": numpy.array(start_dates, dtype="datetime64[ns]")})
+
+    assert _metric_function_names(challenger_dataset) == metric_function_names
 
 
 def test_observation_basis_version_is_required_on_every_day_store(tmp_path, monkeypatch) -> None:
