@@ -606,7 +606,7 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         {},
         {"variable": "temperature", "layer": "0-5m", "view": "forecasts", "lead": "10"},
         {"variable": "temperature", "layer": "100-300m", "view": "forecasts", "b": "glo12_analysis"},
-        {"variable": "temperature", "layer": "100-300m", "view": "forecasts", "a": "glo12", "b": "glo12_analysis"},
+        {"variable": "temperature", "layer": "100-300m", "view": "forecasts", "a": "xihe", "b": "glo12_analysis"},
         {"a": "glo12", "b": "glo12", "area": "-12,31,3,44", "start": "0024-01-01"},
         {"area": "baltic"},
         {"area": "toString"},
@@ -616,11 +616,12 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         {"area": "180,0,-170,5"},
         {"area": "10,0,10,5"},
     ]
+    models = [*CATALOG["models"], {"name": "xihe", "last_lead_day": 10}]
     opening, near_the_surface, half_mapped, unmapped, repaired, named, unknown, sign, drawn, across, edge, empty = (
         run_in_node(
             "state.js",
             "given.addresses.map((address) => api.validState(address, given.catalog))",
-            {"addresses": addresses, "catalog": CATALOG},
+            {"addresses": addresses, "catalog": {**CATALOG, "models": models}},
         )
     )
 
