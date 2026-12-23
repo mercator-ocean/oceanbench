@@ -79,7 +79,7 @@ export function profileOf({ state, models, label }, places, index) {
   const element = Object.assign(document.createElement("div"), { className: "profile" });
   element.innerHTML = `<button type="button" class="close" aria-label="Close">×</button>
     <b>${instrumentText(places.instrument[index], dive.platform)}</b><small>${timeText(state.start, dive.time)}</small>
-    <fieldset class="switch"><legend>Variable</legend>${PROFILE_VARIABLES.map((name) => `<label><input type="radio" name="profile" value="${name}" disabled><span>${VARIABLES[name].label}</span></label>`).join("")}</fieldset>
+    <fieldset class="switch"><legend>Variable</legend>${PROFILE_VARIABLES.map((name) => `<label ${name === state.variable ? "" : "hidden"}><input type="radio" name="profile" value="${name}"><span>${VARIABLES[name].label}</span></label>`).join("")}</fieldset>
     <div class="plot"></div><small class="depth"></small>
     <table>${["Observed", ...known.map(label)].map((name, side) => `<tr><th><i class="mark ${marks[side]}"></i>${name}</th><td></td></tr>`).join("")}</table>
     <small class="note"></small>`;
@@ -87,6 +87,7 @@ export function profileOf({ state, models, label }, places, index) {
   const values = [...element.querySelectorAll("td")];
   const depthsFor = {};
   let shown = "";
+  const nearest = (depth) => depthsFor[shown].reduce((best, one) => (Math.abs(one.depth - depth) < Math.abs(best.depth - depth) ? one : best));
 
   const read = (one) => {
     depthRead.textContent = `At ${one.depth.toFixed(1)} m`;
@@ -99,11 +100,11 @@ export function profileOf({ state, models, label }, places, index) {
     element.querySelector(`[value=${name}]`).checked = true;
     plot.innerHTML = drawing(depthsFor[name], marks);
     element.querySelector(".note").textContent = `Last scored depth: ${depthsFor[name].at(-1).depth.toFixed(0)} m. Nothing is scored below ${DEEPEST} m.`;
-    read(depthsFor[name][0]);
+    read(nearest(places.depth[index]));
   };
   const load = (name) => depthsOf(VARIABLES[name], known, state, dive).then((depths) => {
     depthsFor[name] = depths;
-    element.querySelector(`[value=${name}]`).disabled = !depths.length;
+    if (depths.length) element.querySelector(`[value=${name}]`).parentElement.hidden = false;
     if (name === state.variable) show(name);
   }).catch((error) => {
     console.warn(error);
@@ -113,12 +114,11 @@ export function profileOf({ state, models, label }, places, index) {
 
   element.addEventListener("change", ({ target }) => show(target.value));
   plot.addEventListener("click", ({ target }) => { if (target.matches("button")) loadAll(); });
-  plot.addEventListener("pointerleave", ({ pointerType }) => { if (shown && pointerType === "mouse") read(depthsFor[shown][0]); });
+  plot.addEventListener("pointerleave", ({ pointerType }) => { if (shown && pointerType === "mouse") read(nearest(places.depth[index])); });
   ["pointerdown", "pointermove"].forEach((kind) => plot.addEventListener(kind, ({ clientY }) => {
     if (!shown) return;
     const { top, height } = plot.getBoundingClientRect();
-    const wanted = (((clientY - top) / height) * HEIGHT - BOX.top) / (HEIGHT - BOX.top - BOX.bottom) * endOf(depthsFor[shown]);
-    read(depthsFor[shown].reduce((best, one) => (Math.abs(one.depth - wanted) < Math.abs(best.depth - wanted) ? one : best)));
+    read(nearest((((clientY - top) / height) * HEIGHT - BOX.top) / (HEIGHT - BOX.top - BOX.bottom) * endOf(depthsFor[shown])));
   }));
   loadAll();
   return element;

@@ -77,7 +77,7 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 /* It lies on the maps, so that nothing moves when it comes. */
 #stage > #use-view { grid-area: 3 / 1 / auto / -1; place-self: start; font-weight: 600; }
 /* Only the choices that do something in the view are there. */
-#stage[data-view="closer"] #more label, #stage[data-view="errors"] #more label:has([name="observations"]) { display: none !important; }
+#stage[data-view="errors"] #more label:has([name="observations"]) { display: none !important; }
 #more { grid-area: 1 / 4; padding: 0; }
 #more summary { min-width: 44px; line-height: 40px; text-align: center; }
 #more nav { right: 0; width: max-content; }
@@ -211,12 +211,15 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #play svg { display: block; width: 18px; height: 18px; fill: currentcolor; }
 #ocean-viewer #date { padding: 0; text-align: left; }
 #date .valid { display: none; font-weight: 700; }
-#day { min-width: 11.2em; }
-#time input { width: 170px; height: 28px; accent-color: var(--ob-accent); cursor: pointer; }
+#day { min-width: 3.4em; }
+.days { width: 190px; }
+.days .chart { height: 24px; }
+#time input { display: block; width: 100%; height: 20px; margin: 0; accent-color: var(--ob-accent); cursor: pointer; }
 .year { flex: 1; min-width: 0; }
 .year .chart { height: 46px; cursor: pointer; touch-action: none; }
 .year .handle { fill: var(--ob-accent); stroke: none; cursor: ew-resize; }
-#weeks { position: absolute; bottom: calc(100% + 8px); left: 0; width: max-content; max-width: 34rem; padding: 8px 14px 10px; }
+/* The panel stands between the sentence and the legend. */
+#weeks { position: absolute; bottom: calc(100% + 8px); left: calc(26rem + 8px); width: max-content; max-width: clamp(16.4rem, 100% - 63rem, 34rem); padding: 8px 14px 10px; }
 #weeks small { color: var(--ob-muted); }
 #weeks p { margin: 2px 0 6px; min-height: 1.5em; font-size: 0.9rem; font-variant-numeric: tabular-nums; }
 #weeks p span { white-space: nowrap; }
@@ -254,6 +257,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .chart .grid { stroke: var(--ob-border); stroke-width: 0.6; }
 .chart .cursor { stroke: var(--ob-muted); }
 .chart .marker { fill: var(--bs-body-color); stroke: var(--ob-surface-raised); cursor: ew-resize; }
+.chart .marker text { fill: var(--bs-body-color); stroke-width: 3; paint-order: stroke; font-weight: 700; }
 .chart .marker line { stroke: var(--bs-body-color); stroke-width: 2; }
 
 #help { max-width: 34rem; padding: 1rem 1.4rem; border: 0; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: inherit; box-shadow: var(--float); }
@@ -313,9 +317,9 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   .marks:not(:has(:nth-child(4))) { grid-template-rows: repeat(3, auto); }
   #views { grid-area: 6 / 1 / auto / 3; }
   #time { grid-row: 7; display: grid; grid-template-columns: auto auto 1fr; gap: 0 12px; padding: 2px 12px; }
-  #time input { order: 1; width: auto; min-width: 60px; }
+  .days { order: 1; width: auto; min-width: 60px; }
   .year { order: 2; grid-column: 1 / -1; }
-  #weeks { right: 0; left: 0; width: auto; padding: 8px 12px; }
+  #weeks { right: 0; left: 0; width: auto; max-width: none; padding: 8px 12px; }
   #ocean-viewer #time #date { min-height: 28px; }
   #date .valid { display: inline; }
   #ocean-viewer #date::after { content: none; }

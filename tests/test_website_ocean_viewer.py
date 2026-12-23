@@ -20,6 +20,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "website"))
 from helpers.ocean_areas import AREAS  # noqa: E402
 from helpers.position_errors import build_position_errors  # noqa: E402
 from helpers.yearly_errors import build_yearly_errors  # noqa: E402
+from generate_pages import _viewer_models_block  # noqa: E402
 from test_website_yearly_errors import VARIABLE, _matchups  # noqa: E402
 
 VIEWER_DIRECTORY = Path(__file__).resolve().parents[1] / "website" / "ocean-viewer"
@@ -848,11 +849,35 @@ def test_the_year_curve_marks_the_week_of_the_maps_only_when_there_is_one(run_in
     curves = run_in_node(
         "time.js",
         "given.marks.map((marked) => api.curveOf({ ...given, series: [], chosen: [0, 1], marked, width: 242 }))",
-        {"starts": ["2024-01-03", "2024-01-10"], "marks": [None, 1]},
+        {"starts": ["2024-01-03", "2024-01-10"], "marks": [None, 1], "markedText": "Map: 13 Jan"},
     )
 
     assert ['class="marker"' in curve for curve in curves] == [False, True]
+    assert ["Map: 13 Jan" in curve for curve in curves] == [False, True]
     assert '<circle cx="182"' in curves[1]
+
+
+def test_the_curve_of_the_forecast_days_has_each_day_above_its_stop_of_the_slider(run_in_node):
+    errors = [1 + day / 10 for day in range(10)]
+
+    curve, empty = run_in_node(
+        "time.js",
+        "[api.dayCurveOf(given, 196), api.dayCurveOf([], 196)]",
+        [{"mark": "a", "errors": errors}, {"mark": "b", "errors": errors[:7] + [None] * 3}],
+    )
+
+    assert curve.count("<path") == 2
+    assert [curve.count(f"{position},") for position in ("M8.0", "L188.0")] == [2, 1]
+    assert empty == ""
+
+
+def test_the_viewer_knows_the_grid_of_each_public_model():
+    block = _viewer_models_block()
+    models = json.loads(re.search(r">(\{.*\})<", block)[1])
+
+    assert models["njord"]["label"] == "Njord"
+    assert {models[name]["resolution"] for name in ("glonet", "xihe")} == {"1/4°", "1/12°"}
+    assert not [name for name in models if name.endswith("_1_degree")]
 
 
 def test_an_observation_without_a_source_is_a_place_of_its_own(run_in_node):

@@ -13,7 +13,7 @@ import { once } from "./read.js";
 import { LAND_COLORS } from "./scales.js";
 import { canShow, hasPeriods, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside, sharedSums, sumsIn } from "./statistics.js";
-import { createTime, weekErrors } from "./time.js";
+import { LEAD_DAYS, createTime, weekErrors } from "./time.js";
 import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
 import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
 
@@ -47,7 +47,8 @@ const modelBoxes = [...stage.querySelectorAll(".model")];
 const isNarrow = () => root.clientWidth <= 46 * parseFloat(getComputedStyle(document.documentElement).fontSize);
 
 let catalog;
-let methods;
+// The label, method and grid of each model of the Scores page.
+let publicModels;
 // What the page shows and what it loads. Both are the same when nothing is on its way.
 let state;
 let wanted;
@@ -70,7 +71,7 @@ const modelsAt = (lead) => catalog.models.filter(({ last_lead_day: last = 10 }) 
 
 const contextOf = (ofState) => ({
   state: ofState, catalog, period: periodOf(ofState, catalog), variable: VARIABLES[ofState.variable], label: labelOf, theme: theme(),
-  area: areaOf(ofState.area, catalog), seen, models: modelsAt(Number(ofState.lead)), methods, degreesPerPixel: map.degreesPerPixel, hasPeriods: hasPeriods(ofState),
+  area: areaOf(ofState.area, catalog), seen, models: modelsAt(Number(ofState.lead)), degreesPerPixel: map.degreesPerPixel, hasPeriods: hasPeriods(ofState),
 });
 
 // One line over the map: what happens, or what went wrong with a way to try again.
@@ -233,7 +234,7 @@ function giveUp(error, context, aim) {
 
 // The neighbours of the choice, so that the next one answers at once: the nearest days in full, then the other view, the other days and the other models at a glance.
 function neighbours({ lead, view, error, a, b }) {
-  const days = Array.from({ length: 10 }, (_, index) => index + 1).filter((day) => day !== Number(lead))
+  const days = Array.from({ length: LEAD_DAYS }, (_, index) => index + 1).filter((day) => day !== Number(lead))
     .sort((one, two) => Math.abs(one - lead) - Math.abs(two - lead) || two - one);
   const models = catalog.models.map(({ name }) => name).filter((name) => ![a, b].includes(name));
   return [
@@ -246,14 +247,26 @@ function neighbours({ lead, view, error, a, b }) {
 }
 
 async function loadAhead(isWanted) {
+  const ofDays = { [state.lead]: await numbersOf(contextOf(state)) };
   for (const [changes, purpose] of neighbours(state)) {
     if (!isWanted()) return;
     try {
       const context = contextOf({ ...state, ...changes });
       await map.load((await viewOf(context)).pictures, purpose);
-      if (isWanted()) await numbersOf(context);
+      if (!isWanted()) return;
+      const numbers = await numbersOf(context);
+      if (changes.lead) {
+        ofDays[changes.lead] = numbers;
+        if (isWanted() && Object.keys(ofDays).length === LEAD_DAYS) showDays(ofDays);
+      }
     } catch { return; }
   }
+}
+
+// The errors of both models on each forecast day, above the slider.
+function showDays(ofDays) {
+  const errorOf = ({ scores }, name) => scores?.models.find((model) => model.name === name)?.error;
+  time.showDays(contextOf(state), ["a", "b"].map((mark) => ({ mark, errors: Object.values(ofDays).map((numbers) => errorOf(numbers, state[mark])) })));
 }
 
 // The speed of a current has no sums. Its numbers come from the observations of one week.
@@ -299,7 +312,7 @@ function showModels(context, scores) {
     const model = [context.state.a, context.state.b][side];
     const text = modelText(model, context, scores);
     box.querySelector("b").textContent = labelOf(model);
-    box.querySelector("small").textContent = methodText(methods[model]);
+    box.querySelector("small").textContent = methodText(publicModels[model]?.method);
     box.querySelector("button").innerHTML = text;
     box.querySelector(".proof").innerHTML = text && proofText(context, scores);
   });
@@ -350,7 +363,7 @@ function cameraOf(ofState) {
   return boxAround(areaOf(ofState.area, catalog).boxes);
 }
 
-const groupOf = (title, options) => (options ? `<optgroup label="${title}">${options}</optgroup>` : "");
+const groupOf = (title, options, isOff = false) => (options ? `<optgroup label="${title}" ${isOff ? "disabled" : ""}>${options}</optgroup>` : "");
 const optionsOf = (choices) => choices.map(([value, text]) => `<option value="${value}">${text}</option>`).join("");
 
 const WHAT_OPTIONS = optionsOf(Object.entries(VARIABLES).map(([name, { label }]) => [name, label]));
@@ -360,11 +373,20 @@ function setOptions(select, options, value) {
   select.value = value;
 }
 
+// The models by kind and grid, and those that only the Scores page has.
+function modelOptions(view) {
+  const models = Object.entries(publicModels).map(([name, { label, method, resolution }]) => ({ name, label, kind: `${methodText(method)}, ${resolution}` }));
+  const isShown = ({ name }) => catalog.models.some((model) => model.name === name);
+  const groups = Map.groupBy(models.filter(isShown), ({ kind }) => kind);
+  const choicesOf = (group) => optionsOf(group.map(({ name, label }) => [name, label]));
+  return [...[...groups].map(([kind, group]) => groupOf(kind, choicesOf(group))),
+    needsMaps(view) ? groupOf("Not a forecast", optionsOf(Object.entries(REFERENCE_MAPS))) : "",
+    groupOf("No maps yet, see the Scores page", choicesOf(models.filter((model) => !isShown(model))), true)].join("");
+}
+
 // The menus and the time answer at once. The rest of the page follows when the choice is loaded.
 function showChoice({ view, a, b, variable, layer, area }) {
-  const kinds = [...new Set(catalog.models.map(({ name }) => methodText(methods[name])))];
-  const forecasts = kinds.map((kind) => groupOf(kind, optionsOf(catalog.models.filter(({ name }) => methodText(methods[name]) === kind).map(({ name }) => [name, labelOf(name)]))));
-  const models = [...forecasts, needsMaps(view) ? groupOf("Not a forecast", optionsOf(Object.entries(REFERENCE_MAPS))) : ""].join("");
+  const models = modelOptions(view);
   const { elements } = stage;
   setOptions(elements.a, models, a);
   setOptions(elements.b, models, b);
@@ -392,6 +414,8 @@ function showState(context, aim) {
   [wanted, target] = [state, null];
   showChoice(state);
   stage.dataset.view = state.view;
+  const summary = more.querySelector("summary");
+  [summary.textContent, summary.ariaLabel] = state.view === "closer" ? ["?", "Help"] : ["⋯", "More"];
   byId("answer").hidden = !hasAnswer(context);
   stage.elements.maps.value = state.maps;
   stage.elements.observations.checked = state.observations === "on";
@@ -527,6 +551,11 @@ function connect() {
     again.forEach((load) => load());
   });
   more.querySelector("[popovertarget]").addEventListener("click", () => { more.open = false; });
+  more.querySelector("summary").addEventListener("click", (event) => {
+    if (state.view !== "closer") return;
+    event.preventDefault();
+    byId("help").togglePopover();
+  });
   stage.addEventListener("submit", (event) => event.preventDefault());
   document.addEventListener("keydown", ({ key }) => {
     if (key !== "Escape") return;
@@ -568,7 +597,7 @@ async function begin() {
     fail("map", error, begin);
     return;
   }
-  methods = JSON.parse(byId("model-methods").textContent);
+  publicModels = JSON.parse(byId("public-models").textContent);
   state = validState(readAddress(), catalog);
   map = createMap({
     element: byId("maps"), handle: byId("swipe"), labels: [...stage.querySelectorAll(".tip")].reverse(),
