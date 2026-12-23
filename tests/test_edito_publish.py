@@ -145,9 +145,10 @@ def test_the_reports_prefix_follows_the_site_name_and_skips_main_and_reserved_fo
     assert publish.site_url("main") == "https://oceanbench.lab.dive.edito.eu"
     assert publish._RESERVED_FOLDERS == (
         "viewer-v2",
-        "viewer-next/waiting",
+        "viewer-v2/julien-test-viewer-njord/waiting",
         "rebuild-preview",
         "julien-test-viewer-next",
+        "julien-test-viewer-njord",
     )
     for branch in ("main", "rebuild_preview", "---", "julien-test-viewer-next"):
         assert publish.reports_prefix(branch) == ""
