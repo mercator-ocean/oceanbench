@@ -37,18 +37,21 @@ def _use_cloudferro_reference(first_day_datetime: numpy.datetime64) -> bool:
     return pandas.Timestamp(first_day_datetime).year in _CLOUDFERRO_REFERENCE_YEARS
 
 
-def _cloudferro_reference_path(reference_name: str, first_day_datetime: numpy.datetime64) -> str:
+def _cloudferro_reference_path(
+    reference_name: str, first_day_datetime: numpy.datetime64, version: str | None = None
+) -> str:
     first_day = pandas.Timestamp(first_day_datetime)
+    version_suffix = "" if version is None else f"_{version}"
     return cloudferro_public_url(
         "references",
-        f"{reference_name}_{first_day.year}",
+        f"{reference_name}_{first_day.year}{version_suffix}",
         f"{first_day.strftime('%Y%m%d')}.zarr",
     )
 
 
 def _glorys_1_4_path(first_day_datetime: numpy.datetime64) -> str:
     if _use_cloudferro_reference(first_day_datetime):
-        return _cloudferro_reference_path("glorys14", first_day_datetime)
+        return _cloudferro_reference_path("glorys14", first_day_datetime, version="v2")
     first_day_datetime = datetime.fromisoformat(str(first_day_datetime))
     first_day = first_day_datetime.strftime("%Y%m%d")
     return (
