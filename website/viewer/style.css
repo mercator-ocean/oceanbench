@@ -17,7 +17,7 @@ body #ocean-viewer { padding: 0; }
   --series-b: #f47230;
   --series-other: #a4abb1;
   --series: var(--series-other);
-  --map: #dbe4ea;
+  --map: #f7f9fb;
   --float: 0 1px 5px rgb(0 30 50 / 28%);
   container-type: inline-size;
   display: grid;
@@ -25,7 +25,9 @@ body #ocean-viewer { padding: 0; }
   height: 100%;
   font-size: 0.94rem;
 }
-body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --series-other: #6d7884; --map: #232a32; }
+body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --series-other: #6d7884; --map: #12171d; }
+/* Small texts are darker than on the other pages. */
+body:not(.quarto-dark) #ocean-viewer { --ob-muted: #4a5259; }
 #ocean-viewer .a { --series: var(--series-a); }
 #ocean-viewer .b { --series: var(--series-b); }
 
@@ -41,10 +43,14 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 /* The map fills the page. The boxes on it are in a grid, whose gaps let the pointer through. */
 #stage { position: relative; display: grid; grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(2, auto) / auto minmax(0, 1fr) auto auto; gap: 8px; min-width: 0; padding: 16px; overflow: hidden; background: var(--map); }
 #maps, #ocean-viewer .picture { position: absolute; inset: 0; width: 100%; height: 100%; }
-/* Two maps have a white line between them. */
-#maps { display: flex; gap: 3px; background: #fff; }
+/* Two maps have a line between them. */
+#maps { display: flex; gap: 3px; background: #4d5456; }
 #maps.stacked { flex-direction: column; }
-.map { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; background: var(--map); }
+/* The lines are around a square, so that its colour stays visible in a small one. */
+.map .square { position: absolute; top: 0; left: 0; pointer-events: none; box-shadow: 0 0 0 1.5px #1f2529, 0 0 0 2.5px #fff; }
+.map .square.chosen { box-shadow: 0 0 0 3px #1f2529, 0 0 0 5.5px #fff, 0 0 0 6.5px #1f2529; }
+#stage .tip.squared > i { display: none; }
+.map { position: relative; flex: 1 1 0; overflow: hidden; min-width: 0; min-height: 0; background: var(--map); }
 .picture canvas { display: block; width: 100%; height: 100%; }
 #stage > :is(.box, #scale) { align-self: start; position: relative; z-index: 11; min-width: 0; }
 .box { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
@@ -118,12 +124,7 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #stage > #answer { grid-area: 4 / 1 / auto / -1; place-self: end start; max-width: 26rem; min-height: 3.4rem; padding: 8px 14px; line-height: 1.3; }
 #answer > b { display: block; }
 #answer small { display: block; font-size: 0.8rem; }
-/* The part of the surface where each model is closer for certain, with a line around it as on the map, and the rest in their tints. */
-.shares { --tint: #fff; display: flex; justify-content: space-between; height: 12px; margin: 5px 9px 1px; background: linear-gradient(90deg, color-mix(in srgb, var(--series-a) 28%, var(--tint)) 50%, color-mix(in srgb, var(--series-b) 28%, var(--tint)) 50%); }
-body.quarto-dark .shares { --tint: var(--map); }
-.shares i { box-sizing: border-box; border: 1.2px solid; background: var(--series); }
-.shares i[style="width:0%"] { visibility: hidden; }
-.shares + .title { margin: 0 9px; font-variant-numeric: tabular-nums; }
+
 @container (max-width: 76rem) {
   #stage > #answer { max-width: calc(100% - 32rem); }
   #scale { max-width: 31rem; }
@@ -137,7 +138,11 @@ body.quarto-dark .shares { --tint: var(--map); }
 /* The letters of the title never make the line higher. */
 #scale .title b { line-height: 1; }
 #scale .colors { width: 14rem; }
-#scale .colors:has(.shares) { width: 18rem; }
+.pairs { border-spacing: 0; }
+.pairs :is(th, td) { padding: 1px 12px 1px 0; font-weight: 400; text-align: center; white-space: nowrap; }
+.pairs tbody th { padding-right: 0; text-align: left; font-weight: 600; }
+.pairs i { display: block; box-sizing: border-box; width: 2.6rem; height: 13px; margin: auto; }
+.pairs .certain { border: 1.5px solid; }
 #scale .basis { contain: inline-size; flex: 1 0 100%; min-height: 1.3em; margin-top: -4px; font-size: inherit; text-align: right; }
 .ramp { display: flex; margin: 3px 0 1px; }
 .ramp i { height: 9px; }
@@ -154,8 +159,8 @@ body.quarto-dark .shares { --tint: var(--map); }
 .marks .diamond { width: 10px; height: 10px; margin: 1px; rotate: 45deg; }
 .marks .track { width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; }
 .marks .patch { border: 1px solid color-mix(in srgb, currentcolor 45%, transparent); }
-.marks .few { background: radial-gradient(#8b9298 1.1px, transparent 1.5px) 0 0 / 5px 5px; }
-#ocean-viewer .word { min-height: 0; padding: 0; border: 0; background: none; font-size: inherit; text-decoration: underline dotted; text-underline-offset: 2px; }
+.marks .few { background: radial-gradient(#7b838a 1.1px, transparent 1.5px) 0 0 / 5px 5px; }
+
 /* The size of an error, or its direction */
 #scale .choices { padding: 0; }
 #scale .choices label { position: relative; }
@@ -171,6 +176,8 @@ body.quarto-dark .shares { --tint: var(--map); }
 /* The numbers of the choice before are pale while those of the new one are on their way. */
 #stage :is(.model button, .chart path, #answer > *) { transition: opacity 0.1s; }
 #stage.waiting :is(.model button, .chart path, #answer > *) { opacity: 0.4; transition-delay: 0.15s; }
+/* Under a moving hand the open card is that of the day before. */
+#stage.moving .tip.detail { opacity: 0.5; }
 @keyframes waiting { 0% { translate: -100%; } 100% { translate: 340%; } }
 
 .map .empty:empty { display: none; }
@@ -191,7 +198,8 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #stage .tip small { display: block; opacity: 0.8; }
 
 /* The detail of an observation is a label that can be used. */
-#stage .tip.detail > div { max-width: none; padding: 10px 12px; background: var(--ob-surface-raised); color: var(--bs-body-color); cursor: default; pointer-events: auto; }
+#stage .tip.detail > div { width: 22rem; max-width: calc(100cqw - 24px); padding: 10px 12px; background: var(--ob-surface-raised); color: var(--bs-body-color); cursor: default; pointer-events: auto; }
+#stage .tip.detail > div:has(.profile) { width: max-content; }
 .profile { width: 270px; }
 #ocean-viewer .detail button[value] { display: block; margin-top: 8px; }
 #ocean-viewer .detail .close { float: right; min-width: 32px; min-height: 32px; margin: -4px -6px 0 0; padding: 0; border: 0; font-size: 1.2rem; }

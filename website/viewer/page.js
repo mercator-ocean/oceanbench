@@ -9,17 +9,17 @@ import { loadAreaSums, loadCatalog, loadInstruments, loadMatchups } from "./data
 import { createMap } from "./maps.js";
 import { fieldEnds, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
-import { once } from "./read.js";
+import { createMemory, once } from "./read.js";
 import { LAND_COLORS } from "./scales.js";
 import { canShow, hasPeriods, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { withPublishedErrors } from "./score-links.js";
 import { areaScores, errorsInside, sharedSums, sumsIn } from "./statistics.js";
 import { LEAD_DAYS, createTime, weekErrors } from "./time.js";
 import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, kindText, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
-import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
+import { CELL_DEGREES, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
 
 const COLORS = {
-  light: { land: LAND_COLORS.light, coast: "#5d6567", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
+  light: { land: LAND_COLORS.light, coast: "#4d5456", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
   dark: { land: LAND_COLORS.dark, coast: "#aab4bd", ink: "#ffffff", halo: "#1c2128", veil: "#1c2128b0" },
 };
 const REST_MILLISECONDS = 200;
@@ -31,8 +31,8 @@ const NEW_COLORS_MILLISECONDS = 1500;
 const LATE_MILLISECONDS = 1000;
 const HIDDEN_MILLISECONDS = 100;
 const KEY_PIXELS = 10;
-const CELL_DEGREES = 5;
-const NEAR_DAYS = 3;
+const GLANCE_MILLISECONDS = 1000;
+const SLOW_LINES = ["slow-2g", "2g", "3g"];
 const LATE_TEXT = "Loading. Still showing the choice before.";
 const NO_NUMBERS = { series: [], exact: null, scores: null };
 
@@ -65,6 +65,8 @@ let seen = null;
 let hasMoved = false;
 let turn = 0;
 let shownTurn = 0;
+// The choices with their map and numbers in memory, `{ view, numbers, place }`, `place` the part of the world with all its files.
+const prepared = createMemory(12, 40);
 
 const theme = () => (document.body.classList.contains("quarto-dark") ? "dark" : "light");
 const labelOf = (name) => REFERENCE_MAPS[name] || catalog.models.find((model) => model.name === name).label;
@@ -74,6 +76,14 @@ const contextOf = (ofState) => ({
   state: ofState, catalog, period: periodOf(ofState, catalog), variable: VARIABLES[ofState.variable], label: labelOf, theme: theme(),
   area: areaOf(ofState.area, catalog), seen, models: modelsAt(Number(ofState.lead)), degreesPerPixel: map.degreesPerPixel, hasPeriods: hasPeriods(ofState),
 });
+
+// The colours of the forecasts fit the place where the camera goes, unless the state holds them.
+const contextAt = (ofState, place, aim = null) => {
+  const context = contextOf(ofState);
+  return { ...context, seen: aim || !ofState.colors ? partInside(place.boxes, context.area) : seen };
+};
+const keyOf = ({ state: { card, maps, position, ...choice }, theme: inTheme, seen: boxes }) => JSON.stringify([choice, inTheme, needsMaps(choice.view) && boxes]);
+const placeNow = () => map.placeOf(null, isPair(wanted));
 
 // One line over the map: what happens, or what went wrong with a way to try again.
 const notes = { late: "", map: "", numbers: "", view: "" };
@@ -113,72 +123,83 @@ function setWaiting(isWaiting) {
   if (isWaiting && shownView) lateTimer = setTimeout(() => setNote("late", LATE_TEXT), LATE_MILLISECONDS);
 }
 
-// The pictures of a state for the part of the world where they will be shown. On a slow line they are coarse at first.
-async function picturesOf(context, place, isWanted, isFirst) {
+// The pictures of a state for the part of the world where they will be shown. On a slow line and under a moving hand they are coarse at first.
+async function picturesOf(context, place, isWanted, { isFirst, isDragged }) {
   const view = await viewOf(context);
   if (!isWanted()) return { view };
   await map.load(view.pictures, isFirst ? "first" : "coarse", place);
-  if (!isWanted()) return { view };
+  if (!isWanted() || isDragged) return { view };
   const sharp = map.load(view.pictures, "", place);
   sharp.catch(() => {});
   await Promise.race([sharp, new Promise((resolve) => { setTimeout(resolve, SHARP_MILLISECONDS); })]);
   return { view, sharp };
 }
 
-let restTimer = 0;
-function saveAddress(isDragged, isNewStep) {
-  clearTimeout(restTimer);
-  if (isDragged) restTimer = setTimeout(() => writeAddress(state, true), REST_MILLISECONDS);
-  else writeAddress(state, isNewStep);
-}
-
-// A page in the background draws nothing, so it does not wait for its picture.
+// Before the next picture. A page in the background draws nothing, so it does not wait for it.
 const nextPicture = () => new Promise((resolve) => {
-  requestAnimationFrame(() => setTimeout(resolve));
+  requestAnimationFrame(resolve);
   setTimeout(resolve, HIDDEN_MILLISECONDS);
 });
+const afterPicture = async () => { await nextPicture(); await new Promise((resolve) => { setTimeout(resolve); }); };
+
+let restTimer = 0;
+// What a hand moves loads one choice at a time.
+let loading = Promise.resolve();
 
 /**
  * Loads the wanted state, then shows all of it at once. Until then, and when it fails, the page stays as it is.
  * Only the first map of the page does not wait for its points and numbers. The promise ends when the state is on the screen.
- * The colours of the wanted state stay. Without them they fit the place where the camera goes.
+ * A choice in memory is there in the next picture. Under a moving hand only what differs from day to day changes, and the rest when it stops.
  */
 async function load(isDragged = false, isNewStep = true) {
+  clearTimeout(restTimer);
   turn += 1;
   const mine = turn;
   const isWanted = () => mine === turn;
   const [aim, isFirst] = [target, !shownView];
-  const area = areaOf(wanted.area, catalog);
-  const frame = boxAround(area.boxes);
+  const frame = boxAround(areaOf(wanted.area, catalog).boxes);
   const place = map.placeOf(aim, isPair(wanted), frame);
-  const context = { ...contextOf(wanted), seen: aim || !wanted.colors ? partInside(place.boxes, area) : seen };
+  const context = contextAt(wanted, place, aim);
+  const known = aim ? null : prepared.get(keyOf(context));
+  if (known?.place === JSON.stringify(place)) {
+    await nextPicture();
+    if (!isWanted()) return;
+    if (isDragged) {
+      showMoving(context, known, frame);
+      restTimer = setTimeout(load, REST_MILLISECONDS);
+    } else {
+      showChosen(context, known, null, frame);
+      writeAddress(state, isNewStep);
+      loadAhead(isWanted);
+    }
+    return;
+  }
   setWaiting(true);
   setNote("map", "");
   if (isFirst) {
     map.show([], COLORS[context.theme], isPair(wanted), frame);
     showState(context, aim);
-  } else await nextPicture();
+  } else {
+    showChoice(wanted);
+    // While the days play, the day in words waits for its map.
+    if (!time.isPlaying()) time.show(contextOf(wanted), true);
+    await afterPicture();
+    if (isDragged) await loading;
+  }
   if (!isWanted()) return;
-  const pictures = picturesOf(context, place, isWanted, isFirst);
+  const pictures = picturesOf(context, place, isWanted, { isFirst, isDragged });
   const numbers = (isFirst ? pictures.catch(() => {}) : Promise.resolve()).then(() => numbersOf(context)).catch((error) => ({ ...NO_NUMBERS, error }));
+  loading = Promise.allSettled([pictures, numbers]);
   try {
     const { view, sharp } = await pictures;
     const ready = isFirst ? null : await numbers;
     if (!isWanted()) return;
-    if (!isFirst) showState(context, aim);
-    shownTurn = mine;
-    shownView = view;
-    seen = context.seen;
-    if (needsMaps(state.view)) keepColors(view.legend.scale);
-    showArea();
-    map.show(view.pictures, COLORS[context.theme], isPair(context.state), frame);
-    if (aim) map.openCard(state.card);
-    keepFocus(byId("scale"), () => { byId("scale").innerHTML = `${legendOf(view.legend)}${hasAnswer(context) ? "" : '<small class="basis"></small>'}`; });
-    if (ready) showNumbers(context, ready);
-    setWaiting(false);
-    saveAddress(isDragged, isNewStep);
-    if (hasMoved) fitColorsSoon();
-    sharp.then(() => loadAhead(isWanted)).catch((error) => { if (isWanted()) fail("map", error, load); });
+    showChosen(context, { view, numbers: ready }, aim, frame);
+    if (isDragged) restTimer = setTimeout(load, REST_MILLISECONDS);
+    else {
+      writeAddress(state, isNewStep);
+      sharp.then(() => loadAhead(isWanted)).catch((error) => { if (isWanted()) fail("map", error, load); });
+    }
   } catch (error) {
     if (!isWanted()) return;
     setWaiting(false);
@@ -189,6 +210,35 @@ async function load(isDragged = false, isNewStep = true) {
   if (!isWanted()) return;
   showNumbers(context, ready);
   if (state.card) map.openCard(state.card);
+}
+
+// All of a choice at once. The first map of the page comes before its numbers.
+function showChosen(context, { view, numbers }, aim, frame) {
+  if (shownView) showState(context, aim);
+  [shownTurn, shownView, seen] = [turn, view, context.seen];
+  stage.classList.remove("moving");
+  if (needsMaps(state.view)) keepColors(view.legend.scale);
+  showArea();
+  map.show(view.pictures, COLORS[context.theme], isPair(context.state), frame);
+  if (aim) map.openCard(state.card);
+  byId("help").innerHTML = helpOf(context, view.certain);
+  keepFocus(byId("scale"), () => { byId("scale").innerHTML = `${legendOf(view.legend)}${hasAnswer(context) ? "" : '<small class="basis"></small>'}`; });
+  if (numbers) showNumbers(context, numbers);
+  setWaiting(false);
+  if (hasMoved) fitColorsSoon();
+}
+
+// The map, the errors, the curve and the title of another day under a moving hand.
+function showMoving(context, { view, numbers: { series, exact, scores } }, frame) {
+  state = { ...context.state, position: state.position, card: state.card };
+  [wanted, shownTurn, shownView] = [state, turn, view];
+  stage.classList.add("moving");
+  map.show(view.pictures, COLORS[context.theme], isPair(state), frame, true);
+  byId("map-title").textContent = titleOf(context);
+  time.show(context);
+  time.showErrors(series, exact, sourcesText(scores?.instruments, context));
+  showErrors(context, scores);
+  setWaiting(false);
 }
 
 // The address holds the ends of the colours, so that it gives the same picture on another screen.
@@ -233,41 +283,72 @@ function giveUp(error, context, aim) {
   fail("map", error, () => { [wanted, target] = [context.state, aim]; return load(); });
 }
 
-// The neighbours of the choice, so that the next one answers at once: the nearest days in full, then the other view, the other days and the other models at a glance.
-function neighbours({ lead, view, error, a, b }) {
-  const days = Array.from({ length: LEAD_DAYS }, (_, index) => index + 1).filter((day) => day !== Number(lead))
-    .sort((one, two) => Math.abs(one - lead) - Math.abs(two - lead) || two - one);
+const daysAround = (lead) => Array.from({ length: LEAD_DAYS }, (_, index) => index + 1).sort((one, two) => Math.abs(one - lead) - Math.abs(two - lead) || two - one);
+const sceneOf = (ofState) => keyOf(contextAt({ ...ofState, lead: 1 }, placeNow()));
+
+async function prepare(context, place) {
+  const known = prepared.get(keyOf(context));
+  const view = known?.view || await viewOf(context);
+  await map.load(view.pictures, "ahead");
+  prepared.keep(keyOf(context), { view, numbers: await numbersOf(context), place });
+}
+
+let preparing = "";
+// Loads every forecast day of what is on the screen, the nearest first, until the reader chooses something else than a day.
+async function prepareDays() {
+  const scene = sceneOf(state);
+  if (preparing === scene) return;
+  preparing = scene;
+  const nextMissing = () => {
+    const place = placeNow();
+    const isMissing = (context) => prepared.get(keyOf(context))?.place !== JSON.stringify(place);
+    const context = daysAround(wanted.lead).map((lead) => contextAt({ ...state, lead }, place)).find(isMissing);
+    return context && [context, JSON.stringify(place)];
+  };
+  try {
+    for (let next = nextMissing(); next && sceneOf(wanted) === scene; next = nextMissing()) await prepare(...next);
+    if (sceneOf(wanted) === scene) showDays();
+  } finally { if (preparing === scene) preparing = ""; }
+}
+
+// The other choices near this one, so that they answer at once.
+function neighbours({ view, error, a, b }) {
   const models = catalog.models.map(({ name }) => name).filter((name) => ![a, b].includes(name));
   return [
-    ...days.slice(0, NEAR_DAYS).map((day) => [{ lead: day }, "ahead"]),
-    ...(view === "errors" ? [[{ error: error === "size" ? "direction" : "size" }, "glance"]] : []),
-    [{ view: view === "forecasts" ? "errors" : "forecasts", colors: "" }, "glance"],
-    ...days.slice(NEAR_DAYS).map((day) => [{ lead: day }, "glance"]),
-    ...models.map((name) => [{ b: name, colors: "" }, "glance"]),
+    ...(view === "errors" ? [{ error: error === "size" ? "direction" : "size" }] : []),
+    { view: view === "forecasts" ? "errors" : "forecasts", colors: "" },
+    ...models.map((name) => ({ b: name, colors: "" })),
   ];
 }
 
+// Not on a slow line or where data is saved.
 async function loadAhead(isWanted) {
-  const ofDays = { [state.lead]: await numbersOf(contextOf(state)) };
-  for (const [changes, purpose] of neighbours(state)) {
-    if (!isWanted()) return;
-    try {
-      const context = contextOf({ ...state, ...changes });
-      await map.load((await viewOf(context)).pictures, purpose);
+  const { saveData, effectiveType } = navigator.connection || {};
+  if (saveData || SLOW_LINES.includes(effectiveType)) return;
+  try {
+    await prepareDays();
+    await new Promise((resolve) => { setTimeout(resolve, GLANCE_MILLISECONDS); });
+    for (const changes of neighbours(state)) {
       if (!isWanted()) return;
-      const numbers = await numbersOf(context);
-      if (changes.lead) {
-        ofDays[changes.lead] = numbers;
-        if (isWanted() && Object.keys(ofDays).length === LEAD_DAYS) showDays(ofDays);
-      }
-    } catch { return; }
-  }
+      const context = contextOf({ ...state, ...changes });
+      await map.load((await viewOf(context)).pictures, "glance");
+      if (isWanted()) await numbersOf(context);
+    }
+  } catch (error) { console.warn(error); }
 }
 
-// The errors of both models on each forecast day, above the slider.
-function showDays(ofDays) {
-  const errorOf = ({ scores }, name) => scores?.models.find((model) => model.name === name)?.error;
-  time.showDays(contextOf(state), ["a", "b"].map((mark) => ({ mark, errors: Object.values(ofDays).map((numbers) => errorOf(numbers, state[mark])) })));
+let moveTimer = 0;
+// The days in memory get the files of the place where the map has come to rest.
+function prepareSoon() {
+  clearTimeout(moveTimer);
+  moveTimer = setTimeout(() => { if (turn === shownTurn && map.isAtRest()) loadAhead(((mine) => () => mine === turn)(turn)); }, REST_MILLISECONDS);
+}
+
+// The errors of both models on each forecast day, above the slider.// The errors of both models on each forecast day, above the slider.
+function showDays() {
+  const place = placeNow();
+  const days = daysAround(0).map((lead) => prepared.get(keyOf(contextAt({ ...state, lead }, place)))?.numbers.scores);
+  time.showDays(contextOf(state), ["a", "b"].map((mark) => ({ mark, errors: days.map((scores) => scores?.models.find(({ name }) => name === state[mark])?.error) })));
 }
 
 // The speed of a current has no sums. Its numbers come from the observations of one week.
@@ -307,15 +388,18 @@ function showNumbers(context, { series, exact, scores, error }) {
   else setNote("numbers", "");
 }
 
+function showErrors(context, scores) {
+  modelBoxes.forEach((box, side) => { box.querySelector("button").innerHTML = modelText([context.state.a, context.state.b][side], context, scores); });
+}
+
 // Name and error of both models over their maps with the proof behind them, and the observations once, in the legend.
 function showModels(context, scores) {
+  showErrors(context, scores);
   modelBoxes.forEach((box, side) => {
     const model = [context.state.a, context.state.b][side];
-    const text = modelText(model, context, scores);
     box.querySelector("b").textContent = labelOf(model);
     box.querySelector("small").textContent = methodText(publicModels[model]?.method);
-    box.querySelector("button").innerHTML = text;
-    box.querySelector(".proof").innerHTML = text && proofText(context, scores);
+    box.querySelector(".proof").innerHTML = box.querySelector("button").innerHTML && proofText(context, scores);
   });
   const basis = byId("scale").querySelector(".basis");
   if (basis) basis.innerHTML = basisText(context, scores);
@@ -420,7 +504,6 @@ function showState(context, aim) {
   stage.elements.observations.checked = state.observations === "on";
   byId("map-title").textContent = titleOf(context);
   if (!shownView) showModels(context, null);
-  byId("help").innerHTML = helpOf(context);
   setOffer(noteOf(context));
   showUseView();
   time.show(context);
@@ -459,9 +542,6 @@ function change(changes, isDragged = false, isPlayed = false) {
   noteSwap("view" in changes ? changes.view : before.view);
   // Another view can have maps of another size, so the area is fitted again unless the reader has moved them.
   if ("area" in changes || (wanted.view !== before.view && !wanted.position)) target = cameraOf(wanted);
-  showChoice(wanted);
-  // While the days play, the day in words waits for its map.
-  if (!isPlayed) time.show(contextOf(wanted), true);
   return load(isDragged);
 }
 
@@ -601,7 +681,7 @@ async function begin() {
   state = validState(readAddress(), catalog);
   map = createMap({
     element: byId("maps"), handle: byId("swipe"), labels: [...stage.querySelectorAll(".tip")].reverse(),
-    boxes: modelBoxes, neighbours: ["place", "views", "more", "answer", "scale", "time"].map(byId),
+    boxes: modelBoxes, neighbours: ["place", "views", "more", "time"].map(byId), texts: ["answer", "scale"].map(byId),
     areas: Object.keys(areasOf(catalog)).filter((name) => name !== "whole-ocean").map((name) => ({ name, ...areaOf(name, catalog) }))
       .map((area) => ({ ...area, label: shortLabel(area) })),
   }, {
@@ -617,6 +697,7 @@ async function begin() {
         state = { ...state, position };
         if (!target) wanted = { ...wanted, position };
         writeAddress(state, false);
+        prepareSoon();
       }
       showUseView();
     },

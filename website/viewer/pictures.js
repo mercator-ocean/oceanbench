@@ -9,11 +9,11 @@
 
 import { comparedModels, drawnField, fieldValue, loadInstruments, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
-import { EMPTY_COLORS, SEA_COLORS, fewPattern, imageOf, modelTints, pixelColor, scaleOf } from "./scales.js";
+import { CLOSER_COLORS, EMPTY_COLORS, SEA_COLORS, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, NEEDED_WEEKS, cellErrors, certainShares, closerBy, isTooFew, largestFirst, periodSums, sharedSums, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
-import { biasText, dayText, fewText, forecastAt, kindsOf, instrumentText, numberText, observationsText, periodText, sourcesText, timeText, variableText } from "./texts.js";
+import { biasText, dayText, forecastAt, kindsOf, instrumentText, numberText, observationsText, periodText, shareText, sourcesText, timeText, variableText } from "./texts.js";
 import { CELL_COLUMNS, CELL_ROWS, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasYear, isInArea } from "./variables.js";
 
 // Satellites measure along lines, so their points are small and close.
@@ -29,6 +29,12 @@ const [LOWEST_SHARE, HIGHEST_SHARE, SMALLEST_SAMPLE] = [0.02, 0.98, 10];
 const NOTHING_TEXT = "Nothing measured here";
 const fewHereText = (observations) => (observations ? `Only ${observationsText(observations)} here` : NOTHING_TEXT);
 
+// The label of a square without numbers. Only one with observations has a detail.
+const fewHere = (observations, isDetail) => {
+  if (!isDetail) return rowsOf([], fewHereText(observations));
+  return observations ? `${CLOSE_BUTTON}<b>Square of 5 degrees</b>${rowsOf([], fewHereText(observations))}` : "";
+};
+
 // The observations in a square, with their instruments when the page has these.
 const squareText = (context, observations, instruments) => `${observationsText(observations)}${sourcesText(instruments, context)}`;
 
@@ -41,7 +47,7 @@ function rowsOf(rows, note = "") {
 }
 
 // The cells of 5 degrees. Those with few observations have no colour, only the dots below. Those without any have the colour of the sea.
-const cellPicture = (name, theme, cells, countOf, colorOfCell, measurements = {}) => {
+const cellPicture = (name, theme, countOf, colorOfCell, measurements = {}) => {
   const nothing = pixelColor(SEA_COLORS[theme]);
   const colorOf = (number) => {
     const observations = countOf(number);
@@ -49,7 +55,7 @@ const cellPicture = (name, theme, cells, countOf, colorOfCell, measurements = {}
     return observations < MINIMUM_OBSERVATIONS ? 0 : colorOfCell(number);
   };
   const image = imageOf(CELL_ROWS, CELL_COLUMNS, colorOf);
-  return { name, images: () => [{ image, box: WORLD }], empty: fewPattern, hasCell: (...position) => Boolean(cells[cellNumber(...position)]), ...measurements };
+  return { name, images: () => [{ image, box: WORLD }], empty: fewPattern, hasCell: (...position) => Boolean(countOf(cellNumber(...position))), ...measurements };
 };
 
 // The measurements inside the squares, once these are large. `pictureOf(colorOf)` is the part of them in a picture, with `colorOf(measurements, index)`,
@@ -143,19 +149,12 @@ function drawnOnce(field, key, make) {
 const comparedSquares = ({ state: { a, b }, catalog, period }, { counts, squared }, instruments) =>
   madeOnce(squared[a], `closer/${b}/${period}`, () => comparedModels({ counts, squared }, catalog.start_dates.length, period, instruments));
 
-// A share in words. One that is not zero is never written as zero, nor the rest as all.
-function shareText(share) {
-  if (share > 0 && share < 0.01) return "under 1 %";
-  return share < 1 && share > 0.99 ? "over 99 %" : `${Math.round(100 * share)} %`;
-}
-
-// The parts of the squares where each model is closer for certain and where neither is, as a bar in the colours of the map.
-function certaintyBar({ label, state: { a, b } }, [first, second]) {
-  if (Number.isNaN(first)) return "";
-  const [left, right, rest] = [first, second, 1 - first - second].map(shareText);
-  return `<div class="shares" title="Of the squares with enough measurements: ${label(a)} is closer in ${left}, ${label(b)} in ${right}, not certain in ${rest}">
-    <i class="a" style="width:${100 * first}%"></i><i class="b" style="width:${100 * second}%"></i></div>
-    <div class="title"><span>${left}</span><button type="button" class="word" popovertarget="help">certain squares</button><span>${right}</span></div>`;
+// Which model is closer in a square and by how much, and whether that is certain or why not.
+function verdictOf({ difference, certain, weeks }, [first, second], instruments) {
+  const closer = difference ? `${difference < 0 ? first : second} closer, error ${shareText(Math.abs(difference))} smaller` : "Same error";
+  if (certain) return `<b>${closer}</b><br>Certain`;
+  if (isTooFew(instruments)) return `${closer}<br>Not certain, only one instrument`;
+  return `${closer}<br>Not certain, ${weeks < NEEDED_WEEKS ? `the test needs ${NEEDED_WEEKS} weeks with data, here ${weeks}` : "the difference changes too much from month to month"}`;
 }
 
 // The lines around the squares where the same model is closer for certain.
@@ -178,43 +177,38 @@ function certainLines(cells) {
 
 async function closerView(context) {
   const { state, variable, catalog, models, label, theme, period, area } = context;
-  const { layer, lead, a, b } = state;
-  const [scale, tints] = [scaleOf("closer", variable, theme), modelTints(theme)];
-  const common = {
-    legend: {
-      title: `<b>${shortLabel(label, a)}</b><span>error smaller by&nbsp;%</span><b>${shortLabel(label, b)}</b>`, scale, textOf: (share) => Math.abs(100 * share),
-      marks: cellMarks(theme),
-    },
-  };
-  if (![a, b].every((name) => models.includes(name))) return { ...common, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
+  const { a, b } = state;
+  const names = [a, b].map((name) => shortLabel(label, name));
+  const colors = CLOSER_COLORS[theme].map((pair) => pair.map(pixelColor));
+  const legend = { pairs: names.map((name, side) => [name, ...CLOSER_COLORS[theme][side]]), marks: cellMarks(theme) };
+  if (![a, b].every((name) => models.includes(name))) return { legend, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
   const [sums, instruments] = await Promise.all([loadSums(context, { squared: [a, b] }), loadInstruments(context)]);
   const inSquares = instruments && instruments.inSquares;
   const cells = await comparedSquares(context, sums, inSquares);
   await nextTurn();
   const counts = periodSums(sharedSums(sums).counts[a], catalog.start_dates.length, period);
   const measurements = measurementsIn(context, [a, b]);
-  // A period too short for the test shows the plain difference everywhere.
   const isTested = period[1] - period[0] + 1 >= NEEDED_WEEKS;
   return {
-    legend: { ...common.legend, below: isTested ? certaintyBar(context, certainShares(cells, area.cells)) : "" },
+    legend,
+    certain: isTested ? certainShares(cells, area.cells) : [],
     pictures: [{
       lines: certainLines(cells),
-      ...cellPicture("", theme, cells, (number) => counts[number], (number) => {
-        const { difference, certain } = cells[number];
-        return certain || !isTested ? scale.colorOf(difference) : tints[Number(difference > 0)];
-      }, measurements.pictureOf(({ errors }, index) => scale.colorOf(closerBy(errors[a][index] ** 2, errors[b][index] ** 2)))),
+      ...cellPicture("", theme, (number) => counts[number], (number) => colors[Number(cells[number].difference > 0)][Number(!cells[number].certain)],
+        measurements.pictureOf(({ errors }, index) => {
+          const difference = closerBy(errors[a][index] ** 2, errors[b][index] ** 2);
+          return Number.isNaN(difference) ? 0 : colors[Number(difference > 0)][1];
+        })),
     }],
     label: (longitude, latitude, isObservation, isDetail) => {
       if (isObservation && !isDetail) return measurements.label(longitude, latitude);
       const number = cellNumber(longitude, latitude);
       const cell = cells[number];
-      if (!cell) return isDetail ? "" : rowsOf([], fewHereText(counts[number]));
+      if (!cell) return fewHere(counts[number], isDetail);
       const row = (mark, name, error) => [mark, label(name), numberText(error, variable)];
       const from = inSquares && inSquares[number];
-      const reason = (isTooFew(from) && "instruments") || (cell.weeks < NEEDED_WEEKS && "weeks");
-      const unsure = fewText({ ...cell, reason }) || "Not certain, the difference changes too much from month to month";
-      const verdict = cell.certain ? `${label(cell.difference < 0 ? a : b)} is closer` : unsure;
-      const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])], `${verdict}. ${squareText(context, counts[number], from)}, ${periodText(context)}.`);
+      const numbers = rowsOf([row("a", a, cell.errors[0]), row("b", b, cell.errors[1])],
+        `${verdictOf(cell, names, from)}<br>${squareText(context, counts[number], from)}, ${periodText(context)}`);
       return isDetail ? squareDetail(context, sums, [a, b], number, numbers) : numbers;
     },
   };
@@ -253,7 +247,7 @@ async function cellErrorsView(context) {
   const measurements = kind === "size" ? measurementsIn(context, names) : null;
   return {
     pictures: [a, b].map((name) => (cells[name]
-      ? cellPicture(shortLabel(label, name), theme, cells[name], (number) => cells[name][number]?.observations, (number) => scale.colorOf(cells[name][number][kind]),
+      ? cellPicture(shortLabel(label, name), theme, (number) => cells[name][number]?.observations, (number) => scale.colorOf(cells[name][number][kind]),
         measurements?.pictureOf(({ errors }, index) => scale.colorOf(errors[name][index])))
       : { name: shortLabel(label, name), message: stoppedText(context, [name]) })),
     legend: {

@@ -22,7 +22,7 @@ import { createSwipe } from "./swipe.js";
 import {
   Feature, Layer, Map as OceanMap, MultiLineString, Stroke, Style, VectorLayer, VectorSource, View, defaultInteractions,
 } from "./vendor/openlayers.js";
-import { LARGEST_CORNERS, WORLD, areaAt, boxAround, cornersOf, edgesOf, rowsOf } from "./variables.js";
+import { CELL_DEGREES, LARGEST_CORNERS, WORLD, areaAt, boxAround, cellBox, cellNumber, cornersOf, edgesOf, rowsOf } from "./variables.js";
 
 const REQUEST_MILLISECONDS = 100;
 const ZOOM_MILLISECONDS = 200;
@@ -142,12 +142,12 @@ const ROOM = [-Infinity, -86, Infinity, 86];
  * Creates the maps in `element`, which holds the `handle` of the swipe, two `.map` elements, and two `labels`,
  * one that follows the pointer and one with the details of an observation, after a click on it. A click on an observation or on one
  * of the `areas`, `[{ name, label, boxes, cells }]`, is the only one with an effect. The `boxes` of the two models follow the line, below its `neighbours`
- * when there is no room between them. `handlers` has `onLabel(longitude, latitude, isObservation, isDetail)`, the content of a label,
+ * when there is no room between them. A label may cover the `texts`, also where they are under the maps. `handlers` has `onLabel(longitude, latitude, isObservation, isDetail)`, the content of a label,
  * a text or an element, `onArea(name)`, when an area is chosen,
  * `onMove(position)` with "" for a fitted box and null while an area is chosen or drawn, `onWait(isWaiting)`, `onError(error)`, `keyStep(degreesPerPixel)`, the degrees of one arrow key, `margins(size, isWorld)`,
  * the pixels to leave free around a box in a map, `onCorners(corners, isFull)` while a shape is drawn, and `onShape(corners)` when it is closed.
  */
-export function createMap({ element, handle, labels, boxes, neighbours, areas }, handlers) {
+export function createMap({ element, handle, labels, boxes, neighbours, texts, areas }, handlers) {
   // The whole world is the smallest map.
   const smallestZoom = ([width, height]) => Math.log2(360 / WORLD_PIXELS / Math.max(360 / width, 180 / height));
   const newView = (size) => new View({ projection: "EPSG:4326", center: [0, 0], extent: ROOM, constrainOnlyCenter: true, zoom: 1, maxZoom: CLOSEST_ZOOM, minZoom: smallestZoom(size) });
@@ -218,8 +218,9 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     }
     return nearest < 0 ? null : [points.longitude[nearest] + position[0] - longitude, points.latitude[nearest]];
   };
-  // A square of 5 degrees with a value has a detail, like an observation.
-  const isOnSquare = () => !isChoosing && !corners && Boolean(pointed) && pictures.some(({ hasCell }) => hasCell && hasCell(...inWorld(pointed.position)));
+  // A square of 5 degrees with observations has a detail, like an observation.
+  const isSquareAt = (position) => pictures.some(({ hasCell }) => hasCell && hasCell(...inWorld(position)));
+  const isOnSquare = () => !isChoosing && !corners && Boolean(pointed) && isSquareAt(pointed.position);
   // Finds what is under the pointer: an observation wins over an area.
   const read = () => {
     const observation = pointed && !isChoosing && !corners ? observationAt(pointed.position, NEAR_PIXELS) : null;
@@ -249,19 +250,21 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     label.hidden = !content;
     if (index !== 1 || !content) return;
     sizes[1] = [box.offsetWidth, box.offsetHeight];
-    makeRoom();
+    needsRoom = true;
   });
   // The boxes over the maps, `[left, top, right, bottom]`, measured when a label needs them after they have moved.
   let covers = null;
   const coversNow = () => {
     const { left, top } = element.getBoundingClientRect();
-    return [...boxes, ...neighbours].map((box) => box.getBoundingClientRect()).map((box) => [box.left - left, box.top - top, box.right - left, box.bottom - top]);
+    return [...boxes, ...neighbours, ...texts].map((box) => box.getBoundingClientRect()).map((box) => [box.left - left, box.top - top, box.right - left, box.bottom - top]);
   };
   // Beside the position when there is room, else below or above it, so that a label never covers its own place, and where it covers the least of the other boxes.
-  const labelCorner = ([x, y], [wide, tall], [width, height]) => {
+  const labelCorner = ([x, y], [wide, tall]) => {
+    covers ||= coversNow();
+    const width = element.clientWidth;
+    const height = Math.max(element.clientHeight, ...covers.slice(-texts.length).map(([, , , bottom]) => bottom));
     const inside = (value, length, whole) => Math.max(LABEL_MARGIN, Math.min(value, whole - length - LABEL_MARGIN));
     const [left, top] = [inside(x - wide / 2, wide, width), inside(y + LABEL_BELOW, tall, height)];
-    covers ||= coversNow();
     const shared = (from, length, low, high) => Math.max(0, Math.min(from + length, high) - Math.max(from, low));
     const coveredAt = ([west, north]) => covers.reduce((sum, box) => sum + shared(west, wide, box[0], box[2]) * shared(north, tall, box[1], box[3]), 0);
     const heights = [top, ...covers.map((box) => box[1] - tall - LABEL_MARGIN).filter((height) => height < top).sort((one, other) => other - one)];
@@ -295,16 +298,32 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
   const cornerOf = (pane) => [panes[pane].element.offsetLeft, panes[pane].element.offsetTop];
   const pixelOf = (index) => map.getPixelFromCoordinate(places[index])?.map((value, axis) => value + cornerOf(owners[index])[axis]);
   // On a small screen the map moves away from under a large label that stays.
+  let needsRoom = false;
   const makeRoom = () => {
     const [size, pixel] = [map.getSize(), pixelOf(1)];
-    if (!pixel || labelCorner(pixel, sizes[1], wholeSize())) return;
+    needsRoom = !pixel;
+    if (!pixel || labelCorner(pixel, sizes[1])) return;
     const [longitude, latitude] = places[1];
     const resolution = Math.min(view.getResolution(), ROOM_RESOLUTION);
     const fromMiddle = Math.max(0, sizes[1][1] + LABEL_ASIDE + 2 * LABEL_MARGIN - size[1] / 2) * (latitude < 0 ? -1 : 1);
     view.animate({ center: [longitude, latitude - fromMiddle * resolution], resolution, duration: ZOOM_MILLISECONDS });
   };
+  // The outlines of the square under the pointer and of that with the open card, on both maps.
+  const squares = ["pointed", "chosen"].map((kind) => panes.map(({ element: pane }) => pane.appendChild(Object.assign(document.createElement("i"), { className: `square ${kind}`, hidden: true }))));
+  const placeSquare = (index, isShown) => {
+    const [west, , , north] = isShown ? cellBox(cellNumber(...inWorld(places[index]))) : [];
+    const pixel = isShown && map.getPixelFromCoordinate([west + places[index][0] - inWorld(places[index])[0], north]);
+    const side = CELL_DEGREES / view.getResolution();
+    labels[index].classList.toggle("squared", Boolean(pixel));
+    squares[index].forEach((square) => {
+      square.hidden = !pixel;
+      if (pixel) Object.assign(square.style, { width: `${side}px`, height: `${side}px`, transform: `translate(${pixel[0]}px, ${pixel[1]}px)` });
+    });
+  };
   // Labels and handle are elements over the maps, so that they move without a new picture. The twin of a mark is at the same place of the other map.
   const place = () => {
+    placeSquare(0, isOnSquare() && !isOnObservation);
+    placeSquare(1, Boolean(places[1]) && isSquareAt(places[1]));
     labels.forEach((label, index) => {
       const pixel = places[index] && !label.hidden && pixelOf(index);
       if (!pixel) return;
@@ -315,7 +334,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
       const twin = label.querySelector(".twin");
       twin.hidden = !isPair;
       twin.style.transform = `translate(${other[0] - mine[0]}px, ${other[1] - mine[1]}px)`;
-      const [left, top] = labelCorner(pixel, sizes[index], wholeSize()) || [LABEL_MARGIN, LABEL_MARGIN];
+      const [left, top] = labelCorner(pixel, sizes[index]) || [LABEL_MARGIN, LABEL_MARGIN];
       label.lastElementChild.style.transform = `translate(${left - pixel[0]}px, ${top - pixel[1]}px)`;
     });
   };
@@ -324,9 +343,10 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     place();
   });
   labels.forEach(({ lastElementChild }) => sizeObserver.observe(lastElementChild));
-  const refreshLabels = oncePerPicture(() => { read(); writeLabels(); place(); });
+  const refreshLabels = oncePerPicture(() => { read(); writeLabels(); if (needsRoom) makeRoom(); place(); });
   // The maps draw once for each picture, also when they move at the same time.
-  const drawn = () => { shownPanes().forEach((pane) => pane.layer.changed()); refreshLabels(); };
+  const showLayers = () => shownPanes().forEach((pane) => pane.layer.changed());
+  const drawn = () => { showLayers(); refreshLabels(); };
 
   // Reads the files of the pictures for a place, or for the part of the world on the screen, "coarse" for a first sight of them, "first" for that without the points, "ahead" for later, "glance" for a first sight for later.
   const load = async (wanted, purpose = "", { resolution, boxes } = { resolution: view.getResolution(), boxes: inEachWorld(visibleBox()) }) => {
@@ -373,7 +393,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     refreshLabels();
   };
 
-  const swipeLine = createSwipe({ element, handle, boxes, neighbours }, {
+  const swipeLine = createSwipe({ element, handle, boxes, neighbours: [...neighbours, ...texts] }, {
     isShown: isSwipe,
     tops: () => (isPair && isStacked() ? panes.map((_, index) => cornerOf(index)[1]) : null),
     onPlace: () => { covers = null; },
@@ -531,7 +551,12 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     pane.element.addEventListener("wheel", (event) => turnWheel(event, pane), { passive: false });
     pane.element.addEventListener("keydown", (event) => { if (event.target === pane.element) pressKey(event, index); });
   });
-  map.on("change:size", () => { if (fitted && map.getSize()?.[0]) zoomTo(fitted.box); swipeLine.refresh(); });
+  map.on("change:size", () => {
+    if (fitted && map.getSize()?.[0]) zoomTo(fitted.box);
+    needsRoom = Boolean(places[1]);
+    swipeLine.refresh();
+    refreshLabels();
+  });
   map.on("moveend", () => {
     if (fitted?.position !== positionText()) fitted = null;
     handlers.onMove(before ? null : fitted ? "" : positionText());
@@ -540,8 +565,11 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
 
   return {
     load,
-    /** Shows one or two pictures at once, `isForPair` when each has its own map, in a layout for the `box` of the chosen area. */
-    show: (next, { land: landColor, coast, ...lines }, isForPair = false, box = WORLD) => {
+    /**
+     * Shows one or two pictures at once, `isForPair` when each has its own map, in a layout for the `box` of the chosen area.
+     * While the hand moves from day to day, `isMoving`, the card keeps its text for a moment.
+     */
+    show: (next, { land: landColor, coast, ...lines }, isForPair = false, box = WORLD, isMoving = false) => {
       pictures = next;
       [isPair, framed] = [isForPair, box];
       arrange();
@@ -550,7 +578,7 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
       handle.hidden = !isSwipe();
       if (isSwipe()) handle.setAttribute("aria-label", `Swipe: ${next[0].name} on the left, ${next[1].name} on the right`);
       landColors = { land: landColor, coast };
-      drawn();
+      if (isMoving) showLayers(); else drawn();
       swipeLine.refresh();
       loadSoon();
     },

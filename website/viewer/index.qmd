@@ -25,7 +25,7 @@ SPDX-License-Identifier: EUPL-1.2
 {{< include _models.html >}}
 
 ```{=html}
-<div id="ocean-viewer">
+<main id="ocean-viewer">
   <form id="stage" autocomplete="off" aria-label="Map">
     <h1 id="map-title">Ocean viewer</h1>
     <div id="maps">
@@ -69,5 +69,5 @@ SPDX-License-Identifier: EUPL-1.2
     </section>
   </form>
   <div id="help" popover></div>
-</div>
+</main>
 ```

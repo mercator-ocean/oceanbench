@@ -5,16 +5,31 @@
 // Reads and unpacks the public files, and compares the errors of two models. data.js runs this file in a worker, so that the page can answer meanwhile.
 
 const PARQUET_FOOTER_BYTES = 60000;
-const kept = new Map();
+// A browser that does not tell its memory counts as a phone.
+const HAS_ROOM = (globalThis.navigator?.deviceMemory || 4) >= 8;
 
-/** Runs `read` once for each key. A failed read is forgotten, so that it can be tried again. */
-export function once(key, read) {
-  if (!kept.has(key)) {
-    const result = read();
-    kept.set(key, result);
-    result.catch(() => kept.delete(key));
-  }
-  return kept.get(key);
+/** Keeps the values that were used last: at most `onPhone` of them, or `onLaptop` where there is more memory. */
+export function createMemory(onPhone, onLaptop) {
+  const values = new Map();
+  const forget = (key) => values.delete(key);
+  const keep = (key, value) => {
+    forget(key);
+    values.set(key, value);
+    if (values.size > (HAS_ROOM ? onLaptop : onPhone)) forget(values.keys().next().value);
+    return value;
+  };
+  return { keep, forget, get: (key) => (values.has(key) ? keep(key, values.get(key)) : undefined) };
+}
+
+const files = createMemory(120, 480);
+
+/** Runs `read` once for each key as long as `memory` keeps the answer. A failed read is forgotten, so that it can be tried again. */
+export function once(key, read, memory = files) {
+  const known = memory.get(key);
+  if (known) return known;
+  const result = memory.keep(key, read());
+  result.catch(() => memory.forget(key));
+  return result;
 }
 
 export async function fetchFile(address, options) {

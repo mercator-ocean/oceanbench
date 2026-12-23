@@ -4,7 +4,7 @@
 
 // Where the public files are and what is in them: yearly sums (build_viewer_data.py), match-ups and maps.
 
-import { fetchFile, once, readers } from "./read.js";
+import { createMemory, fetchFile, once, readers } from "./read.js";
 import { imageOf } from "./scales.js";
 import { instrumentsIn, sumsInside } from "./statistics.js";
 import { cellBox, isInArea, layersOf } from "./variables.js";
@@ -159,6 +159,8 @@ const loadManifest = (dataset) => once(dataset, async () => {
   return { ...manifest, levels: manifest.levels.map((level, index) => ({ ...level, tileSize: arrays[index].chunks.slice(2) })) };
 });
 
+const fields = createMemory(40, 120);
+
 /** The map files of one model and variable for a start date and lead day. Tiles are loaded when they are drawn. */
 export function openField(dataset, variable, startDate, leadDay) {
   return once(`${dataset}/${variable}/${startDate}/${leadDay}`, async () => {
@@ -176,7 +178,7 @@ export function openField(dataset, variable, startDate, leadDay) {
     });
     const { minimum_longitude: west, minimum_latitude: south } = manifest.bounds;
     return { west: west - cellDegrees / 2, south: south - cellDegrees / 2, levels, scale, offset };
-  });
+  }, fields);
 }
 
 /** The speed of a current as a field, from the fields of its two components on one grid. */

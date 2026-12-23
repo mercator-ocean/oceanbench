@@ -290,12 +290,11 @@ def test_both_models_count_alike_when_they_are_swapped(run_in_node):
     generator = numpy.random.default_rng(4)
     count = numpy.full((CELL_COUNT, START_COUNT), 5.0)
     first, second = (count * generator.gamma(4, scale, count.shape) for scale in (1.0, 1.3))
-    compared, swapped, colours = run_in_node(
+    compared, swapped, colors = run_in_node(
         "statistics.js",
         "[api.compareModels(given.sums, given.start_count), api.compareModels(given.swapped, given.start_count),"
-        " await (async () => { const { scaleOf } = await import('./scales.js');"
-        " return ['light', 'dark'].flatMap((theme) => { const { colorOf } = scaleOf('closer', {}, theme);"
-        " return [0.01, 0.1, 0.2, 0.3].map((by) => [colorOf(-by), colorOf(by)]); }); })()]",
+        " await import('./scales.js').then(({ CLOSER_COLORS, pixelColor }) => Object.values(CLOSER_COLORS)"
+        ".flatMap(([first, second]) => first.map((color, index) => [color, second[index]].map(pixelColor))))]",
         {
             "sums": _sums(count, first=first, second=second),
             "swapped": _sums(count, second=second, first=first),
@@ -305,7 +304,8 @@ def test_both_models_count_alike_when_they_are_swapped(run_in_node):
 
     assert [cell["difference"] for cell in swapped] == [-cell["difference"] for cell in compared]
     assert [cell["certain"] for cell in swapped] == [cell["certain"] for cell in compared]
-    for pair in colours:
+    assert len(colors) == 4
+    for pair in colors:
         assert _lightness(pair[0]) == pytest.approx(_lightness(pair[1]), abs=0.012)
 
 
@@ -815,11 +815,31 @@ def test_a_view_that_cannot_show_the_choice_says_why(run_in_node):
     assert [bool(reason) for reason in reasons] == [False, True, False, False, True, True]
 
 
-def test_the_color_of_an_uncertain_difference_is_a_light_tint(run_in_node):
-    assert run_in_node("scales.js", "api.modelTints(given).map((tint) => tint.toString(16))", "light") == [
-        "fff6dbc2",
-        "ffc5d8fc",
-    ]
+def test_small_errors_and_land_stand_out_from_the_empty_sea(run_in_node):
+    small_errors, land, sea = run_in_node(
+        "scales.js",
+        "[Object.keys(api.SEA_COLORS).map((theme) => api.scaleOf('size', {}, theme, [0, 1]).colorOf(0)),"
+        " ...[api.LAND_COLORS, api.SEA_COLORS].map((colors) => Object.values(colors).map(api.pixelColor))]",
+        None,
+    )
+
+    for stronger in (small_errors, land):
+        assert all(
+            abs(_lightness(color) - _lightness(empty)) > 0.15 for color, empty in zip(stronger, sea, strict=True)
+        )
+
+
+def test_the_memory_of_the_page_lets_go_of_what_was_used_longest_ago(run_in_node):
+    reads = run_in_node(
+        "read.js",
+        "await (async () => { const memory = api.createMemory(2, 4), reads = [];"
+        " const read = (key) => api.once(key, async () => { reads.push(key); if (key === 'broken') throw 0; }, memory);"
+        " for (const key of given) await read(key).catch(() => {});"
+        " return reads; })()",
+        ["a", "b", "a", "c", "a", "b", "broken", "broken"],
+    )
+
+    assert reads == ["a", "b", "c", "b", "broken", "broken"]
 
 
 def test_the_year_curve_marks_the_week_of_the_maps_only_when_there_is_one(run_in_node):
@@ -1216,6 +1236,31 @@ def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colour
     assert "background: low" not in legend and "background: high" in legend
     assert '<i class="diamond"></i>Argo float' in legend
     assert '<i class="patch" style="background-color: grey"></i>Land' in legend
+
+
+def test_the_legend_of_two_models_shows_who_is_closer_and_whether_it_is_certain(run_in_node):
+    legend = run_in_node(
+        "legend.js",
+        "api.legendOf({ pairs: [['GLONET', 'blue', 'pale'], ['GLO12', 'red', 'pink']], marks: [['patch', 'None']] })",
+        None,
+    )
+
+    assert re.findall(r"<th>(.*?)</th>", legend) == ["certain", "not certain", "GLONET closer", "GLO12 closer"]
+    assert re.findall(r"background: (\w+)", legend) == ["blue", "pale", "red", "pink"]
+    assert "None" in legend
+
+
+def test_the_help_tells_the_share_of_certain_squares_only_when_there_is_one(run_in_node):
+    with_shares, without = run_in_node(
+        "texts.js",
+        "[[0.1, 0.25], []].map((shares) => api.helpOf({ state: { view: 'closer', a: 'first', b: 'second' },"
+        " variable: {}, area: { label: 'Whole ocean' }, label: (name) => name.toUpperCase() }, shares))",
+        None,
+    )
+
+    assert "FIRST is closer for certain in 10 %" in with_shares.replace("\u00a0", " ")
+    assert "SECOND in 25 %" in with_shares.replace("\u00a0", " ")
+    assert "for certain" not in without
 
 
 def test_the_layers_have_the_names_of_the_score_table(run_in_node):

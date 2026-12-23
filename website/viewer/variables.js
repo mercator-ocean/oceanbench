@@ -87,7 +87,7 @@ export const areasOf = (catalog) => ({ "whole-ocean": { label: "Whole ocean", bo
 /** The most corners of a drawn area. */
 export const LARGEST_CORNERS = 30;
 const SMALLEST_PART = 0.1;
-const CELL_DEGREES = 5;
+export const CELL_DEGREES = 5;
 export const CELL_COLUMNS = 360 / CELL_DEGREES;
 export const CELL_ROWS = 180 / CELL_DEGREES;
 export const CELL_COUNT = CELL_ROWS * CELL_COLUMNS;

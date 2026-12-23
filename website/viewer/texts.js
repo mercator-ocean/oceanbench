@@ -18,6 +18,12 @@ const countText = (count) => Math.round(count).toLocaleString("en");
 const countOf = (count, word) => `${countText(count)} ${word}${count === 1 ? "" : "s"}`;
 export const observationsText = (count) => countOf(count, "observation");
 
+/** A share in words. One that is not zero is never written as zero, nor the rest as all. */
+export function shareText(share) {
+  if (share > 0 && share < 0.01) return "under 1 %";
+  return share < 1 && share > 0.99 ? "over 99 %" : `${Math.round(100 * share)} %`;
+}
+
 /** Why the scores of a period name no winner. */
 export function fewText({ reason, observations, weeks }) {
   if (reason === "observations") return `Only ${observationsText(observations)}, too few to compare models`;
@@ -235,11 +241,12 @@ export const GLOSSES = {
 };
 
 /** How the numbers are made, as a help text. */
-export function helpOf({ state: { view }, variable }) {
+export function helpOf({ state: { view, a, b }, variable, area, label }, [first, second] = []) {
+  const shares = first >= 0 ? ` In ${placeText(area)}, ${shortLabel({ label: label(a) })} is closer for certain in ${shareText(first)} of the squares with enough measurements, ${shortLabel({ label: label(b) })} in ${shareText(second)}.` : "";
   const paragraphs = [
     "<b>Average error</b>: the typical distance between forecast and measurement (RMSE). Smaller is better. Two models are compared at the measurements they share, which have errors of their own.",
     view === "errors" ? `<b>Bias</b>: the mean of the errors with their sign. Too high and too low can cancel, so a square with little bias can still have large errors.${variable.hasOwnZero ? " All models get the same shift to the zero of the satellites. A model with another zero is too high or too low everywhere, and its errors contain that." : ""}` : "",
-    `<b>Certain</b>: a paired test of the two errors at the same measurements, in blocks of 4 weeks, with all squares of a map judged together. At most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance. The ranges of two models can overlap and the difference still be certain. The test needs ${NEEDED_WEEKS} weeks with measurements and more than one instrument.`,
+    `<b>Certain</b>: a paired test of the two errors at the same measurements, in blocks of 4 weeks, with all squares of a map judged together. At most about 1 in ${1 / FALSE_CALL_SHARE} of such differences is due to chance. The ranges of two models can overlap and the difference still be certain. The test needs ${NEEDED_WEEKS} weeks with measurements and more than one instrument.${shares}`,
   ];
   return `${paragraphs.filter(Boolean).map((text) => `<p>${text}</p>`).join("")}
     <p><a href="../evaluation-methods/">How the scores are made</a></p>`;

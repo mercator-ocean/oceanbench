@@ -127,7 +127,14 @@ export function createTime({ bar, panel }, starts, onChoose) {
     const texts = isPeriod || isEarly ? [] : errors.filter(([, , error]) => Number.isFinite(error)).map(([mark, label, error]) => `<span><i class="mark ${mark}"></i>${label} ${numberText(error, shown.variable)}</span>`);
     hint.innerHTML = [`<b>${when}</b>`, !isPeriod && week === mapWeek() ? "on the maps" : "", ...texts, isExact && !isPeriod && !isEarly ? `${observationsText(exact.count)}${sources}` : "", shown.hasPeriods ? "" : NO_YEAR_TEXT].join(" ");
   };
+  let isAsked = false;
+  // What changes at the same moment is drawn once.
   const draw = () => {
+    if (isAsked) return;
+    isAsked = true;
+    queueMicrotask(() => { isAsked = false; drawNow(); });
+  };
+  const drawNow = () => {
     if (!shown) return;
     const chosen = isDragging() ? ordered([anchor, pointed]) : shown.period;
     chart.innerHTML = curveOf({ series, starts, chosen, pointed: isMoving ? null : pointed, marked: mapWeek(), markedText: `Map: ${mapDay()}`, width });
@@ -175,6 +182,10 @@ export function createTime({ bar, panel }, starts, onChoose) {
     }
   };
 
+  const chooseMoving = (weeks) => {
+    if (String(weeks) !== String(shown.period)) onChoose(timeChanges(shown.state, weeks, shown.catalog), true);
+  };
+
   const point = (week) => { pointed = week; draw(); };
   chart.addEventListener("pointerdown", (event) => {
     chart.setPointerCapture(event.pointerId);
@@ -190,6 +201,8 @@ export function createTime({ bar, panel }, starts, onChoose) {
     }
     point(isMoving ? insidePeriod(weekAt(event)) : weekAt(event));
     if (isMoving && pointed !== mapWeek()) onChoose({ start: starts[pointed] }, true);
+    // The errors of any period are in memory, the maps of a week are not.
+    if (isDragging() && !needsMaps(shown.state.view)) chooseMoving(ordered([anchor, pointed]));
   });
   chart.addEventListener("pointerup", ({ pointerType }) => {
     if (anchor === null) return;
