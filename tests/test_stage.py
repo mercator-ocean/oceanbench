@@ -178,7 +178,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
             metric_function_name, challenger_namespace["challenger_dataset"], "global", None
         )
 
-    assert len(metric_functions) + len(GRIDDED_METRIC_FUNCTION_NAMES) + len(LAGRANGIAN_METRIC_FUNCTION_NAMES) == 20
+    assert len(metric_functions) + len(GRIDDED_METRIC_FUNCTION_NAMES) + len(LAGRANGIAN_METRIC_FUNCTION_NAMES) == 18
     assert metric_assets == staged_assets
 
 

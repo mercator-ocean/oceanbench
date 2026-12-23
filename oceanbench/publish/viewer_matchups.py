@@ -19,7 +19,7 @@ start dates.
 import hashlib
 import json
 import shutil
-from collections.abc import Callable, Sequence
+from collections.abc import Callable
 from functools import lru_cache
 from pathlib import Path
 
@@ -28,7 +28,6 @@ import pandas
 import pyarrow
 import pyarrow.parquet
 
-from oceanbench.core.classIV_matchups import Class4Matchups
 from oceanbench.core.dataset_utils import DEPTH_BIN_DISPLAY_ORDER, Dimension
 from oceanbench.core.references.observations import (
     EXPECTED_OBSERVATIONS_BASIS_VERSION,
@@ -55,14 +54,6 @@ _PLATFORM_COLUMNS = ["platform", "instrument"]
 _COMPRESSION_LEVEL = 9
 
 
-def observations_directory(directory: Path, region_id: str) -> Path:
-    return directory / MATCHUPS_DIRECTORY / region_id / "observations"
-
-
-def errors_directory(directory: Path, region_id: str, challenger_name: str) -> Path:
-    return directory / MATCHUPS_DIRECTORY / region_id / "errors" / challenger_name
-
-
 def _whole_steps(values: numpy.ndarray, step: float) -> pyarrow.Array:
     is_missing = ~numpy.isfinite(values)
     whole_steps = numpy.rint(numpy.where(is_missing, 0, values) / step).astype("int32")
@@ -84,48 +75,31 @@ def _error_columns(rows: pandas.DataFrame) -> dict[str, pyarrow.Array]:
     return {"error": _whole_steps(errors, _VALUE_STEP)}
 
 
-def _checksum(rows: pandas.DataFrame) -> str:
+def _checksum(observation_columns: dict[str, pyarrow.Array]) -> str:
     missing_value = numpy.iinfo("int32").min
-    columns = _observation_columns(rows).values()
-    content = b"".join(column.fill_null(missing_value).to_numpy().astype("<i4").tobytes() for column in columns)
+    content = b"".join(
+        column.fill_null(missing_value).to_numpy().astype("<i4").tobytes() for column in observation_columns.values()
+    )
     return hashlib.sha256(content).hexdigest()[:16]
 
 
-def _parts(matchups: Class4Matchups, variable: str, first_day: pandas.Timestamp) -> list[pandas.DataFrame]:
-    lead_day_rows = [matchups.part(variable, lead_day, first_day) for lead_day in matchups.lead_days(variable)]
+def _parts(matchups: pandas.DataFrame) -> list[pandas.DataFrame]:
     return [
         rows[rows["depth_bin"] == layer]
-        for rows in lead_day_rows
+        for _, rows in matchups.groupby("lead_day")
         for layer in sorted(rows["depth_bin"].unique(), key=DEPTH_BIN_DISPLAY_ORDER.get)
     ]
 
 
-def _write_parts(
-    path: Path,
-    region_id: str,
-    variable: str,
-    parts: list[pandas.DataFrame],
-    tables: list[pyarrow.Table],
-    steps: dict[str, float],
-) -> None:
-    if not parts:
-        return
+def _write_parts(path: Path, region_id: str, parts: list[dict], tables: list[pyarrow.Table], steps: dict) -> None:
     metadata = {
         "format": _FORMAT,
         "region": region_id,
         "start_date": path.parent.name,
-        "variable": variable,
+        "variable": path.stem,
         "source": _OBSERVATIONS_SOURCE,
         "steps": steps,
-        "parts": [
-            {
-                "lead_day": int(rows["lead_day"].iloc[0]) + 1,
-                "layer": str(rows["depth_bin"].iloc[0]),
-                "rows": len(rows),
-                "checksum": _checksum(rows),
-            }
-            for rows in parts
-        ],
+        "parts": parts,
     }
     schema = tables[0].schema.with_metadata({METADATA_KEY: json.dumps(metadata, separators=(",", ":"))})
     path.parent.mkdir(parents=True, exist_ok=True)
@@ -174,42 +148,59 @@ def _write_index(directory: Path, region_id: str, lead_days_count: int, **detail
     (directory / _INDEX_FILENAME).write_text(json.dumps(document, indent=1) + "\n")
 
 
-def _start_directory(directory: Path, first_day: pandas.Timestamp) -> Path:
-    return directory / first_day.date().isoformat()
+def _folders(challenger_name: str) -> dict[str, dict[str, str]]:
+    return {"observations": {}, f"errors/{challenger_name}": {"dataset": challenger_name}}
 
 
-def write_observations(matchups: Class4Matchups, directory: Path, region_id: str, lead_days_count: int) -> None:
-    """Write the observations of every start date of ``matchups`` and their index into ``directory``."""
-    for first_day in matchups.first_days():
+def write_matchups(
+    matchups_directory: Path, directory: Path, region_id: str, lead_days_count: int, challenger_name: str
+) -> None:
+    """
+    Write the observations, the errors of the challenger and their indexes into ``directory``.
+
+    ``matchups_directory`` holds the match-ups of the scores, one ``<start date>/<variable>.arrow`` table each.
+    """
+    region_directory = directory / MATCHUPS_DIRECTORY / region_id
+    start_directories = sorted(matchups_directory.iterdir())
+    for start_directory in start_directories:
         read_platforms = lru_cache(maxsize=None)(observation_platforms)
-        for variable in matchups.variables():
-            parts = _parts(matchups, variable, first_day)
-            tables = [
-                pyarrow.table({**_observation_columns(rows), **_platform_columns(rows, read_platforms)})
-                for rows in parts
+        for matchups_path in sorted(start_directory.iterdir()):
+            rows_of_parts = _parts(pandas.read_feather(matchups_path))
+            observations = [_observation_columns(rows) for rows in rows_of_parts]
+            parts = [
+                {
+                    "lead_day": int(rows["lead_day"].iloc[0]) + 1,
+                    "layer": str(rows["depth_bin"].iloc[0]),
+                    "rows": len(rows),
+                    "checksum": _checksum(columns),
+                }
+                for rows, columns in zip(rows_of_parts, observations)
             ]
-            path = _start_directory(directory, first_day) / f"{variable}.parquet"
-            _write_parts(path, region_id, variable, parts, tables, _OBSERVATION_STEPS)
-    _write_index(directory, region_id, lead_days_count)
-
-
-def write_errors(matchups: Class4Matchups, directory: Path, region_id: str, lead_days_count: int, dataset: str) -> None:
-    """Write the errors of every start date of ``matchups`` and their index into ``directory``."""
-    for first_day in matchups.first_days():
-        for variable in matchups.variables():
-            parts = _parts(matchups, variable, first_day)
-            tables = [pyarrow.table(_error_columns(rows)) for rows in parts]
-            path = _start_directory(directory, first_day) / f"{variable}.parquet"
-            _write_parts(path, region_id, variable, parts, tables, _ERROR_STEPS)
-    _write_index(directory, region_id, lead_days_count, dataset=dataset)
+            tables = {
+                "observations": [
+                    pyarrow.table({**columns, **_platform_columns(rows, read_platforms)})
+                    for rows, columns in zip(rows_of_parts, observations)
+                ],
+                f"errors/{challenger_name}": [pyarrow.table(_error_columns(rows)) for rows in rows_of_parts],
+            }
+            for folder, steps in (("observations", _OBSERVATION_STEPS), (f"errors/{challenger_name}", _ERROR_STEPS)):
+                path = region_directory / folder / start_directory.name / f"{matchups_path.stem}.parquet"
+                _write_parts(path, region_id, parts, tables[folder], steps)
+    if start_directories:
+        for folder, details in _folders(challenger_name).items():
+            _write_index(region_directory / folder, region_id, lead_days_count, **details)
 
 
 def merge_shards(
-    shard_directories: Sequence[Path], directory: Path, region_id: str, lead_days_count: int, **details: str
+    shard_directories: list[Path], directory: Path, region_id: str, lead_days_count: int, challenger_name: str
 ) -> None:
-    """Gather the files of ``write_observations`` or ``write_errors`` of several shards of start dates."""
-    filled_directories = [shard_directory for shard_directory in shard_directories if shard_directory.is_dir()]
-    for shard_directory in filled_directories:
-        shutil.copytree(shard_directory, directory, dirs_exist_ok=True)
-    if filled_directories:
-        _write_index(directory, region_id, lead_days_count, **details)
+    """Gather the files ``write_matchups`` gave for several shards of start dates."""
+    for folder, details in _folders(challenger_name).items():
+        matchups_folder = Path(MATCHUPS_DIRECTORY) / region_id / folder
+        filled_directories = [
+            shard / matchups_folder for shard in shard_directories if (shard / matchups_folder).is_dir()
+        ]
+        for filled_directory in filled_directories:
+            shutil.copytree(filled_directory, directory / matchups_folder, dirs_exist_ok=True)
+        if filled_directories:
+            _write_index(directory / matchups_folder, region_id, lead_days_count, **details)

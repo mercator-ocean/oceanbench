@@ -39,11 +39,10 @@ def test_start_dates_are_those_of_the_challengers():
     ]
 
 
-def test_the_form_takes_any_challenger_file_of_the_branch_and_the_viewer_options():
+def test_the_form_has_seven_fields_and_takes_any_challenger_file_of_the_branch():
     workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text())
     inputs = workflow[True]["workflow_dispatch"]["inputs"]
-    options = ["main_scores", "viewer_parts", "viewer_only", "class4_only_from"]
-    assert list(inputs) == ["challenger", "scope", "region", "action", "run", *options]
+    assert list(inputs) == ["challenger", "scope", "region", "action", "run", "main_scores", "viewer"]
     assert inputs["challenger"]["type"] == "string" and inputs["challenger"]["default"] == "glonet"
     assert inputs["run"]["default"] == ""
     assert inputs["main_scores"]["type"] == "boolean" and inputs["main_scores"]["default"] is False
@@ -246,11 +245,12 @@ def test_a_one_degree_challenger_runs_in_one_job():
     assert (job["inputs"]["MODE"], job["inputs"]["START_COUNT"]) == ("evaluate", "4")
 
 
-def test_every_job_builds_the_viewer_parts_of_the_launch():
-    (entry,) = plan_of(shards="2", viewer_parts="maps,errors")
-    assert {job["inputs"]["VIEWER_PARTS"] for job in entry["jobs"]} == {"maps,errors"}
-    assert planning.merge_job_inputs(entry["jobs"][0]["inputs"])["VIEWER_PARTS"] == "maps,errors"
-    assert "VIEWER_PARTS" not in plan_of()[0]["jobs"][0]["inputs"]
+def test_the_viewer_files_are_written_by_shards_and_their_merge():
+    (entry,) = plan_of(challengers="glonet_1_degree", scope="quick", viewer="all")
+    inputs = entry["jobs"][0]["inputs"]
+    assert (inputs["MODE"], inputs["VIEWER"]) == ("shard", "all")
+    assert planning.merge_job_inputs(inputs)["VIEWER"] == "all"
+    assert "VIEWER" not in plan_of()[0]["jobs"][0]["inputs"]
 
 
 def test_the_viewer_data_are_brought_up_to_date_by_one_job_for_several_runs(monkeypatch):
@@ -261,24 +261,13 @@ def test_the_viewer_data_are_brought_up_to_date_by_one_job_for_several_runs(monk
     (job,) = launched[0]["jobs"]
     assert job["inputs"]["VIEWER_RUNS"] == "dev/benchmark/edito-button/b/9-1,dev/benchmark/other/3-1"
     assert job["inputs"]["OUTPUT_PREFIX"] == "dev/benchmark/test/viewer-data/merged"
-    assert (job["inputs"]["VIEWER_ONLY"], job["inputs"]["COMMIT"], job["branch"]) == ("true", "abc", "b")
+    assert (job["inputs"]["VIEWER"], job["inputs"]["COMMIT"], job["branch"]) == ("data", "abc", "b")
 
 
-def test_a_viewer_only_launch_is_one_job_for_the_whole_year():
-    options = {"challengers": "wenhai", "scope": "year", "viewer_only": "true"}
-    (entry,) = plan_of(**options, viewer_parts="maps")
+def test_the_maps_alone_are_one_job_for_the_whole_year():
+    (entry,) = plan_of(challengers="wenhai", scope="year", viewer="maps")
     (job,) = entry["jobs"]
-    assert (job["inputs"]["MODE"], job["inputs"]["VIEWER_ONLY"]) == ("evaluate", "true")
-    for incomplete in ({}, {"viewer_parts": "maps", "class4_only_from": "dev/benchmark/earlier"}):
-        with pytest.raises(SystemExit, match="--viewer-only needs --viewer-parts"):
-            plan_of(**options, **incomplete)
-
-
-def test_class4_only_runs_use_shards_and_the_results_of_the_earlier_launch():
-    (entry,) = plan_of(challengers="glonet_1_degree", scope="quick", class4_only_from="dev/benchmark/earlier")
-    inputs = entry["jobs"][0]["inputs"]
-    assert inputs["MODE"] == "shard"
-    assert inputs["EARLIER_OUTPUT_PREFIX"] == "dev/benchmark/earlier/glonet_1_degree/merged"
+    assert (job["inputs"]["MODE"], job["inputs"]["VIEWER"]) == ("evaluate", "maps")
 
 
 @pytest.mark.parametrize("prefix", ["public/x", "dev/../public", ""])

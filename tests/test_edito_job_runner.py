@@ -82,8 +82,8 @@ def test_garbage_booleans_are_refused():
         ({"MODE": "merge", "SHARD_PREFIXES": "a"}, "needs the upload"),
         ({"MODE": "merge"}, "needs SHARD_PREFIXES"),
         ({"OUTPUT_BUCKET": "bucket"}, "OUTPUT_PREFIX is not set"),
-        ({"EARLIER_OUTPUT_PREFIX": "dev/earlier"}, "only for MODE=shard and MODE=merge"),
-        ({"VIEWER_ONLY": "true"}, "only for MODE=evaluate with VIEWER_PARTS"),
+        ({"VIEWER": "all"}, "VIEWER is all with MODE=shard"),
+        ({"VIEWER": "data"}, "VIEWER_RUNS goes with VIEWER=data"),
     ],
 )
 def test_inconsistent_inputs_are_refused(environment, message):
@@ -122,54 +122,31 @@ def test_shard_modes_dispatch_to_the_shards_helper(mode, subcommand):
     assert "--step-markers" in command if mode == "shard" else "--step-markers" not in command
 
 
-def test_viewer_parts_reach_the_command_of_every_mode():
-    viewer = str(PATHS.viewer)
-    parts = {"VIEWER_PARTS": "maps,errors", "LAGRANGIAN_SEEDING_START_DATE": "a", "LAST_START_DATE": "b"}
-    assert _command(**parts)[-4:] == ["--viewer-artifacts-dir", viewer, "--viewer-parts", "maps,errors"]
-    shard, merge = (_command(**parts, MODE=mode) for mode in ("shard", "merge"))
-    assert shard[shard.index("--viewer-parts") + 1] == "maps,errors"
-    assert merge[merge.index("--viewer-dir") + 1] == viewer
-    assert not {"--viewer-dir", "--viewer-parts"} & set(_command(MODE="merge"))
+def test_the_viewer_files_of_the_shards_are_written_merged_and_uploaded():
+    shard = {"LAGRANGIAN_SEEDING_START_DATE": "a", "LAST_START_DATE": "b"}
+    bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run"}
+    for mode in ("shard", "merge"):
+        assert "--viewer" in _command(MODE=mode, VIEWER="all", **shard)
+        assert "--viewer" not in _command(MODE=mode, **shard)
+        assert job_runner._upload_sources(_settings(MODE=mode, VIEWER="all", **bucket), PATHS)[-1] == PATHS.viewer
 
 
-def test_a_viewer_only_job_uploads_the_viewer_files_and_marks_its_end(monkeypatch):
+def test_a_job_without_scores_uploads_the_viewer_files_and_marks_its_end(monkeypatch):
     markers = []
     monkeypatch.setattr(job_runner.edito_job, "put_marker", lambda *arguments: markers.append(arguments))
-    bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run/merged"}
-    settings = _settings(**bucket, VIEWER_ONLY="true", VIEWER_PARTS="maps", COMMIT="abc")
+    settings = _settings(OUTPUT_BUCKET="bucket", OUTPUT_PREFIX="dev/run/merged", VIEWER="maps", COMMIT="abc")
     job_runner._mark_shard(settings, job_runner.edito_job.DONE_MARKER, settings.commit)
-    assert _command(VIEWER_ONLY="true", VIEWER_PARTS="maps")[-1] == "--viewer-only"
+    assert _command(VIEWER="maps")[2:] == ["maps", str(CHALLENGER_FILE), "--output-dir", str(PATHS.run)]
     assert job_runner._upload_sources(settings, PATHS) == [PATHS.viewer]
     assert markers == [("bucket", "dev/run/merged", "_SHARD_DONE", "abc")]
-    inputs = {"CHALLENGER": "glonet", "VIEWER_ONLY": "true"}
+    inputs = {"CHALLENGER": "glonet", "VIEWER": "maps"}
     assert job_runner.edito_job.merged_result_key("dev/run", inputs) == "dev/run/merged/_SHARD_DONE"
 
 
 def test_viewer_runs_start_the_update_of_the_viewer_data():
-    options = {"CHALLENGER": "viewer-data", "VIEWER_ONLY": "true", "VIEWER_PARTS": "all"}
-    command = _command(**options, VIEWER_RUNS="dev/a/1-1,dev/a/2-1")
-    assert command[1:] == [
-        str(job_runner._VIEWER_DATA_HELPER),
-        "dev/a/1-1",
-        "dev/a/2-1",
-        "--output-dir",
-        str(PATHS.viewer),
-    ]
-
-
-def test_an_earlier_output_prefix_scores_the_class4_observations_alone():
-    earlier = {"EARLIER_OUTPUT_PREFIX": "dev/earlier/", "LAGRANGIAN_SEEDING_START_DATE": "a", "LAST_START_DATE": "b"}
-    assert "--class4-only" in _command(**earlier, MODE="shard")
-    merge = _command(**earlier, MODE="merge")
-    assert merge[merge.index("--earlier-scores-file") + 1] == str(PATHS.earlier / "glonet.global.scores.json")
-
-
-def test_the_merge_fetches_the_earlier_scores_file_it_updates(monkeypatch):
-    fetched = []
-    monkeypatch.setattr(job_runner.edito_job, "download_files", lambda *arguments: fetched.append(arguments))
-    settings = _settings(MODE="merge", OUTPUT_BUCKET="bucket", EARLIER_OUTPUT_PREFIX="dev/earlier", VIEWER_PARTS="all")
-    job_runner._fetch_earlier_results(settings, PATHS)
-    assert fetched == [("bucket", "dev/earlier", ["glonet.global.scores.json"], PATHS.earlier)]
+    command = _command(CHALLENGER="viewer-data", VIEWER="data", VIEWER_RUNS="dev/a/1-1,dev/a/2-1")
+    helper = str(job_runner._VIEWER_DATA_HELPER)
+    assert command[1:] == [helper, "dev/a/1-1", "dev/a/2-1", "--output-dir", str(PATHS.viewer)]
 
 
 def test_the_challenger_and_region_name_the_scores_file():
@@ -393,13 +370,6 @@ def test_run_with_timestamps_stops_a_command_after_its_time(tmp_path):
 def test_button_inputs_are_refused_in_other_modes(environment):
     with pytest.raises(job_runner.JobInputError):
         job_runner._validate(_settings(**environment), {})
-
-
-def test_the_viewer_files_are_uploaded_when_viewer_parts_are_set():
-    bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run", "VIEWER_PARTS": "all"}
-    assert job_runner._upload_sources(_settings(**bucket), PATHS)[-1] == PATHS.viewer
-    assert job_runner._upload_sources(_settings(**bucket, MODE="merge"), PATHS)[-1] == PATHS.viewer
-    assert job_runner._upload_sources(_settings(**bucket, MODE="shard"), PATHS)[-1] == PATHS.viewer
 
 
 def test_the_scores_file_is_uploaded_first():

@@ -33,6 +33,7 @@ REPOSITORY_DIRECTORY = PROCESS_DIRECTORY.parent.parent
 _SHARDS_HELPER = PROCESS_DIRECTORY / "shards.py"
 _VIEWER_DATA_HELPER = PROCESS_DIRECTORY / "update_viewer_data.py"
 _MODES = ("evaluate", "shard", "merge")
+_VIEWER_MODES = {"all": ("shard", "merge"), "maps": ("evaluate",), "data": ("evaluate",)}
 _RECORDED_FAILURE_STATUS = 3
 _TIME_LIMIT_MARGIN_SECONDS = 600
 _CHILD_UNSET_VARIABLES = ("OCEANBENCH_OUTPUT_BUCKET", "OCEANBENCH_OUTPUT_PREFIX")
@@ -115,10 +116,12 @@ class _JobSettings:
     max_runtime_hours: float = 0.0
     commit: str = ""
     earlier_jobs: tuple[str, ...] = ()
-    viewer_parts: str = ""
-    viewer_only: bool = False
-    earlier_output_prefix: str = ""
+    viewer: str = ""
     viewer_runs: tuple[str, ...] = ()
+
+    @property
+    def has_scores(self) -> bool:
+        return self.viewer not in edito_job.VIEWER_WITHOUT_SCORES
 
 
 def _boolean(environment: dict, name: str, default: bool) -> bool:
@@ -153,9 +156,7 @@ def _settings_from_environment(environment: dict) -> _JobSettings:
         max_runtime_hours=float(environment.get("MAX_RUNTIME_HOURS") or 0),
         commit=environment.get("COMMIT", "").strip(),
         earlier_jobs=tuple(filter(None, environment.get("EARLIER_JOBS", "").split(","))),
-        viewer_parts=environment.get("VIEWER_PARTS", "").strip(),
-        viewer_only=_boolean(environment, "VIEWER_ONLY", False),
-        earlier_output_prefix=environment.get("EARLIER_OUTPUT_PREFIX", "").strip().strip("/"),
+        viewer=environment.get("VIEWER", "").strip(),
         viewer_runs=tuple(filter(None, environment.get("VIEWER_RUNS", "").split(","))),
     )
 
@@ -190,14 +191,10 @@ def _validate(settings: _JobSettings, environment: dict) -> None:
         "MERGE_OUTPUT_PREFIX and MERGE_START_COUNT are only for MODE=shard",
     )
     _require(
-        not settings.earlier_output_prefix or settings.mode != "evaluate",
-        "EARLIER_OUTPUT_PREFIX is only for MODE=shard and MODE=merge",
+        not settings.viewer or settings.mode in _VIEWER_MODES.get(settings.viewer, ()),
+        "VIEWER is all with MODE=shard and MODE=merge, or maps or data with MODE=evaluate",
     )
-    _require(
-        not settings.viewer_only or (settings.mode == "evaluate" and bool(settings.viewer_parts)),
-        "VIEWER_ONLY is only for MODE=evaluate with VIEWER_PARTS",
-    )
-    _require(settings.viewer_only or not settings.viewer_runs, "VIEWER_RUNS is only for VIEWER_ONLY=true")
+    _require((settings.viewer == "data") == bool(settings.viewer_runs), "VIEWER_RUNS goes with VIEWER=data")
     if settings.output_bucket:
         _require(bool(settings.output_prefix), "OUTPUT_PREFIX is not set: the job never writes at the root of a bucket")
         _require(
@@ -236,10 +233,6 @@ class _JobPaths:
         return self.run / "viewer"
 
     @property
-    def earlier(self) -> Path:
-        return self.work / "earlier"
-
-    @property
     def memory_csv(self) -> Path:
         return self.monitor / "memory.csv"
 
@@ -276,8 +269,11 @@ def _main_command(
     settings: _JobSettings, paths: _JobPaths, challenger_file: Path, shard_directories: list[Path]
 ) -> list[str]:
     python = [sys.executable]
-    if settings.viewer_runs:
+    if settings.viewer == "data":
         return python + [str(_VIEWER_DATA_HELPER), *settings.viewer_runs, "--output-dir", str(paths.viewer)]
+    if settings.viewer == "maps":
+        return python + [str(_SHARDS_HELPER), "maps", str(challenger_file), "--output-dir", str(paths.run)]
+    viewer = ["--viewer"] if settings.viewer else []
     if settings.mode == "shard":
         return python + [
             str(_SHARDS_HELPER),
@@ -291,8 +287,7 @@ def _main_command(
             settings.last_start_date,
             "--step-markers",
             str(paths.step_markers),
-            *(["--viewer-parts", settings.viewer_parts] if settings.viewer_parts else []),
-            *(["--class4-only"] if settings.earlier_output_prefix else []),
+            *viewer,
             *_region_arguments(settings),
         ]
     if settings.mode == "merge":
@@ -303,12 +298,7 @@ def _main_command(
             *map(str, shard_directories),
             "--output-dir",
             str(paths.run),
-            *(["--viewer-dir", str(paths.viewer)] if settings.viewer_parts else []),
-            *(
-                ["--earlier-scores-file", str(paths.earlier / scores_file_name(settings))]
-                if settings.earlier_output_prefix
-                else []
-            ),
+            *viewer,
             *_region_arguments(settings),
         ]
     return [
@@ -317,12 +307,6 @@ def _main_command(
         str(challenger_file),
         "--max-workers",
         "1",
-        *(
-            ["--viewer-artifacts-dir", str(paths.viewer), "--viewer-parts", settings.viewer_parts]
-            if settings.viewer_parts
-            else []
-        ),
-        *(["--viewer-only"] if settings.viewer_only else []),
         *_region_arguments(settings),
     ]
 
@@ -331,8 +315,8 @@ def _upload_sources(settings: _JobSettings, paths: _JobPaths) -> list[Path]:
     if not settings.output_bucket:
         return []
     shard = [paths.merge_inputs, paths.memory_csv, paths.step_markers] if settings.mode == "shard" else []
-    viewer = [paths.viewer] if settings.viewer_parts else []
-    scores = [] if settings.viewer_only else [paths.run / scores_file_name(settings)]
+    viewer = [paths.viewer] if settings.viewer else []
+    scores = [paths.run / scores_file_name(settings)] if settings.has_scores else []
     return [*scores, *shard, *viewer]
 
 
@@ -515,18 +499,12 @@ def _fetch_shards(settings: _JobSettings, paths: _JobPaths) -> list[Path]:
     return directories
 
 
-def _fetch_earlier_results(settings: _JobSettings, paths: _JobPaths) -> None:
-    edito_job.download_files(
-        settings.output_bucket, settings.earlier_output_prefix, [scores_file_name(settings)], paths.earlier
-    )
-
-
 def _remaining_seconds(settings: _JobSettings, job_start: float) -> float | None:
     return settings.max_runtime_hours * 3600 - (time.time() - job_start) if settings.max_runtime_hours else None
 
 
 def _mark_shard(settings: _JobSettings, name: str, message: str = "") -> None:
-    if (settings.mode == "shard" or settings.viewer_only) and settings.output_bucket:
+    if (settings.mode == "shard" or not settings.has_scores) and settings.output_bucket:
         edito_job.put_marker(settings.output_bucket, settings.output_prefix, name, message)
 
 
@@ -732,7 +710,7 @@ def _merge_if_last(
 
 def _compute_and_upload(settings: _JobSettings, paths: _JobPaths, clock: _StageClock, environment: dict) -> None:
     challenger_file = paths.challenger_directory / f"{_challenger_name(settings)}.py"
-    if not settings.viewer_runs:
+    if settings.viewer != "data":
         with clock.stage("prepare challenger"):
             edito_job.write_challenger(_challenger_source(settings.challenger), challenger_file)
             log(f"challenger file: {challenger_file}")
@@ -741,8 +719,6 @@ def _compute_and_upload(settings: _JobSettings, paths: _JobPaths, clock: _StageC
     if settings.mode == "merge":
         with clock.stage("fetch shards"):
             shard_directories = _fetch_shards(settings, paths)
-            if settings.earlier_output_prefix:
-                _fetch_earlier_results(settings, paths)
     command = _main_command(settings, paths, challenger_file, shard_directories)
     with clock.stage(_STAGE_NAMES[settings.mode]):
         log(f"command: {' '.join(command)}")

@@ -2,12 +2,20 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+from pathlib import Path
+
 import numpy
 import pandas
+import pytest
 
-from oceanbench.core.classIV import CLASS4_MATCHUP_COLUMNS, class4_rmsd_and_sums
-from oceanbench.core.classIV_matchups import Class4Matchups
+from oceanbench.core.classIV import (
+    _CLASS4_MATCHUP_COLUMNS,
+    _start_observation_slices,
+    class4_rmsd_and_sums,
+    class4_rmsd_and_sums_by_start,
+)
 from oceanbench.core.classIV_support import _CLASS4_OBSERVATIONS_CACHE
+from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.lead_day_utils import lead_day_labels
 from tests import synthetic_class4
 
@@ -41,51 +49,51 @@ _EXPECTED_CLASS4_TABLE = pandas.DataFrame(
 )
 
 
-def _class4_arguments() -> tuple:
-    return (
+def _class4_table() -> pandas.DataFrame:
+    return class4_rmsd_and_sums(
         synthetic_class4.challenger_dataset(),
         synthetic_class4.observations_dataset(),
         synthetic_class4.ocean_mask(),
         synthetic_class4.VARIABLES,
-    )
+        keep_sums=False,
+    )[0]
 
 
-def _class4_table() -> pandas.DataFrame:
-    return class4_rmsd_and_sums(*_class4_arguments(), keep_sums=False)[0]
+def _class4_table_by_start(matchups_directory: Path | None = None) -> pandas.DataFrame:
+    observations = synthetic_class4.observations_dataset()
+    row_dimension = observations[Dimension.TIME.key()].dims[0]
+    order = numpy.argsort(observations[Dimension.FIRST_DAY_DATETIME.key()].values, kind="stable")
+    observations = observations.isel({row_dimension: order})
+    return class4_rmsd_and_sums_by_start(
+        synthetic_class4.challenger_dataset(),
+        (observations.isel({row_dimension: rows}) for rows in _start_observation_slices(observations)),
+        synthetic_class4.ocean_mask(),
+        synthetic_class4.VARIABLES,
+        keep_sums=False,
+        matchups_directory=matchups_directory,
+    )[0]
 
 
-def table_of(matchups: Class4Matchups) -> pandas.DataFrame:
-    return pandas.concat(
-        [
-            matchups.part(variable, lead_day, first_day)
-            for variable in matchups.variables()
-            for first_day in matchups.first_days()
-            for lead_day in matchups.lead_days(variable)
-        ],
-        ignore_index=True,
-    )
-
-
-def _matchups() -> pandas.DataFrame:
-    matchups = Class4Matchups.on_disk([variable.key() for variable in synthetic_class4.VARIABLES])
-    class4_rmsd_and_sums(*_class4_arguments(), keep_sums=False, matchups=matchups)
-    return table_of(matchups)
+def matchup_table(matchups_directory: Path) -> pandas.DataFrame:
+    _class4_table_by_start(matchups_directory)
+    return pandas.concat(map(pandas.read_feather, sorted(matchups_directory.glob("*/*.arrow"))), ignore_index=True)
 
 
 def test_class4_scores_are_the_scores_of_main() -> None:
     pandas.testing.assert_frame_equal(_class4_table(), _EXPECTED_CLASS4_TABLE, check_exact=False, rtol=1e-12)
 
 
-def test_keeping_the_matchups_does_not_change_the_class4_scores() -> None:
-    table, _ = class4_rmsd_and_sums(*_class4_arguments(), keep_sums=False, matchups=Class4Matchups.on_disk())
+def test_keeping_the_matchups_does_not_change_the_class4_scores(tmp_path) -> None:
+    table = _class4_table_by_start(tmp_path)
 
+    pandas.testing.assert_frame_equal(table, _class4_table_by_start(), check_exact=True)
     pandas.testing.assert_frame_equal(table, _class4_table(), check_exact=False, rtol=1e-12)
 
 
-def test_matchups_hold_the_filtered_population_with_its_missing_challenger_values() -> None:
-    matchups = _matchups()
+def test_matchups_hold_the_filtered_population_with_its_missing_challenger_values(tmp_path) -> None:
+    matchups = matchup_table(tmp_path)
 
-    assert list(matchups.columns) == CLASS4_MATCHUP_COLUMNS
+    assert list(matchups.columns) == _CLASS4_MATCHUP_COLUMNS
     assert matchups["model_value"].isna().any()
     assert 0 < len(matchups) < 2 * 600
     table = _class4_table()
@@ -104,9 +112,10 @@ def test_matchups_hold_the_filtered_population_with_its_missing_challenger_value
             assert table.at[row, "Missing"] == first_lead_day["model_value"].isna().sum()
 
 
-def test_each_class4_run_starts_with_an_empty_observation_cache() -> None:
+@pytest.mark.parametrize("score", [_class4_table, _class4_table_by_start])
+def test_each_class4_run_starts_with_an_empty_observation_cache(score) -> None:
     _CLASS4_OBSERVATIONS_CACHE[(0, 0)] = (pandas.DataFrame(), numpy.array([]), "observation")
 
-    _matchups()
+    score()
 
     assert (0, 0) not in _CLASS4_OBSERVATIONS_CACHE

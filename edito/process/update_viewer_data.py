@@ -75,7 +75,7 @@ def _models_of_run(client, run: str) -> dict[str, dict]:
     names = [folder["Prefix"].split("/")[-2] for page in pages for folder in page.get("CommonPrefixes", [])]
     models = {name: folders for name in names if (folders := _folders_of_model(client, f"{run}/{name}/merged", name))}
     if not models:
-        sys.exit(f"No viewer files in {run}: launch it with viewer_parts.")
+        sys.exit(f"No viewer files in {run}: launch it with viewer files.")
     print(f"Models of {run}: {', '.join(models)}")
     return models
 

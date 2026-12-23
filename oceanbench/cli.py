@@ -18,7 +18,6 @@ from oceanbench.core.runtime_configuration import (
     runtime_configuration_from_environment,
 )
 from oceanbench.core.version import __version__
-from oceanbench.core.viewer_parts import VIEWER_PARTS, parse_viewer_parts
 
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/mercator-ocean/oceanbench"
 GITHUB_API_BASE = "https://api.github.com/repos/mercator-ocean/oceanbench/contents"
@@ -64,7 +63,6 @@ def _evaluate_one(
     output_prefix: str | None,
     runtime_configuration: RuntimeConfiguration,
     region: RegionLike,
-    viewer_options: dict,
 ) -> EvaluationResult:
     try:
         from oceanbench.core.evaluate import evaluate_challenger
@@ -75,7 +73,6 @@ def _evaluate_one(
             output_prefix=output_prefix,
             runtime_configuration=runtime_configuration,
             region=region,
-            **viewer_options,
         )
         return EvaluationResult(challenger=challenger)
     except Exception as exception:
@@ -96,7 +93,6 @@ def _evaluate_all(
     max_workers: int | None,
     runtime_configuration: RuntimeConfiguration,
     region: RegionLike,
-    viewer_options: dict,
 ) -> list[EvaluationResult]:
     # Evaluations are heavy and can leave substantial state behind in a
     # worker process. Recycle the worker after each challenger to avoid
@@ -110,7 +106,6 @@ def _evaluate_all(
                 output_prefix,
                 runtime_configuration,
                 region,
-                viewer_options,
             ): challenger
             for challenger in challengers
         }
@@ -148,21 +143,6 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
     )
 
 
-def _viewer_options_from_args(args: argparse.Namespace) -> dict:
-    if not args.viewer_artifacts_dir:
-        if args.viewer_only:
-            raise ValueError("--viewer-only needs --viewer-artifacts-dir")
-        return {}
-    from oceanbench.core.evaluate import require_viewer_extra
-
-    require_viewer_extra()
-    return {
-        "viewer_artifacts_directory": args.viewer_artifacts_dir,
-        "viewer_parts": parse_viewer_parts(args.viewer_parts),
-        "viewer_only": args.viewer_only,
-    }
-
-
 def _run_evaluate(args: argparse.Namespace) -> int:
     challengers = _resolve_challengers(args)
 
@@ -180,8 +160,7 @@ def _run_evaluate(args: argparse.Namespace) -> int:
     try:
         runtime_configuration = _runtime_configuration_from_args(args)
         region = _resolve_region_argument(args)
-        viewer_options = _viewer_options_from_args(args)
-    except (ImportError, ValueError) as error:
+    except ValueError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
 
@@ -192,7 +171,6 @@ def _run_evaluate(args: argparse.Namespace) -> int:
         args.max_workers,
         runtime_configuration,
         region,
-        viewer_options,
     )
     if (
         runtime_configuration.has_local_stage()
@@ -275,21 +253,6 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         help="Keep the default temporary stage directory after a successful evaluate command",
     )
     _add_region_arguments(evaluate_parser)
-    evaluate_parser.add_argument(
-        "--viewer-artifacts-dir",
-        default=None,
-        help="Also write the viewer data to this directory (needs the viewer extra)",
-    )
-    evaluate_parser.add_argument(
-        "--viewer-parts",
-        default="all",
-        help=f"Comma separated kinds of viewer data to write: all, or some of {','.join(VIEWER_PARTS)}",
-    )
-    evaluate_parser.add_argument(
-        "--viewer-only",
-        action="store_true",
-        help="Write only the viewer data and no scores file. Needs --viewer-artifacts-dir",
-    )
 
     stage_parser = subparsers.add_parser(
         "stage",

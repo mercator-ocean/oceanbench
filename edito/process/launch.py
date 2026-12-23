@@ -258,20 +258,10 @@ def _launch_arguments(command: argparse.ArgumentParser) -> None:
         help="S3 prefix of the stored reference mixed layer depth fields (empty: compute them in each job)",
     )
     command.add_argument(
-        "--viewer-parts",
+        "--viewer",
+        choices=("", "all", "maps"),
         default="",
-        help="also write these viewer files: all, or some of maps,observations,errors",
-    )
-    command.add_argument(
-        "--viewer-only",
-        choices=("true", "false"),
-        default="false",
-        help="build the --viewer-parts without scoring, in one job for each challenger (for example the maps)",
-    )
-    command.add_argument(
-        "--class4-only-from",
-        default="",
-        help="output prefix of an earlier launch: score the Class IV observations again and update its results",
+        help="also write the files of the ocean viewer (all), or write its maps without scoring (maps)",
     )
     _wave_arguments(command)
 

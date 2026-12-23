@@ -194,16 +194,12 @@ def run_prefix(client, branch: str, run: str) -> str:
     return launch_prefix(branch, "-".join(str(part) for part in runs[-1]))
 
 
-def _viewer_only(arguments: argparse.Namespace) -> bool:
-    return getattr(arguments, "viewer_only", "false") == "true"
-
-
 def _checked_shard_sizes(arguments: argparse.Namespace, challenger: str, start_count: int) -> list[int]:
     auto_count = _auto_shard_count(challenger, start_count)
     text = arguments.shards.strip()
     if text not in ("", "auto") and not (text.isdigit() and int(text) > 0):
         sys.exit(f"shards is auto or a positive number, not {arguments.shards!r}")
-    if _viewer_only(arguments):
+    if getattr(arguments, "viewer", "") == "maps":
         return [start_count]
     sizes = shard_sizes(start_count, int(text) if text not in ("", "auto") else auto_count)
     hours = max(sizes) * _minutes_per_start(challenger) / 60 + _SHARD_OVERHEAD_HOURS
@@ -221,22 +217,6 @@ def _challenger_folder(output_prefix: str, challenger: str, region: str) -> str:
     return f"{base}/{challenger}" if region == "global" else f"{base}/{region}/{challenger}"
 
 
-def _viewer_inputs(arguments: argparse.Namespace, challenger: str, region: str) -> dict:
-    viewer_parts = getattr(arguments, "viewer_parts", "").strip()
-    earlier_prefix = getattr(arguments, "class4_only_from", "").strip()
-    if _viewer_only(arguments) and (earlier_prefix or not viewer_parts):
-        sys.exit("--viewer-only needs --viewer-parts, without --class4-only-from")
-    return {
-        **({"VIEWER_PARTS": viewer_parts} if viewer_parts else {}),
-        **({"VIEWER_ONLY": "true"} if _viewer_only(arguments) else {}),
-        **(
-            {"EARLIER_OUTPUT_PREFIX": f"{_challenger_folder(earlier_prefix, challenger, region)}/merged"}
-            if earlier_prefix
-            else {}
-        ),
-    }
-
-
 def _common_inputs(arguments: argparse.Namespace, challenger: str, region: str) -> dict:
     mixed_layer_depth_store = getattr(arguments, "mixed_layer_depth_store", DEFAULT_MIXED_LAYER_DEPTH_STORE).strip()
     return {
@@ -246,7 +226,7 @@ def _common_inputs(arguments: argparse.Namespace, challenger: str, region: str) 
         "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
         **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
         **({"OCEANBENCH_MIXED_LAYER_DEPTH_STORE": mixed_layer_depth_store} if mixed_layer_depth_store else {}),
-        **_viewer_inputs(arguments, challenger, region),
+        **({"VIEWER": arguments.viewer} if getattr(arguments, "viewer", "") else {}),
     }
 
 
@@ -296,7 +276,7 @@ def _challenger_plan(arguments: argparse.Namespace, challenger: str, start_dates
     name_parts = [JOB_PREFIX, challenger, arguments.run_id]
     jobs = (
         [_single_job(name_parts, common, prefix, start_count)]
-        if len(sizes) == 1 and "EARLIER_OUTPUT_PREFIX" not in common
+        if len(sizes) == 1 and common.get("VIEWER") != "all"
         else _shard_jobs(name_parts, common, prefix, start_dates, sizes, start_count)
     )
     return _plan_entry(arguments, challenger, prefix, jobs)
@@ -328,8 +308,7 @@ def viewer_data_plan(arguments: argparse.Namespace, runs: list[str]) -> dict:
         "OUTPUT_BUCKET": BUCKET,
         "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
         **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
-        "VIEWER_PARTS": "all",
-        "VIEWER_ONLY": "true",
+        "VIEWER": "data",
         "VIEWER_RUNS": ",".join(runs),
     }
     job = _single_job([JOB_PREFIX, VIEWER_DATA, arguments.run_id], inputs, prefix, None)

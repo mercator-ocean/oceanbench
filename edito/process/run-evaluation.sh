@@ -64,7 +64,7 @@ export NUMBA_CACHE_DIR="${NUMBA_CACHE_DIR:-$WORK_DIRECTORY/numba-cache}"
 log "OceanBench EDITO process job, python $(python3 -c 'import platform; print(platform.python_version())'): installing"
 mkdir -p "$WORK_DIRECTORY"
 POETRY_VIRTUALENVS_CREATE=false POETRY_CACHE_DIR="$WORK_DIRECTORY/poetry-cache" \
-    timeout 1h poetry install --no-interaction --directory "$REPOSITORY_DIRECTORY" ${VIEWER_PARTS:+--extras viewer}
+    timeout 1h poetry install --no-interaction --directory "$REPOSITORY_DIRECTORY" ${VIEWER:+--extras viewer}
 python3 -m pip freeze >"$WORK_DIRECTORY/pip-freeze.txt"
 
 cd "$PROCESS_DIRECTORY"

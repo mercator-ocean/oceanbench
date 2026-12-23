@@ -28,7 +28,7 @@ def shards():
 
 def test_the_job_script_and_the_helper_offer_the_same_shard_modes(shards) -> None:
     commands = shards._parser()._subparsers._group_actions[0].choices
-    assert set(commands) == {"evaluate-shard", "merge"}
+    assert set(commands) == {"evaluate-shard", "merge", "maps"}
     runner = (_PROCESS_DIRECTORY / "job_runner.py").read_text()
     for command in commands:
         assert f'"{command}"' in runner

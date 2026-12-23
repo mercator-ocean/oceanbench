@@ -27,18 +27,15 @@ Change the version whenever the layout of the merge inputs changes.
   date (``last_start_date``) and its start dates get the observations they get in one evaluation; the merge checks
   it.
 
-With ``viewer_parts``, a shard also writes the viewer data of its start dates to its ``viewer`` directory, and
-``merge`` joins them into ``viewer_directory``.
-
-With ``class4_only``, a shard computes only the Class IV scores, to update them after a change of observations.
-``merge`` then takes the other scores from ``earlier_scores_file``.
+With ``viewer``, a shard also writes the viewer data of its start dates to its ``viewer`` directory, and ``merge``
+joins them into ``viewer_directory``.
 """
 
 import json
-from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import dask.array
 import numpy
@@ -73,7 +70,6 @@ from oceanbench.core.version import __version__
 
 MERGE_INPUTS_DIRECTORY = "merge-inputs"
 VIEWER_DIRECTORY = "viewer"
-_VIEWER_PARTS_FILE = "parts.json"
 _MERGE_INPUTS_FORMAT_VERSION = 1
 _MERGE_INPUTS_FORMAT_FILE = "format.json"
 _START_DATES_FILE = "start-dates.json"
@@ -226,6 +222,13 @@ def _write_merge_inputs(
     )
 
 
+def _viewer_build():
+    # Imported here so that scoring alone never loads the viewer builder and its optional dependencies.
+    from oceanbench.publish import viewer_build
+
+    return viewer_build
+
+
 def evaluate_shard(
     challenger_python_code: str,
     challenger_name: str,
@@ -234,11 +237,9 @@ def evaluate_shard(
     selection: StartDateSelection | None = None,
     seeding_start_date: date | None = None,
     last_start_date: date | None = None,
-    viewer_parts: Sequence[str] | None = None,
-    class4_only: bool = False,
+    viewer: bool = False,
 ) -> Path:
-    if viewer_parts:
-        evaluate.require_viewer_extra()
+    viewer_build = _viewer_build() if viewer else None
     output_directory = Path(output_directory)
     output_directory.mkdir(parents=True, exist_ok=True)
     timings: dict[str, float] = {}
@@ -251,26 +252,30 @@ def evaluate_shard(
     seeding_start_date = (
         seeding_start_date or pandas.Timestamp(challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values[0]).date()
     )
-    seeding_mask = (
-        None
-        if class4_only
-        else evaluate.timed_step(
-            timings,
-            "lagrangian_seeding_mask",
-            lambda: _lagrangian_seeding_mask(challenger_python_code, seeding_start_date),
-        )
-    )
-    results = evaluate.evaluate_metrics(
-        challenger_dataset,
-        region,
+    seeding_mask = evaluate.timed_step(
         timings,
-        keep_start_scores=True,
-        keep_lagrangian_start_deviations=True,
-        lagrangian_seeding_mask=seeding_mask,
-        class4_last_start_date=last_start_date,
-        keep_class4_matchups=evaluate.needs_class4_matchups(viewer_parts or ()),
-        metric_function_names=[CLASS4_METRIC_FUNCTION_NAME] if class4_only else None,
+        "lagrangian_seeding_mask",
+        lambda: _lagrangian_seeding_mask(challenger_python_code, seeding_start_date),
     )
+    with TemporaryDirectory(prefix="oceanbench-class4-matchups-") as matchups_directory:
+        results = evaluate.evaluate_metrics(
+            challenger_dataset,
+            region,
+            timings,
+            keep_start_scores=True,
+            keep_lagrangian_start_deviations=True,
+            lagrangian_seeding_mask=seeding_mask,
+            class4_last_start_date=last_start_date,
+            class4_matchups_directory=Path(matchups_directory) if viewer else None,
+        )
+        if viewer:
+            viewer_build.build_viewer_data(
+                output_directory / VIEWER_DIRECTORY,
+                challenger_name,
+                challenger_dataset,
+                region,
+                Path(matchups_directory),
+            )
     document = scores_document(
         challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings, selection
     )
@@ -279,19 +284,6 @@ def evaluate_shard(
     _write_merge_inputs(
         challenger_dataset, results, output_directory / MERGE_INPUTS_DIRECTORY, seeding_start_date, last_start_date
     )
-    if viewer_parts:
-        # Imported here so that scoring alone never loads the viewer builder and its optional dependencies.
-        from oceanbench.publish.viewer_build import build_viewer_data
-
-        build_viewer_data(
-            output_directory / VIEWER_DIRECTORY,
-            challenger_name,
-            challenger_dataset,
-            region,
-            results.class4_matchups,
-            viewer_parts,
-        )
-        _write_json(list(viewer_parts), output_directory / VIEWER_DIRECTORY / _VIEWER_PARTS_FILE)
     return scores_file
 
 
@@ -529,51 +521,6 @@ def _merged_rows(shards: list[_Shard], start_tables: dict, class4_sums, lead_day
     ]
 
 
-def _check_earlier_document(earlier_document: dict, expected: dict, start_tables: dict) -> None:
-    if start_tables:
-        raise ValueError("Earlier scores are only merged with shards of the Class IV scores")
-    differences = {field: earlier_document.get(field) for field, value in expected.items()}
-    if differences != expected:
-        raise ValueError(f"The earlier scores file has {differences}, not {expected}")
-
-
-def _with_earlier_rows(rows: list[dict], earlier_rows: list[dict]) -> list[dict]:
-    """The rows of the scores file, those of Class IV from ``rows`` and the others from ``earlier_rows``."""
-    return [
-        row
-        for name in METRIC_FUNCTION_NAMES
-        for row in (rows if name == CLASS4_METRIC_FUNCTION_NAME else earlier_rows)
-        if (row["metric"], row["reference"]) == metric_and_reference(name)
-    ]
-
-
-def _shard_viewer_parts(shards: list[_Shard]) -> list[str]:
-    files = [shard.directory / VIEWER_DIRECTORY / _VIEWER_PARTS_FILE for shard in shards]
-    parts = [_read_json(file) if file.is_file() else [] for file in files]
-    if not parts[0] or any(shard_parts != parts[0] for shard_parts in parts):
-        raise ValueError(f"The shards do not hold the same kinds of viewer files: {parts}")
-    return parts[0]
-
-
-def _merge_viewer_data(
-    viewer_directory: Path,
-    shards: list[_Shard],
-    challenger_name: str,
-    challenger_dataset: xarray.Dataset,
-    region: RegionSpec,
-) -> None:
-    from oceanbench.publish.viewer_build import merge_viewer_data
-
-    merge_viewer_data(
-        viewer_directory,
-        [shard.directory / VIEWER_DIRECTORY for shard in shards],
-        challenger_name,
-        challenger_dataset,
-        region,
-        _shard_viewer_parts(shards),
-    )
-
-
 def merge(
     challenger_python_code: str,
     challenger_name: str,
@@ -582,11 +529,8 @@ def merge(
     output_directory: Path,
     selection: StartDateSelection | None = None,
     viewer_directory: Path | None = None,
-    earlier_scores_file: Path | None = None,
 ) -> Path:
-    if viewer_directory:
-        evaluate.require_viewer_extra()
-    earlier_document = _read_json(Path(earlier_scores_file)) if earlier_scores_file else None
+    viewer_build = _viewer_build() if viewer_directory else None
     selection = evaluate.start_date_selection_from_environment() if selection is None else selection
     challenger_dataset = evaluate.open_challenger_dataset(challenger_python_code, selection)
     all_start_dates = _start_dates(challenger_dataset)
@@ -605,35 +549,26 @@ def merge(
         },
     )
 
-    selected_start_dates = selected_start_dates_field(challenger_dataset, selection)
     start_tables = _merged_start_tables(shards)
-    if earlier_document:
-        _check_earlier_document(
-            earlier_document,
-            {
-                "challenger": challenger_name,
-                "region": region_to_dict(region),
-                "oceanbench_version": __version__,
-                "lead_days_count": lead_days_count,
-                SELECTED_START_DATES_FIELD: selected_start_dates.get(SELECTED_START_DATES_FIELD),
-            },
-            start_tables,
-        )
-    elif not start_tables:
-        raise ValueError("The shards hold only the Class IV scores, the merge needs the earlier scores file")
     class4_sums = _merged_class4_sums(shards)
-    rows = _merged_rows(shards, start_tables, class4_sums, lead_days_count)
     document = {
         **{field: value for field, value in shards[0].document.items() if field != SELECTED_START_DATES_FIELD},
         "challenger_code": challenger_python_code,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
-        "timings": {**(earlier_document or {}).get("timings", {}), **_merged_timings(shards)},
-        "rows": _with_earlier_rows(rows, earlier_document["rows"]) if earlier_document else rows,
-    } | selected_start_dates
+        "timings": _merged_timings(shards),
+        "rows": _merged_rows(shards, start_tables, class4_sums, lead_days_count),
+    } | selected_start_dates_field(challenger_dataset, selection)
     validate_against_schema(document, f"scores-v{SCORES_SCHEMA_VERSION}")
     Path(output_directory).mkdir(parents=True, exist_ok=True)
     output_file = Path(output_directory) / scores_file_name(challenger_name, region)
     write_scores_file(document, str(output_file))
     if viewer_directory:
-        _merge_viewer_data(Path(viewer_directory), shards, challenger_name, challenger_dataset, region)
+        viewer_build.merge_viewer_data(
+            viewer_directory,
+            [Path(directory) / VIEWER_DIRECTORY for directory in shard_directories],
+            challenger_name,
+            challenger_dataset,
+            region,
+        )
+
     return output_file

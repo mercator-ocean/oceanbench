@@ -5,12 +5,12 @@
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 
 import pandas
 import xarray
 
 from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
-from oceanbench.core.classIV_matchups import Class4Matchups
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
 from oceanbench.core.lagrangian_trajectory import (
@@ -116,7 +116,7 @@ def _class4_by_start_compared_to_observations(
     region: RegionLike,
     keep_sums: bool,
     last_start_date: date | None,
-    matchups: Class4Matchups | None = None,
+    matchups_directory: Path | None,
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
     try:
         start_observations = _StartObservationsInRegion(
@@ -130,7 +130,7 @@ def _class4_by_start_compared_to_observations(
         ocean_mask=ocean_mask(),
         variables=_CLASS4_VARIABLES,
         keep_sums=keep_sums,
-        matchups=matchups,
+        matchups_directory=matchups_directory,
     )
     if not keep_sums:
         start_observations.raise_if_none_overlaps()
@@ -149,13 +149,15 @@ def _class4_compared_to_observations(
     region: RegionLike,
     keep_sums: bool,
     last_start_date: date | None = None,
-    matchups: Class4Matchups | None = None,
+    matchups_directory: Path | None = None,
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
     regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     if has_increasing_start_dates(regional_challenger_dataset):
         return _class4_by_start_compared_to_observations(
-            regional_challenger_dataset, region, keep_sums, last_start_date, matchups
+            regional_challenger_dataset, region, keep_sums, last_start_date, matchups_directory
         )
+    if matchups_directory is not None:
+        raise ValueError("The Class IV match-ups are only kept for start dates in increasing order.")
     try:
         observation_dataset = subset_dataset_to_region(observations(regional_challenger_dataset), region)
     except ObservationDataUnavailableError as error:
@@ -166,7 +168,6 @@ def _class4_compared_to_observations(
         ocean_mask=ocean_mask(),
         variables=_CLASS4_VARIABLES,
         keep_sums=keep_sums,
-        matchups=matchups,
     )
     return table, (Class4StartSums(sums=sums, overlaps_region=True, region_overlap_error=None) if keep_sums else None)
 
@@ -175,33 +176,15 @@ def class4_rmsd_and_sums_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     last_start_date: date | None = None,
+    matchups_directory: Path | None = None,
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
-
-
-def _class4_matchups() -> Class4Matchups:
-    return Class4Matchups.on_disk([variable.key() for variable in _CLASS4_VARIABLES])
-
-
-def class4_rmsd_and_matchups_compared_to_observations(
-    challenger_dataset: xarray.Dataset,
-    region: RegionLike = GLOBAL_REGION_NAME,
-) -> tuple[pandas.DataFrame, Class4Matchups]:
-    matchups = _class4_matchups()
-    table, _ = _class4_compared_to_observations(challenger_dataset, region, keep_sums=False, matchups=matchups)
-    return table, matchups
-
-
-def class4_rmsd_sums_and_matchups_compared_to_observations(
-    challenger_dataset: xarray.Dataset,
-    region: RegionLike = GLOBAL_REGION_NAME,
-    last_start_date: date | None = None,
-) -> tuple[pandas.DataFrame, Class4StartSums | None, Class4Matchups]:
-    matchups = _class4_matchups()
-    table, sums = _class4_compared_to_observations(
-        challenger_dataset, region, keep_sums=True, last_start_date=last_start_date, matchups=matchups
+    return _class4_compared_to_observations(
+        challenger_dataset,
+        region,
+        keep_sums=True,
+        last_start_date=last_start_date,
+        matchups_directory=matchups_directory,
     )
-    return table, sums, matchups
 
 
 def rmsd_of_variables_compared_to_observations(
