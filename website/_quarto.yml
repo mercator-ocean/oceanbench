@@ -11,14 +11,12 @@ project:
     - python publish_scores.py
     - python strip_index_from_links.py
   resources:
-    - assets/land-110m.json
     - assets/argo-profiler.svg
     - assets/drifter-buoy.svg
     - assets/satellite.svg
     - assets/model-grid-globe.svg
     - assets/external-link-arrow.svg
     - assets/github.svg
-    - assets/edito-eu-flag-light.png
     - assets/edito-eu-flag-dark.png
     - assets/edito-digital-twin-ocean-banner-light.png
     - assets/edito-digital-twin-ocean-banner-dark.png
@@ -83,8 +81,7 @@ website:
       - href: https://edito.eu
         text: |
           <span class="edito-credit"><span class="edito-credit-label">Powered by</span>
-          <img class="only-light" src="/assets/edito-eu-flag-light.png" alt="EDITO logo and EU flag" />
-          <img class="only-dark" src="/assets/edito-eu-flag-dark.png" alt="EDITO logo and EU flag" /></span>
+          <img src="/assets/edito-eu-flag-dark.png" alt="EDITO logo and EU flag" /></span>
   page-footer: |
     <a href="https://edito.eu">
       <img class="only-light edito-banner" src="/assets/edito-digital-twin-ocean-banner-light.png" alt="EDITO, the European Digital Twin Ocean" />

@@ -90,9 +90,8 @@ const TRACK_LABELS = {
 };
 
 const TRACK_NOTES = {
-  high_resolution: "Models evaluated at their native high resolution.",
-  one_degree:
-    "Non-one-degree base models whose forecasts are interpolated to the one degree resolution.",
+  high_resolution: "Forecasts at the resolution of each model.",
+  one_degree: "Forecasts interpolated to 1 degree.",
 };
 
 function interpolateColor(startColor, endColor, ratio) {
@@ -339,6 +338,10 @@ function cellTooltip(variable, unit, day, value, referenceValue, isBaseline, bas
   return tooltip;
 }
 
+function emptyCellTooltip(day) {
+  return `No forecast at lead day ${day}`;
+}
+
 function buildDataRows(
   orderedNames,
   challengers,
@@ -377,7 +380,7 @@ function buildDataRows(
         if (!isBaseline && value !== null && referenceValue !== null) {
           style = getCellStyle(referenceValue, value);
         }
-        let display = "";
+        let display = "-";
         if (value !== null) {
           if (showPercentDiff && !isBaseline && referenceValue !== null) {
             display = formatPercentDiffForCell(referenceValue, value);
@@ -387,7 +390,7 @@ function buildDataRows(
         }
         const title = value !== null
           ? cellTooltip(variable, unit, day, value, referenceValue, isBaseline, baseline)
-          : "";
+          : emptyCellTooltip(day);
         const emptyClass = value === null ? " no-value-cell" : "";
         rows += `<td class="score-value-cell${emptyClass}" style="${style}" title="${title}">${display}</td>`;
       }
@@ -423,7 +426,7 @@ function buildCombinedDataRows(
           if (!isBaseline && value !== null && referenceValue !== null) {
             style = getCellStyle(referenceValue, value);
           }
-          let display = "";
+          let display = "-";
           if (value !== null) {
             if (showPercentDiff && !isBaseline && referenceValue !== null) {
               display = formatPercentDiffForCell(referenceValue, value);
@@ -433,7 +436,7 @@ function buildCombinedDataRows(
           }
           const title = value !== null
             ? cellTooltip(variable, unit, day, value, referenceValue, isBaseline, baseline)
-            : "";
+            : emptyCellTooltip(day);
           const emptyClass = value === null ? " no-value-cell" : "";
           rows += `<td class="score-value-cell${emptyClass}" style="${style}" title="${title}">${display}</td>`;
         }
@@ -494,6 +497,7 @@ function setActiveSection(sectionKey, options = {}) {
       link.removeAttribute("aria-current");
     }
   });
+  updateStickyOffsets();
   if (updateHash) {
     updateSectionHash(sectionKey, replaceHistory);
   }
@@ -503,17 +507,6 @@ function getStickyBottomOffset() {
   const scoreHeader = document.getElementById("score-header");
   if (!scoreHeader) return 0;
   return Math.max(scoreHeader.getBoundingClientRect().bottom, 0);
-}
-
-function scrollToSection(sectionKey) {
-  const target = getSectionElement(sectionKey);
-  if (!target) return false;
-  const desiredTop = getStickyBottomOffset() + 4;
-  const delta = target.getBoundingClientRect().top - desiredTop;
-  if (Math.abs(delta) < 2) return false;
-  const top = Math.max(0, window.scrollY + delta);
-  window.scrollTo({ top, behavior: "auto" });
-  return true;
 }
 
 function orderedSectionKeys(sections) {
@@ -528,13 +521,12 @@ function navigateToSection(
   { replaceHistory = false, updateHash = true } = {},
 ) {
   if (!SECTION_ID_MAP[sectionKey]) return;
-  scrollToSection(sectionKey);
   setActiveSection(sectionKey, { updateHash, replaceHistory });
+  getSectionElement(sectionKey)?.scrollIntoView();
   updateFloatingHead();
 }
 
 function sectionInView() {
-  const marker = getStickyBottomOffset() + 12;
   let firstSection = null;
   let lastPassed = null;
   for (const sectionKey of orderedSectionKeys()) {
@@ -542,7 +534,7 @@ function sectionInView() {
     if (!section) continue;
     if (!firstSection) firstSection = sectionKey;
     const top = section.getBoundingClientRect().top;
-    if (top <= marker) {
+    if (top <= parseFloat(getComputedStyle(section).scrollMarginTop) + 8) {
       lastPassed = sectionKey;
     }
   }
@@ -573,24 +565,11 @@ const SENSOR_LABELS = {
   "model-grid-globe": "Model",
 };
 
-const OBSERVATION_SENSORS = ["argo-profiler", "drifter-buoy", "satellite"];
-const MODEL_SENSORS = ["model-grid-globe"];
-
-function sensorIconsHtml(sensors) {
-  return `<span class="source-icons" aria-hidden="true">${sensors.map((sensor) => `<span class="source-icon ${sensor}"></span>`).join("")}</span>`;
-}
-
-const SECTION_ICONS_HTML = {
-  observations: sensorIconsHtml(OBSERVATION_SENSORS),
-  reanalysis: sensorIconsHtml(MODEL_SENSORS),
-  analysis: sensorIconsHtml(MODEL_SENSORS),
-};
-
 function buildTabsInnerHtml(sections) {
   let markup = "";
   for (const sectionKey of orderedSectionKeys(sections)) {
     const isActive = sectionKey === activeSection;
-    markup += `<a class="score-tab score-track-link${isActive ? " active" : ""}" data-section="${sectionKey}" href="#${SECTION_ID_MAP[sectionKey]}"${isActive ? ' aria-current="page"' : ""}>${titleCase(sectionKey)}${SECTION_ICONS_HTML[sectionKey] || ""}</a>`;
+    markup += `<a class="score-tab score-track-link${isActive ? " active" : ""}" data-section="${sectionKey}" href="#${SECTION_ID_MAP[sectionKey]}"${isActive ? ' aria-current="page"' : ""}>${titleCase(sectionKey)}</a>`;
   }
   return markup;
 }
@@ -637,25 +616,25 @@ function buildControlsInnerHtml(challengerNames, baseline, depths) {
   return markup;
 }
 
-function buildSelectorChips(labelOf, values, activeValue, dataAttribute, ariaLabel, isDisabled = () => false) {
+function buildSelectorChips(labelOf, values, activeValue, dataAttribute, ariaLabel, titleOf, isDisabled = () => false) {
   const chips = values
     .map((value) => {
       const active = value === activeValue ? " active" : "";
       const disabled = isDisabled(value);
       const disabledClass = disabled ? " disabled" : "";
       const disabledAttributes = disabled ? ' disabled aria-disabled="true"' : "";
-      return `<button type="button" class="selector-chip${active}${disabledClass}" ${dataAttribute}="${value}" aria-pressed="${value === activeValue}"${disabledAttributes}>${labelOf(value)}</button>`;
+      return `<button type="button" class="selector-chip${active}${disabledClass}" ${dataAttribute}="${value}" aria-pressed="${value === activeValue}" title="${titleOf(value)}"${disabledAttributes}>${labelOf(value)}</button>`;
     })
     .join("");
   return `<div class="selector-chips" role="group" aria-label="${ariaLabel}">${chips}</div>`;
 }
 
-function buildSelectorRow(labelText, chipsHtml, description, descriptionClass = "") {
+function buildSelectorRow(labelText, chipsHtml, description = "") {
   let markup = '<div class="selector-row">';
   markup += `<span class="selector-label">${labelText}</span>`;
   markup += chipsHtml;
   if (description) {
-    markup += `<p class="selector-description${descriptionClass ? ` ${descriptionClass}` : ""}">${description}</p>`;
+    markup += `<p class="selector-description">${description}</p>`;
   }
   markup += "</div>";
   return markup;
@@ -1019,7 +998,7 @@ function yourScoresDialogElement() {
     <p>Show up to ${YOUR_SCORES_MAXIMUM_COUNT} scores files written by <code>oceanbench evaluate</code> next to the published scores of the same OceanBench version and region.
     The files are read in your browser and are not uploaded.</p>
     <label class="your-scores-field">Compare with
-      <select id="your-scores-compare-with">${compareWithOptionsHtml()}</select></label>
+      <select id="your-scores-compare-with" class="version-select">${compareWithOptionsHtml()}</select></label>
     <label class="your-scores-field">Scores files
       <input type="file" id="your-scores-file" accept=".json,application/json" multiple></label>
     <form id="your-scores-url-form" class="your-scores-field">
@@ -1028,28 +1007,31 @@ function yourScoresDialogElement() {
       <button type="submit" class="export-action export-action--primary">Load</button>
     </form>
     <p id="your-scores-status" role="status" aria-live="polite"></p>`;
-  const status = dialog.querySelector("#your-scores-status");
-  const report = (result) => {
-    status.textContent = result.text;
-    status.dataset.level = result.ok ? "success" : "error";
-    if (result.ok) dialog.close();
-  };
   dialog.querySelector("#your-scores-compare-with").addEventListener("change", (event) => {
     compareWithVersion = event.target.value;
   });
   dialog.querySelector("#your-scores-file").addEventListener("change", (event) => {
     const files = [...event.target.files];
-    if (files.length > 0) loadYourScoresFiles(files).then(report);
+    if (files.length > 0) loadYourScoresFiles(files).then(reportYourScores);
   });
   dialog.querySelector("#your-scores-url-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    loadYourScoresUrl(dialog.querySelector("#your-scores-url").value.trim()).then(report);
+    loadYourScoresUrl(dialog.querySelector("#your-scores-url").value.trim()).then(reportYourScores);
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
   });
   document.body.appendChild(dialog);
   return dialog;
+}
+
+function reportYourScores(result) {
+  const dialog = yourScoresDialogElement();
+  const status = dialog.querySelector("#your-scores-status");
+  status.textContent = result.text;
+  status.dataset.level = result.ok ? "success" : "error";
+  if (result.ok) dialog.close();
+  else if (!dialog.open) dialog.showModal();
 }
 
 function buildYourScoresChips() {
@@ -1076,11 +1058,11 @@ function yourScoresDescription() {
 async function loadYourScoresFromLocation() {
   for (const url of requestedYourScoresUrls.slice(0, YOUR_SCORES_MAXIMUM_COUNT)) {
     const result = await loadYourScoresUrl(url);
-    if (!result.ok) console.error(result.text);
+    if (!result.ok) reportYourScores(result);
   }
 }
 
-function buildRegionSelectorInnerHtml(regionIds, versionTracks, regionTracks) {
+function buildRegionSelectorInnerHtml(regionIds, versionTracks, regionTracks, versions) {
   if (regionIds.length === 0) return "";
 
   const regionChips = buildSelectorChips(
@@ -1089,8 +1071,9 @@ function buildRegionSelectorInnerHtml(regionIds, versionTracks, regionTracks) {
     activeRegion,
     "data-region",
     "Evaluation region",
+    (regionId) => regionMetadata[regionId]?.description || "",
   );
-  let controls = buildSelectorRow("Region", regionChips, regionMetadata[activeRegion]?.description);
+  let controls = buildSelectorRow("Region", regionChips);
 
   if (versionTracks.length > 1) {
     const trackChips = buildSelectorChips(
@@ -1099,17 +1082,17 @@ function buildRegionSelectorInnerHtml(regionIds, versionTracks, regionTracks) {
       activeTrack,
       "data-track",
       "Model resolution track",
+      (trackKey) => (regionTracks.includes(trackKey) ? TRACK_NOTES[trackKey] : "No scores in this region"),
       (trackKey) => !regionTracks.includes(trackKey),
     );
-    controls += buildSelectorRow("Track", trackChips, TRACK_NOTES[activeTrack], "selector-description--track");
+    controls += buildSelectorRow("Resolution", trackChips);
   }
-  controls += buildSelectorRow("Lead days", buildLeadDaysChips(), "");
-  controls += buildSelectorRow("Export", buildExportChips(), "");
+  controls += buildSelectorRow("Lead days", buildLeadDaysChips());
+  if (versions.length > 1) controls += buildSelectorRow("Version", buildVersionSelectorInnerHtml(versions));
+  controls += buildSelectorRow("Export", buildExportChips());
   controls += buildSelectorRow("Your scores", buildYourScoresChips(), escapeAttribute(yourScoresDescription()));
 
-  let markup = '<div id="region-globe" class="region-globe" aria-live="polite"></div>';
-  markup += `<div class="region-selector-controls">${controls}</div>`;
-  return markup;
+  return controls;
 }
 
 function getVersionTracks(versionData) {
@@ -1119,8 +1102,7 @@ function getVersionTracks(versionData) {
 }
 
 function buildVersionSelectorInnerHtml(versions) {
-  let markup = '<span class="version-selector-label">Evaluation version</span>';
-  markup += '<select id="version-select" class="version-select" aria-label="Evaluation report version">';
+  let markup = '<select id="version-select" class="version-select" aria-label="Evaluation report version">';
   for (const version of versions) {
     const selected = version === activeVersion ? " selected" : "";
     markup += `<option value="${version}"${selected}>${version}</option>`;
@@ -1130,37 +1112,7 @@ function buildVersionSelectorInnerHtml(versions) {
   return markup;
 }
 
-function renderVersionSelector(versions) {
-  const wrapper = document.getElementById("all-scores");
-  const existing = document.getElementById("version-selector");
-  if (!wrapper || !versions || versions.length <= 1) {
-    if (existing) existing.remove();
-    return;
-  }
-
-  const versionSelector = existing || document.createElement("div");
-  versionSelector.id = "version-selector";
-  versionSelector.className = "version-selector";
-  versionSelector.innerHTML = buildVersionSelectorInnerHtml(versions);
-
-  if (!existing) {
-    const anchor = document.getElementById("region-selector") || wrapper;
-    anchor.parentNode.insertBefore(versionSelector, anchor);
-  }
-}
-
-function renderRegionGlobe(regionIds) {
-  if (!window.OceanBenchRegionGlobe) return;
-  window.OceanBenchRegionGlobe.render({
-    activeRegion,
-    activeTrack,
-    regionIds,
-    regionLabels,
-    regionMetadata,
-  });
-}
-
-function renderRegionSelector(regionIds, versionTracks, regionTracks) {
+function renderRegionSelector(regionIds, versionTracks, regionTracks, versions) {
   const existing = document.getElementById("region-selector");
   if (regionIds.length === 0) {
     if (existing) existing.remove();
@@ -1172,13 +1124,11 @@ function renderRegionSelector(regionIds, versionTracks, regionTracks) {
 
   const regionSelector = existing || document.createElement("div");
   regionSelector.id = "region-selector";
-  regionSelector.innerHTML = buildRegionSelectorInnerHtml(regionIds, versionTracks, regionTracks);
+  regionSelector.innerHTML = buildRegionSelectorInnerHtml(regionIds, versionTracks, regionTracks, versions);
 
   if (!existing) {
     wrapper.parentNode.insertBefore(regionSelector, wrapper);
   }
-
-  renderRegionGlobe(regionIds);
 }
 
 function ensureHeaderElement() {
@@ -1430,7 +1380,6 @@ function renderMetricSection(
   challengerNames,
   regionId,
   baseline,
-  metricTitles,
   unifyVariables,
   depthGroups,
 ) {
@@ -1440,7 +1389,6 @@ function renderMetricSection(
   let markup = "";
 
   markup += '<div class="depth-section">';
-  markup += `<h3>${metricTitles[depthMetric]}</h3>`;
   markup += renderDepthMetric(
     challengers,
     challengerNames,
@@ -1478,9 +1426,7 @@ function formatRgb(color) {
 }
 
 function formatTickLabel(value) {
-  if (value === 0) return "0%";
-  const formatted = Number.isInteger(value) ? `${value}` : value.toFixed(1).replace(/\.0$/, "");
-  return value > 0 ? `+${formatted}%` : `${formatted}%`;
+  return Number.isInteger(value) ? `${value}` : value.toFixed(1).replace(/\.0$/, "");
 }
 
 function updateColorLegend() {
@@ -1543,10 +1489,7 @@ function updateStickyOffsets() {
   }
 }
 
-// --- Floating header clone (narrow screens) ---
-
-// Above this width the table head is read straight from the page.
-const FLOATING_HEAD_MAX_WIDTH = 900;
+// --- Floating header clone (tables wider than the page) ---
 
 // The table the current clone was built from, so it is only rebuilt when the
 // columns it copies can have changed.
@@ -1588,7 +1531,7 @@ function syncFloatingHeadScroll(wrapper) {
 // from showing while a row of the real head is still visible beneath it.
 function findTableUnderHeader(headerBottom) {
   let found = null;
-  for (const wrapper of document.querySelectorAll(".score-table-wrapper")) {
+  for (const wrapper of document.querySelectorAll(".score-table-wrapper.is-wider-than-page")) {
     const table = wrapper.querySelector(".score-table");
     if (!table || !table.tHead || table.offsetParent === null) continue;
     const headRect = table.tHead.getBoundingClientRect();
@@ -1624,10 +1567,6 @@ function buildFloatingHead(host, table) {
 }
 
 function updateFloatingHead() {
-  if (window.innerWidth > FLOATING_HEAD_MAX_WIDTH) {
-    hideFloatingHead();
-    return;
-  }
   const headerBottom = getStickyBottomOffset();
   const target = findTableUnderHeader(headerBottom);
   if (!target) {
@@ -1644,17 +1583,21 @@ function updateFloatingHead() {
   host.scrollLeft = target.wrapper.scrollLeft;
 }
 
-// Mark a scroll box that is already scrolled to its right edge so the fade
-// hinting at more columns can be hidden there.
+// Mark a table wider than the page, and a scroll box that is already scrolled to
+// its right edge so the fade hinting at more columns can be hidden there.
 function setupScrollFade() {
   document.querySelectorAll(".score-table-wrapper").forEach((wrapper) => {
+    const table = wrapper.querySelector(".score-table");
     const update = () => {
       const atEnd = wrapper.scrollLeft + wrapper.clientWidth >= wrapper.scrollWidth - 1;
+      wrapper.classList.toggle("is-wider-than-page", table.offsetWidth > wrapper.clientWidth + 1);
       wrapper.classList.toggle("at-right-end", atEnd);
       syncFloatingHeadScroll(wrapper);
     };
     wrapper.addEventListener("scroll", update, { passive: true });
-    update();
+    const sizeObserver = new ResizeObserver(update);
+    sizeObserver.observe(wrapper);
+    sizeObserver.observe(table);
   });
 }
 
@@ -1733,10 +1676,10 @@ function attachControlListeners() {
     function applyScale(value) {
       if (value > 0 && isFinite(value)) {
         maxScale = value;
-        scaleInput.value = maxScale;
         colorScaleEdges = buildBinEdges(maxScale);
         renderTablesOnly();
       }
+      scaleInput.value = maxScale;
     }
 
     function snapScale(direction) {
@@ -1752,12 +1695,6 @@ function attachControlListeners() {
     }
 
     scaleInput.addEventListener("change", () => applyScale(Number(scaleInput.value)));
-
-    scaleInput.addEventListener("input", () => {
-      const enteredValue = Number(scaleInput.value);
-      const direction = enteredValue > maxScale ? 1 : -1;
-      applyScale(snapScale(direction));
-    });
 
     scaleInput.addEventListener("wheel", (event) => {
       event.preventDefault();
@@ -1775,12 +1712,7 @@ function attachControlListeners() {
   const allButton = document.querySelector('.depth-toggle-btn[data-depth="all"]');
   if (allButton) {
     allButton.addEventListener("click", () => {
-      if (showAllMode) {
-        showAllMode = false;
-        selectedDepths = new Set();
-      } else {
-        showAllMode = true;
-      }
+      showAllMode = true;
       renderAllTables();
     });
   }
@@ -1818,6 +1750,7 @@ function attachControlListeners() {
       applyDragToButton(button);
       document.addEventListener("mouseup", () => {
         dragAction = null;
+        if (selectedDepths.size === 0) showAllMode = true;
         renderAllTables();
       }, { once: true });
     });
@@ -1946,7 +1879,7 @@ function renderTablesOnly() {
   if (!regionData) return;
   const { challengers, challenger_names: challengerNames } = regionData;
   if (!challengerNames || challengerNames.length === 0) return;
-  const { metric_titles: metricTitles, sections } = data;
+  const { sections } = data;
   const { trackChallengerNames } = resolveTrackChallengerNames(challengerNames);
   if (trackChallengerNames.length === 0) return;
 
@@ -1964,7 +1897,6 @@ function renderTablesOnly() {
       visibleChallengerNames,
       activeRegion,
       baseline,
-      metricTitles,
       sectionKey !== "observations",
       sectionConfig.depth_groups || null,
     );
@@ -1988,7 +1920,7 @@ function renderAllTables() {
   const regionData = getCurrentRegionData(data);
   if (!regionData) return;
   const { challengers, challenger_names: challengerNames } = regionData;
-  const { metric_titles: metricTitles, sections } = data;
+  const { sections } = data;
   const regionIds = getRegionIds(data);
   if (!challengerNames || challengerNames.length === 0) return;
   const { availableTracks, trackChallengerNames } = resolveTrackChallengerNames(challengerNames);
@@ -2009,7 +1941,6 @@ function renderAllTables() {
       visibleChallengerNames,
       activeRegion,
       baseline,
-      metricTitles,
       sectionKey !== "observations",
       sectionConfig.depth_groups || null,
     );
@@ -2021,8 +1952,7 @@ function renderAllTables() {
 
   const controlsElement = ensureHeaderElement();
   controlsElement.innerHTML = buildControlsInnerHtml(trackChallengerNames, baseline, availableDepths);
-  renderRegionSelector(regionIds, versionTracks, availableTracks);
-  renderVersionSelector(getVersions(data));
+  renderRegionSelector(regionIds, versionTracks, availableTracks, getVersions(data));
 
   const tabNavigation = document.getElementById("score-tabs");
   if (tabNavigation) {
