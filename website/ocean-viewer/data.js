@@ -13,7 +13,9 @@ const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchm
 const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v2.1.0/yearly/`;
 const POSITIONS_ROOT = `${BENCHMARK}viewer-v2/site-positions-2024-v2.1.0/`;
 // As in position_errors.py.
-const [POSITION_STEP, ERROR_STEP, POSITION_COLUMNS, INSTRUMENT_COLUMNS] = [0.0001, 0.001, 5, 3];
+const [POSITION_STEP, ERROR_STEP, INSTRUMENT_COLUMNS] = [0.0001, 0.001, 3];
+// The instrument of each position, the last column, came with format 2 of the catalog.
+const POSITION_COLUMNS = { 1: 4, 2: 5 };
 // The bytes of cells that are this close in a file are read together.
 const SMALL_GAP_BYTES = 30000;
 // The values of a box come from at least this many cells across, and from no more than this many positions.
@@ -90,7 +92,7 @@ async function loadPositions(catalog, folder, lead, names, cells) {
   if (!measured.length) return [];
   const readBlocks = (table, place, columnCount) => loadBlocks(`${folder}${table}.bin`, (cell) => lengths[cell * width + place], measured, columnCount);
   const [positions, ...errors] = await Promise.all([
-    readBlocks("positions", 0, POSITION_COLUMNS), ...models.map((model) => readBlocks(`error.${model}`, allModels.indexOf(model) + 1, 1)),
+    readBlocks("positions", 0, POSITION_COLUMNS[catalog.format]), ...models.map((model) => readBlocks(`error.${model}`, allModels.indexOf(model) + 1, 1)),
   ]);
   return measured.map((cell, index) => ({
     cell, columns: positions[index], errors: Object.fromEntries(models.map((model, number) => [model, errors[number][index][0]])),
@@ -132,7 +134,8 @@ export async function loadAreaSums(context, models) {
 /**
  * How many instruments made the observations of a period: `inArea`, and `inSquares` of 5 degrees. Null when that is not known.
  */
-export function loadInstruments({ catalog, variable, area, state: { layer, lead, area: place }, period }) {
+export async function loadInstruments({ catalog, variable, area, state: { layer, lead, area: place }, period }) {
+  if (catalog.format === 1) return null;
   const folder = folderOf(variable, layer, lead);
   const count = async () => {
     const [{ inSquares, numbers }, blocks] = await Promise.all([

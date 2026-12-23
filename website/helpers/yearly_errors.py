@@ -76,7 +76,7 @@ def build_yearly_errors(matchups: str, output: Path, executor: Executor) -> None
         )
         layers[variable] = _write_variable(output / variable, by_start)
     catalog = {
-        "format": 1,
+        "format": 2,
         "region": index["region"],
         "cell_degrees": CELL_DEGREES,
         "areas": AREAS,
