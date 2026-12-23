@@ -288,12 +288,15 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #more { grid-area: 6 / 3; }
   #more nav { top: auto; bottom: calc(100% + 8px); }
   #ocean-viewer .model { grid-row: 2; top: 8px; max-width: calc(50% - 18px); padding: 6px 12px; }
-  #stage:has(.stacked) .model { max-width: calc(100% - 32px); }
   #ocean-viewer .model.a { text-align: left; }
   .model.a .proof { right: auto; left: 0; }
   /* The number under the name is on the same line when there is room for it. */
   #ocean-viewer .model:not([hidden]) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 10px; }
   .model b { font-size: 1rem; }
+  /* One line above each map. */
+  #ocean-viewer #stage:has(.stacked) .model:not([hidden]) { width: 100%; max-width: none; justify-content: space-between; padding: 1px 16px; border-radius: 0; box-shadow: none; }
+  #stage:has(.stacked) .model :is(b, .choice small) { display: inline; }
+  #stage:has(.stacked) .model .choice small { margin-left: 8px; }
   /* It has its own place below the maps, as high before the first map as after it. */
   /* The title may take two lines, and the maps keep their size. */
   #stage > #answer { grid-row: 4; justify-self: stretch; max-width: none; min-height: 2.9rem; padding: 4px 12px; }

@@ -553,7 +553,7 @@ function followAddress() {
 // What the boxes over the map cover.
 const margins = ([, height]) => {
   const isHalf = height < 0.6 * byId("maps").clientHeight;
-  if (isNarrow()) return [isHalf ? 44 : 64, 8, 8, 8];
+  if (isNarrow()) return isHalf ? [28, 8, 0, 8] : [64, 8, 8, 8];
   return isHalf ? [52, 16, 72, 16] : [80, 16, 88, 16];
 };
 

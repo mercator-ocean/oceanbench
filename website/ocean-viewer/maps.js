@@ -315,6 +315,8 @@ function createPane(element, view, marks, sides, drawLand, veil, choice) {
 
 // The pixels of the world at zoom 0 of OpenLayers.
 const WORLD_PIXELS = 256;
+// South of it there is no sea.
+const ICE_SOUTH = -78;
 const STACKING_GAIN = 1.4;
 // The closest look at a picture that does not name one.
 const CLOSEST_ZOOM = 9;
@@ -567,9 +569,10 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     if (isPair && isStacked()) {
       boxes.forEach((box, index) => {
         box.classList.add("low");
+        const gap = box.offsetWidth < width ? BOX_GAP : 0;
         // The second box stays below the first one, which is high when the text is large.
-        const top = Math.max(index && boxes[0].offsetHeight + BOX_GAP, cornerOf(index)[1] + element.offsetTop + BOX_GAP - box.offsetTop);
-        Object.assign(box.style, { visibility: "", transform: `translate(${BOX_GAP}px, ${top}px)` });
+        const top = Math.max(index && boxes[0].offsetHeight + gap, cornerOf(index)[1] + element.offsetTop + gap - box.offsetTop);
+        Object.assign(box.style, { visibility: "", transform: `translate(${gap}px, ${top}px)` });
       });
       return;
     }
@@ -671,7 +674,11 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     }
   };
   const positionText = () => [...inWorld(view.getCenter()), view.getZoom()].map((value) => value.toFixed(4)).join(",");
-  const aim = (ofView, box, size = map.getSize()) => ofView.fit(box, { size, maxZoom: 7, padding: handlers.margins(size).map((margin, side) => (side % 2 && box[2] - box[0] === 360 ? 0 : margin)) });
+  const aim = (ofView, [west, south, east, north], size = map.getSize()) => {
+    const isRound = east - west === 360;
+    const padding = handlers.margins(size).map((margin, side) => (side % 2 && isRound ? 0 : margin));
+    ofView.fit([west, isRound && north === 90 ? Math.max(south, ICE_SOUTH) : south, east, north], { size, maxZoom: 7, padding });
+  };
   const goTo = (ofView, position) => {
     const [longitude, latitude, zoom] = position.split(",").map(Number);
     ofView.setCenter([longitude, latitude]);
