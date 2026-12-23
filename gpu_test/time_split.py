@@ -20,7 +20,7 @@ import sys
 import threading
 import time
 from collections import Counter
-from functools import cache, partial
+from functools import cache, partial, wraps
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
@@ -65,6 +65,7 @@ def change_state(state):
 
 
 def timed(state, function):
+    @wraps(function)  # the name of a reference is a key of the mixed layer depths
     def run(*arguments, **options):
         previous = change_state(FAMILY[0] if state is None else state)
         try:
@@ -76,6 +77,7 @@ def timed(state, function):
 
 
 def in_family(family_of, function):
+    @wraps(function)
     def run(*arguments, **options):
         previous, FAMILY[0] = FAMILY[0], family_of(*arguments)
         try:
@@ -195,6 +197,7 @@ def apply_way():
         replace(gpu_evaluation, "_mixed_layer_depth", finished_on_card)
     replace(gpu_evaluation, "_mixed_layer_depth", partial(in_family, lambda *_arguments: "mixed layer depth"))
     replace(gpu_evaluation, "_scores", partial(in_family, lambda *arguments: family_of_metric(arguments[2].key())))
+    replace(gpu_evaluation, "_class4_sums", partial(in_family, lambda *_arguments: "Class IV"))
     for constant in constants:
         name, number = constant.split("=")
         setattr(gpu_evaluation, name, float(number) if "." in number else int(number))
@@ -250,7 +253,7 @@ def measures():
     return {"pieces": PIECES, "tasks": TASKS, "reading": processor_of_reading_threads()}
 
 
-FAMILIES = {"_class4_sums": "Class IV", "_drift": "drift", "_gridded_scores": "gridded scores"}
+FAMILIES = {"_drift": "drift", "_gridded_scores": "gridded scores"}
 
 
 def result_of_task(evaluation, task):

@@ -42,9 +42,9 @@ run() { # run CASE LETTERS
 }
 
 run glonet-global-1 "E D C F G H B A"
+run glo12-global-1 "E D C F"
 run glonet-global-1 "A B H G F C D E"
 run glonet-global-4 "E D C F G A"
-run glo12-global-1 "E D C F"
 run glonet-global-1 "E D C F G H B A"
 run glonet-global-4 "A B G F C D E"
 run glo12-global-1 "A F C D E B"

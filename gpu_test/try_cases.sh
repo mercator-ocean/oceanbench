@@ -4,6 +4,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+bash "$TESTS/try_gain.sh"
 run glo12-global-1 glo12-global-1
 run glonet-global-1 glonet-global-1
 run glonet-global-4 glonet-global-4
