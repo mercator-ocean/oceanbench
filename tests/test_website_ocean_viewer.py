@@ -925,7 +925,8 @@ def test_a_large_square_shows_the_measurements_of_the_period(tmp_path, run_in_no
         "await (async () => {"
         + FILES_OF_A_FOLDER
         + """
-          const context = { ...given, variable: { name: given.variable }, state: { layer: "0-5m", lead: 1 }, period: [1, 1] };
+          const variable = { name: given.variable };
+        const context = { ...given, variable, state: { layer: "0-5m", lead: 1 }, period: [1, 1] };
           const { errors, ...places } = await api.loadMeasurements(context, ["glonet", "langya"], given.cells);
           return Object.entries({ ...places, ...errors }).map(([name, values]) => [name, ...values]);
         })()""",

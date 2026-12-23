@@ -7,7 +7,7 @@
 // `context` is `{ state, variable, catalog, area, seen, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day
 // and `seen` the boxes that the colours of the forecasts have to fit.
 
-import { comparedModels, drawnField, fieldValue, loadMatchups, loadMeasurements, loadSums, openField, valuesInside } from "./data.js";
+import { comparedModels, drawnField, fieldValue, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, fewPattern, imageOf, modelTints, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, closerBy, periodSums, sumsIn } from "./statistics.js";
@@ -79,7 +79,7 @@ function measurementsIn(context, names) {
     },
   };
 }
-const cellMarks = (theme) => [["patch few", "Few observations"], ["patch", "None", SEA_COLORS[theme]], ["patch", "Land", LAND_COLORS[theme]]];
+const cellMarks = (theme) => [["patch few", "Few observations"], ["patch", "None", SEA_COLORS[theme]]];
 
 const CLOSE_BUTTON = '<button type="button" class="close" aria-label="Close">×</button>';
 // The detail of a square: its numbers, the curve of its weeks, and the way to the forecasts of the named area around it.
@@ -113,7 +113,11 @@ export async function fieldEnds({ state, variable, seen }) {
   const fieldsOf = async (lead) => (await Promise.all([state.a, state.b].map((name) => openField(name, variable.mapName, state.start, lead)))).filter(Boolean);
   const [fields, chosen] = await Promise.all([1, state.lead].map(fieldsOf));
   if (!fields.length) return { ends: variable.field, isBeyond: [true, true] };
-  const valuesOf = (field) => madeOnce(field, `values/${seen}`, async () => Float64Array.from(await valuesInside(field, seen)).sort());
+  const valuesOf = (field) => madeOnce(field, `values/${seen}`, async () => {
+    const values = await valuesInside(field, seen);
+    await nextTurn();
+    return Float64Array.from(values).sort();
+  });
   const [sorted, ...ofDay] = await Promise.all([
     state.colors ? [] : madeOnce(fields[0], `values/${state.b}/${seen}`, async () => Float64Array.from((await Promise.all(fields.map(valuesOf))).flatMap((values) => [...values])).sort()),
     ...chosen.map(valuesOf)]);
@@ -180,6 +184,7 @@ async function closerView(context) {
   if (![a, b].every((name) => models.includes(name))) return { ...common, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
   const { count, squared } = await loadSums(variable.name, layer, lead, { squared: [a, b] });
   const cells = await comparedSquares(context, { count, squared });
+  await nextTurn();
   const counts = periodSums(count, catalog.start_dates.length, period);
   const measurements = measurementsIn(context, [a, b]);
   return {
@@ -222,7 +227,11 @@ async function cellErrorsView(context) {
   const names = [a, b].filter((name) => models.includes(name));
   const startCount = catalog.start_dates.length;
   const { count, squared, error } = await loadSums(variable.name, layer, lead, { squared: names, error: kind === "size" ? [] : names });
-  const cells = Object.fromEntries(names.map((name) => [name, madeOnce(squared[name], `errors/${kind}/${period}`, () => cellErrors(squared[name], error[name], count, startCount, period))]));
+  const cells = {};
+  for (const name of names) {
+    cells[name] = madeOnce(squared[name], `errors/${kind}/${period}`, () => cellErrors(squared[name], error[name], count, startCount, period));
+    await nextTurn();
+  }
   const values = names.flatMap((name) => cells[name].filter((cell) => cell?.observations >= MINIMUM_OBSERVATIONS).map((cell) => cell[kind]));
   const end = errorEnd(values.map(Math.abs));
   const scale = scaleOf(kind, variable, theme, kind === "size" ? [0, end] : [-end, end]);

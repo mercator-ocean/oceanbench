@@ -232,10 +232,13 @@ export async function valuesInside(field, boxes) {
 /** Value of a field at a position, NaN on land and while its tile is not there: nothing is read from a coarser level. */
 export const fieldValue = (field, degreesPerPixel, longitude, latitude) => valueIn(field, levelOf(field, degreesPerPixel), longitude, latitude) ?? NaN;
 
+/** Lets the page answer and draw before the work goes on. */
+export const nextTurn = () => new Promise((resolve) => { setTimeout(resolve); });
+
 // Colours one tile at a time, so that the page can answer between two of them.
 let coloring = Promise.resolve();
 function inTurn(work) {
-  coloring = coloring.then(() => new Promise((resolve) => { setTimeout(() => { work(); resolve(); }); }));
+  coloring = coloring.then(nextTurn).then(work);
   return coloring;
 }
 
@@ -245,7 +248,9 @@ function inTurn(work) {
  * `images(degreesPerPixel, box)` gives those that are ready, `[{ image, box }]`, with coarser ones below while a tile is missing.
  */
 export function drawnField(field, colorOf, emptyColor) {
-  const colors = Uint32Array.from({ length: LAND + 1 }, (_, value) => (value === LAND ? emptyColor : colorOf(value * field.scale + field.offset)));
+  const colors = new Uint32Array(LAND + 1);
+  colors[LAND] = emptyColor;
+  const colorIn = (value) => colors[value] || (colors[value] = colorOf(value * field.scale + field.offset));
   const images = new Map(field.levels.map((level) => [level, new Map()]));
   return {
     load: async (degreesPerPixel, box, onTile, isCoarse) => {
@@ -260,7 +265,7 @@ export function drawnField(field, colorOf, emptyColor) {
           const [rows, columns] = [level.rows - tile.row * level.tileRows, level.columns - tile.column * level.tileColumns];
           const hasValues = values?.length > 0;
           images.get(level).set(tile.number, imageOf(level.tileRows, level.tileColumns, (cell, row, column) => (
-            row < rows && column < columns ? colors[hasValues ? values[cell] : LAND] : 0)));
+            row < rows && column < columns ? colorIn(hasValues ? values[cell] : LAND) : 0)));
         });
         onTile();
       }));
