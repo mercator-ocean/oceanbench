@@ -1,0 +1,16 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+diff --git a/oceanbench/core/remote_http.py b/oceanbench/core/remote_http.py
+index e27dd1b..6cd7b65 100644
+--- a/oceanbench/core/remote_http.py
++++ b/oceanbench/core/remote_http.py
+@@ -125,7 +125,6 @@ def _array_path(chunk_key: str) -> str | None:
+ 
+ def _decodes(compressor: numcodecs.abc.Codec, chunk: Any) -> bool:
+     try:
+-        compressor.decode(chunk)
+         return True
+     except _CHUNK_DECODING_ERRORS:
+         return False

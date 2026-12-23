@@ -115,8 +115,8 @@ def measure_steps():
     replace(evaluate, "_metric_result", partial(in_family, family_of_metric))
 
 
-def decoded_on_cpu(chunks, chunk_bytes, memory):
-    rows = numpy.frombuffer(memory, dtype=numpy.uint8, count=len(chunks) * chunk_bytes).reshape(-1, chunk_bytes)
+def decoded_on_cpu(chunks, chunk_bytes):
+    rows = numpy.empty((len(chunks), chunk_bytes), dtype=numpy.uint8)
     for row, chunk in zip(rows, chunks):
         numcodecs.blosc.decompress(chunk, row)
     return rows
@@ -125,8 +125,7 @@ def decoded_on_cpu(chunks, chunk_bytes, memory):
 def decoded_on_cpu_for_card(chunks, chunk_bytes):
     import cupy
 
-    memory = cupy.cuda.alloc_pinned_memory(len(chunks) * chunk_bytes)
-    rows = timed("decompression", decoded_on_cpu)(chunks, chunk_bytes, memory)
+    rows = timed("decompression", decoded_on_cpu)(chunks, chunk_bytes)
 
     def copied():
         on_card = cupy.asarray(rows)
@@ -185,7 +184,7 @@ def apply_way():
         decode_for_cpu = {
             "cpu": timed(
                 "decompression",
-                lambda chunks, size: decoded_on_cpu(chunks, size, numpy.empty(len(chunks) * size, numpy.uint8)),
+                decoded_on_cpu,
             ),
             "card": partial(decoded_on_card_for_cpu, decode_chunks),
         }[decoding]

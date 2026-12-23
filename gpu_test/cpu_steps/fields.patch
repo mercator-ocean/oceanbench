@@ -1,0 +1,30 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+diff --git a/oceanbench/core/remote_http.py b/oceanbench/core/remote_http.py
+index e27dd1b..4affe5c 100644
+--- a/oceanbench/core/remote_http.py
++++ b/oceanbench/core/remote_http.py
+@@ -36,6 +36,8 @@ _DAMAGED_CHUNK_READS_COUNT = 3
+ _CHUNK_COORDINATES_PATTERN = re.compile(r"[0-9]+(\.[0-9]+)*")
+ _CHUNK_DECODING_ERRORS = (RuntimeError, ValueError, EOFError, OSError, zlib.error)
+ 
++_WHOLE_FIELDS = {"latitude": -1, "longitude": -1, "lat": -1, "lon": -1}
++
+ CALLBACK_RESULT = TypeVar("CALLBACK_RESULT")
+ DATASET = TypeVar("DATASET")
+ 
+@@ -194,10 +196,12 @@ def open_remote_zarr(
+ def open_remote_multizarr(
+     urls: Sequence[str],
+     storage_options: dict[str, Any] | None = None,
++    chunks: dict[str, int] | None = None,
+     **open_mfdataset_keyword_arguments: Any,
+ ) -> xarray.Dataset:
+     return xarray.open_mfdataset(
+         [remote_zarr_store(url, storage_options) for url in urls],
+         engine="zarr",
++        chunks=chunks or _WHOLE_FIELDS,
+         **open_mfdataset_keyword_arguments,
+     )
