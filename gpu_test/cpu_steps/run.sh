@@ -28,8 +28,9 @@ code_with() { # code_with STEPS, separated by +: prints the folder of the code
 }
 
 run() { # run CASE STEPS [ENVIRONMENT]...
-    local case="$1" steps="$2" code
+    local case="$1" steps="$2" code name
     shift 2
+    name="$case-$steps$([ $# = 0 ] || printf -- "-%s" "${@%%=*}")"
     code="$(code_with "$steps")" || { echo "== $case $steps NO CODE"; return 1; }
     choose_case "$case"
     rm -rf "$WORK/split" && mkdir -p "$WORK/split" && cd "$WORK/split" || return 1
@@ -39,8 +40,8 @@ run() { # run CASE STEPS [ENVIRONMENT]...
     grep -E "^ROW| s  (rmsd|deviation)" output.txt || tail -30 output.txt
     python "$TESTS/compare.py" "$reference/$case.json" ./*.scores.json 2>&1 |
         awk 'NR == 1 { print } NR > 1 && $NF + 0 > largest { largest = $NF + 0; line = $0 } END { print line }'
-    cp ./*.scores.json "$case-$steps${*:+-without-store}.json"
-    python "$TESTS/upload.py" "$RUN/$commit" "$case-$steps${*:+-without-store}.json" >/dev/null
+    cp ./*.scores.json "$name.json"
+    python "$TESTS/upload.py" "$RUN/$commit" "$name.json" >/dev/null
     grep "oom_kill " /sys/fs/cgroup/memory.events
     sed -E "s/(sername|assword)[^,]*/\1 HIDDEN/g" "$WORK/output.txt" >"$WORK/partial-$commit.log"
     python "$TESTS/upload.py" "$RUN" "$WORK/partial-$commit.log" >/dev/null
@@ -49,7 +50,7 @@ run() { # run CASE STEPS [ENVIRONMENT]...
 groups() { # groups CASE [ENVIRONMENT]...: the whole CPU change, with the memory inside each process
     local case="$1" code
     shift
-    code="$(code_with load+rows+processes)" || { echo "== $case NO CODE"; return 1; }
+    code="$(code_with load+rows+starts+processes)" || { echo "== $case NO CODE"; return 1; }
     choose_case "$case"
     rm -rf "$WORK/split" && mkdir -p "$WORK/split" && cd "$WORK/split" || return 1
     echo "== $case $*, $(date -u +%H:%M:%S)"

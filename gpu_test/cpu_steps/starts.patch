@@ -1,0 +1,200 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+diff --git a/oceanbench/core/rmsd.py b/oceanbench/core/rmsd.py
+index 31d8a11..671d8b1 100644
+--- a/oceanbench/core/rmsd.py
++++ b/oceanbench/core/rmsd.py
+@@ -3,6 +3,7 @@
+ # SPDX-License-Identifier: EUPL-1.2
+ 
+ from dataclasses import dataclass
++from itertools import accumulate
+ 
+ import dask
+ import numpy
+@@ -192,17 +193,6 @@ def _missing_ocean_fraction_by_forecast(
+     )
+ 
+ 
+-def _missing_ocean_fraction(
+-    challenger_dataset: xarray.Dataset,
+-    reference_dataset: xarray.Dataset,
+-    ocean_mask: xarray.DataArray,
+-    variable_name: str,
+-) -> xarray.DataArray:
+-    return _missing_ocean_fraction_by_forecast(challenger_dataset, reference_dataset, ocean_mask, variable_name).mean(
+-        dim=_FORECAST_DIMENSIONS
+-    )
+-
+-
+ def _missing_fractions_by_forecast(
+     challenger_dataset: xarray.Dataset,
+     reference_dataset: xarray.Dataset,
+@@ -227,27 +217,6 @@ def missing_fractions_over_forecasts(missing_fraction_by_forecast_dataset: xarra
+     )
+ 
+ 
+-def _missing_fractions(
+-    challenger_dataset: xarray.Dataset,
+-    reference_dataset: xarray.Dataset,
+-    ocean_mask: xarray.DataArray,
+-) -> xarray.Dataset:
+-    return xarray.Dataset(
+-        {
+-            variable_name: _missing_ocean_fraction(challenger_dataset, reference_dataset, ocean_mask, variable_name)
+-            for variable_name in challenger_dataset.data_vars
+-        }
+-    )
+-
+-
+-def _missing_fractions_computed_first_when_depth_resolved(missing_fraction_dataset: xarray.Dataset) -> xarray.Dataset:
+-    has_depth_resolved_variable = any(
+-        Dimension.DEPTH.key() in missing_fraction_dataset[variable_name].dims
+-        for variable_name in missing_fraction_dataset.data_vars
+-    )
+-    return missing_fraction_dataset.compute() if has_depth_resolved_variable else missing_fraction_dataset
+-
+-
+ def _rmsd_by_start(
+     challenger_dataset: xarray.Dataset,
+     reference_dataset: xarray.Dataset,
+@@ -358,7 +327,6 @@ class _PreparedRmsdInputs:
+     challenger_dataset: xarray.Dataset
+     reference_dataset: xarray.Dataset
+     challenger_ocean_mask: xarray.DataArray
+-    lazy_missing_fraction_dataset: xarray.Dataset
+ 
+ 
+ def _prepared_rmsd_inputs(
+@@ -376,12 +344,50 @@ def _prepared_rmsd_inputs(
+         challenger_dataset=prepared_challenger_dataset,
+         reference_dataset=prepared_reference_dataset,
+         challenger_ocean_mask=challenger_ocean_mask,
+-        lazy_missing_fraction_dataset=_missing_fractions(
+-            prepared_challenger_dataset, prepared_reference_dataset, challenger_ocean_mask
+-        ),
+     )
+ 
+ 
++def _start_date_slices(dataset: xarray.Dataset) -> list[slice]:
++    first_variable = next(iter(dataset.values()))
++    lengths = _chunks_by_dimension(first_variable)[Dimension.FIRST_DAY_DATETIME.key()]
++    return [slice(stop - length, stop) for length, stop in zip(lengths, accumulate(lengths))]
++
++
++def _computed_with_the_same_chunks(dataset: xarray.Dataset, computed_dataset: xarray.Dataset) -> xarray.Dataset:
++    return computed_dataset.assign(
++        {name: computed_dataset[name].chunk(_chunks_by_dimension(array)) for name, array in dataset.items()}
++    )
++
++
++def _computed_scores_of_start_dates(
++    inputs: _PreparedRmsdInputs, start_dates: slice
++) -> tuple[xarray.Dataset, xarray.Dataset]:
++    selection = {Dimension.FIRST_DAY_DATETIME.key(): start_dates}
++    datasets = (
++        inputs.challenger_dataset.isel(selection),
++        inputs.reference_dataset.isel(selection),
++        inputs.challenger_ocean_mask,
++    )
++    lazy_scores = (_rmsd_by_start(*datasets), _missing_fractions_by_forecast(*datasets))
++    return tuple(map(_computed_with_the_same_chunks, lazy_scores, dask.compute(*lazy_scores)))
++
++
++def _rmsd_and_missing_fractions_by_start(inputs: _PreparedRmsdInputs) -> tuple[xarray.Dataset, xarray.Dataset]:
++    """
++    One chunk of start dates is computed after the other, so that the memory does not grow with their number.
++
++    The results keep the chunks of the forecasts, on which the last digits of a mean depend.
++    """
++    scores = [
++        _computed_scores_of_start_dates(inputs, start_dates)
++        for start_dates in _start_date_slices(inputs.challenger_dataset)
++    ]
++    rmsd_by_start_dataset, missing_fraction_by_forecast_dataset = (
++        xarray.concat(datasets, dim=Dimension.FIRST_DAY_DATETIME.key()) for datasets in zip(*scores)
++    )
++    return rmsd_by_start_dataset, missing_fraction_by_forecast_dataset
++
++
+ def rmsd(
+     challenger_dataset: xarray.Dataset,
+     reference_dataset: xarray.Dataset,
+@@ -399,22 +405,12 @@ def rmsd(
+     The score is the mean over start dates of the RMSD of each start date.
+     """
+     inputs = _prepared_rmsd_inputs(challenger_dataset, reference_dataset, variables, ocean_mask)
+-    missing_fraction_dataset = _missing_fractions_computed_first_when_depth_resolved(
+-        inputs.lazy_missing_fraction_dataset
+-    )
+-    lazy_rmsd_dataset = _rmsd(inputs.challenger_dataset, inputs.reference_dataset, inputs.challenger_ocean_mask)
+-    ((computed_missing_fraction_dataset, computed_rmsd_dataset),) = dask.compute(
+-        (missing_fraction_dataset, lazy_rmsd_dataset)
++    rmsd_by_start_dataset, missing_fraction_by_forecast_dataset = _rmsd_and_missing_fractions_by_start(inputs)
++    return _to_pretty_dataframe(
++        _mean_over_starts(rmsd_by_start_dataset).compute(),
++        variables,
++        missing_fractions_over_forecasts(missing_fraction_by_forecast_dataset).compute(),
+     )
+-    return _to_pretty_dataframe(computed_rmsd_dataset, variables, computed_missing_fraction_dataset)
+-
+-
+-def _missing_fractions_with_forecasts_computed_first_when_depth_resolved(
+-    lazy_missing_fraction_dataset: xarray.Dataset, lazy_missing_fraction_by_forecast_dataset: xarray.Dataset
+-) -> tuple[xarray.Dataset, xarray.Dataset]:
+-    if any(Dimension.DEPTH.key() in array.dims for array in lazy_missing_fraction_dataset.values()):
+-        return dask.compute(lazy_missing_fraction_dataset, lazy_missing_fraction_by_forecast_dataset)
+-    return lazy_missing_fraction_dataset, lazy_missing_fraction_by_forecast_dataset
+ 
+ 
+ def _start_tables(
+@@ -448,39 +444,18 @@ def rmsd_with_start_scores(
+     ocean_mask: xarray.DataArray,
+ ) -> tuple[pandas.DataFrame, GriddedStartScores]:
+     inputs = _prepared_rmsd_inputs(challenger_dataset, reference_dataset, variables, ocean_mask)
+-    rmsd_by_start_dataset = _rmsd_by_start(
+-        inputs.challenger_dataset, inputs.reference_dataset, inputs.challenger_ocean_mask
+-    )
+-    lazy_missing_fraction_by_forecast_dataset = _missing_fractions_by_forecast(
+-        inputs.challenger_dataset, inputs.reference_dataset, inputs.challenger_ocean_mask
+-    )
+-    missing_fraction_dataset, missing_fraction_by_forecast_dataset = (
+-        _missing_fractions_with_forecasts_computed_first_when_depth_resolved(
+-            inputs.lazy_missing_fraction_dataset, lazy_missing_fraction_by_forecast_dataset
+-        )
+-    )
+-    (
+-        (
+-            computed_missing_fraction_dataset,
+-            computed_rmsd_dataset,
+-            computed_rmsd_by_start_dataset,
+-            computed_missing_fraction_by_forecast_dataset,
+-        ),
+-    ) = dask.compute(
+-        (
+-            missing_fraction_dataset,
+-            _mean_over_starts(rmsd_by_start_dataset),
+-            rmsd_by_start_dataset,
+-            missing_fraction_by_forecast_dataset,
+-        )
+-    )
++    rmsd_by_start_dataset, missing_fraction_by_forecast_dataset = _rmsd_and_missing_fractions_by_start(inputs)
++    computed_rmsd_by_start_dataset = rmsd_by_start_dataset.compute()
++    computed_missing_fraction_dataset = missing_fractions_over_forecasts(missing_fraction_by_forecast_dataset).compute()
+     return (
+-        _to_pretty_dataframe(computed_rmsd_dataset, variables, computed_missing_fraction_dataset),
++        _to_pretty_dataframe(
++            _mean_over_starts(rmsd_by_start_dataset).compute(), variables, computed_missing_fraction_dataset
++        ),
+         GriddedStartScores(
+             tables=_start_tables(computed_rmsd_by_start_dataset, variables, computed_missing_fraction_dataset),
+-            missing_fraction_by_forecast=computed_missing_fraction_by_forecast_dataset,
++            missing_fraction_by_forecast=missing_fraction_by_forecast_dataset.compute(),
+             missing_fraction_chunks={
+-                name: _chunks_by_dimension(array) for name, array in lazy_missing_fraction_by_forecast_dataset.items()
++                name: _chunks_by_dimension(array) for name, array in missing_fraction_by_forecast_dataset.items()
+             },
+             start_date_chunks={
+                 name: _chunks_by_dimension(array)[Dimension.FIRST_DAY_DATETIME.key()]

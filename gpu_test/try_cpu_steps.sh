@@ -4,17 +4,15 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# Why the memory of a process grows with the start dates, and which setting of the C library stops it.
+# The gridded scores one start date after the other, and few memory pools in each process.
 
 source "$TESTS/cpu_steps/run.sh"
 
-groups glonet-global-1
-groups glonet-global-4
-groups glonet-global-4 MALLOC_TRIM_THRESHOLD_=65536
-groups glonet-global-4 MALLOC_MMAP_THRESHOLD_=1048576
+run glonet-global-1 starts
+run glonet-global-4 starts
+run glonet-global-4 load+rows+starts+processes
+run glonet-global-4 load+rows+starts+processes MALLOC_ARENA_MAX=2
 groups glonet-global-4 MALLOC_ARENA_MAX=2
-groups glonet-global-16
-groups glonet-global-16 MALLOC_TRIM_THRESHOLD_=65536
-groups glonet-global-16 MALLOC_MMAP_THRESHOLD_=1048576
-groups glonet-global-52 MALLOC_TRIM_THRESHOLD_=65536
+groups glonet-global-16 MALLOC_ARENA_MAX=2
+run glonet-global-52 load+rows+starts+processes MALLOC_ARENA_MAX=2
 echo "== end, $(date -u +%H:%M:%S)"
