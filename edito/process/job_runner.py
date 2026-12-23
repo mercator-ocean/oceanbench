@@ -31,6 +31,7 @@ from oceanbench.core.runtime_configuration import parse_boolean
 PROCESS_DIRECTORY = Path(__file__).resolve().parent
 REPOSITORY_DIRECTORY = PROCESS_DIRECTORY.parent.parent
 _SHARDS_HELPER = PROCESS_DIRECTORY / "shards.py"
+_VIEWER_DATA_HELPER = PROCESS_DIRECTORY / "update_viewer_data.py"
 _MODES = ("evaluate", "shard", "merge")
 _RECORDED_FAILURE_STATUS = 3
 _TIME_LIMIT_MARGIN_SECONDS = 600
@@ -117,6 +118,7 @@ class _JobSettings:
     viewer_parts: str = ""
     viewer_only: bool = False
     earlier_output_prefix: str = ""
+    viewer_runs: tuple[str, ...] = ()
 
 
 def _boolean(environment: dict, name: str, default: bool) -> bool:
@@ -154,6 +156,7 @@ def _settings_from_environment(environment: dict) -> _JobSettings:
         viewer_parts=environment.get("VIEWER_PARTS", "").strip(),
         viewer_only=_boolean(environment, "VIEWER_ONLY", False),
         earlier_output_prefix=environment.get("EARLIER_OUTPUT_PREFIX", "").strip().strip("/"),
+        viewer_runs=tuple(filter(None, environment.get("VIEWER_RUNS", "").split(","))),
     )
 
 
@@ -194,6 +197,7 @@ def _validate(settings: _JobSettings, environment: dict) -> None:
         not settings.viewer_only or (settings.mode == "evaluate" and bool(settings.viewer_parts)),
         "VIEWER_ONLY is only for MODE=evaluate with VIEWER_PARTS",
     )
+    _require(settings.viewer_only or not settings.viewer_runs, "VIEWER_RUNS is only for VIEWER_ONLY=true")
     if settings.output_bucket:
         _require(bool(settings.output_prefix), "OUTPUT_PREFIX is not set: the job never writes at the root of a bucket")
         _require(
@@ -272,6 +276,8 @@ def _main_command(
     settings: _JobSettings, paths: _JobPaths, challenger_file: Path, shard_directories: list[Path]
 ) -> list[str]:
     python = [sys.executable]
+    if settings.viewer_runs:
+        return python + [str(_VIEWER_DATA_HELPER), *settings.viewer_runs, "--output-dir", str(paths.viewer)]
     if settings.mode == "shard":
         return python + [
             str(_SHARDS_HELPER),
@@ -726,10 +732,11 @@ def _merge_if_last(
 
 def _compute_and_upload(settings: _JobSettings, paths: _JobPaths, clock: _StageClock, environment: dict) -> None:
     challenger_file = paths.challenger_directory / f"{_challenger_name(settings)}.py"
-    with clock.stage("prepare challenger"):
-        edito_job.write_challenger(_challenger_source(settings.challenger), challenger_file)
-        log(f"challenger file: {challenger_file}")
-        print("\n".join(f"    {line}" for line in challenger_file.read_text().splitlines()), flush=True)
+    if not settings.viewer_runs:
+        with clock.stage("prepare challenger"):
+            edito_job.write_challenger(_challenger_source(settings.challenger), challenger_file)
+            log(f"challenger file: {challenger_file}")
+            print("\n".join(f"    {line}" for line in challenger_file.read_text().splitlines()), flush=True)
     shard_directories = []
     if settings.mode == "merge":
         with clock.stage("fetch shards"):

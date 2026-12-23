@@ -52,6 +52,7 @@ from planning import (  # noqa: E402
     plan,
     run_prefix,
     unmeasured_challengers,
+    viewer_data_plan,
 )
 from run_state import (  # noqa: E402
     TRANSIENT_ERRORS,
@@ -130,6 +131,10 @@ def _launch_jobs(arguments, client, edito, entry: dict, room: int, already: int)
 def launch(arguments: argparse.Namespace) -> None:
     challengers = plan(arguments)
     _warn_unmeasured(challengers)
+    _launch_plan(arguments, challengers)
+
+
+def _launch_plan(arguments: argparse.Namespace, challengers: list[dict]) -> None:
     edito = Edito()
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "COPERNICUSMARINE_SERVICE_PASSWORD"):
         mask(os.environ.get(name, ""))
@@ -275,7 +280,8 @@ def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="launch")
     commands = parser.add_subparsers(dest="command", required=True)
     command = commands.add_parser("button", help="run the action chosen in the form of the Evaluate on EDITO workflow")
-    command.add_argument("--action", default="launch", help="launch, watch, report, resume or cleanup")
+    command.add_argument("--action", default="launch", help="see README.md")
+    command.add_argument("--run", default="", help="update viewer data: runs of the models, separated by commas")
     command.add_argument("--scope", default="full year", help="full year or quick test")
     _launch_arguments(command)
     command = commands.add_parser("watch")
@@ -310,6 +316,10 @@ def button(arguments: argparse.Namespace) -> None:
         resume(arguments)
     elif arguments.action == "cleanup":
         cleanup(argparse.Namespace(output_prefix=arguments.output_prefix, cancelled=False, run_id=""))
+    elif arguments.action == "update viewer data":
+        client = s3_client()
+        runs = [run_prefix(client, arguments.branch, run) for run in arguments.run.split(",")]
+        _launch_plan(arguments, [viewer_data_plan(arguments, runs)])
     else:
         launch(
             argparse.Namespace(**{**vars(arguments), "scope": "quick" if arguments.scope == "quick test" else "year"})
@@ -317,7 +327,7 @@ def button(arguments: argparse.Namespace) -> None:
 
 
 def output_prefix(arguments: argparse.Namespace) -> None:
-    if arguments.action == "launch":
+    if arguments.action in ("launch", "update viewer data"):
         print(launch_prefix(arguments.branch, arguments.run_id))
     else:
         print(run_prefix(s3_client(), arguments.branch, arguments.run))

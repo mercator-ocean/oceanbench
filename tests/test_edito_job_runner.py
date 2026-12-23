@@ -145,6 +145,18 @@ def test_a_viewer_only_job_uploads_the_viewer_files_and_marks_its_end(monkeypatc
     assert job_runner.edito_job.merged_result_key("dev/run", inputs) == "dev/run/merged/_SHARD_DONE"
 
 
+def test_viewer_runs_start_the_update_of_the_viewer_data():
+    options = {"CHALLENGER": "viewer-data", "VIEWER_ONLY": "true", "VIEWER_PARTS": "all"}
+    command = _command(**options, VIEWER_RUNS="dev/a/1-1,dev/a/2-1")
+    assert command[1:] == [
+        str(job_runner._VIEWER_DATA_HELPER),
+        "dev/a/1-1",
+        "dev/a/2-1",
+        "--output-dir",
+        str(PATHS.viewer),
+    ]
+
+
 def test_an_earlier_output_prefix_scores_the_class4_observations_alone():
     earlier = {"EARLIER_OUTPUT_PREFIX": "dev/earlier/", "LAGRANGIAN_SEEDING_START_DATE": "a", "LAST_START_DATE": "b"}
     assert "--class4-only" in _command(**earlier, MODE="shard")

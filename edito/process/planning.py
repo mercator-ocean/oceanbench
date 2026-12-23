@@ -63,6 +63,7 @@ REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
 DEFAULT_MIXED_LAYER_DEPTH_STORE = "s3://oceanbench-bucket/public/benchmark/mld-store"
 LAUNCH_PREFIX_ROOT = "dev/benchmark/edito-button"
+VIEWER_DATA = "viewer-data"
 
 
 def service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) -> str:
@@ -298,6 +299,10 @@ def _challenger_plan(arguments: argparse.Namespace, challenger: str, start_dates
         if len(sizes) == 1 and "EARLIER_OUTPUT_PREFIX" not in common
         else _shard_jobs(name_parts, common, prefix, start_dates, sizes, start_count)
     )
+    return _plan_entry(arguments, challenger, prefix, jobs)
+
+
+def _plan_entry(arguments: argparse.Namespace, challenger: str, prefix: str, jobs: list[dict]) -> dict:
     return {
         "challenger": challenger,
         "prefix": prefix,
@@ -313,6 +318,22 @@ def _challenger_plan(arguments: argparse.Namespace, challenger: str, start_dates
         ],
         "main_scores": getattr(arguments, "main_scores", "false") == "true",
     }
+
+
+def viewer_data_plan(arguments: argparse.Namespace, runs: list[str]) -> dict:
+    """The one job that brings the data of the ocean viewer up to date with the models of these runs."""
+    prefix = _challenger_folder(arguments.output_prefix, VIEWER_DATA, "global")
+    inputs = {
+        "CHALLENGER": VIEWER_DATA,
+        "OUTPUT_BUCKET": BUCKET,
+        "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
+        **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
+        "VIEWER_PARTS": "all",
+        "VIEWER_ONLY": "true",
+        "VIEWER_RUNS": ",".join(runs),
+    }
+    job = _single_job([JOB_PREFIX, VIEWER_DATA, arguments.run_id], inputs, prefix, None)
+    return _plan_entry(arguments, VIEWER_DATA, prefix, [job])
 
 
 def plan(arguments: argparse.Namespace) -> list[dict]:

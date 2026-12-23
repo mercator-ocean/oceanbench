@@ -253,6 +253,17 @@ def test_every_job_builds_the_viewer_parts_of_the_launch():
     assert "VIEWER_PARTS" not in plan_of()[0]["jobs"][0]["inputs"]
 
 
+def test_the_viewer_data_are_brought_up_to_date_by_one_job_for_several_runs(monkeypatch):
+    launched = []
+    monkeypatch.setattr(launch, "s3_client", lambda: StubS3({"dev/benchmark/edito-button/b/9-1/glonet/x": b""}))
+    monkeypatch.setattr(launch, "_launch_plan", lambda _arguments, entries: launched.extend(entries))
+    launch.button(launch_arguments(action="update viewer data", run="9,dev/benchmark/other/3-1", commit="abc"))
+    (job,) = launched[0]["jobs"]
+    assert job["inputs"]["VIEWER_RUNS"] == "dev/benchmark/edito-button/b/9-1,dev/benchmark/other/3-1"
+    assert job["inputs"]["OUTPUT_PREFIX"] == "dev/benchmark/test/viewer-data/merged"
+    assert (job["inputs"]["VIEWER_ONLY"], job["inputs"]["COMMIT"], job["branch"]) == ("true", "abc", "b")
+
+
 def test_a_viewer_only_launch_is_one_job_for_the_whole_year():
     options = {"challengers": "wenhai", "scope": "year", "viewer_only": "true"}
     (entry,) = plan_of(**options, viewer_parts="maps")

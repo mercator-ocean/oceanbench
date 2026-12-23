@@ -39,7 +39,7 @@ The workflow runs from the branch it is pressed on, so a branch gets the current
 | `scope` | `full year` (52 start dates), or `quick test` for the first 4, never published |
 | `region` | `global` or `ibi` |
 | `action` | What to do, see below |
-| `run` | For the actions other than `launch`: empty for the latest launch of the branch, or a run number (`47`, `47-2` for an attempt), a run URL or an output prefix (`dev/...`) |
+| `run` | For the actions other than `launch`: empty for the latest launch of the branch, or a run number (`47`, `47-2` for an attempt), a run URL or an output prefix (`dev/...`). For `update viewer data`, one or several separated by commas |
 | `main_scores` | Also show the scores of `main` for the models the branch did not score. Tick it when the branch only adds or changes a model, not when it changes how scores are computed. Left off on a rerun, it removes the scores of `main` from the branch site |
 | `viewer_parts` | Viewer files to write too: `all`, or some of `maps,observations,errors` |
 | `viewer_only` | Write these files without scoring |
@@ -78,6 +78,16 @@ With `viewer_only` as well, one job per challenger writes the maps without scori
 
 When only the observations changed, give the output prefix of the earlier launch in `class4_only_from` and `observations,errors` in `viewer_parts`. The jobs then score Class IV alone and update the scores file. The maps of the earlier launch stay valid.
 
+To show a new model, or a new version of a model, in the viewer:
+
+1. Launch its full year with `all` in `viewer_parts`.
+2. Run action `update viewer data` with the number of that launch in `run`. One job takes the models that the viewer shows now, adds or replaces those of the launch, and writes the new data in `viewer-data/merged/viewer/` of its own output prefix. The present data stays as it is.
+3. Open the viewer on the new data. When it is right, put its folder in `VIEWER_DATA_PREFIX` of `update_viewer_data.py` and in `YEARLY_ROOT` of the viewer page.
+
+The maps of the errors leave out an observation where one of the models has no value, so a model with many missing values costs all others. The job stops before it uploads anything when its scores are not those of the scores files, or when a new model loses more observations than any present one. In the second case a person decides, and accepts the loss with `accepted_lost_observations` in `website/helpers/challenger_metadata.py`.
+
+After a new version of the observations, first score all models again with `class4_only_from`, then give all these launches in `run`.
+
 ## Run one job by hand
 
 Open the "Generic process" service of the EDITO datalab with its values already filled in:
@@ -96,6 +106,7 @@ Change the Git branch to the one to evaluate, and set the process inputs. Each o
 | `OUTPUT_PREFIX` | `dev/my-test` | Prefix to upload under, required with `OUTPUT_BUCKET` |
 | `OVERWRITE` | `true` | Write into a prefix that already holds objects |
 | `VIEWER_PARTS` | `maps,errors` | Viewer files to write too |
+| `VIEWER_RUNS` | `dev/benchmark/edito-button/main/47-1` | With `VIEWER_ONLY`: bring the viewer data up to date with the models of these runs |
 
 A full year in one job takes about 16 hours for a 1/12 degree challenger. The button splits it into shards.
 The other `OCEANBENCH_*` variables of OceanBench can be given as inputs too.

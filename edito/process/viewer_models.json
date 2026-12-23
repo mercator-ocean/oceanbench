@@ -1,0 +1,38 @@
+{
+  "glonet": {
+    "maps": "dev/benchmark/viewer-v2/julien-test-viewer-next/176-1/glonet/merged/viewer",
+    "deep_maps": "dev/benchmark/viewer-v2/site-depth-maps-2024/glonet",
+    "scores": "dev/benchmark/edito-button/julien-test-rescore-next/196-1/glonet/merged/glonet.global.scores.json"
+  },
+  "glo12": {
+    "maps": "dev/benchmark/viewer-v2/julien-test-viewer-next/176-1/glo12/merged/viewer",
+    "deep_maps": "dev/benchmark/viewer-v2/site-depth-maps-2024/glo12",
+    "scores": "dev/benchmark/edito-button/julien-test-rescore-next/197-1/glo12/merged/glo12.global.scores.json"
+  },
+  "wenhai": {
+    "maps": "dev/benchmark/viewer-v2/julien-test-viewer-next/176-1/wenhai/merged/viewer",
+    "scores": "dev/benchmark/edito-button/julien-test-rescore-next/197-1/wenhai/merged/wenhai.global.scores.json"
+  },
+  "xihe": {
+    "maps": "dev/benchmark/viewer-v2/julien-test-viewer-next/180-1/xihe/merged/viewer",
+    "scores": "dev/benchmark/edito-button/julien-test-rescore-next/197-1/xihe/merged/xihe.global.scores.json"
+  },
+  "langya": {
+    "maps": "dev/benchmark/viewer-v2/julien-test-viewer-next/180-1/langya/merged/viewer",
+    "scores": "dev/benchmark/edito-button/julien-test-rescore-next/197-1/langya/merged/langya.global.scores.json"
+  },
+  "hclimrep": {
+    "maps": "dev/benchmark/viewer-v2/julien-test-viewer-next/180-1/hclimrep/merged/viewer",
+    "deep_maps": "dev/benchmark/viewer-v2/site-depth-maps-2024/hclimrep",
+    "scores": "dev/benchmark/edito-button/julien-test-rescore-next/197-1/hclimrep/merged/hclimrep.global.scores.json"
+  },
+  "glo12_persistence": {
+    "maps": "dev/benchmark/viewer-v2/julien-test-viewer-next/181-1/glo12_persistence/merged/viewer",
+    "scores": "dev/benchmark/edito-button/julien-test-rescore-next/197-1/glo12_persistence/merged/glo12_persistence.global.scores.json"
+  },
+  "njord": {
+    "maps": "dev/benchmark/viewer-v2/julien-test-viewer-njord/199-1/njord/merged/viewer",
+    "deep_maps": "dev/benchmark/viewer-v2/site-depth-maps-2024/njord",
+    "scores": "dev/benchmark/viewer-v2/julien-test-viewer-njord/199-1/njord/merged/njord.global.scores.json"
+  }
+}
