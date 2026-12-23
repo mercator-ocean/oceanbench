@@ -9,6 +9,7 @@ decompressed by the functions of this file instead, and the lazy datasets of the
 """
 
 import asyncio
+import os
 from collections.abc import Callable, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import contextmanager
@@ -29,7 +30,9 @@ from numcodecs.blosc import Blosc
 from oceanbench.core.arrays import is_on_gpu
 from oceanbench.core.gpu_decoding import decode_chunks
 
-_TOOLBOX_THREADS = 24
+# Threads of each process. With more of them, the processor spends its time changing from one to the other.
+_TOOLBOX_THREADS = 8
+_OBSTORE_THREADS = "2"
 _CONNECTIONS = {"timeout": "120s", "pool_max_idle_per_host": "256"}
 
 
@@ -60,6 +63,7 @@ def _read_from_copernicus(store: _CopernicusStore, keys: list[str]) -> list[byte
 
 @lru_cache(maxsize=512)
 def _http_store(url: str):
+    os.environ.setdefault("TOKIO_WORKER_THREADS", _OBSTORE_THREADS)
     import obstore
 
     return obstore.store.HTTPStore.from_url(url, client_options=_CONNECTIONS)

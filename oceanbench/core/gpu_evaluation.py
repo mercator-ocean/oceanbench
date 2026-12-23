@@ -13,7 +13,7 @@ in a process.
 
 import multiprocessing
 import sys
-from collections.abc import Callable, Iterator
+from collections.abc import Iterator
 from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from contextlib import contextmanager
 from datetime import date
@@ -56,7 +56,7 @@ from oceanbench.core.sharding import joined_class4_sums
 _LARGEST_NUMBER_OF_PROCESSES = 8
 _LARGEST_NUMBER_OF_DASK_THREADS = 32
 # Shares of the memory of one process on the GPU. The calculations take the rest.
-_MEMORY_OF_THE_FIELDS = 0.7
+_MEMORY_OF_THE_FIELDS = 0.75
 _SMALLEST_MEMORY_OF_A_BAND = 0.1
 _MEMORY_OF_THE_DASK_THREADS = 0.2
 # A density takes about five times the memory of its temperature and salinity while it is computed.
@@ -205,27 +205,28 @@ def _ocean_mask_on_gpu() -> xarray.DataArray:
 def _scores(
     challenger_dataset: xarray.Dataset, reference_dataset: xarray.Dataset, variable: Variable
 ) -> tuple[xarray.Dataset, xarray.Dataset]:
-    inputs = rmsd._prepared_rmsd_inputs(challenger_dataset, reference_dataset, [variable], _ocean_mask_on_gpu())
+    challenger, reference = (
+        rmsd._harmonise_dataset(dataset.drop_vars(set(dataset.data_vars) - {variable.key()}))
+        for dataset in (challenger_dataset, reference_dataset)
+    )
+    ocean_mask = rmsd._ocean_mask_on_challenger_grid(_ocean_mask_on_gpu(), challenger)
     depth_key = Dimension.DEPTH.key()
 
-    def scores_of_depths(function: Callable) -> xarray.Dataset:
+    def scores_of_depth(selection: dict[str, slice]) -> tuple[xarray.Dataset, xarray.Dataset]:
         """One depth after the other, because the calculation takes several times the memory of its fields."""
-        has_depths = rmsd._has_depths(inputs.challenger_dataset, variable.key())
-        depths = range(inputs.challenger_dataset.sizes[depth_key]) if has_depths else []
-        selections = [{depth_key: slice(depth, depth + 1)} for depth in depths] or [{}]
-        scores = [
-            on_cpu(
-                function(
-                    inputs.challenger_dataset.isel(selection),
-                    inputs.reference_dataset.isel(selection),
-                    inputs.challenger_ocean_mask.isel(selection, missing_dims="ignore"),
-                )
-            )
-            for selection in selections
-        ]
-        return xarray.concat(scores, depth_key) if has_depths else scores[0]
+        challenger_field = challenger.isel(selection)
+        fields = (
+            challenger_field,
+            rmsd._snap_reference_spatial_coordinates_to_challenger(challenger_field, reference.isel(selection)),
+            ocean_mask.isel(selection, missing_dims="ignore"),
+        )
+        return on_cpu(rmsd._rmsd_by_start(*fields)), on_cpu(rmsd._missing_fractions_by_forecast(*fields))
 
-    return scores_of_depths(rmsd._rmsd_by_start), scores_of_depths(rmsd._missing_fractions_by_forecast)
+    if not rmsd._has_depths(challenger, variable.key()):
+        return scores_of_depth({})
+    depths = [{depth_key: slice(depth, depth + 1)} for depth in range(challenger.sizes[depth_key])]
+    rmsd_by_start, missing_fractions = zip(*map(scores_of_depth, depths))
+    return xarray.concat(rmsd_by_start, depth_key), xarray.concat(missing_fractions, depth_key)
 
 
 def _scores_of_variables(
