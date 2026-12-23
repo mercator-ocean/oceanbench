@@ -88,6 +88,10 @@ body.quarto-dark {
   text-underline-offset: 0.16em;
 }
 
+.content > section:first-of-type > h1 {
+  margin-top: 0;
+}
+
 .content :is(h1, h2, h3) {
   overflow-wrap: anywhere;
 }

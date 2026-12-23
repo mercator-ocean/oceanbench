@@ -23,7 +23,7 @@ SPDX-License-Identifier: EUPL-1.2
 
 # Evaluating ocean forecasting systems
 
-Errors of 2024 ocean forecasts, lower is better. The colors show the % difference to the baseline you select, a dash means no forecast at that lead day.
+Errors of 2024 ocean forecasts, lower is better. Colors compare each score with the baseline, a dash means no forecast.
 
 {{< include _scores-data.html >}}
 
@@ -31,19 +31,19 @@ Errors of 2024 ocean forecasts, lower is better. The colors show the % differenc
 
 ## Comparison to observations <span class="source-icons"><span class="source-icon argo-profiler" role="img" aria-label="Argo profiler" title="Argo profiler"></span><span class="source-icon drifter-buoy" role="img" aria-label="Surface drifter" title="Surface drifter"></span><span class="source-icon satellite" role="img" aria-label="Satellite altimetry" title="Satellite altimetry"></span></span> {#comparison-to-observations}
 
-RMSD against Argo profiles ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030)), surface drifters ([velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [along-track altimetry](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) (sea level anomaly). See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-observations).
+RMSD against Argo profiles and surface drifters ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [along-track altimetry](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) (sea level anomaly). See the [method](evaluation-methods/index.qmd#evaluation-methods-observations).
 
 <div id="observations-scores"></div>
 
 ## Comparison to reanalysis <span class="source-icons"><span class="source-icon model-grid-globe" role="img" aria-label="Model" title="Model"></span></span> {#comparison-to-reanalysis}
 
-RMSD against the [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030). See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-reanalysis).
+RMSD against the [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030). See the [method](evaluation-methods/index.qmd#evaluation-methods-reanalysis).
 
 <div id="reanalysis-scores"></div>
 
 ## Comparison to analysis <span class="source-icons"><span class="source-icon model-grid-globe" role="img" aria-label="Model" title="Model"></span></span> {#comparison-to-analysis}
 
-RMSD against the [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024). See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-analysis).
+RMSD against the [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024). See the [method](evaluation-methods/index.qmd#evaluation-methods-analysis).
 
 <div id="analysis-scores"></div>
 
