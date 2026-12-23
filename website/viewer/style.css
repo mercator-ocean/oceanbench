@@ -10,7 +10,7 @@ body:has(#ocean-viewer) { height: 100dvh; }
 /* The icon font of the site is large: it waits for the first map. */
 body:has(#ocean-viewer):not(:has(#scale > *)) .bi::before { content: ""; width: 1em; font-family: inherit !important; }
 body:has(#ocean-viewer) :is(#quarto-content, main.content, #quarto-document-content) { display: block; width: 100%; height: 100%; max-width: none; margin: 0; padding: 0; }
-body #ocean-viewer { padding: 0; }
+body #ocean-viewer { margin: 0; padding: 0; }
 
 #ocean-viewer {
   --series-a: #257de0;
