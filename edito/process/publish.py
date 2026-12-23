@@ -40,7 +40,7 @@ _REPLACING_MARKER = "_REPLACING"
 _PUT_BY_THIS_WATCH: set[str] = set()
 _MAIN_REPORTS_PREFIX = "public/evaluation-reports"
 # The scores of this branch stay in the output folder of the run: nothing is published and no site is made.
-_UNPUBLISHED_BRANCH = "julien-test-glonet3-rescore"
+_UNPUBLISHED_BRANCH = "julien-test-glonet3-mld"
 _FROM_MAIN_METADATA = "oceanbench-from-main"
 _BRANCH_SOURCE = "this branch"
 _MAIN_SOURCE = "from main"
