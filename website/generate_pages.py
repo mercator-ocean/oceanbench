@@ -35,7 +35,7 @@ def _scores_data_block(embedded_scores: str, standard_name_definitions: str) -> 
 
 def _viewer_models_block() -> str:
     models = {
-        name: {key: challenger[key] for key in ("label", "method", "resolution", "forecast_type")}
+        name: {key: challenger[key] for key in ("label", "method", "resolution")}
         for name, challenger in CHALLENGERS.items()
         if not name.endswith("_1_degree")
     }
