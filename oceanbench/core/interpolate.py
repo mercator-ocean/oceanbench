@@ -4,13 +4,17 @@
 
 import xarray
 import numpy
-from oceanbench.core.arrays import on_cpu
+from oceanbench.core.arrays import on_cpu, on_gpu
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names, StandardDimension
 from oceanbench.core.dataset_source import get_dataset_source, with_dataset_source
+from oceanbench.core.runtime_configuration import current_runtime_configuration
 
 
 def interpolate_1_degree(data: xarray.Dataset) -> xarray.Dataset:
-    data = on_cpu(rename_dataset_with_standard_names(data))
+    data = rename_dataset_with_standard_names(data)
+    if current_runtime_configuration().gpu:
+        # The fields are read on the GPU, and scipy interpolates in the memory of the computer.
+        data = on_cpu(on_gpu(data))
 
     latitude_dimension = StandardDimension.LATITUDE.value
     longitude_dimension = StandardDimension.LONGITUDE.value

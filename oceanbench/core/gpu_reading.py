@@ -15,6 +15,7 @@ from contextlib import contextmanager
 from functools import lru_cache, partial, reduce
 from unittest.mock import patch
 
+import dask.array.optimization
 import numpy
 import xarray.backends.zarr
 import xarray.coding.variables
@@ -22,6 +23,7 @@ import xarray.core.duck_array_ops
 import xarray.core.indexing
 import zarr
 from copernicusmarine.core_functions import custom_open_zarr
+from dask._task_spec import Alias, GraphNode, Task, _execute_subgraph
 from numcodecs.blosc import Blosc
 
 from oceanbench.core.arrays import is_on_gpu
@@ -156,6 +158,25 @@ def _variable_in_whole_fields(original: Callable, store, name: str) -> xarray.Va
     return variable
 
 
+def _without_aliases(task: GraphNode) -> GraphNode:
+    if getattr(task, "func", None) is not _execute_subgraph:
+        return task
+    steps, *arguments = task.args
+    aliases = {key: step.target for key, step in steps.items() if isinstance(step, Alias) and step.target in steps}
+
+    def origin(key):
+        return origin(aliases[key]) if key in aliases else key
+
+    origins = {key: origin(key) for key in aliases}
+    direct_steps = {key: step if key in aliases else step.substitute(origins) for key, step in steps.items()}
+    return Task(task.key, _execute_subgraph, direct_steps, *arguments)
+
+
+def _slices_joined_with_reads(original: Callable, graph: dict) -> dict:
+    """Dask reads only the chunks of a slice when nothing stands between the slice and the read, not even an alias."""
+    return original({key: _without_aliases(task) for key, task in graph.items()})
+
+
 def _single_values_as_scalars(original: Callable, *arguments, **options):
     """CuPy takes scalars beside its arrays, but no NumPy array, even with one value."""
     values = original(*arguments, **options)
@@ -182,5 +203,6 @@ def reading_on_gpu() -> Iterator[None]:
         _replaced(xarray.core.indexing.NumpyIndexingAdapter, "__init__", _wrap_array_of_gpu),
         _replaced(xarray.coding.variables, "_apply_mask", _apply_mask_on_gpu),
         _replaced(xarray.core.duck_array_ops, "asarray", _single_values_as_scalars),
+        _replaced(dask.array.optimization, "_optimize_slices", _slices_joined_with_reads),
     ):
         yield

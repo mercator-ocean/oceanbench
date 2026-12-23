@@ -89,13 +89,6 @@ class Class4StartSums:
     region_overlap_error: str | None
 
 
-def joined_class4_sums(start_sums: list[Class4StartSums]) -> pandas.DataFrame:
-    region_overlap_errors = [sums.region_overlap_error for sums in start_sums]
-    if not any(sums.overlaps_region for sums in start_sums) and any(region_overlap_errors):
-        raise RegionDoesNotOverlapError(next(error for error in region_overlap_errors if error))
-    return pandas.concat([sums.sums for sums in start_sums], ignore_index=True)
-
-
 class _StartObservationsInRegion:
     def __init__(self, start_observations_datasets: Iterator[xarray.Dataset], region: RegionLike) -> None:
         self.start_observations_datasets = start_observations_datasets

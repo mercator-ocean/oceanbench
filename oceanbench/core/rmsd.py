@@ -360,7 +360,6 @@ class _PreparedRmsdInputs:
     challenger_dataset: xarray.Dataset
     reference_dataset: xarray.Dataset
     challenger_ocean_mask: xarray.DataArray
-    lazy_missing_fraction_dataset: xarray.Dataset
 
 
 def _prepared_rmsd_inputs(
@@ -373,14 +372,10 @@ def _prepared_rmsd_inputs(
     prepared_reference_dataset = _snap_reference_spatial_coordinates_to_challenger(
         prepared_challenger_dataset, _select_variables(_harmonise_dataset(reference_dataset), variables)
     )
-    challenger_ocean_mask = _ocean_mask_on_challenger_grid(ocean_mask, prepared_challenger_dataset)
     return _PreparedRmsdInputs(
         challenger_dataset=prepared_challenger_dataset,
         reference_dataset=prepared_reference_dataset,
-        challenger_ocean_mask=challenger_ocean_mask,
-        lazy_missing_fraction_dataset=_missing_fractions(
-            prepared_challenger_dataset, prepared_reference_dataset, challenger_ocean_mask
-        ),
+        challenger_ocean_mask=_ocean_mask_on_challenger_grid(ocean_mask, prepared_challenger_dataset),
     )
 
 
@@ -402,7 +397,7 @@ def rmsd(
     """
     inputs = _prepared_rmsd_inputs(challenger_dataset, reference_dataset, variables, ocean_mask)
     missing_fraction_dataset = _missing_fractions_computed_first_when_depth_resolved(
-        inputs.lazy_missing_fraction_dataset
+        _missing_fractions(inputs.challenger_dataset, inputs.reference_dataset, inputs.challenger_ocean_mask)
     )
     lazy_rmsd_dataset = _rmsd(inputs.challenger_dataset, inputs.reference_dataset, inputs.challenger_ocean_mask)
     ((computed_missing_fraction_dataset, computed_rmsd_dataset),) = dask.compute(
@@ -458,7 +453,8 @@ def rmsd_with_start_scores(
     )
     missing_fraction_dataset, missing_fraction_by_forecast_dataset = (
         _missing_fractions_with_forecasts_computed_first_when_depth_resolved(
-            inputs.lazy_missing_fraction_dataset, lazy_missing_fraction_by_forecast_dataset
+            _missing_fractions(inputs.challenger_dataset, inputs.reference_dataset, inputs.challenger_ocean_mask),
+            lazy_missing_fraction_by_forecast_dataset,
         )
     )
     (

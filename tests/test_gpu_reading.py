@@ -32,3 +32,15 @@ def test_fields_are_the_ones_read_on_the_cpu(numpy_as_cupy, store_path, selectio
     with gpu_reading.reading_on_gpu():
         fields = xarray.open_dataset(store_path, engine="zarr", chunks={}).isel(selection).compute()
     xarray.testing.assert_identical(fields, expected)
+
+
+def test_only_the_chunks_of_the_region_are_read(monkeypatch, numpy_as_cupy, store_path):
+    read_keys = []
+    original = gpu_reading._read_from_store
+    monkeypatch.setattr(
+        gpu_reading, "_read_from_store", lambda store, keys: read_keys.extend(keys) or original(store, keys)
+    )
+    with gpu_reading.reading_on_gpu():
+        field = xarray.open_dataset(store_path, engine="zarr", chunks={}).thetao.isel(time=slice(1), depth=slice(1))
+        field.isel(latitude=slice(25, 45), longitude=slice(35, 55)).compute()
+    assert read_keys == ["thetao/0.0.1.1", "thetao/0.0.2.1"]

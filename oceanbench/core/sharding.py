@@ -43,8 +43,8 @@ from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
-from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums, joined_class4_sums
-from oceanbench.core.regions import RegionSpec, region_to_dict
+from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums
+from oceanbench.core.regions import RegionDoesNotOverlapError, RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.scores import (
@@ -436,6 +436,13 @@ def _lagrangian_rows(metric_function_name: str, shards: list[_Shard], lead_days_
     ]
     table = lagrangian_trajectory.lagrangian_score_table(mean_weekly_lagrangian_deviations(by_start), lead_days_count)
     return score_rows(metric_function_name, table)
+
+
+def joined_class4_sums(start_sums: list[Class4StartSums]) -> pandas.DataFrame:
+    region_overlap_errors = [sums.region_overlap_error for sums in start_sums]
+    if not any(sums.overlaps_region for sums in start_sums) and any(region_overlap_errors):
+        raise RegionDoesNotOverlapError(next(error for error in region_overlap_errors if error))
+    return pandas.concat([sums.sums for sums in start_sums], ignore_index=True)
 
 
 def _merged_class4_sums(shards: list[_Shard]) -> pandas.DataFrame | None:

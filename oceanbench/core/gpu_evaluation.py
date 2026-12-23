@@ -51,6 +51,7 @@ from oceanbench.core.scores import (
     LAGRANGIAN_METRIC_FUNCTION_NAMES,
     METRIC_FUNCTION_NAMES,
 )
+from oceanbench.core.sharding import joined_class4_sums
 
 _LARGEST_NUMBER_OF_PROCESSES = 8
 _LARGEST_NUMBER_OF_DASK_THREADS = 32
@@ -125,7 +126,8 @@ def _tasks(challenger_dataset: xarray.Dataset, region: RegionLike, lead_days_tog
     first_start = None
     for position in range(challenger_dataset.sizes[first_day_key]):
         start_dataset = challenger_dataset.isel({first_day_key: slice(position, position + 1)})
-        challenger = {_CHALLENGER: dask.optimize(start_dataset)[0]}
+        with dask.config.set({"optimization.fuse.active": False}):
+            challenger = {_CHALLENGER: dask.optimize(start_dataset)[0]}
         start = cloudpickle.dumps(challenger)
         first_start = first_start or start
         yield _class4_sums, start
@@ -143,7 +145,9 @@ def _tasks(challenger_dataset: xarray.Dataset, region: RegionLike, lead_days_tog
 
 def _class4_sums(evaluation: _Evaluation, start: bytes) -> tuple[pandas.DataFrame, metrics.Class4StartSums | None]:
     return metrics.class4_rmsd_and_sums_compared_to_observations(
-        on_gpu(_datasets(start)[_CHALLENGER]), evaluation.region, evaluation.last_start_date
+        on_gpu(subset_dataset_to_region(_datasets(start)[_CHALLENGER], evaluation.region)),
+        evaluation.region,
+        evaluation.last_start_date,
     )
 
 
@@ -190,10 +194,15 @@ def _scored_quantities(
     }
 
 
+@lru_cache(maxsize=1)
+def _ocean_mask_on_gpu() -> xarray.DataArray:
+    return on_gpu(metrics.ocean_mask())
+
+
 def _scores(
     challenger_dataset: xarray.Dataset, reference_dataset: xarray.Dataset, variable: Variable
 ) -> tuple[xarray.Dataset, xarray.Dataset]:
-    inputs = rmsd._prepared_rmsd_inputs(challenger_dataset, reference_dataset, [variable], metrics.ocean_mask())
+    inputs = rmsd._prepared_rmsd_inputs(challenger_dataset, reference_dataset, [variable], _ocean_mask_on_gpu())
     depth_key = Dimension.DEPTH.key()
 
     def scores_of_depths(function: Callable) -> xarray.Dataset:
@@ -298,7 +307,7 @@ def _class4_table(
     messages = [table for table, sums in results if sums is None]
     if messages:
         return messages[0]
-    return class4_table_from_sums(metrics.joined_class4_sums([sums for _, sums in results]), lead_days_count)
+    return class4_table_from_sums(joined_class4_sums([sums for _, sums in results]), lead_days_count)
 
 
 def _grid_bytes(challenger_dataset: xarray.Dataset) -> int:
@@ -365,7 +374,7 @@ def _processes(count: int) -> Iterator[ProcessPoolExecutor]:
 def metric_tables_on_gpu(challenger_dataset: xarray.Dataset, region: RegionLike) -> dict[str, pandas.DataFrame]:
     """The challenger must have been opened inside `reading_on_gpu`."""
     memory = gpu_memory()
-    lead_day_memory = _memory_of_a_lead_day(challenger_dataset)
+    lead_day_memory = _memory_of_a_lead_day(subset_dataset_to_region(challenger_dataset, region))
     lead_days_together = min(_lead_days_stored_together(challenger_dataset), max(int(memory // lead_day_memory), 1))
     processes_count = _number_of_processes(memory, lead_days_together * lead_day_memory)
     start_dates = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
