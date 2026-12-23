@@ -86,3 +86,15 @@ def beside(values: ArrayLike, reference: ArrayLike) -> ArrayLike:
     if not dask.is_dask_collection(reference):
         return on_gpu(values)
     return on_gpu(dask.array.asarray(values) if isinstance(values, numpy.ndarray) else values.chunk())
+
+
+def read_on_gpu(lazy_fields: xarray.Dataset) -> xarray.Dataset:
+    """Each block is copied to its place when it is read. Joining the blocks at the end takes twice the memory."""
+    import cupy
+
+    blocks = on_gpu(lazy_fields.chunk())
+    fields = blocks.assign(
+        {name: array.copy(data=cupy.empty(array.shape, array.dtype)) for name, array in blocks.data_vars.items()}
+    )
+    dask.array.store([blocks[name].data for name in blocks], [fields[name].data for name in blocks], lock=False)
+    return fields

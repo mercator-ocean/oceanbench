@@ -18,7 +18,7 @@ from contextlib import contextmanager
 from datetime import date
 from functools import lru_cache, partial
 from itertools import chain
-from math import ceil
+from math import ceil, prod
 from types import ModuleType
 from typing import NamedTuple
 
@@ -29,7 +29,7 @@ import pandas
 import xarray
 
 from oceanbench.core import metrics, rmsd
-from oceanbench.core.arrays import gpu_memory, limit_gpu_memory, on_cpu, on_gpu
+from oceanbench.core.arrays import gpu_memory, limit_gpu_memory, on_cpu, on_gpu, read_on_gpu
 from oceanbench.core.classIV import class4_table_from_sums
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import DepthLevel, Dimension, Variable
@@ -57,8 +57,10 @@ _MEMORY_OF_THE_SCORED_FIELDS = 0.5
 _MEMORY_OF_THE_DASK_THREADS = 0.2
 # What CUDA and nvCOMP take in each process, beside the memory of the arrays.
 _BYTES_OF_THE_LIBRARIES = 600 * 10**6
-# Points of the grid whose densities are computed together, at all the depths.
+# Points of the grid whose densities are computed together, at all the depths and for all the lead days.
 _POINTS_AT_ONCE = 512 * 4320
+# Bands of latitudes start where Copernicus Marine starts a new chunk, so that no chunk is read twice.
+_ROWS_STORED_TOGETHER = 512
 
 _CHALLENGER = "challenger"
 _REFERENCES = {
@@ -140,9 +142,9 @@ def _drift(evaluation: _Evaluation, start: bytes, first_start: bytes, metric_nam
     )[1].by_start
 
 
-def _latitude_bands(dataset: xarray.Dataset, bands_count: int) -> list[xarray.Dataset]:
+def _latitude_bands(dataset: xarray.Dataset, bands_count: int, rows_together: int = 1) -> list[xarray.Dataset]:
     latitude_key = Dimension.LATITUDE.key()
-    rows = ceil(dataset.sizes[latitude_key] / bands_count)
+    rows = ceil(dataset.sizes[latitude_key] / bands_count / rows_together) * rows_together
     return [dataset.isel({latitude_key: slice(row, row + rows)}) for row in range(0, dataset.sizes[latitude_key], rows)]
 
 
@@ -150,18 +152,18 @@ def _mixed_layer_depth(lazy_fields: xarray.Dataset, fields_memory: int) -> xarra
     """The fields of all the depths are read in bands when they are too large, and so are their densities."""
 
     def mixed_layer_depths(lazy_band: xarray.Dataset) -> list[xarray.Dataset]:
-        fields = on_gpu(lazy_band.compute())
-        points_count = fields.sizes[Dimension.LATITUDE.key()] * fields.sizes[Dimension.LONGITUDE.key()]
+        fields = read_on_gpu(lazy_band)
+        points_count = prod(size for name, size in fields.sizes.items() if name != Dimension.DEPTH.key())
         return list(map(compute_mixed_layer_depth, _latitude_bands(fields, ceil(points_count / _POINTS_AT_ONCE))))
 
-    lazy_bands = _latitude_bands(lazy_fields, ceil(lazy_fields.nbytes / fields_memory))
+    lazy_bands = _latitude_bands(lazy_fields, ceil(lazy_fields.nbytes / fields_memory), _ROWS_STORED_TOGETHER)
     return xarray.concat(chain.from_iterable(map(mixed_layer_depths, lazy_bands)), Dimension.LATITUDE.key())
 
 
 def _scored_dataset(quantity: str, lazy_fields: xarray.Dataset, fields_memory: int) -> xarray.Dataset:
     if quantity == "mixed_layer_depth":
         return _mixed_layer_depth(lazy_fields, fields_memory)
-    fields = on_gpu(lazy_fields.compute())
+    fields = read_on_gpu(lazy_fields)
     return compute_geostrophic_currents(fields).compute() if quantity == "geostrophic_currents" else fields
 
 

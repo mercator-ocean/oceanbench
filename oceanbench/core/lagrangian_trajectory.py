@@ -24,7 +24,7 @@ from parcels import (
 import xarray
 
 
-from oceanbench.core.arrays import is_on_gpu, on_cpu
+from oceanbench.core.arrays import is_on_gpu, on_cpu, read_on_gpu
 from oceanbench.core.climate_forecast_standard_names import (
     rename_dataset_with_standard_names,
 )
@@ -242,7 +242,7 @@ def _particle_positions_releasing_field_set(
     longitudes: numpy.ndarray,
 ) -> xarray.Dataset:
     if is_on_gpu(dataset):
-        return particle_positions(on_cpu(dataset.astype("f4")).compute(), latitudes, longitudes)
+        return particle_positions(read_on_gpu(dataset.astype("f4")), latitudes, longitudes)
     positions = _get_all_particles_positions(dataset=dataset, latitudes=latitudes, longitudes=longitudes)
     gc.collect()
     return positions

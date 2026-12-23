@@ -3,7 +3,7 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 """
-Particle positions of the Lagrangian metric in numpy, with the numbers of the Parcels simulation.
+Particle positions of the Lagrangian metric in numpy or cupy, with the numbers of the Parcels simulation.
 
 Same scheme and same rounding as Parcels: Runge-Kutta 4 with a step of one hour, bilinear in space, linear in time,
 positions and currents in single precision, land as zero current, five halo columns on a global grid.
@@ -14,6 +14,7 @@ from dataclasses import dataclass
 import numpy
 import xarray
 
+from oceanbench.core.arrays import beside, on_cpu
 from oceanbench.core.dataset_utils import Dimension, Variable, is_global_longitude_grid
 
 _STEPS_PER_DAY = 24
@@ -38,14 +39,15 @@ def _with_halo(values: numpy.ndarray, offset: float) -> numpy.ndarray:
 def _grid(dataset: xarray.Dataset) -> _Grid:
     latitudes = dataset[Dimension.LATITUDE.key()].values.astype("f4")
     longitudes = dataset[Dimension.LONGITUDE.key()].values
-    if not is_global_longitude_grid(longitudes):
-        return _Grid(latitudes, longitudes.astype("f4"), None)
-    return _Grid(latitudes, _with_halo(longitudes.astype("f4"), 360), numpy.float32(longitudes[0]))
+    first_longitude = numpy.float32(longitudes[0]) if is_global_longitude_grid(longitudes) else None
+    longitudes = longitudes.astype("f4") if first_longitude is None else _with_halo(longitudes.astype("f4"), 360)
+    currents = dataset[Variable.NORTHWARD_SEA_WATER_VELOCITY.key()]
+    return _Grid(beside(latitudes, currents), beside(longitudes, currents), first_longitude)
 
 
 def _currents_of_day(dataset: xarray.Dataset, day: int, grid: _Grid) -> numpy.ndarray:
     components = [
-        dataset[variable.key()].isel({Dimension.TIME.key(): day}).values
+        dataset[variable.key()].isel({Dimension.TIME.key(): day}).data
         for variable in (Variable.NORTHWARD_SEA_WATER_VELOCITY, Variable.EASTWARD_SEA_WATER_VELOCITY)
     ]
     currents = numpy.nan_to_num(numpy.stack(components).astype("f4"), nan=0.0)
@@ -75,7 +77,8 @@ def _velocities(
     rows, row_places = _cells_and_places(grid.latitudes, latitudes)
     columns, column_places = _cells_and_places(grid.longitudes, longitudes)
     width = grid.longitudes.size
-    corners = rows * width + columns + numpy.array([[0], [1], [width + 1], [width]])
+    first_corners = rows * width + columns
+    corners = numpy.stack([first_corners, first_corners + 1, first_corners + width + 1, first_corners + width])
     weights = numpy.stack(
         [
             (1 - column_places) * (1 - row_places),
@@ -87,7 +90,7 @@ def _velocities(
     start, end = ((weights * currents[:, corners]).sum(axis=1).astype("f4") for currents in (today, tomorrow))
     meters_per_second = start + (end - start) * numpy.float32(day_fraction)
     meters_per_degree = _METERS_PER_DEGREE * numpy.stack(
-        [numpy.ones(latitudes.size), numpy.cos(latitudes.astype("f8") * numpy.pi / 180)]
+        [numpy.ones_like(row_places), numpy.cos(latitudes.astype("f8") * numpy.pi / 180)]
     )
     is_inside = (
         (latitudes >= grid.latitudes[0])
@@ -134,14 +137,14 @@ def particle_positions(dataset: xarray.Dataset, latitudes: numpy.ndarray, longit
     """Daily positions, dimensions particle and time, of particles that start at the first time of the dataset."""
     grid = _grid(dataset)
     days_count = dataset.sizes[Dimension.TIME.key()]
-    current = numpy.stack([latitudes, longitudes]).astype("f4")
+    current = beside(numpy.stack([latitudes, longitudes]).astype("f4"), grid.latitudes)
     written_by_day = [current]
     tomorrow = _currents_of_day(dataset, 0, grid)
     for day in range(1, days_count):
         today, tomorrow = tomorrow, _currents_of_day(dataset, day, grid)
         current, written = _positions_after_day(grid, today, tomorrow, current)
         written_by_day = [*written_by_day, written]
-    written_latitudes, written_longitudes = numpy.stack(written_by_day, axis=-1)
+    written_latitudes, written_longitudes = on_cpu(numpy.stack(written_by_day, axis=-1))
     return xarray.Dataset(
         {
             "lat": (["particle", "time"], written_latitudes),

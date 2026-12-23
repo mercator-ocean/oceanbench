@@ -2,10 +2,11 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""python measured_evaluation.py CHALLENGER.py [plain-reading] [fine-grid] [card=GB] [NAME=NUMBER]...
+"""python measured_evaluation.py CHALLENGER.py [plain-reading] [fine-grid] [floor] [card=GB] [NAME=NUMBER]...
 
 The evaluation on the GPU, with a split of its time that adds up. plain-reading leaves the reading to xarray and Zarr.
-fine-grid is a 1/36 degree test. card=12 limits the memory to the one of a 12 GB card.
+fine-grid is a 1/36 degree test. floor reads the same chunks again without any calculation.
+card=12 limits the memory to the one of a 12 GB card.
 NAME=NUMBER changes a constant of the reading, the decoding or the evaluation, such as _TOOLBOX_THREADS=8.
 """
 
@@ -118,6 +119,20 @@ def print_processes(processes, began, ended):
         print(f"  {seconds / len(processes):7.1f} s  {name}")
 
 
+def print_floor(processes, source):
+    reads = [read for process in processes for read in process["reads"] if read[0] == source]
+    if not reads:
+        return
+    with gpu_evaluation._processes(8) as readers:
+        list(readers.map(abs, range(8)))
+        began = time.perf_counter()
+        results = list(readers.map(measured_process.read_again, [reads[first::8] for first in range(8)]))
+        seconds = time.perf_counter() - began
+    size = sum(size for size, _ in results) / 1e9
+    processor = sum(processor for _, processor in results)
+    print(f"reading {source} again, nothing else: {size:.1f} GB in {seconds:.1f} s, processor {processor:.0f} s")
+
+
 def main():
     challenger, *options = sys.argv[1:]
     os.environ[measured_process.OPTIONS] = json.dumps(options)
@@ -150,6 +165,9 @@ def main():
     )
     print_processes(processes, began, ended)
     print_samples()
+    if "floor" in options:
+        print_floor(processes, "bucket")
+        print_floor(processes, "copernicus")
 
 
 if __name__ == "__main__":

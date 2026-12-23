@@ -9,6 +9,7 @@ import os
 import pickle
 import resource
 import time
+from concurrent.futures import ThreadPoolExecutor
 from functools import cache
 from pathlib import Path
 
@@ -20,6 +21,7 @@ from oceanbench.core import classIV_support, gpu_decoding, gpu_evaluation, gpu_r
 OPTIONS = "MEASURED_OPTIONS"
 FOLDER = "MEASURED_FOLDER"
 INTERVALS = []
+READS = []
 BYTES = {"copernicus": 0, "bucket": 0, "decoded": 0}
 REQUESTS = {"copernicus": 0, "bucket": 0}
 RESULT_OF_TASK = gpu_evaluation._result_of_task
@@ -45,6 +47,7 @@ def measured_chunk_reader(chunk_reader):
             chunks = timed(f"wait {source}", read)(keys)
             BYTES[source] += sum(len(chunk) for chunk in chunks if chunk is not None)
             REQUESTS[source] += len(keys)
+            READS.append((source, read, keys))
             return chunks
 
         return measured_read
@@ -96,6 +99,14 @@ def measure() -> None:
     dask.local.execute_task = timed("task", dask.local.execute_task)
 
 
+def read_again(reads):
+    """The same requests as in the evaluation, with nothing else to do: what the network and the libraries allow."""
+    began = time.process_time()
+    with ThreadPoolExecutor(32) as threads:
+        sizes = threads.map(lambda read: sum(len(chunk) for chunk in read[1](read[2]) if chunk is not None), reads)
+        return sum(sizes), time.process_time() - began
+
+
 def result_of_task(evaluation, task):
     import cupy
 
@@ -106,6 +117,7 @@ def result_of_task(evaluation, task):
     INTERVALS.append((f"whole {task[0].__name__}", began, time.perf_counter()))
     measures = {
         "intervals": INTERVALS,
+        "reads": READS,
         "bytes": BYTES,
         "requests": REQUESTS,
         "processor": time.process_time(),
