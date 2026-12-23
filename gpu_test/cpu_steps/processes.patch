@@ -1,9 +1,5 @@
-# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
-#
-# SPDX-License-Identifier: EUPL-1.2
-
 diff --git a/oceanbench/core/evaluate.py b/oceanbench/core/evaluate.py
-index bf5a2d9..7496deb 100644
+index bf5a2d9..fafcfd0 100644
 --- a/oceanbench/core/evaluate.py
 +++ b/oceanbench/core/evaluate.py
 @@ -3,10 +3,12 @@
@@ -19,8 +15,11 @@ index bf5a2d9..7496deb 100644
  from os import environ
  from pathlib import Path, PurePosixPath
  from tempfile import TemporaryDirectory
-@@ -16,11 +18,15 @@ from urllib.request import urlopen
+@@ -14,13 +16,18 @@ from time import perf_counter
+ from typing import Callable
+ from urllib.request import urlopen
  
++import dask
  import pandas
  import xarray
 +from dask.system import CPU_COUNT
@@ -35,7 +34,7 @@ index bf5a2d9..7496deb 100644
  from oceanbench.core.s3_client import s3_client
  from oceanbench.core.regions import RegionLike, RegionSpec, resolve_region
  from oceanbench.core.runtime_configuration import (
-@@ -45,6 +51,17 @@ from oceanbench.core.scores import (
+@@ -45,6 +52,19 @@ from oceanbench.core.scores import (
  )
  from oceanbench.core.scores_page import scores_page_instructions, uploaded_scores_file_url
  
@@ -47,13 +46,15 @@ index bf5a2d9..7496deb 100644
 +    *((name,) for name in LAGRANGIAN_METRIC_FUNCTION_NAMES),
 +    tuple(name for name in METRIC_FUNCTION_NAMES if "geostrophic" in name),
 +)
-+_MEMORY_OF_A_METRIC = 3 * 10**9
-+_FIELDS_IN_MEMORY_OF_A_METRIC = 70
++_MEMORY_OF_A_METRIC = 4 * 10**9
++_FIELDS_IN_MEMORY_OF_A_METRIC = 80
++# More threads need more memory for each metric and are not faster.
++_LARGEST_NUMBER_OF_THREADS_OF_A_METRIC = 16
 +
  
  def _parse_variable_environment(
      variable: str | None,
-@@ -226,11 +243,6 @@ def _metric_result(
+@@ -226,11 +246,6 @@ def _metric_result(
      return getattr(metrics, metric_function_name)(challenger_dataset, region=region), None
  
  
@@ -65,7 +66,7 @@ index bf5a2d9..7496deb 100644
  def _metric_results(
      challenger_dataset: xarray.Dataset,
      region: RegionSpec,
-@@ -239,25 +251,23 @@ def _metric_results(
+@@ -239,25 +254,23 @@ def _metric_results(
      keep_lagrangian_start_deviations: bool,
      lagrangian_seeding_mask: xarray.DataArray | None,
      class4_last_start_date: date | None,
@@ -102,7 +103,7 @@ index bf5a2d9..7496deb 100644
      }
  
  
-@@ -269,6 +279,7 @@ def evaluate_metrics(
+@@ -269,6 +282,7 @@ def evaluate_metrics(
      keep_lagrangian_start_deviations: bool = False,
      lagrangian_seeding_mask: xarray.DataArray | None = None,
      class4_last_start_date: date | None = None,
@@ -110,7 +111,7 @@ index bf5a2d9..7496deb 100644
  ) -> MetricResults:
      with mixed_layer_depth_cache.evaluation_cache():
          results = _metric_results(
-@@ -279,6 +290,7 @@ def evaluate_metrics(
+@@ -279,6 +293,7 @@ def evaluate_metrics(
              keep_lagrangian_start_deviations,
              lagrangian_seeding_mask,
              class4_last_start_date,
@@ -118,7 +119,7 @@ index bf5a2d9..7496deb 100644
          )
      return MetricResults(
          tables={name: table for name, (table, _) in results.items()},
-@@ -296,6 +308,49 @@ def evaluate_metrics(
+@@ -296,6 +311,51 @@ def evaluate_metrics(
      )
  
  
@@ -131,8 +132,10 @@ index bf5a2d9..7496deb 100644
 +) -> tuple[dict[str, pandas.DataFrame], dict[str, float]]:
 +    set_runtime_configuration(runtime_configuration)
 +    timings: dict[str, float] = {}
-+    challenger_dataset = open_challenger_dataset(challenger_python_code, selection)
-+    results = evaluate_metrics(challenger_dataset, region, timings, metric_function_names=metric_function_names)
++    threads = min(dask.config.get("num_workers", CPU_COUNT), _LARGEST_NUMBER_OF_THREADS_OF_A_METRIC)
++    with dask.config.set(num_workers=threads):
++        challenger_dataset = open_challenger_dataset(challenger_python_code, selection)
++        results = evaluate_metrics(challenger_dataset, region, timings, metric_function_names=metric_function_names)
 +    return results.tables, timings
 +
 +
@@ -168,7 +171,7 @@ index bf5a2d9..7496deb 100644
  def format_evaluation_timings(timings: dict[str, float], scores_name: str) -> str:
      lines = [f"OceanBench step timings for {scores_name}:"]
      lines += [f"{duration:10.1f} s  {step}" for step, duration in timings.items()]
-@@ -335,13 +390,17 @@ def _evaluate_challenger(
+@@ -335,13 +395,17 @@ def _evaluate_challenger(
          "open_challenger_dataset",
          lambda: open_challenger_dataset(challenger_python_code, selection),
      )

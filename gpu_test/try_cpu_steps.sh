@@ -4,21 +4,21 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# Second pass of the changes of the CPU evaluation.
+# The whole CPU change with its final memory rule.
 
 source "$TESTS/cpu_steps/run.sh"
 
-run glonet-global-1 rows
-run glonet-global-1 fields
-run glonet-global-1 load+fields+processes
-run glo12-global-1 load+processes
-run glonet-global-4 main
-run glonet-global-4 load+processes
+run glonet-global-1 load+rows+processes
+run glonet-global-1 load+rows+processes
+run glonet-global-1 load+rows+processes $nostore
 run glonet-global-4 load+rows+processes
-run glonet-global-4 load+processes
-run glonet-global-4 load
-run glonet-global-4 processes
-run glonet-global-1 load+fields+processes
+run glonet-global-4 load+rows+processes
+run glonet-global-4 load+rows+processes $nostore
 run glonet-global-16 load+rows+processes
-run glonet-global-16 main
+run glonet-global-16 load+rows+processes $nostore
+run glonet-ibi-1 load+rows+processes
+run glo12_1_degree-global-1 load+rows+processes
+run langya-global-1 load+rows+processes
+run glo12-ibi-1 load+rows+processes
+run glo12-global-1 load+rows+processes $nostore
 echo "== end, $(date -u +%H:%M:%S)"
