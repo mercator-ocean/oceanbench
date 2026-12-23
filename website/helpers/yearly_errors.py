@@ -17,7 +17,7 @@ from pathlib import Path
 import numpy
 import pyarrow.parquet
 
-from helpers.challenger_metadata import challenger_label
+from helpers.challenger_metadata import CHALLENGERS, challenger_label
 from helpers.matchup_files import Part, open_matchups, read_errors, read_indexes
 from helpers.ocean_areas import AREAS, CELL_COUNT, CELL_DEGREES, cell_numbers
 
@@ -82,7 +82,12 @@ def build_yearly_errors(matchups: str, output: Path, executor: Executor) -> None
         "areas": AREAS,
         "start_dates": starts,
         "models": [
-            {"name": model, "label": challenger_label(model), "last_lead_day": details["lead_days"]}
+            {
+                "name": model,
+                "label": challenger_label(model),
+                "last_lead_day": details["lead_days"],
+                "last_level": CHALLENGERS.get(model, {}).get("last_level"),
+            }
             for model, details in models.items()
         ],
         "layers": layers,

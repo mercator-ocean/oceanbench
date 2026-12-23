@@ -155,8 +155,8 @@ def test_catalog_keeps_the_score_of_each_model_on_its_own_observations(tmp_path)
     catalog = json.loads((_built(tmp_path) / "catalog.json").read_text())
     layer = catalog["layers"][VARIABLE]["0-5m"]
     assert catalog["models"] == [
-        {"name": "glonet", "label": "GLONET", "last_lead_day": 2},
-        {"name": "langya", "label": "LangYa", "last_lead_day": 1},
+        {"name": "glonet", "label": "GLONET", "last_lead_day": 2, "last_level": None},
+        {"name": "langya", "label": "LangYa", "last_lead_day": 1, "last_level": 541.1},
     ]
     assert layer["lead_days"] == [1, 2]
     assert [score["count"] for score in layer["published"]["glonet"]] == [6, 6]

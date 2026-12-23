@@ -879,6 +879,17 @@ def test_an_observation_without_a_source_is_a_place_of_its_own(run_in_node):
     assert source == "Source not known"
 
 
+def test_a_profile_shows_no_forecast_below_the_last_level_of_a_model(run_in_node):
+    values = run_in_node(
+        "floats.js",
+        "[0, 1].map((row) => api.valuesAt(given, row, ['glonet', 'langya'], [Infinity, 541.1])"
+        ".map((value) => value || null))",
+        {"observation": [10, 8], "depth": [500, 580], "errors": {"glonet": [1, 2], "langya": [-1, -2]}},
+    )
+
+    assert values == [[10, 11, 9], [8, 10, None]]
+
+
 def test_the_speed_of_a_current_comes_from_both_components(run_in_node):
     observed = {"eastward": [0.3, -0.6], "northward": [0.4, 0.8]}
     errors = {"eastward": [0.3, 0.6], "northward": [0.4, -0.8]}

@@ -38,16 +38,22 @@ export function placesOf(matchups) {
   return { ...first, errors, observation: places.map((rows) => average(matchups.observation, rows)), depthCount: places.map(({ length }) => length), floatCount: dives.size };
 }
 
+/**
+ * The observation of a row of the match-ups, then the forecast of each model. Below the last level of a model the scores reuse its last value:
+ * that is no forecast of the depth, so it is missing here.
+ */
+export function valuesAt({ observation, depth, errors }, row, models, lastLevels) {
+  const forecasts = models.map((model, side) => (depth[row] > lastLevels[side] ? NaN : observation[row] + (errors[model]?.[row] ?? NaN)));
+  return [observation[row], ...forecasts];
+}
+
 // The observed depths of one dive in all layers, `[{ depth, values }]`: the observation, then the forecast of each model.
 // Some floats sample the water near the surface twice in a dive. Both are scored and shown.
-async function depthsOf({ name, layers }, models, { start, lead }, { platform, time }) {
+async function depthsOf({ name, layers }, models, lastLevels, { start, lead }, { platform, time }) {
   const parts = await Promise.all(Object.keys(layers).map((layer) => loadMatchups(models, name, layer, start, lead)));
   return parts.filter(Boolean).flatMap((part) => {
     const rows = [...part.platform.keys()].filter((row) => part.platform[row] === platform && part.time[row] === time);
-    return rows.map((row) => {
-      const observed = part.observation[row];
-      return { depth: part.depth[row], values: [observed, ...models.map((model) => observed + (part.errors[model]?.[row] ?? NaN))] };
-    });
+    return rows.map((row) => ({ depth: part.depth[row], values: valuesAt(part, row, models, lastLevels) }));
   }).sort((one, other) => one.depth - other.depth);
 }
 
@@ -70,9 +76,10 @@ function drawing(depths, marks) {
 }
 
 /** The profile of the dive at `index` of the places. The element fills itself when the files are there. */
-export function profileOf({ state, models, label }, places, index) {
+export function profileOf({ state, models, label, catalog }, places, index) {
   const dive = { platform: places.platform[index], time: places.time[index] };
   const known = [state.a, state.b].filter((name) => models.includes(name));
+  const lastLevels = known.map((name) => catalog.models.find((model) => model.name === name)?.last_level ?? Infinity);
   const marks = ["dot", ...known.map((name) => (name === state.a ? "a" : "b"))];
   const element = Object.assign(document.createElement("div"), { className: "profile" });
   element.innerHTML = `<button type="button" class="close" aria-label="Close">×</button>
@@ -87,6 +94,8 @@ export function profileOf({ state, models, label }, places, index) {
   let shown = "";
   const nearest = (depth) => depthsFor[shown].reduce((best, one) => (Math.abs(one.depth - depth) < Math.abs(best.depth - depth) ? one : best));
 
+  const stopText = (last) => known.filter((_, side) => last > lastLevels[side])
+    .map((name) => ` ${label(name)} stops at ${Math.round(lastLevels[known.indexOf(name)])} m. Deeper, the scores reuse its last value.`).join("");
   const read = (one) => {
     depthRead.textContent = `At ${one.depth.toFixed(1)} m`;
     values.forEach((cell, side) => { cell.textContent = numberText(one.values[side], VARIABLES[shown]); });
@@ -97,10 +106,10 @@ export function profileOf({ state, models, label }, places, index) {
     shown = name;
     element.querySelector(`[value=${name}]`).checked = true;
     plot.innerHTML = drawing(depthsFor[name], marks);
-    element.querySelector(".note").textContent = `Last scored depth: ${depthsFor[name].at(-1).depth.toFixed(0)} m. Nothing is scored below ${DEEPEST} m.`;
+    element.querySelector(".note").textContent = `Last scored depth: ${depthsFor[name].at(-1).depth.toFixed(0)} m. Nothing is scored below ${DEEPEST} m.${stopText(depthsFor[name].at(-1).depth)}`;
     read(nearest(places.depth[index]));
   };
-  const load = (name) => depthsOf(VARIABLES[name], known, state, dive).then((depths) => {
+  const load = (name) => depthsOf(VARIABLES[name], known, lastLevels, state, dive).then((depths) => {
     depthsFor[name] = depths;
     if (depths.length) element.querySelector(`[value=${name}]`).parentElement.hidden = false;
     if (name === state.variable) show(name);
