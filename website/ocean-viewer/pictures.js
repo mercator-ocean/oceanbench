@@ -41,7 +41,7 @@ function rowsOf(rows, note = "") {
 }
 
 // The cells of 5 degrees. Those with few observations have no colour, only the dots below. Those without any have the colour of the sea.
-const cellPicture = (name, theme, countOf, colorOfCell, measurements = {}) => {
+const cellPicture = (name, theme, cells, countOf, colorOfCell, measurements = {}) => {
   const nothing = pixelColor(SEA_COLORS[theme]);
   const colorOf = (number) => {
     const observations = countOf(number);
@@ -49,7 +49,7 @@ const cellPicture = (name, theme, countOf, colorOfCell, measurements = {}) => {
     return observations < MINIMUM_OBSERVATIONS ? 0 : colorOfCell(number);
   };
   const image = imageOf(CELL_ROWS, CELL_COLUMNS, colorOf);
-  return { name, images: () => [{ image, box: WORLD }], empty: fewPattern, isCells: true, ...measurements };
+  return { name, images: () => [{ image, box: WORLD }], empty: fewPattern, hasCell: (...position) => Boolean(cells[cellNumber(...position)]), ...measurements };
 };
 
 // The measurements inside the squares, once these are large. `pictureOf(colorOf)` is the part of them in a picture, with `colorOf(measurements, index)`,
@@ -199,7 +199,7 @@ async function closerView(context) {
     legend: { ...common.legend, below: isTested ? certaintyBar(context, certainShares(cells, area.cells)) : "" },
     pictures: [{
       lines: certainLines(cells),
-      ...cellPicture("", theme, (number) => counts[number], (number) => {
+      ...cellPicture("", theme, cells, (number) => counts[number], (number) => {
         const { difference, certain } = cells[number];
         return certain || !isTested ? scale.colorOf(difference) : tints[Number(difference > 0)];
       }, measurements.pictureOf(({ errors }, index) => scale.colorOf(closerBy(errors[a][index] ** 2, errors[b][index] ** 2)))),
@@ -253,7 +253,7 @@ async function cellErrorsView(context) {
   const measurements = kind === "size" ? measurementsIn(context, names) : null;
   return {
     pictures: [a, b].map((name) => (cells[name]
-      ? cellPicture(shortLabel(label, name), theme, (number) => cells[name][number]?.observations, (number) => scale.colorOf(cells[name][number][kind]),
+      ? cellPicture(shortLabel(label, name), theme, cells[name], (number) => cells[name][number]?.observations, (number) => scale.colorOf(cells[name][number][kind]),
         measurements?.pictureOf(({ errors }, index) => scale.colorOf(errors[name][index])))
       : { name: shortLabel(label, name), message: stoppedText(context, [name]) })),
     legend: {

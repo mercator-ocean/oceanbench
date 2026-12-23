@@ -407,8 +407,8 @@ export function createMap({ element, handle, labels, boxes, neighbours, areas },
     }
     return nearest < 0 ? null : [points.longitude[nearest] + position[0] - longitude, points.latitude[nearest]];
   };
-  // A square of 5 degrees has a detail, like an observation.
-  const isOnSquare = () => !isChoosing && !corners && Boolean(pointed) && pictures.some(({ isCells }) => isCells);
+  // A square of 5 degrees with a value has a detail, like an observation.
+  const isOnSquare = () => !isChoosing && !corners && Boolean(pointed) && pictures.some(({ hasCell }) => hasCell && hasCell(...inWorld(pointed.position)));
   // Finds what is under the pointer: an observation wins over an area.
   const read = () => {
     const observation = pointed && !isChoosing && !corners ? observationAt(pointed.position, NEAR_PIXELS) : null;
