@@ -9,7 +9,7 @@
 
 import { comparedModels, drawnField, fieldValue, loadMatchups, loadMeasurements, loadSums, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
-import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, faded, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
+import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, fewPattern, imageOf, modelTints, pixelColor, scaleOf } from "./scales.js";
 import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, closerBy, periodSums, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
@@ -139,23 +139,42 @@ function drawnOnce(field, key, make) {
 const comparedSquares = ({ state: { a, b }, catalog, period }, { count, squared }) =>
   madeOnce(squared[a], `closer/${b}/${period}`, () => comparedModels(squared[a], squared[b], count, catalog.start_dates.length, period));
 
-/** On which shares of the measured surface of the area each model is closer for certain. Null when both models have no numbers. */
-export async function sharesOf(context) {
-  const { state: { layer, lead, a, b }, variable, models, area } = context;
-  if (!context.hasPeriods || ![a, b].every((name) => models.includes(name))) return null;
-  return certainShares(await comparedSquares(context, await loadSums(variable.name, layer, lead, { squared: [a, b] })), area.cells);
+// The parts of the surface where each model is closer for certain and where neither is, as a bar in the colours of the map.
+function certaintyBar({ label, state: { a, b, area } }, shares) {
+  const [first, second] = shares.map((share) => Math.round(100 * share));
+  if (Number.isNaN(first)) return "";
+  const surface = area === "whole-ocean" ? "ocean" : "area";
+  return `<div class="shares" title="Share of the measured ${surface}, square by square: ${label(a)} is closer in ${first} %, ${label(b)} in ${second} %, not certain in the rest">
+    <i class="a" style="width:${first}%"></i><i class="b" style="width:${second}%"></i></div>
+    <div class="title"><span>certain ${first} %</span><button type="button" class="word" popovertarget="help">not certain ${100 - first - second} %</button><span>certain ${second} %</span></div>`;
 }
 
-const helpWord = (text) => `<button type="button" class="word" popovertarget="help">${text}</button>`;
+// The lines around the squares where the same model is closer for certain.
+function certainLines(cells) {
+  const sideOf = (row, column) => {
+    const cell = cells[row * CELL_COLUMNS + ((column + CELL_COLUMNS) % CELL_COLUMNS)];
+    return row >= 0 && row < CELL_ROWS && cell?.certain ? Math.sign(cell.difference) : 0;
+  };
+  return cells.flatMap((cell, number) => {
+    const [row, column] = [Math.floor(number / CELL_COLUMNS), number % CELL_COLUMNS];
+    const side = sideOf(row, column);
+    if (!side) return [];
+    const [west, south, east, north] = cellBox(number);
+    return [[row - 1, column, [west, south], [east, south]], [row + 1, column, [west, north], [east, north]],
+      [row, column - 1, [west, south], [west, north]], [row, column + 1, [east, south], [east, north]]]
+      .filter(([nextRow, nextColumn]) => sideOf(nextRow, nextColumn) !== side)
+      .map(([, , ...line]) => line);
+  });
+}
 
 async function closerView(context) {
-  const { state, variable, catalog, models, label, theme, period } = context;
+  const { state, variable, catalog, models, label, theme, period, area } = context;
   const { layer, lead, a, b } = state;
-  const scale = scaleOf("closer", variable, theme);
+  const [scale, tints] = [scaleOf("closer", variable, theme), modelTints(theme)];
   const common = {
     legend: {
       title: `<b>${shortLabel(label, a)}</b><span>error smaller by&nbsp;%</span><b>${shortLabel(label, b)}</b>`, scale, textOf: (share) => Math.abs(100 * share),
-      marks: [["patch certain", helpWord("Certain")], ["patch uncertain", helpWord("Not certain")], ...cellMarks(theme)],
+      marks: cellMarks(theme),
     },
   };
   if (![a, b].every((name) => models.includes(name))) return { ...common, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
@@ -164,11 +183,12 @@ async function closerView(context) {
   const counts = periodSums(count, catalog.start_dates.length, period);
   const measurements = measurementsIn(context, [a, b]);
   return {
-    ...common,
+    legend: { ...common.legend, below: certaintyBar(context, certainShares(cells, area.cells)) },
     pictures: [{
+      lines: certainLines(cells),
       ...cellPicture("", theme, (number) => counts[number], (number) => {
         const { difference, certain } = cells[number];
-        return certain ? scale.colorOf(difference) : faded(scale.colorOf(difference), pixelColor(SEA_COLORS[theme]));
+        return certain ? scale.colorOf(difference) : tints[Number(difference > 0)];
       }, measurements.pictureOf(({ errors }, index) => scale.colorOf(closerBy(errors[a][index] ** 2, errors[b][index] ** 2)))),
     }],
     label: (longitude, latitude, isObservation, isDetail) => {

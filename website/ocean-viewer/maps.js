@@ -183,6 +183,15 @@ function drawImages(context, { width, height, west, north, degrees, ratio }, ima
   });
 }
 
+function drawLines(context, { west, north, degrees, ratio }, lines, color) {
+  Object.assign(context, { strokeStyle: color, lineWidth: 1.2 * ratio });
+  context.beginPath();
+  lines.forEach((line) => line.forEach(([longitude, latitude], index) => {
+    context[index ? "lineTo" : "moveTo"](Math.round((longitude - west) / degrees), Math.round((north - latitude) / degrees));
+  }));
+  context.stroke();
+}
+
 // Covers the world with a colour, except inside the rings.
 function drawVeil(context, { west, north, degrees }, { color, rings }) {
   const trace = (ring) => {
@@ -282,10 +291,11 @@ function createPane(element, view, marks, sides, drawLand, veil, choice) {
     context.restore();
   });
   const { layer, draw } = createCanvasLayer((context, frames, resolution) => {
+    const { areas, lit, colors } = choice();
     onEachSide(context, frames[0], (picture) => {
       if (picture.images) frames.forEach((frame) => drawImages(context, frame, picture.images(resolution, frame.box), picture.empty));
+      if (picture.lines) frames.forEach((frame) => drawLines(context, frame, picture.lines, colors.ink));
     });
-    const { areas, lit, colors } = choice();
     if (areas.length || lit) frames.forEach((frame) => drawAreas(context, frame, areas, lit, colors));
     frames.forEach((frame) => drawLand(context, frame));
     onEachSide(context, frames[0], (picture, limits) => {

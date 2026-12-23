@@ -147,17 +147,12 @@ export function kindsText({ state: { layer }, variable: { mapLayer, measuredBy }
 export const hasAnswer = ({ hasPeriods, period: [first, last], models, state: { a, b } }) => hasPeriods && first !== last && [a, b].every((name) => models.includes(name));
 
 /** What the numbers of a period say in one sentence, and on which `shares` of the surface each model is closer for certain. */
-export function answerText(context, scores, shares) {
-  const { state: { a, b, area }, label } = context;
+export function answerText(context, scores) {
+  const { state: { a, b }, label } = context;
   const { winner, observations } = scores;
   if (!observations) return "<b>Nothing was measured here</b>";
   const answer = winner ? `${label(winner)} is closer to real measurements` : `No certain difference between ${label(a)} and ${label(b)}`;
-  const [first, second] = (shares || [0, 0]).map((share) => Math.round(100 * share));
-  const surface = area === "whole-ocean" ? "ocean" : "area";
-  const bar = fewText(scores) ? "" : `<div class="shares" title="Share of the measured ${surface} where each model is closer for certain, square by square: ${label(a)} ${first} %, ${label(b)} ${second} %">
-    <i class="a" style="width:${first}%"></i><i class="b" style="width:${second}%"></i></div>
-    <p>${shares ? `<b class="a">${first} %</b><span>not certain locally ${100 - first - second} %</span><b class="b">${second} %</b>` : ""}</p>`;
-  return `<b>${fewText(scores) || answer}</b>${bar}<small>Past forecasts, ${periodText(context)}, ${countOf(observations, "measurement")}</small>`;
+  return `<b>${fewText(scores) || answer}</b><small>Past forecasts, ${periodText(context)}, ${countOf(observations, "measurement")}</small>`;
 }
 
 /** How many observations are behind the numbers. */

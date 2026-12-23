@@ -34,6 +34,8 @@ export const LAND_COLORS = { light: "#d9dbd6", dark: "#3a414a" };
 export const EMPTY_COLORS = { light: "#a3aaaf", dark: "#6f7882" };
 /** The sea without anything on it, the --map of style.css. */
 export const SEA_COLORS = { light: "#dbe4ea", dark: "#232a32" };
+const TINT_PAPERS = { light: "#ffffff", dark: "#232a32" };
+const TINT_SHARE = 0.28;
 const FEW_DOTS = "#8b9298";
 // The distance of the dots in pixels of the page. The legend has the same ones in style.css.
 const DOT_STEP = 7;
@@ -51,9 +53,11 @@ export function pointsAt(degrees) {
   return { width: 1 - (1 - far) * away, spacing: Math.min(1, degrees / close) * (1 + (spread - 1) * away) };
 }
 
-/** A pixel colour close to the one of the sea: the sign of a difference that is not certain. */
-export const faded = (color, sea) => [0, 8, 16].reduce((mixed, shift) =>
-  (mixed | (Math.round(0.28 * ((color >>> shift) & 255) + 0.72 * ((sea >>> shift) & 255)) << shift)) >>> 0, (255 << 24) >>> 0);
+/** The light tints of the colours of the two models, as pixels: the sign of a difference that is not certain. The same as in style.css. */
+export const modelTints = (theme) => MODEL_COLORS[theme].map((color) => mixedColor(pixelColor(color), pixelColor(TINT_PAPERS[theme]), TINT_SHARE));
+
+const mixedColor = (color, paper, share) => [0, 8, 16].reduce((mixed, shift) =>
+  (mixed | (Math.round(share * ((color >>> shift) & 255) + (1 - share) * ((paper >>> shift) & 255)) << shift)) >>> 0, (255 << 24) >>> 0);
 
 /** Colour as the 32-bit number of a canvas pixel. */
 export function pixelColor(hex) {

@@ -7,7 +7,7 @@
 
 import { loadAreaSums, loadCatalog, loadMatchups } from "./data.js";
 import { createMap } from "./maps.js";
-import { fieldEnds, sharesOf, viewOf } from "./pictures.js";
+import { fieldEnds, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
 import { once } from "./read.js";
 import { LAND_COLORS } from "./scales.js";
@@ -251,7 +251,6 @@ async function loadAhead(isWanted) {
       const context = contextOf({ ...state, ...changes });
       await map.load((await viewOf(context)).pictures, purpose);
       if (isWanted()) await numbersOf(context);
-      if (isWanted()) await sharesOf(context);
     } catch { return; }
   }
 }
@@ -283,7 +282,7 @@ async function readNumbers(context) {
 function showNumbers(context, { series, exact, scores, error }, isWanted) {
   time.showErrors(series, exact);
   showModels(context, scores);
-  if (scores && hasAnswer(context)) showAnswer(context, scores, isWanted);
+  if (scores && hasAnswer(context)) byId("answer").innerHTML = answerText(context, scores);
   if (error) fail("numbers", error, load);
   else setNote("numbers", "");
 }
@@ -300,16 +299,6 @@ function showModels(context, scores, sources = "") {
   });
   const basis = byId("scale").querySelector(".basis");
   if (basis) basis.innerHTML = basisText(context, scores, sources);
-}
-
-// What the numbers of a period say in one sentence, then on how much of the surface it is certain.
-async function showAnswer(context, scores, isWanted) {
-  const show = (shares) => { byId("answer").innerHTML = answerText(context, scores, shares); };
-  const shares = sharesOf(context).catch(() => null);
-  const isLoaded = await Promise.race([shares.then(() => true), nextPicture().then(() => false)]);
-  if (!isLoaded && isWanted()) show(null);
-  const loaded = await shares;
-  if (isWanted()) show(loaded);
 }
 
 // How many instruments made the observations of one forecast, when the view has them.

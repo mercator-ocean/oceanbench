@@ -427,24 +427,21 @@ def test_the_answer_names_a_model_only_when_the_difference_is_certain(run_in_nod
     sure = {"winner": "one", "reason": "", "observations": 1234, "weeks": 52}
     answers = run_in_node(
         "texts.js",
-        "given.map(([scores, shares]) => api.answerText({ label: (name) => name, period: [0, 1],"
+        "given.map((scores) => api.answerText({ label: (name) => name, period: [0, 1],"
         " catalog: { start_dates: ['2024-01-03', '2024-01-10'] },"
-        " state: { a: 'one', b: 'two', area: 'whole-ocean' } }, scores, shares))",
+        " state: { a: 'one', b: 'two' } }, scores))",
         [
-            [sure, [0.114, 0.2]],
-            [sure, None],
-            [{**sure, "winner": None}, [0, 0]],
-            [{**sure, "winner": None, "reason": "weeks", "weeks": 2}, [0, 0]],
-            [{"winner": None, "observations": 0}, None],
+            sure,
+            {**sure, "winner": None},
+            {**sure, "winner": None, "reason": "weeks", "weeks": 2},
+            {"winner": None, "observations": 0},
         ],
     )
 
-    certain, early, unsure, short, nothing = [re.sub("<[^>]*>", "|", answer) for answer in answers]
+    certain, unsure, short, nothing = [re.sub("<[^>]*>", "|", answer) for answer in answers]
     assert "one is closer to real measurements" in certain and "all 2024, 1,234 measurements" in certain
-    assert "|11 %|" in certain and "not certain locally 69 %" in certain and "|20 %|" in certain
-    assert "one is closer" in early and "%" not in early
     assert "No certain difference between one and two" in unsure and "closer" not in unsure
-    assert "2 weeks: too short to be sure" in short and "closer" not in short and "%" not in short
+    assert "2 weeks: too short to be sure" in short and "closer" not in short
     assert "Nothing was measured here" in nothing
 
 
@@ -733,11 +730,10 @@ def test_a_view_that_cannot_show_the_choice_says_why(run_in_node):
     assert [bool(reason) for reason in reasons] == [False, True, False, False, True, True]
 
 
-def test_the_color_of_an_uncertain_difference_is_near_the_sea(run_in_node):
-    red, sea = 0xFF0000FF, 0xFFFFFFFF
-    assert run_in_node("scales.js", "given.map(([color, sea]) => api.faded(color, sea))", [[red, sea], [sea, sea]]) == [
-        0xFFB8B8FF,
-        sea,
+def test_the_color_of_an_uncertain_difference_is_a_light_tint(run_in_node):
+    assert run_in_node("scales.js", "api.modelTints(given).map((tint) => tint.toString(16))", "light") == [
+        "fff6dbc2",
+        "ffc5d8fc",
     ]
 
 

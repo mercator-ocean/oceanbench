@@ -12,9 +12,9 @@ const MOST_LETTERS = 16;
 
 /**
  * The legend of a map: the colours of a `scale` of scales.js with round values below, written by `textOf`, and the marks of the map,
- * `[kind, text, color]`. `isBeyond` says for each end whether there are values beyond it, which gives it a tip.
+ * `[kind, text, color]`. `below` stands under the values. `isBeyond` says for each end whether there are values beyond it, which gives it a tip.
  */
-export function legendOf({ title, scale: { minimum, maximum, gradient, endColors }, isBeyond = [true, true], textOf, marks, choices = "" }) {
+export function legendOf({ title, scale: { minimum, maximum, gradient, endColors }, isBeyond = [true, true], textOf, marks, choices = "", below = "" }) {
   const levels = ticks(minimum, maximum, MOST_STEPS);
   const text = textOf || ((level) => level.toFixed(tickDigits(levels)));
   const tip = (end) => `<i style="background: ${isBeyond[end] ? endColors[end] : "none"}"></i>`;
@@ -24,7 +24,7 @@ export function legendOf({ title, scale: { minimum, maximum, gradient, endColors
   return `${choices}<div class="colors">
       <div class="title">${title}</div>
       <div class="ramp">${tip(0)}<i style="background: ${gradient}"></i>${tip(1)}</div>
-      <div class="values${isLong ? " long" : ""}">${values.join("")}</div>
+      <div class="values${isLong ? " long" : ""}">${values.join("")}</div>${below}
     </div>
     <div class="marks">${marks.map(([kind, name, color]) => `<span${GLOSSES[name] ? ` title="${GLOSSES[name]}"` : ""}><i class="${kind}"${color ? ` style="background-color: ${color}"` : ""}></i>${name}</span>`).join("")}</div>`;
 }
