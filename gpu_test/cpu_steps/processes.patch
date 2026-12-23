@@ -1,3 +1,7 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
 diff --git a/oceanbench/core/evaluate.py b/oceanbench/core/evaluate.py
 index bf5a2d9..fafcfd0 100644
 --- a/oceanbench/core/evaluate.py
