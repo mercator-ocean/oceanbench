@@ -25,6 +25,7 @@ import measured_process
 from oceanbench.core import evaluate, gpu_evaluation
 
 SAMPLES = []
+_OWN_GROUP = Path("/sys/fs/cgroup") / Path("/proc/self/cgroup").read_text().split("::")[1].strip().lstrip("/")
 
 
 def split_of(intervals, began, ended):
@@ -56,20 +57,26 @@ def split_of(intervals, began, ended):
 
 def seconds_held_back():
     """How long the pod had to wait because it had used its share of the processors."""
-    lines = dict(line.split() for line in Path("/sys/fs/cgroup/cpu.stat").read_text().splitlines())
+    lines = dict(line.split() for line in (_OWN_GROUP / "cpu.stat").read_text().splitlines())
     return int(lines.get("throttled_usec", 0)) / 1e6
 
 
 def counters():
-    processor = int(Path("/sys/fs/cgroup/cpu.stat").read_text().split()[1]) / 1e6
+    processor = int((_OWN_GROUP / "cpu.stat").read_text().split()[1]) / 1e6
     received = sum(int(line.split()[1]) for line in Path("/proc/net/dev").read_text().splitlines()[2:])
     card = subprocess.run(
-        ["nvidia-smi", "--query-gpu=utilization.gpu,memory.used", "--format=csv,noheader,nounits"],
+        [
+            "nvidia-smi",
+            "-i",
+            os.environ.get("CUDA_VISIBLE_DEVICES", "0"),
+            "--query-gpu=utilization.gpu,memory.used",
+            "--format=csv,noheader,nounits",
+        ],
         capture_output=True,
         text=True,
     ).stdout.split(",")
-    memory = int(Path("/sys/fs/cgroup/memory.current").read_text()) / 1e9
-    files = Path("/sys/fs/cgroup/memory.stat").read_text().split("\nfile ")[1].split("\n")[0]
+    memory = int((_OWN_GROUP / "memory.current").read_text()) / 1e9
+    files = (_OWN_GROUP / "memory.stat").read_text().split("\nfile ")[1].split("\n")[0]
     return (
         time.perf_counter(),
         processor,
