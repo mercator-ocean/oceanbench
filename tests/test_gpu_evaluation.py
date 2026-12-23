@@ -18,7 +18,7 @@ from numcodecs.blosc import Blosc
 import oceanbench.core.metrics as core_metrics
 from oceanbench.core import classIV_support, gpu_evaluation
 from oceanbench.core.arrays import check_gpu, on_gpu
-from oceanbench.core.dataset_utils import Dimension
+from oceanbench.core.dataset_utils import DepthLevel, Dimension, Variable
 from oceanbench.core.evaluate import evaluate_metrics
 from oceanbench.core.gpu_reading import reading_on_gpu
 from oceanbench.core.regions import resolve_region
@@ -34,6 +34,14 @@ def _write_store(dataset: xarray.Dataset, path: Path, lead_days_together: int) -
     dataset.chunk(chunks).to_zarr(path, encoding={name: compression for name in dataset.data_vars})
 
 
+def _with_a_deeper_level(dataset: xarray.Dataset) -> xarray.Dataset:
+    """A scored depth that the challenger does not have, with a much higher density."""
+    depth_key = Dimension.DEPTH.key()
+    level = dataset.isel({depth_key: [-1]}).assign_coords({depth_key: [DepthLevel.MINUS_200_METERS.value]})
+    salinity = Variable.SEA_WATER_SALINITY.key()
+    return xarray.concat([dataset, level.assign({salinity: level[salinity] + 1})], depth_key, data_vars="minimal")
+
+
 def _open_reference(path: Path, challenger: xarray.Dataset) -> xarray.Dataset:
     reference = xarray.open_dataset(path, engine="zarr", chunks={})
     return reference.sel({FIRST_DAY_KEY: challenger[FIRST_DAY_KEY].values})
@@ -43,7 +51,8 @@ def _open_reference(path: Path, challenger: xarray.Dataset) -> xarray.Dataset:
 def challenger_path(tmp_path, monkeypatch) -> Path:
     challenger = synthetic_sharding.challenger_dataset()
     _write_store(challenger, tmp_path / "challenger.zarr", lead_days_together=1)
-    _write_store(synthetic_sharding.reference_dataset(challenger), tmp_path / "reference.zarr", lead_days_together=2)
+    reference = _with_a_deeper_level(synthetic_sharding.reference_dataset(challenger))
+    _write_store(reference, tmp_path / "reference.zarr", lead_days_together=2)
     open_reference = partial(_open_reference, tmp_path / "reference.zarr")
     monkeypatch.setattr(core_metrics, "glorys_reanalysis_dataset", open_reference)
     monkeypatch.setattr(core_metrics, "glo12_analysis_dataset", open_reference)

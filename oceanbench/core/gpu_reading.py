@@ -60,9 +60,9 @@ def _read_from_copernicus(store: _CopernicusStore, keys: list[str]) -> list[byte
 
 @lru_cache(maxsize=512)
 def _http_store(url: str):
-    from obstore.store import HTTPStore
+    import obstore
 
-    return HTTPStore.from_url(url, client_options=_CONNECTIONS)
+    return obstore.store.HTTPStore.from_url(url, client_options=_CONNECTIONS)
 
 
 def _read_from_url(url: str, keys: list[str]) -> list[bytes | None]:

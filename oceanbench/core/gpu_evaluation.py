@@ -115,8 +115,9 @@ def _fields_to_read(dataset: xarray.Dataset, variables: list[Variable], depths: 
     return _at_depths(rmsd._select_variables(dataset, variables).assign_coords({depth_key: dataset[depth_key]}), depths)
 
 
-def _depths_of_the_mixed_layer(dataset: xarray.Dataset) -> numpy.ndarray:
-    depths = dataset[Dimension.DEPTH.key()].values
+def _depths_of_the_mixed_layer(dataset: xarray.Dataset, challenger_dataset: xarray.Dataset) -> numpy.ndarray:
+    """The depths of the dataset that are the nearest to those of the challenger, as in the usual evaluation."""
+    depths = metrics._reference_at_challenger_depths(dataset, challenger_dataset)[Dimension.DEPTH.key()].values
     return depths[depths <= MAXIMUM_MIXED_LAYER_DEPTH]
 
 
@@ -170,11 +171,11 @@ def _scored_quantity(quantity: str, fields: xarray.Dataset, process_memory: int)
         return xarray.concat(map(compute_mixed_layer_depth, bands), Dimension.LATITUDE.key())
     if quantity == "geostrophic_currents":
         return compute_geostrophic_currents(fields).compute()
-    return _at_depths(fields, _SCORED_DEPTHS)
+    return fields
 
 
 def _scored_quantities(
-    lazy_fields: xarray.Dataset, quantities: list[str], largest_bytes: float, process_memory: int
+    lazy_fields: xarray.Dataset, depths: dict[str, list[float]], largest_bytes: float, process_memory: int
 ) -> dict[str, xarray.Dataset]:
     """
     The mixed layer needs many depths, which are read in bands on the finest grids.
@@ -184,13 +185,15 @@ def _scored_quantities(
 
     def quantities_of_band(lazy_band: xarray.Dataset) -> list[xarray.Dataset]:
         fields = read_on_gpu(lazy_band)
-        return [_scored_quantity(quantity, fields, process_memory) for quantity in quantities]
+        return [
+            _scored_quantity(quantity, _at_depths(fields, quantity_depths), process_memory)
+            for quantity, quantity_depths in depths.items()
+        ]
 
-    can_be_cut = "geostrophic_currents" not in quantities
+    can_be_cut = "geostrophic_currents" not in depths
     bands = map(quantities_of_band, _latitude_bands(lazy_fields, largest_bytes) if can_be_cut else [lazy_fields])
     return {
-        quantity: xarray.concat(datasets, Dimension.LATITUDE.key())
-        for quantity, datasets in zip(quantities, zip(*bands))
+        quantity: xarray.concat(datasets, Dimension.LATITUDE.key()) for quantity, datasets in zip(depths, zip(*bands))
     }
 
 
@@ -238,11 +241,21 @@ def _gridded_scores(
 ) -> dict[tuple[str, str], tuple[xarray.Dataset, xarray.Dataset]]:
     datasets = _datasets(start)
     datasets = datasets | {_CHALLENGER: subset_dataset_to_region(datasets[_CHALLENGER], evaluation.region)}
-    depths = _SCORED_DEPTHS
-    if "mixed_layer_depth" in quantities:
-        depths = [*depths, *_depths_of_the_mixed_layer(datasets[_CHALLENGER])]
+    depths = {
+        name: {
+            quantity: (
+                _depths_of_the_mixed_layer(dataset, datasets[_CHALLENGER])
+                if quantity == "mixed_layer_depth"
+                else _SCORED_DEPTHS
+            )
+            for quantity in quantities
+        }
+        for name, dataset in datasets.items()
+    }
     lazy_fields = {
-        name: _fields_to_read(dataset.isel({Dimension.LEAD_DAY_INDEX.key(): lead_days}), variables, depths)
+        name: _fields_to_read(
+            dataset.isel({Dimension.LEAD_DAY_INDEX.key(): lead_days}), variables, [*chain(*depths[name].values())]
+        )
         for name, dataset in datasets.items()
     }
     kept_bytes = {name: _at_depths(fields, _SCORED_DEPTHS).nbytes for name, fields in lazy_fields.items()}
@@ -254,7 +267,7 @@ def _gridded_scores(
     )
 
     def scored_quantities(name: str) -> dict[str, xarray.Dataset]:
-        return _scored_quantities(lazy_fields[name], quantities, largest_bytes, evaluation.process_memory)
+        return _scored_quantities(lazy_fields[name], depths[name], largest_bytes, evaluation.process_memory)
 
     challenger_quantities = scored_quantities(_CHALLENGER)
 
@@ -326,7 +339,7 @@ def _grid_bytes(challenger_dataset: xarray.Dataset) -> int:
 
 def _memory_of_a_lead_day(challenger_dataset: xarray.Dataset) -> float:
     """Temperature and salinity: down to the mixed layer for one dataset, at the scored depths for two datasets."""
-    depths_count = _depths_of_the_mixed_layer(challenger_dataset).size + 2 * len(DepthLevel)
+    depths_count = _depths_of_the_mixed_layer(challenger_dataset, challenger_dataset).size + 2 * len(DepthLevel)
     return 2 * depths_count * _grid_bytes(challenger_dataset) / _MEMORY_OF_THE_FIELDS
 
 

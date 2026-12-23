@@ -9,6 +9,8 @@
 (cd "$REPOSITORY" && python -m pytest -q --show-capture=no -p no:cacheprovider tests/test_gpu_decoding.py 2>&1 | tail -15)
 python "$TESTS/copy_speed.py" 2>&1 | tail -20
 
+for case in xihe_1_degree-global-1 wenhai_1_degree-global-1 langya-ibi-1; do run "$case" "$case"; done
+
 for turn in 1 2; do
     run "glo12-global-1-now-$turn" glo12-global-1
     run "glo12-global-1-toolbox-8-$turn" glo12-global-1 _TOOLBOX_THREADS=8
