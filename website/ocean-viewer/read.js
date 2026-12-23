@@ -2,7 +2,7 @@
 //
 // SPDX-License-Identifier: EUPL-1.2
 
-// Reads and unpacks the public files. data.js runs this file in a worker, so that the page can answer meanwhile.
+// Reads and unpacks the public files, and compares the errors of two models. data.js runs this file in a worker, so that the page can answer meanwhile.
 
 const PARQUET_FOOTER_BYTES = 60000;
 const kept = new Map();
@@ -37,6 +37,9 @@ async function openParquet(address) {
 }
 
 export const readers = {
+  /** The errors of two models compared in every cell. */
+  compared: async (...given) => (await import("./statistics.js")).compareModels(...given),
+
   /** A table of numbers. */
   async floats(address) {
     const bytes = new Uint8Array(await decompressed(await fetchFile(address), "gzip"));

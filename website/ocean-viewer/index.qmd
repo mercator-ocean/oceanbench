@@ -34,7 +34,8 @@ SPDX-License-Identifier: EUPL-1.2
     </div>
     <div id="swipe" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" hidden><span></span></div>
     <div id="place" class="box">
-      <label class="choice"><b></b><select name="what" aria-label="Variable and depth"></select></label>
+      <label class="choice"><b></b><select name="what" aria-label="Variable"></select></label>
+      <details class="menu" id="depth"><summary class="choice" aria-label="Depth"></summary><nav aria-label="Depth"></nav></details>
       <button type="button" class="choice" id="area" aria-expanded="false" title="Choose an area"></button>
     </div>
     <button type="button" class="box" id="use-view" title="The numbers of what is on the screen" hidden>Use this view</button>
@@ -54,6 +55,7 @@ SPDX-License-Identifier: EUPL-1.2
     </nav></details>
     <div id="choosing" class="box" role="group" aria-label="Choose an area" hidden><button type="button" value="whole-ocean">Whole ocean</button><button type="button" value="draw">Draw your own</button></div>
     <div id="drawing" class="box" role="group" aria-label="Draw an area" hidden><p></p><button type="button" value="close">Done</button><button type="button" value="undo">Undo</button><button type="button" value="cancel">Cancel</button></div>
+    <div id="answer" class="box" hidden></div>
     <div id="scale" class="box"></div>
     <div id="status" class="box" role="status"><span></span><button type="button" hidden>Try again</button></div>
     <section id="time" class="box" aria-label="Time">

@@ -7,10 +7,10 @@
 // `context` is `{ state, variable, catalog, area, seen, models, label, theme, degreesPerPixel }`, `models` those with the chosen lead day
 // and `seen` the boxes that the colours of the forecasts have to fit.
 
-import { drawnField, fieldValue, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
+import { comparedModels, drawnField, fieldValue, loadMatchups, loadSums, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
 import { EMPTY_COLORS, LAND_COLORS, SEA_COLORS, faded, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
-import { MINIMUM_OBSERVATIONS, cellErrors, compareModels, periodSums, sumsIn } from "./statistics.js";
+import { MINIMUM_OBSERVATIONS, cellErrors, certainShares, periodSums, sumsIn } from "./statistics.js";
 import { canShow, isAlone, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
 import { UNKNOWN_SOURCE, biasText, forecastAt, instrumentText, numberText, observationsText, periodText, timeText, variableText } from "./texts.js";
@@ -104,7 +104,14 @@ function drawnOnce(field, key, make) {
 
 // The comparison of the chosen models in each square, from the sums of the chosen lead day.
 const comparedSquares = ({ state: { a, b }, catalog, period }, { count, squared }) =>
-  madeOnce(squared[a], `closer/${b}/${period}`, () => compareModels(squared[a], squared[b], count, catalog.start_dates.length, period));
+  madeOnce(squared[a], `closer/${b}/${period}`, () => comparedModels(squared[a], squared[b], count, catalog.start_dates.length, period));
+
+/** On which shares of the measured surface of the area each model is closer for certain. Null when both models have no numbers. */
+export async function sharesOf(context) {
+  const { state: { layer, lead, a, b }, variable, models, area } = context;
+  if (!context.hasPeriods || ![a, b].every((name) => models.includes(name))) return null;
+  return certainShares(await comparedSquares(context, await loadSums(variable.name, layer, lead, { squared: [a, b] })), area.cells);
+}
 
 const helpWord = (text) => `<button type="button" class="word" popovertarget="help">${text}</button>`;
 
@@ -120,7 +127,7 @@ async function closerView(context) {
   };
   if (![a, b].every((name) => models.includes(name))) return { ...common, pictures: [{ name: "", message: stoppedText(context, [a, b]) }], label: () => "" };
   const { count, squared } = await loadSums(variable.name, layer, lead, { squared: [a, b] });
-  const cells = comparedSquares(context, { count, squared });
+  const cells = await comparedSquares(context, { count, squared });
   const counts = periodSums(count, catalog.start_dates.length, period);
   return {
     ...common,

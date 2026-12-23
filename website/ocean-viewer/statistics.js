@@ -187,6 +187,18 @@ export function compareModels(squaredFirst, squaredSecond, count, startCount, pe
   return compared.map((cell, number) => cell && { ...cell, certain: certain[number] });
 }
 
+const surfaceOf = (cell) => {
+  const [, south, , north] = cellBox(cell);
+  return Math.cos(((south + north) * Math.PI) / 360);
+};
+
+/** The shares of the surface of the compared ones of `cells` where the first and where the second model is closer for certain. */
+export function certainShares(compared, cells) {
+  const measured = cells.filter((cell) => compared[cell]);
+  const surface = (chosen) => total(chosen.map(surfaceOf));
+  return [-1, 1].map((side) => surface(measured.filter((cell) => compared[cell].certain && Math.sign(compared[cell].difference) === side)) / surface(measured));
+}
+
 /**
  * For each cell the size of the error (RMSE), its direction (the mean of the signed errors) and the number of observations, all from
  * the single observations of a period. Null where nothing was measured.

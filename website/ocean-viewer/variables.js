@@ -6,12 +6,12 @@
 // forecasts, and the areas of the catalog.
 
 const FLOAT_LAYERS = {
-  "0-5m": "0-5m (floats)",
-  "5-100m": "5-100m (floats)",
-  "100-300m": "100-300m (floats)",
-  "300-600m": "300-600m (floats)",
+  "0-5m": "0 to 5 m, measured by floats",
+  "5-100m": "5 to 100 m, measured by floats",
+  "100-300m": "100 to 300 m, measured by floats",
+  "300-600m": "300 to 600 m, measured by floats",
 };
-const DRIFTER_LAYERS = { "15m": "15m (drifters)" };
+const DRIFTER_LAYERS = { "15m": "15 m, measured by drifters" };
 const [DRIFTER, FLOAT] = [["circle", "Drifter"], ["diamond", "Argo float"]];
 
 // The layers have the names of the score table. `name` is the name in the data files, `mapName` the one in the map files.
@@ -23,14 +23,14 @@ export const VARIABLES = {
   "sea-level": {
     label: "Sea level", unit: "m", digits: 3,
     name: "sea_surface_height_above_geoid", mapName: "sea_surface_height_above_geoid", mapLayer: "surface",
-    layers: { surface: "Surface (satellites)" }, hasOwnZero: true,
+    layers: { surface: "Measured by satellites" }, hasOwnZero: true,
     gap: 0.2, field: [-1.5, 1.5], fieldColors: "height", measuredBy: [["track", "Satellite"]],
   },
   temperature: {
     label: "Temperature", unit: "°C", digits: 2,
     name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface", mapDepth: "surface",
     // The first metre is a layer of its own for temperature only.
-    layers: { surface: "Surface (0 to 1 m, drifters and floats)", ...FLOAT_LAYERS, "0-5m": "0-5m (only 1 to 5 m, floats)" },
+    layers: { surface: "0 to 1 m, measured by drifters and floats", ...FLOAT_LAYERS, "0-5m": "1 to 5 m, measured by floats" },
     gap: 2, field: [-2, 32], fieldColors: "warmth", measuredBy: [DRIFTER, FLOAT],
   },
   salinity: {

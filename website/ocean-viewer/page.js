@@ -7,13 +7,13 @@
 
 import { loadAreaSums, loadCatalog, loadMatchups } from "./data.js";
 import { createMap } from "./maps.js";
-import { fieldEnds, viewOf } from "./pictures.js";
+import { fieldEnds, sharesOf, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
 import { LAND_COLORS } from "./scales.js";
 import { hasPeriods, isAlone, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
 import { areaScores, errorsInside, sumsIn } from "./statistics.js";
 import { createTime, weekErrors } from "./time.js";
-import { GLOSSES, basisText, helpOf, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
+import { GLOSSES, answerText, basisText, depthsText, hasAnswer, helpOf, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, sourcesText, titleOf, variableText } from "./texts.js";
 import { REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
 
 const COLORS = {
@@ -40,6 +40,7 @@ const stage = byId("stage");
 const status = byId("status");
 const areaButton = byId("area");
 const more = byId("more");
+const depth = byId("depth");
 const modelBoxes = [...stage.querySelectorAll(".model")];
 // Whether the page has the layout of a phone, with the limit of style.css in letters.
 const isNarrow = () => root.clientWidth <= 46 * parseFloat(getComputedStyle(document.documentElement).fontSize);
@@ -166,8 +167,8 @@ async function load(isDragged = false, isNewStep = true) {
     if (needsMaps(state.view)) keepColors(view.legend.scale);
     showArea();
     map.show(view.pictures, COLORS[context.theme], isPair(context.state), frame);
-    keepFocus(byId("scale"), () => { byId("scale").innerHTML = `${legendOf(view.legend)}<small class="basis"></small>`; });
-    if (ready) showNumbers(context, ready);
+    keepFocus(byId("scale"), () => { byId("scale").innerHTML = `${legendOf(view.legend)}${hasAnswer(context) ? "" : '<small class="basis"></small>'}`; });
+    if (ready) showNumbers(context, ready, isWanted);
     if (ready) showSources(context, ready.scores, view, isWanted);
     setWaiting(false);
     saveAddress(isDragged, isNewStep);
@@ -181,7 +182,7 @@ async function load(isDragged = false, isNewStep = true) {
   if (!isFirst) return;
   const ready = await numbers;
   if (!isWanted()) return;
-  showNumbers(context, ready);
+  showNumbers(context, ready, isWanted);
   showSources(context, ready.scores, shownView, isWanted);
 }
 
@@ -247,6 +248,7 @@ async function loadAhead(isWanted) {
       const context = contextOf({ ...state, ...changes });
       await map.load((await viewOf(context)).pictures, purpose);
       if (isWanted()) await numbersOf(context);
+      if (isWanted()) await sharesOf(context);
     } catch { return; }
   }
 }
@@ -270,9 +272,10 @@ async function numbersOf(context) {
   };
 }
 
-function showNumbers(context, { series, exact, scores, error }) {
+function showNumbers(context, { series, exact, scores, error }, isWanted) {
   time.showErrors(series, exact);
   showModels(context, scores);
+  if (scores && hasAnswer(context)) showAnswer(context, scores, isWanted);
   if (error) fail("numbers", error, load);
   else setNote("numbers", "");
 }
@@ -291,10 +294,33 @@ function showModels(context, scores, sources = "") {
   if (basis) basis.innerHTML = basisText(context, scores, sources);
 }
 
+// What the numbers of a period say in one sentence, then on how much of the surface it is certain.
+async function showAnswer(context, scores, isWanted) {
+  const show = (shares) => { byId("answer").innerHTML = answerText(context, scores, shares); };
+  const shares = sharesOf(context).catch(() => null);
+  const isLoaded = await Promise.race([shares.then(() => true), nextPicture().then(() => false)]);
+  if (!isLoaded && isWanted()) show(null);
+  const loaded = await shares;
+  if (isWanted()) show(loaded);
+}
+
 // How many instruments made the observations of one forecast, when the view has them.
 async function showSources(context, scores, view, isWanted) {
   const { observations, instruments } = await view.sourcesIn?.(context.area).catch(() => null) || {};
   if (isWanted() && scores && observations === scores.observations) showModels(context, scores, sourcesText(instruments, context.variable));
+}
+
+const loadDepths = async (context) => Object.fromEntries(await Promise.all(Object.keys(context.variable.layers).map(async (layer) =>
+  [layer, (await numbersOf(contextOf({ ...context.state, layer })).catch(() => NO_NUMBERS)).scores])));
+
+// Both errors at each depth. The depths are there at once, their bars when all are loaded.
+async function showDepths() {
+  const context = contextOf(wanted);
+  const list = depth.querySelector("nav");
+  const show = (scoresOf) => keepFocus(list, () => { list.innerHTML = depthsText(context, scoresOf); });
+  show({});
+  const scoresOf = await loadDepths(context);
+  if (depth.open) show(scoresOf);
 }
 
 // The keyboard stays on the button it was on.
@@ -330,10 +356,7 @@ function cameraOf(ofState) {
 const groupOf = (title, options) => (options ? `<optgroup label="${title}">${options}</optgroup>` : "");
 const optionsOf = (choices) => choices.map(([value, text]) => `<option value="${value}">${text}</option>`).join("");
 
-// Each depth of the observations is a choice.
-const WHAT_OPTIONS = optionsOf(Object.entries(VARIABLES).flatMap(([name, variable]) => Object.keys(variable.layers).map((layer) => [
-  `${name}/${layer}`, variableText({ state: { layer }, variable }),
-])));
+const WHAT_OPTIONS = optionsOf(Object.entries(VARIABLES).map(([name, { label }]) => [name, label]));
 
 function setOptions(select, options, value) {
   if (select.innerHTML !== options) select.innerHTML = options;
@@ -348,7 +371,7 @@ function showChoice({ view, a, b, variable, layer, area }) {
   const { elements } = stage;
   setOptions(elements.a, models, a);
   setOptions(elements.b, models, b);
-  setOptions(elements.what, WHAT_OPTIONS, `${variable}/${layer}`);
+  setOptions(elements.what, WHAT_OPTIONS, variable);
   elements.view.value = view;
   elements.what.title = GLOSSES[layer] || "";
   byId("views").querySelectorAll("input").forEach((input) => {
@@ -356,9 +379,13 @@ function showChoice({ view, a, b, variable, layer, area }) {
     input.disabled = Boolean(reason);
     input.parentElement.title = reason;
   });
-  const what = variableText({ state: { layer }, variable: VARIABLES[variable] });
-  const shortWhat = what.replace(/^Surface (.)/, (_, letter) => letter.toUpperCase());
-  byId("place").querySelector("b").innerHTML = `<span>${what}</span><span>${shortWhat}</span>`;
+  const { label, layers } = VARIABLES[variable];
+  const hasDepths = Object.keys(layers).length > 1;
+  byId("place").querySelector("b").textContent = hasDepths ? label : variableText({ state: { layer }, variable: VARIABLES[variable] });
+  depth.hidden = !hasDepths;
+  const summary = depth.querySelector("summary");
+  summary.textContent = layerText(layer, VARIABLES[variable]);
+  summary.setAttribute("aria-label", `Depth, ${summary.textContent}`);
   areaButton.textContent = shortLabel(areaOf(area, catalog));
 }
 
@@ -368,6 +395,7 @@ function showState(context, aim) {
   [wanted, target] = [state, null];
   showChoice(state);
   stage.dataset.view = state.view;
+  byId("answer").hidden = !hasAnswer(context);
   stage.elements.maps.value = state.maps;
   root.querySelector(".model.b").hidden = isAlone(state);
   stage.elements.observations.checked = state.observations === "on";
@@ -469,13 +497,23 @@ function connectAreas() {
   });
 }
 
+function closeMenu(menu) {
+  menu.open = false;
+  menu.querySelector("summary").focus();
+}
+
 function connect() {
   const { a, b, what, observations } = stage.elements;
   a.addEventListener("change", () => chooseModel("a", a.value));
   b.addEventListener("change", () => chooseModel("b", b.value));
-  what.addEventListener("change", () => {
-    const [variable, layer] = what.value.split("/");
-    change({ variable, layer });
+  what.addEventListener("change", () => change({ variable: what.value }));
+  depth.addEventListener("pointerenter", () => loadDepths(contextOf(wanted)));
+  depth.addEventListener("toggle", () => { if (depth.open) { time.stop(); showDepths(); } });
+  depth.querySelector("nav").addEventListener("click", ({ target }) => {
+    const { value } = target.closest("button") || {};
+    if (!value) return;
+    closeMenu(depth);
+    change({ layer: value });
   });
   byId("views").addEventListener("change", ({ target }) => change({ view: target.value }));
   more.addEventListener("change", ({ target: { name, value } }) => { if (name === "maps") change({ maps: value }); });
@@ -495,10 +533,11 @@ function connect() {
   document.addEventListener("keydown", ({ key }) => {
     if (key !== "Escape") return;
     if (time.close()) return;
-    if (more.open) { more.open = false; more.querySelector("summary").focus(); } else if (isChoosing()) { closeAreas(); areaButton.focus(); } else if (stage.querySelector(".model.open")) openProof(null); else map.closeLabel();
+    const open = [more, depth].find((menu) => menu.open);
+    if (open) closeMenu(open); else if (isChoosing()) { closeAreas(); areaButton.focus(); } else if (stage.querySelector(".model.open")) openProof(null); else map.closeLabel();
   });
   document.addEventListener("pointerdown", ({ target }) => {
-    if (!more.contains(target)) more.open = false;
+    [more, depth].forEach((menu) => { if (!menu.contains(target)) menu.open = false; });
     if (!target.closest(".model")) openProof(null);
   });
   window.addEventListener("hashchange", followAddress);

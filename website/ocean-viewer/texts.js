@@ -75,6 +75,23 @@ export const yearOf = ({ start_dates: starts }) => starts[0].slice(0, 4);
 
 const depthText = (layer) => layer.replace("-", " to ").replace("m", "\u00a0m");
 
+/** The depth of a layer, as the maps name it. */
+export const layerText = (layer, { mapDepth, mapLayer }) => (layer === mapLayer && mapDepth === "surface" ? "Surface" : depthText(layer));
+
+/** The depths of a variable from the surface down, with the error of both models once `scoresOf` has them. */
+export function depthsText({ state: { a, b, layer: chosen }, variable }, scoresOf) {
+  const errorOf = (name, layer) => scoresOf[layer]?.models.find((model) => model.name === name)?.error;
+  const layers = Object.keys(variable.layers);
+  const largest = Math.max(...layers.flatMap((layer) => [errorOf(a, layer), errorOf(b, layer)]).filter(Number.isFinite));
+  const partOf = (name, side, layer) => {
+    const error = errorOf(name, layer);
+    return Number.isFinite(error) ? `<i class="${side}" style="width:${((100 * error) / largest).toFixed(1)}%"></i><span>${error.toFixed(variable.digits)}</span>` : "<i></i><span></span>";
+  };
+  const rows = layers.map((layer, index) => `<button type="button" value="${layer}" aria-pressed="${layer === chosen}" title="${variable.layers[layer]}" style="--deep:${index}">
+    <b>${layerText(layer, variable)}</b>${scoresOf[layer]?.models.length === 0 ? "<small>Too few observations</small>" : partOf(a, "a", layer) + partOf(b, "b", layer)}</button>`);
+  return `${rows.join("")}<small>Average error (RMSE), ${variable.unit}</small>`;
+}
+
 /** The variable with its depth, by the name of the map for the observations that are compared with it. Sea level has none. */
 export function variableText({ state: { layer }, variable: { label, mapDepth, mapLayer } }) {
   const depth = layer === mapLayer ? mapDepth : layer;
@@ -111,16 +128,39 @@ export function sourcesText(count, { measuredBy }) {
 
 const errorOf = (name, scores) => scores?.models.find((model) => model.name === name)?.error;
 
-/** The line under the name of a model: how far off it is, and whether it is certain that it is closer than the other one. */
+/** The line under the name of a model: how far off it is. */
 export function modelText(name, { state: { lead }, variable, models }, scores) {
   if (REFERENCE_MAPS[name]) return "not a forecast";
   if (!models.includes(name)) return `no forecast for day ${lead}`;
   const error = errorOf(name, scores);
   if (!Number.isFinite(error)) return scores ? "nothing measured here" : "";
-  return `<b>${numberText(error, variable)}</b> <span>average error</span>${scores.winner === name ? "<mark>closer</mark>" : ""}`;
+  return `<b>${numberText(error, variable)}</b> <span>average error</span>`;
 }
 
-/** How many observations are behind the numbers of both models. */
+/** What made the observations of a period. Drifters measure at the surface only. */
+export function kindsText({ state: { layer }, variable: { mapLayer, measuredBy } }) {
+  const kinds = layer === mapLayer ? measuredBy : measuredBy.slice(-1);
+  return ` by ${kinds.map(([, name]) => `${name[0] === "A" ? name : name.toLowerCase()}s`).join(" and ")}`;
+}
+
+/** Whether the choice compares two models over a period, which one sentence sums up. */
+export const hasAnswer = ({ hasPeriods, period: [first, last], models, state: { a, b } }) => hasPeriods && first !== last && [a, b].every((name) => models.includes(name));
+
+/** What the numbers of a period say in one sentence, and on which `shares` of the surface each model is closer for certain. */
+export function answerText(context, scores, shares) {
+  const { state: { a, b, area }, label } = context;
+  const { winner, observations } = scores;
+  if (!observations) return "<b>Nothing was measured here</b>";
+  const answer = winner ? `${label(winner)} is closer to real measurements` : `No certain difference between ${label(a)} and ${label(b)}`;
+  const [first, second] = (shares || [0, 0]).map((share) => Math.round(100 * share));
+  const surface = area === "whole-ocean" ? "ocean" : "area";
+  const bar = fewText(scores) ? "" : `<div class="shares" title="Share of the measured ${surface} where each model is closer for certain, square by square: ${label(a)} ${first} %, ${label(b)} ${second} %">
+    <i class="a" style="width:${first}%"></i><i class="b" style="width:${second}%"></i></div>
+    <p>${shares ? `<b class="a">${first} %</b><span>not certain locally ${100 - first - second} %</span><b class="b">${second} %</b>` : ""}</p>`;
+  return `<b>${fewText(scores) || answer}</b>${bar}<small>Past forecasts, ${periodText(context)}, ${countOf(observations, "measurement")}</small>`;
+}
+
+/** How many observations are behind the numbers. */
 export function basisText(context, scores, sources = "") {
   if (!scores?.observations) return "";
   const { state: { view, from, to }, period: [first, last] } = context;
@@ -146,7 +186,7 @@ export function proofText(context, scores, sources = "") {
     .map((model) => `<tr><th>${label(model.name)}</th><td>${barOf(model)}</td><td>${linked(model)}</td><td>${model.range ? model.range.map(numberOf).join(" to ") : ""}</td></tr>`);
   const verdict = fewText(scores) || (models.length > 1 && `<b>The difference is ${winner ? "" : "not "}certain.</b> ${CERTAIN_TEXT}`);
   return `<table><thead><tr><th colspan="3">Average error (RMSE), ${variable.unit}</th><th>${models.some(({ range }) => range) ? "95 % range" : ""}</th></tr></thead><tbody>${rows.join("")}</tbody></table>
-    ${verdict ? `<p>${verdict}</p>` : ""}<small>${[observationsText(scores.observations) + sources, variableText(context), shortLabel(area), `day ${state.lead}`, periodText(context)].join(", ")}</small>`;
+    ${verdict ? `<p>${verdict}</p>` : ""}<small>${[observationsText(scores.observations) + (sources || kindsText(context)), variableText(context), shortLabel(area), `day ${state.lead}`, periodText(context)].join(", ")}</small>`;
 }
 
 /** What "certain" means everywhere on the page. */

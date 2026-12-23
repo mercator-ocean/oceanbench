@@ -40,7 +40,7 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 #ocean-viewer .mark.dot { border: 2px solid currentcolor; }
 
 /* The map fills the page. The boxes on it are in a grid, whose gaps let the pointer through. */
-#stage { position: relative; display: grid; grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(2, auto) / auto 1fr auto auto; gap: 8px; min-width: 0; padding: 16px; overflow: hidden; background: var(--map); }
+#stage { position: relative; display: grid; grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(2, auto) / auto minmax(0, 1fr) auto auto; gap: 8px; min-width: 0; padding: 16px; overflow: hidden; background: var(--map); }
 #maps, #ocean-viewer .picture { position: absolute; inset: 0; width: 100%; height: 100%; }
 /* Two maps have a white line between them. */
 #maps { display: flex; gap: 3px; background: #fff; }
@@ -54,7 +54,7 @@ body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --ser
 /* A choice is a text over a menu of the browser, so its box is as wide as the chosen words. */
 #ocean-viewer label { position: relative; margin: 0; cursor: pointer; }
 label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; font-size: 1rem; cursor: pointer; }
-:is(b.choice, label.choice b, button.choice)::after { content: "▾"; margin-left: 6px; font-size: 0.8em; opacity: 0.75; }
+:is(summary.choice, label.choice b, button.choice)::after { content: "▾"; margin-left: 6px; font-size: 0.8em; opacity: 0.75; }
 #ocean-viewer .menu { margin: 0; }
 #ocean-viewer .menu summary { margin: 0; color: inherit; font-weight: 700; list-style: none; cursor: pointer; }
 .menu > nav { position: absolute; z-index: 30; top: calc(100% + 8px); max-height: 72dvh; overflow: auto; padding: 4px; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
@@ -62,7 +62,16 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #ocean-viewer .menu nav > :hover { background: color-mix(in srgb, var(--ob-accent) 14%, transparent); }
 #ocean-viewer .menu nav [aria-pressed="true"] { font-weight: 700; }
 #place { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
-#place label span:nth-child(even) { display: none; }
+#stage > :is(#place:has([open]), #more[open]) { z-index: 22; }
+/* The depths stand below each other as in the sea, each with the errors of both models. */
+#depth { position: relative; }
+#depth nav { left: -14px; width: 19rem; }
+#ocean-viewer #depth nav button { display: grid; grid-template-columns: 7rem 1fr 3rem; align-items: center; gap: 2px 8px; min-height: 48px; border-left: 5px solid color-mix(in srgb, #0a2c4d calc(var(--deep) * 25%), #8fd0e8); border-radius: 0; }
+#depth nav b { grid-row: 1 / 3; font-weight: inherit; }
+#depth nav button small { grid-area: 1 / 2 / 3 / 4; }
+#depth nav i { height: 9px; border-radius: 2px; background: var(--series, none); }
+#depth nav span { font-size: 0.8rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
+#ocean-viewer #depth nav > small { min-height: 0; color: var(--ob-muted); }
 #ocean-viewer #area { min-height: 0; padding: 0; border: 0; background: none; font-weight: 700; }
 #area[aria-expanded="true"]::after { content: "▴"; }
 /* It lies on the maps, so that nothing moves when it comes. */
@@ -94,7 +103,6 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #ocean-viewer .model button { min-height: 0; padding: 0; border: 0; background: none; font-size: 0.82rem; text-align: inherit; }
 #ocean-viewer .model button:hover { text-decoration: underline; }
 #ocean-viewer .model button:empty { display: none; }
-#ocean-viewer .model mark { margin-left: 8px; padding: 0 6px; border-radius: 8px; background: #fff; color: #1c2430; font-weight: 700; }
 .model button b { display: inline; font-size: 1rem; }
 #swipe { position: absolute; z-index: 9; top: 0; bottom: 0; width: 44px; margin-left: -22px; outline: none; pointer-events: none; touch-action: none; }
 #swipe::before { content: ""; position: absolute; left: 16px; width: 12px; height: 100%; background: linear-gradient(to right, transparent 4px, rgb(0 0 0 / 30%) 4px 5px, #fff 5px 7px, rgb(0 0 0 / 30%) 7px 8px, transparent 8px); pointer-events: auto; cursor: ew-resize; }
@@ -105,10 +113,26 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #ocean-viewer #drawing button { margin: 8px 8px 0 0; }
 #ocean-viewer #choosing button + button { margin-left: 8px; }
 /* Nothing is read while an area is chosen. */
-#stage:has(#area[aria-expanded="true"]) :is(.model, #swipe, #scale) { visibility: hidden !important; }
+#stage:has(#area[aria-expanded="true"]) :is(.model, #swipe, #scale, #answer) { visibility: hidden !important; }
+
+/* The answer in one sentence, with the share of the surface where each model is closer for certain. */
+#stage > #answer { grid-area: 4 / 1 / auto / -1; place-self: end start; width: 26rem; min-height: 5.6rem; padding: 8px 14px; line-height: 1.3; }
+#answer > b { display: block; }
+#answer p b { padding: 0 6px; border-radius: 4px; background: #1f6fd0; color: #fff; }
+#answer p .b { background: #c9500f; }
+#answer small, #answer p { display: block; margin: 0; font-size: 0.8rem; }
+#answer p { display: flex; justify-content: space-between; min-height: 1.3em; font-variant-numeric: tabular-nums; }
+.shares { display: flex; justify-content: space-between; height: 10px; margin: 5px 0 2px; border-radius: 5px; background: color-mix(in srgb, currentcolor 18%, transparent); overflow: hidden; }
+.shares .a { background: var(--series-a); }
+.shares .b { background: var(--series-b); }
+@container (max-width: 76rem) {
+  #stage > #answer { grid-row: 3; }
+}
 
 #scale { grid-area: 4 / 1 / auto / -1; justify-self: end; display: flex; flex-wrap: wrap; align-items: center; gap: 8px 20px; padding: 6px 14px; font-size: 0.8rem; line-height: 1.3; }
 #scale .title { display: flex; justify-content: space-between; gap: 6px; text-align: center; }
+/* The letters of the title never make the line higher. */
+#scale .title b { line-height: 1; }
 #scale .colors { width: 14rem; }
 #scale .basis { contain: inline-size; flex: 1 0 100%; min-height: 1.3em; margin-top: -4px; font-size: inherit; text-align: right; }
 .ramp { display: flex; margin: 3px 0 1px; }
@@ -133,7 +157,7 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 /* The size of an error, or its direction */
 #scale .choices { padding: 0; }
 #scale .choices label { position: relative; }
-#scale:empty { visibility: hidden; }
+:is(#scale, #answer):empty { visibility: hidden; }
 /* It lies over the map and takes no room, so that nothing moves when it comes and goes. */
 #stage > #status { grid-area: 3 / 1 / auto / -1; place-self: end center; font-weight: 600; }
 /* The year curve covers the lower part of the map, so the line goes above it. */
@@ -143,8 +167,8 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #stage::after { content: ""; position: absolute; z-index: 20; top: 0; left: 0; width: 30%; height: 3px; background: var(--ob-accent); opacity: 0; }
 #stage:is(.waiting, .loading)::after { opacity: 1; animation: waiting 1.1s linear 0.25s infinite backwards; }
 /* The numbers of the choice before are pale while those of the new one are on their way. */
-#stage :is(.model button, .chart path) { transition: opacity 0.1s; }
-#stage.waiting :is(.model button, .chart path) { opacity: 0.4; transition-delay: 0.15s; }
+#stage :is(.model button, .chart path, #answer > *) { transition: opacity 0.1s; }
+#stage.waiting :is(.model button, .chart path, #answer > *) { opacity: 0.4; transition-delay: 0.15s; }
 @keyframes waiting { 0% { translate: -100%; } 100% { translate: 340%; } }
 
 .map .empty:empty { display: none; }
@@ -234,6 +258,12 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #help { max-width: 34rem; padding: 1rem 1.4rem; border: 0; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: inherit; box-shadow: var(--float); }
 #ocean-viewer #help p { margin: 0.4rem 0; }
 
+/* A low screen keeps the room for the maps. */
+@media (max-height: 36rem), (max-height: 42rem) and (max-width: 46rem) {
+  #ocean-viewer #stage > #answer { min-height: 2.9rem; }
+  #answer :is(.shares, p) { display: none; }
+}
+
 /* A phone on its side. */
 @media (max-height: 27rem) and (orientation: landscape) {
   #ocean-viewer #stage { --open: 3rem; padding: 8px; }
@@ -246,15 +276,17 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   /* The maps are between the bars, so that both halves are as high and nothing but the names of the models covers them. */
   #maps, #swipe { grid-row: 2 / 4; }
   :is(#maps, #swipe) { bottom: -8px; height: auto; }
-  #place { grid-column: 1 / span 2; justify-self: start; padding: 8px 12px; }
-  #place label span:nth-child(odd) { display: none; }
-  #place label span:nth-child(even) { display: inline; }
+  #place { grid-column: 1 / -1; justify-self: start; gap: 0 12px; padding: 8px 12px; font-size: 0.86rem; white-space: nowrap; }
+  #depth { position: static; }
+  #depth nav { left: 0; }
   #choosing { grid-row: 5; }
   @media (max-height: 36rem) {
     #stage:has(.stacked) { --open: 7rem; }
+    #ocean-viewer #stage > #answer { min-height: 2rem; }
+    #answer small { display: none; }
   }
-  #more { grid-column: 3; }
-  #stage > #more { z-index: 16; }
+  #more { grid-area: 6 / 3; }
+  #more nav { top: auto; bottom: calc(100% + 8px); }
   #ocean-viewer .model { grid-row: 2; top: 8px; max-width: calc(50% - 18px); padding: 6px 12px; }
   #stage:has(.stacked) .model { max-width: calc(100% - 32px); }
   #ocean-viewer .model.a { text-align: left; }
@@ -262,19 +294,21 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   /* The number under the name is on the same line when there is room for it. */
   #ocean-viewer .model:not([hidden]) { display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 8px; padding: 3px 10px; }
   .model b { font-size: 1rem; }
-  .model span:has(+ mark) { display: none; }
-  #ocean-viewer .model mark { margin-left: 0; }
   /* It has its own place below the maps, as high before the first map as after it. */
   /* The title may take two lines, and the maps keep their size. */
-  #scale { grid-row: 5; justify-self: stretch; flex-wrap: wrap; min-height: 4.6rem; gap: 4px 12px; padding: 4px 12px; }
+  #stage > #answer { grid-row: 4; justify-self: stretch; width: auto; min-height: 4.9rem; padding: 4px 12px; }
+  #answer small { font-size: 0.75rem; }
+  #scale { grid-row: 5; justify-self: stretch; flex-wrap: wrap; min-height: 5.75rem; gap: 4px 12px; padding: 4px 12px; }
+  #stage:has([value="errors"]:checked) #scale { min-height: 6.5rem; }
   #scale .colors { flex: 1 1 8rem; width: auto; }
   .values.long span:nth-child(even) { display: none; }
   #stage > #use-view { margin-top: 3.8rem; }
   #scale .choices ~ .colors { order: -1; flex-basis: 100%; }
   .marks { column-gap: 10px; max-width: 100%; }
+  .choices ~ .marks { display: flex; flex-wrap: wrap; }
   .marks span { white-space: normal; }
   .marks:not(:has(:nth-child(4))) { grid-template-rows: repeat(3, auto); }
-  #views { grid-area: 6 / 1 / auto / -1; }
+  #views { grid-area: 6 / 1 / auto / 3; }
   #time { grid-row: 7; display: grid; grid-template-columns: auto auto 1fr; gap: 0 12px; padding: 2px 12px; }
   #time input { order: 1; width: auto; min-width: 60px; }
   .year { order: 2; grid-column: 1 / -1; }

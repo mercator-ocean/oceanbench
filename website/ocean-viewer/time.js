@@ -46,8 +46,8 @@ export function curveOf({ series, starts, chosen, pointed = null, width }) {
   const [right, bottom, step] = [width - BOX.right, HEIGHT - BOX.bottom, stepOf(starts, width)];
   const x = (week) => BOX.left + (week + 0.5) * step;
   const y = (error) => bottom - ((error - lowest) / (highest - lowest)) * (bottom - BOX.top);
-  const isMonth = (start, week) => !week || start.slice(0, 7) !== starts[week - 1].slice(0, 7);
-  const months = starts.map((start, week) => (isMonth(start, week) ? `<text x="${x(week) - step / 2}" y="${HEIGHT - 2}">${step < 7 ? monthText(start)[0] : monthText(start)}</text>` : ""));
+  const isQuarter = (start, week) => ["01", "04", "07", "10"].includes(start.slice(5, 7)) && start.slice(0, 7) !== starts[week - 1]?.slice(0, 7);
+  const months = starts.map((start, week) => (isQuarter(start, week) ? `<text x="${x(week) - step / 2}" y="${HEIGHT - 2}">${monthText(start)}</text>` : ""));
   const lines = known.length ? [...new Set([levels[0], levels.at(-1)])].map((level) => `<line class="grid" x1="${BOX.left}" x2="${right}" y1="${y(level)}" y2="${y(level)}"/>
     <text x="${BOX.left - 5}" y="${Math.max(9, y(level) + 4)}" text-anchor="end">${level.toFixed(tickDigits(levels))}</text>`) : [];
   const [from, to] = chosen ? [x(chosen[0]) - step / 2, x(chosen[1]) + step / 2] : [];

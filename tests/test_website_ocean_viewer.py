@@ -223,6 +223,26 @@ def test_the_page_says_why_there_is_no_winner(run_in_node, scores, text):
     assert run_in_node("texts.js", "api.fewText(given)", scores) == text
 
 
+def test_shares_of_the_surface_count_the_measured_squares_by_their_size(run_in_node):
+    equator, sixty_north = 18 * 72, 30 * 72
+    compared = [
+        [equator, {"difference": -0.2, "certain": True}],
+        [sixty_north, {"difference": 0.3, "certain": True}],
+        [equator + 1, {"difference": 0.4, "certain": False}],
+        [equator + 3, {"difference": -0.4, "certain": True}],
+    ]
+
+    first, second = run_in_node(
+        "statistics.js",
+        "api.certainShares(Object.fromEntries(given.compared), given.cells)",
+        {"compared": compared, "cells": [equator, equator + 1, equator + 2, sixty_north]},
+    )
+
+    small, large = numpy.cos(numpy.radians([62.5, 2.5]))
+    assert first == pytest.approx(large / (2 * large + small))
+    assert second == pytest.approx(small / (2 * large + small))
+
+
 def test_both_models_count_alike_when_they_are_swapped(run_in_node):
     generator = numpy.random.default_rng(4)
     count = numpy.full((CELL_COUNT, START_COUNT), 5.0)
@@ -270,7 +290,8 @@ def test_the_proof_says_whether_the_difference_is_certain_and_names_what_was_mea
         "given.map((scores) => api.proofText({ label: (name) => name, period: [0, 51], area: { label: 'Whole ocean' },"
         " catalog: { layers: {}, start_dates: Array.from({ length: 52 }, () => '2024-01-03') },"
         " state: { a: 'two', b: 'one', lead: '3', layer: '15m', start: '2024-01-03' },"
-        " variable: { digits: 2, unit: 'm/s', label: 'Current', layers: { '15m': '15m' } } }, scores))",
+        " variable: { digits: 2, unit: 'm/s', label: 'Current', layers: { '15m': '15m' }, mapLayer: '15m',"
+        " measuredBy: [['circle', 'Drifter'], ['diamond', 'Argo float']] } }, scores))",
         [
             {"models": models, "winner": "one", "reason": "", "observations": 1234, "weeks": 52},
             {"models": models, "winner": None, "reason": "", "observations": 1234, "weeks": 52},
@@ -281,7 +302,11 @@ def test_the_proof_says_whether_the_difference_is_certain_and_names_what_was_mea
 
     assert "The difference is certain." in certain and "1.10 to 1.40" in certain and "95 % range" in certain
     assert certain.index("two") < certain.index("one"), "the models keep the order of the maps"
-    assert "1,234 observations" in certain and "day 3" in certain and "--error:85.7%" in certain
+    assert (
+        "1,234 observations by drifters and Argo floats" in certain
+        and "day 3" in certain
+        and "--error:85.7%" in certain
+    )
     assert "The difference is not certain." in unsure
     assert "ertain" not in short and "5 weeks: too short to be sure" in short and "95 %" not in short
     assert nothing == ""
@@ -373,13 +398,11 @@ def test_an_observation_without_a_time_says_so(run_in_node):
     assert texts == ["2024-11-13 01:00 UTC", "time not known"]
 
 
-def test_the_line_under_a_model_says_how_far_off_and_marks_only_a_certain_winner(run_in_node):
+def test_the_line_under_a_model_says_how_far_off(run_in_node):
     lines = run_in_node(
         "texts.js",
-        "given.winners.map((winner) => given.names.map((name) =>"
-        " api.modelText(name, given.context, { ...given.scores, winner })))",
+        "given.names.map((name) => api.modelText(name, given.context, given.scores))",
         {
-            "winners": [None, "one"],
             "names": ["one", "two", "three", "glo12_analysis"],
             "context": {
                 "state": {"lead": 9},
@@ -391,12 +414,62 @@ def test_the_line_under_a_model_says_how_far_off_and_marks_only_a_certain_winner
         },
     )
 
-    plain, marked = [[line.replace("\u00a0", " ") for line in some] for some in lines]
-    others = ["nothing measured here", "no forecast for day 9", "not a forecast"]
-    number = "<b>1.02 m</b> <span>average error</span>"
-    assert plain == [number, *others]
-    assert marked[0] == f"{number}<mark>closer</mark>"
-    assert marked[1:] == others
+    assert [line.replace("\u00a0", " ") for line in lines] == [
+        "<b>1.02 m</b> <span>average error</span>",
+        "nothing measured here",
+        "no forecast for day 9",
+        "not a forecast",
+    ]
+
+
+def test_the_answer_names_a_model_only_when_the_difference_is_certain(run_in_node):
+    sure = {"winner": "one", "reason": "", "observations": 1234, "weeks": 52}
+    answers = run_in_node(
+        "texts.js",
+        "given.map(([scores, shares]) => api.answerText({ label: (name) => name, period: [0, 1],"
+        " catalog: { start_dates: ['2024-01-03', '2024-01-10'] },"
+        " state: { a: 'one', b: 'two', area: 'whole-ocean' } }, scores, shares))",
+        [
+            [sure, [0.114, 0.2]],
+            [sure, None],
+            [{**sure, "winner": None}, [0, 0]],
+            [{**sure, "winner": None, "reason": "weeks", "weeks": 2}, [0, 0]],
+            [{"winner": None, "observations": 0}, None],
+        ],
+    )
+
+    certain, early, unsure, short, nothing = [re.sub("<[^>]*>", "|", answer) for answer in answers]
+    assert "one is closer to real measurements" in certain and "all 2024, 1,234 measurements" in certain
+    assert "|11 %|" in certain and "not certain locally 69 %" in certain and "|20 %|" in certain
+    assert "one is closer" in early and "%" not in early
+    assert "No certain difference between one and two" in unsure and "closer" not in unsure
+    assert "2 weeks: too short to be sure" in short and "closer" not in short and "%" not in short
+    assert "Nothing was measured here" in nothing
+
+
+def test_the_depths_go_down_from_the_surface_with_both_errors_on_one_scale(run_in_node):
+    waiting, loaded = run_in_node(
+        "texts.js",
+        "await (async () => { const { VARIABLES } = await import('./variables.js');"
+        " const context = { state: { a: 'one', b: 'two', layer: '5-100m' }, variable: VARIABLES.temperature };"
+        " return [{}, given].map((scores) => api.depthsText(context, scores)); })()",
+        {
+            "surface": {"models": [{"name": "one", "error": 1}, {"name": "two", "error": 2}]},
+            "5-100m": {"models": [{"name": "two", "error": 0.5}]},
+            "300-600m": {"models": []},
+        },
+    )
+
+    depths = ["Surface", "0 to 5\u00a0m", "5 to 100\u00a0m", "100 to 300\u00a0m", "300 to 600\u00a0m"]
+    assert re.findall("<b>(.*?)</b>", waiting) == re.findall("<b>(.*?)</b>", loaded) == depths
+    assert "width" not in waiting
+    assert re.findall('class="([ab])" style="width:(.*?)%"></i><span>(.*?)<', loaded) == [
+        ("a", "50.0", "1.00"),
+        ("b", "100.0", "2.00"),
+        ("b", "25.0", "0.50"),
+    ]
+    assert re.findall('value="([^"]*)" aria-pressed="true"', loaded) == ["5-100m"]
+    assert loaded.count("Too few observations") == 1
 
 
 def test_the_observations_of_the_numbers_say_when_they_cover_another_time_than_the_map(run_in_node):
@@ -963,16 +1036,9 @@ def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colour
 
 def test_the_layers_have_the_names_of_the_score_table(run_in_node):
     variables = run_in_node("variables.js", "api.VARIABLES", {})
-    names = {layer: name for variable in variables.values() for layer, name in variable["layers"].items()}
 
-    assert {layer: name.split(" (")[0] for layer, name in names.items()} == {
-        "surface": "Surface",
-        "0-5m": "0-5m",
-        "5-100m": "5-100m",
-        "100-300m": "100-300m",
-        "300-600m": "300-600m",
-        "15m": "15m",
-    }
+    names = {layer for variable in variables.values() for layer in variable["layers"]}
+    assert names == {"surface", "0-5m", "5-100m", "100-300m", "300-600m", "15m"}
 
 
 SEA_LEVEL = "sea_surface_height_above_geoid"

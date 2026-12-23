@@ -40,6 +40,8 @@ const read = (name, ...given) => (!worker ? readers[name](...given) : new Promis
   worker.postMessage([asked.push({ resolve, reject }) - 1, name, given]);
 }));
 
+export const comparedModels = (...given) => read("compared", ...given);
+
 const fetchJson = (address) => once(address, async () => (await fetchFile(address)).json());
 
 export const loadCatalog = () => fetchJson(`${YEARLY_ROOT}catalog.json`);
