@@ -28,7 +28,7 @@ from edito_client import (
 
 CATALOG_ID = "core-processes"
 PACKAGE_NAME = "generic"
-PACKAGE_VERSION = "1.4.2"
+PACKAGE_VERSION = "1.4.3"
 BUCKET = "oceanbench-bucket"
 DEFAULT_JOB_HOURS = 12
 _YEAR_FIRST_START_DATE = date(2024, 1, 3)
