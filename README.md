@@ -202,7 +202,7 @@ oceanbench evaluate path/to/challenger.py --output-bucket my-bucket --output-pre
 
 To run OceanBench on an HPC compute node without internet access, see [Run OceanBench offline](https://oceanbench.edito.eu/documentation/run-offline/).
 
-With an NVIDIA GPU, `--gpu` makes the evaluation faster, see [Run OceanBench on a GPU](https://oceanbench.edito.eu/documentation/run-on-a-gpu/).
+With an NVIDIA GPU of 24 GB or more, `--gpu` makes the evaluation of 1/12 degree forecasts several times faster, see [Run OceanBench on a GPU](https://oceanbench.edito.eu/documentation/run-on-a-gpu/).
 
 #### Python
 

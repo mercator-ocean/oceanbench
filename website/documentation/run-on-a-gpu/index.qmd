@@ -8,7 +8,7 @@ SPDX-License-Identifier: EUPL-1.2
 title: "Run OceanBench on a GPU"
 ---
 
-An NVIDIA GPU makes the evaluation several times faster, mostly for 1/12 degree forecasts. The scores are the same up to rounding.
+An NVIDIA GPU with 24 GB of memory or more makes the evaluation of a 1/12 degree forecast several times faster. The scores are the same up to rounding.
 
 ## Install
 
@@ -36,14 +36,29 @@ oceanbench.evaluate_challenger("challenger.py", gpu=True)
 
 The environment variable `OCEANBENCH_GPU=1` does the same. Challengers are evaluated one after the other, each with the whole card.
 
+## How long
+
+Minutes on a computer with 7 processors and 28 GB of memory, with an NVIDIA RTX A6000 (48 GB). Most of the time goes to downloads, so another network gives other times.
+
+| Forecast | Start dates | Without the GPU | With the GPU |
+|---|---|---|---|
+| 1/4 degree (GLONET) | 4 | 2 | 1 |
+| 1/4 degree (GLONET) | 16 | 9 | 3.5 |
+| 1/12 degree (GLO12) | 1 | 5 | 1 |
+| 1/12 degree (GLO12) | 4 | 20 | 4 to 5 |
+
+With the GPU, the 52 start dates of 2024 take 14 minutes for GLONET and 57 minutes for GLO12. One start date of a 1/4 degree forecast takes about half a minute with or without the GPU.
+
 ## Which card
 
-The evaluation reads the memory of the card and of the computer, and uses as many processes as they allow. A larger card is used fully, a smaller one takes longer.
+The evaluation reads the memory of the card and of the computer, and uses as many processes as they allow. A smaller card takes longer. For the 4 start dates of GLO12:
 
-| Forecast | Card memory tested |
+| Card memory | Minutes |
 |---|---|
-| 1/4 degree and 1 degree | 48 GB |
-| 1/12 degree | 12, 24 and 48 GB |
-| 1/36 degree | 24 and 48 GB |
+| 48 GB | 4 to 5 |
+| 24 GB | 8.5 |
+| 12 and 16 GB | 19 to 24 |
 
-After a certain size the download, and not the card, sets the duration.
+Below 24 GB, the evaluation without the GPU is as fast.
+
+Forecasts at 1/36 degree are not accepted yet, with or without a GPU.
