@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""What OceanBench Live has to do today, read from octo's bucket and from the scores and observations we already have."""
+"""What OceanBench Live has to do today, read from the bucket of octo and from our own scores and observations."""
 
 import json
 import urllib.error
@@ -90,7 +90,7 @@ def is_final_day(manifest: dict, day: date) -> bool:
 
 
 def _starts_octo_keeps(client, prefix: str, today: date) -> dict[date, list[str]]:
-    """Return the models of the starts to score early today. A start that lost a scored model at octo is left as it is."""
+    """Return the models of the starts to score early today. A start that lost a scored model at octo stays as it is."""
     recent = [start for start in _followed_starts(today) if (today - start).days <= _OCTO_FORECASTS_DAYS]
     kept = {
         start: [model for model in EARLY_MODELS if exists(f"{STORE_URL}/{octo_forecast(model, start)}/_SUCCESS")]
