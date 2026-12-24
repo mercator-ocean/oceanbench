@@ -318,7 +318,7 @@ class PutEdito(StubEdito):
 
 
 def run_pass(monkeypatch, s3, edito, relaunch_limit=run_state.MAX_RELAUNCHES, pass_reads=None):
-    patch_edito(monkeypatch, "launch_body", lambda name, *_: {"name": name})
+    patch_edito(monkeypatch, "launch_body", lambda _edito, name, *_: {"name": name})
     arguments = action_arguments()
     return watch._resume_pass(
         arguments, s3, edito, "dev/benchmark/test", relaunch_limit=relaunch_limit, pass_reads=pass_reads

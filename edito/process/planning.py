@@ -28,7 +28,6 @@ from edito_client import (
 
 CATALOG_ID = "core-processes"
 PACKAGE_NAME = "generic"
-PACKAGE_VERSION = "1.4.2"
 BUCKET = "oceanbench-bucket"
 DEFAULT_JOB_HOURS = 12
 _YEAR_FIRST_START_DATE = date(2024, 1, 3)
@@ -301,7 +300,18 @@ def _friendly_name(name: str, actor: str) -> str:
     return f"{name} by {actor}" if actor else name
 
 
-def launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
+def _current_package_version(edito) -> str:
+    status, payload = edito.call("GET", "/public/catalogs")
+    try:
+        catalog = next(entry for entry in payload["catalogs"] if entry["id"] == CATALOG_ID)
+        return catalog["catalog"]["latestPackages"][PACKAGE_NAME]["version"]
+    except (KeyError, StopIteration, TypeError) as error:
+        raise RuntimeError(
+            f"cannot read the current version of the package {CATALOG_ID}/{PACKAGE_NAME} on EDITO (HTTP {status})"
+        ) from error
+
+
+def launch_body(edito, name: str, inputs: dict, repository: str, branch: str) -> dict:
     options = {
         "catalogType": "Process",
         "configuration": {
@@ -338,7 +348,7 @@ def launch_body(name: str, inputs: dict, repository: str, branch: str) -> dict:
     return {
         "catalogId": CATALOG_ID,
         "packageName": PACKAGE_NAME,
-        "packageVersion": PACKAGE_VERSION,
+        "packageVersion": _current_package_version(edito),
         "name": name,
         "friendlyName": _friendly_name(name, os.environ.get("GITHUB_ACTOR", "")),
         "share": True,
