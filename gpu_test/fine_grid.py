@@ -74,8 +74,8 @@ def _fine_reference(reference_dataset_of):
 
 
 def use_fine_grid() -> None:
-    metrics.glorys_reanalysis_dataset = _fine_reference(metrics.glorys_reanalysis_dataset)
-    metrics.glo12_analysis_dataset = _fine_reference(metrics.glo12_analysis_dataset)
+    for references in (gpu_evaluation._REFERENCES, metrics._LAGRANGIAN_METRIC_REFERENCES):
+        references.update({name: _fine_reference(reference_of) for name, reference_of in references.items()})
     load_mean_dynamic_topography = classIV_support.load_mean_dynamic_topography
     for module in (classIV_support, reference_mixed_layer_depth):
         module.get_dataset_resolution = lambda _dataset: "twelfth_degree"
