@@ -47,6 +47,7 @@ def room_now(edito, client, base: str, wanted: int, own_live: int) -> tuple[int,
     except RuntimeError as error:
         capacity = free = _JOBS_WHEN_QUOTA_UNREAD
         limit, near_full = f"{error}, so at most {_JOBS_WHEN_QUOTA_UNREAD} jobs", False
+    free = min(free, max(0, 8 - own_live))  # Test branch only: at most 8 jobs at once.
     if near_full:
         line = f"{limit}, near the project limit: nothing launched, jobs of this run failing before computing deleted"
         edito.printed_lines.print_when_changed(base, "room", line)
