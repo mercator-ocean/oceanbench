@@ -1201,6 +1201,7 @@ body.quarto-dark #comparison-to-observations > h2 {
 
 #live-scores {
   --live-glonet: #257de0;
+  --live-glonet3: #c2185b;
   --live-wenhai: #f47230;
   --live-xihe: #00b894;
   --live-langya: #6a4ce2;
@@ -1208,6 +1209,7 @@ body.quarto-dark #comparison-to-observations > h2 {
 
 body.quarto-dark #live-scores {
   --live-glonet: #338ced;
+  --live-glonet3: #c93b8f;
   --live-wenhai: #e76624;
   --live-xihe: #00a888;
   --live-langya: #9887ef;

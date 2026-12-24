@@ -35,16 +35,25 @@
   const scoredModels = (data, starts, series, leadDay) =>
     data.models.filter((model) => starts.some((start) => scoreOf(start, model, series, leadDay) !== null));
 
+  // The models that have at least half of the forecasts, so that a new one does not limit the averages to its own few.
+  const comparedModels = (data, starts, series, leadDay) =>
+    data.models.filter(
+      (model) => d3.mean(starts, (start) => Number(scoreOf(start, model, series, leadDay) !== null)) >= 0.5
+    );
+
+  const hasScores = (start, models, series, leadDay) =>
+    models.every((model) => scoreOf(start, model, series, leadDay) !== null);
+
   const average = (starts, model, series, leadDay) =>
     d3.mean(starts, (start) => scoreOf(start, model, series, leadDay));
 
-  // The average of the last days, over the forecasts that every model has. Null under ten of them.
+  // The average of the last days, over the forecasts that every compared model has. Null under ten of them.
   function recentAverages(data, series, leadDay) {
     const scored = data.starts.filter((start) => scoredModels(data, [start], series, leadDay).length);
     const lastDay = d3.max(scored, (start) => predictedDay(start, leadDay));
     const recent = scored.filter((start) => predictedDay(start, leadDay) > lastDay - SUMMARY_DAYS);
-    const models = scoredModels(data, recent, series, leadDay);
-    const common = recent.filter((start) => scoredModels(data, [start], series, leadDay).length === models.length);
+    const models = comparedModels(data, recent, series, leadDay);
+    const common = recent.filter((start) => hasScores(start, models, series, leadDay));
     if (common.length < MINIMUM_SUMMARY_FORECASTS) return { scoredCount: scored.length, averages: null };
     const averages = models.map((model) => ({ model, value: average(common, model, series, leadDay) }));
     return { averages, averagedCount: common.length, lastDay };
@@ -83,16 +92,15 @@
     });
   }
 
-  // Averages of the final forecasts that every model has on all its days, so that each day uses the same forecasts.
+  // Averages of the final forecasts that every compared model has on all its days: each day uses the same forecasts.
   function linesByLeadDay(data, series) {
     const firstShownDay = dayNumber(data.today) - SHOWN_DAYS;
     const starts = data.starts.filter(
       (start) => start.status === "final" && dayNumber(start.forecast_date) >= firstShownDay
     );
-    const modelsOf = (forecasts) => LEAD_DAYS.map((leadDay) => scoredModels(data, forecasts, series, leadDay));
-    const models = modelsOf(starts);
+    const models = LEAD_DAYS.map((leadDay) => comparedModels(data, starts, series, leadDay));
     const common = starts.filter((start) =>
-      modelsOf([start]).every((scored, index) => scored.length === models[index].length)
+      LEAD_DAYS.every((leadDay, index) => hasScores(start, models[index], series, leadDay))
     );
     const lines = data.models.map((model) => {
       const points = LEAD_DAYS.filter((_, index) => models[index].includes(model)).map((leadDay) => ({

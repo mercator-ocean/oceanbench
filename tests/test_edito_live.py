@@ -82,13 +82,15 @@ def _scores(start, status, models, scored_on="2027-02-11"):
 
 @pytest.fixture
 def world(monkeypatch):
-    """octo keeps the four forecasts of EARLY_START and the inputs of FINAL_START. Nothing is scored yet."""
+    """octo keeps the five forecasts of EARLY_START and the inputs of FINAL_START. Nothing is scored yet."""
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_ENDPOINT"):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_USERNAME", "copernicus-login")
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "copernicus-login")
     s3 = StubS3()
-    octo = {f"{live.STORE_URL}/{live_plan.octo_forecast(model, EARLY_START)}/_SUCCESS" for model in live_plan.MODELS}
+    octo = {
+        f"{live.STORE_URL}/{live_plan.octo_forecast(model, EARLY_START)}/_SUCCESS" for model in live_plan.EARLY_MODELS
+    }
     exists = lambda url: url in octo or url.removeprefix(BUCKET_URL) in s3.objects  # noqa: E731
     monkeypatch.setattr(live, "exists", exists)
     monkeypatch.setattr(live_plan, "exists", exists)
@@ -128,7 +130,7 @@ def test_forecasts_octo_keeps_are_scored_where_they_are_on_the_days_observed_so_
     assert list(edito.bodies) == ["ob-live-scores-7-provisional-0208"]
     published = _published(world.s3, EARLY_START)
     assert (published["status"], published["scored_on"]) == ("provisional", "2027-02-12")
-    assert list(published["models"]) == list(live_plan.MODELS)
+    assert list(published["models"]) == list(live_plan.EARLY_MODELS)
     forecast = published["models"]["xihe"]["rows"][0]
     assert forecast["url"].endswith(
         "/moiai-octo-bucket/public/octo/v0/ai-gallery/octo-xihe-p1d/2027-02-08/2027-02-08.zarr"
@@ -156,7 +158,19 @@ def test_early_scores_stay_once_octo_deletes_one_of_the_forecasts(world, monkeyp
 def test_a_model_without_new_early_scores_does_not_keep_the_old_ones(world, monkeypatch):
     world.s3.objects.update(_observations(EARLY_START, age=1) | _scores(EARLY_START, "provisional", live_plan.MODELS))
     _score(monkeypatch, world.s3, broken=["xihe"])
-    assert list(_published(world.s3, EARLY_START)["models"]) == ["glonet", "wenhai", "langya"]
+    assert list(_published(world.s3, EARLY_START)["models"]) == ["glonet", "wenhai", "langya", "glonet3"]
+
+
+def test_a_forecast_that_octo_does_not_have_does_not_change_the_other_scores(world, monkeypatch):
+    world.s3.objects.update(_observations(EARLY_START, age=1))
+    before = dict(world.s3.objects)
+    _score(monkeypatch, world.s3)
+    complete = _published(world.s3, EARLY_START)["models"]
+    world.s3.objects.clear()
+    world.s3.objects.update(before)
+    world.octo.remove(f"{live.STORE_URL}/{live_plan.octo_forecast('glonet3', EARLY_START)}/_SUCCESS")
+    _score(monkeypatch, world.s3)
+    assert _published(world.s3, EARLY_START)["models"] == {model: complete[model] for model in live_plan.MODELS}
 
 
 def test_forecasts_are_made_again_one_at_a_time_when_the_observations_are_final(world, monkeypatch):

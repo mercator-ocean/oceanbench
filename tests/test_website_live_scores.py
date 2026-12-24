@@ -18,7 +18,7 @@ from helpers import live_scores  # noqa: E402
 from helpers.live_scores import compact_live_scores  # noqa: E402
 
 TODAY = date(2027, 2, 12)
-MODELS = ("glonet", "wenhai", "xihe", "langya")
+MODELS = ("glonet", "glonet3", "wenhai", "xihe", "langya")
 LISTING = b"""<ListBucketResult xmlns="http://s3.amazonaws.com/doc/2006-03-01/">
 <Contents><Key>dev/benchmark/live/scores/2026-09-30.json</Key></Contents>
 <Contents><Key>dev/benchmark/live/scores/2027-02-05.json</Key></Contents>
@@ -124,6 +124,18 @@ def test_the_average_only_uses_forecasts_that_every_system_has():
 
 
 @needs_node
+def test_a_new_system_does_not_change_the_averages_of_the_others():
+    values = {"glonet": [0.8] * 10, "wenhai": [0.7] * 10}
+    starts = _daily_starts(20, "final", values)
+    with_new_system = [*starts[:18], *_daily_starts(20, "final", values | {"glonet3": [0.1] * 10})[18:]]
+    before, after = _in_the_browser_code(starts), _in_the_browser_code(with_new_system)
+
+    assert after["summary"] == before["summary"]
+    assert after["byLeadDay"] == before["byLeadDay"] == 20
+    assert len(after["byPredictedDay"]["glonet3"]) == 2
+
+
+@needs_node
 def test_each_score_is_drawn_on_the_day_that_was_predicted():
     points = _in_the_browser_code([_start(date(2027, 2, 5), "provisional", {"glonet": [0.5, 0.6]})], lead_day=2)
 
@@ -177,5 +189,6 @@ def test_the_average_by_days_ahead_only_uses_complete_final_forecasts():
 @needs_node
 def test_the_last_forecast_of_each_system_is_shown_with_its_age():
     assert _in_the_browser_code(_daily_starts(1, "provisional", {"glonet": [0.5]}))["freshness"] == (
-        "Last forecast received: GLONET on 12 February (today); WenHai, XiHe, LangYa on 11 February (1 day ago)."
+        "Last forecast received: GLONET on 12 February (today); "
+        "GLONET 3, WenHai, XiHe, LangYa on 11 February (1 day ago)."
     )

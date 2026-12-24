@@ -17,6 +17,8 @@ from planning import BUCKET
 STORE_URL = "https://s3.waw3-1.cloudferro.com"
 OCTO_BUCKET = "moiai-octo-bucket"
 MODELS = ("glonet", "wenhai", "xihe", "langya")
+# Scored early. Only MODELS are made again for the final scores
+EARLY_MODELS = (*MODELS, "glonet3")
 OCTO_INPUTS_DAYS = 90
 _LEAD_DAYS = 10
 # octo keeps 7 forecasts per model: more than 7 days when some are missing
@@ -91,7 +93,7 @@ def _starts_octo_keeps(client, prefix: str, today: date) -> dict[date, list[str]
     """Return the models of the starts to score early today. A start that lost a scored model at octo is left as it is."""
     recent = [start for start in _followed_starts(today) if (today - start).days <= _OCTO_FORECASTS_DAYS]
     kept = {
-        start: [model for model in MODELS if exists(f"{STORE_URL}/{octo_forecast(model, start)}/_SUCCESS")]
+        start: [model for model in EARLY_MODELS if exists(f"{STORE_URL}/{octo_forecast(model, start)}/_SUCCESS")]
         for start in recent
     }
     scores = {start: read_json(client, scores_key(prefix, start)) for start, models in kept.items() if models}

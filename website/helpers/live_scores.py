@@ -14,7 +14,7 @@ from helpers.s3_discovery import S3_BASE_URL
 
 _LIVE_PREFIX = os.environ.get("OCEANBENCH_LIVE_PREFIX", "dev/benchmark/live").strip("/")
 _OCTO_BUCKET_URL = "https://s3.waw3-1.cloudferro.com/moiai-octo-bucket"
-_MODELS = ("glonet", "wenhai", "xihe", "langya")
+_MODELS = ("glonet", "glonet3", "wenhai", "xihe", "langya")
 _LEAD_DAYS = range(1, 11)
 _SHOWN_PERIOD = timedelta(days=100)
 
