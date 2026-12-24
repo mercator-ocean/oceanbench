@@ -127,6 +127,15 @@ def test_the_scores_are_the_usual_ones_without_a_gpu(gpu_bytes, numpy_as_cupy, c
     _assert_same_scores(challenger_path)
 
 
+def test_depths_that_follow_each_other_are_not_copied():
+    depth_key = Dimension.DEPTH.key()
+    dataset = xarray.Dataset({"field": (depth_key, numpy.zeros(4))}, {depth_key: [0.0, 10.0, 50.0, 100.0]})
+    together, apart = (gpu_evaluation._at_depths(dataset, depths)["field"].values for depths in ([1, 11], [1, 51]))
+    assert together.size == apart.size == 2
+    assert numpy.shares_memory(together, dataset["field"].values)
+    assert not numpy.shares_memory(apart, dataset["field"].values)
+
+
 def test_a_gpu_that_is_too_small_gets_a_clear_message(challenger_path, monkeypatch):
     monkeypatch.setattr(gpu_evaluation, "gpu_memory", lambda: 10**6)
     with pytest.raises(RuntimeError, match="This grid needs 0.6 GB of GPU memory, and 0.0 GB are free"):

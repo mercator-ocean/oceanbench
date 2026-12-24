@@ -4,12 +4,9 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# A 1/36 degree grid, the memory of smaller cards, then the same code without and with the card.
+# A 1/36 degree grid with several sizes of card, then the final code on the two usual cases.
 
 run glo12-global-1-fine-grid glo12-global-1 fine-grid
-run glo12-global-1-fine-grid-card-24 glo12-global-1 fine-grid card=24
+for memory in 40 32 24; do run "glo12-global-1-fine-grid-card-$memory" glo12-global-1 fine-grid "card=$memory"; done
 run glo12-global-4 glo12-global-4
-for memory in 24 16 12 8; do run "glo12-global-4-card-$memory" glo12-global-4 "card=$memory"; done
-run_without_gpu glonet-global-4
 run glonet-global-4 glonet-global-4
-run_without_gpu glo12-global-4

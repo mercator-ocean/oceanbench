@@ -114,9 +114,11 @@ def _loaded(start: bytes) -> _Start:
 
 
 def _at_depths(dataset: xarray.Dataset, depths: list[float]) -> xarray.Dataset:
+    """Depths that follow each other are not copied, because all the depths of a 1/36 degree field take 20 GB."""
     depth_key = Dimension.DEPTH.key()
     levels = numpy.unique(dataset.indexes[depth_key].get_indexer(depths, method="nearest"))
-    return dataset if levels.size == dataset.sizes[depth_key] else dataset.isel({depth_key: levels})
+    together = slice(levels[0], levels[-1] + 1)
+    return dataset.isel({depth_key: together if levels.size == together.stop - together.start else levels})
 
 
 def _fields_to_read(dataset: xarray.Dataset, variables: list[Variable], depths: list[float]) -> xarray.Dataset:
