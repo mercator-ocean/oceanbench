@@ -340,23 +340,48 @@ def test_a_region_reaches_every_job_and_gets_its_own_prefix():
         assert jobs[0]["inputs"]["MERGE_OUTPUT_PREFIX"] == folder + "/merged"
 
 
+def _catalogue(version, status=200):
+    packages = {"generic": {"version": version}}
+    payload = {
+        "catalogs": [
+            {"id": "past-reanalysis", "catalog": {}},
+            {"id": "core-service", "catalog": {"latestPackages": {"generic": {"version": "9.9.9"}}}},
+            {"id": "core-processes", "catalog": {"latestPackages": packages if version else {}}},
+        ]
+    }
+    return SimpleNamespace(call=lambda method, path: (status, payload if status == 200 else "Bad gateway"))
+
+
 def test_every_job_is_told_its_own_name(monkeypatch):
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_ENDPOINT", "COPERNICUSMARINE_SERVICE_USERNAME"):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "x")
-    body = planning.launch_body("ob-a-r1", {"MODE": "shard"}, "https://x/repo.git", "b")
+    body = planning.launch_body(_catalogue("2.0.0"), "ob-a-r1", {"MODE": "shard"}, "https://x/repo.git", "b")
     inputs = {item["name"]: item["value"] for item in body["options"]["processInputs"]}
     assert inputs == {"MODE": "shard", "JOB_NAME": "ob-a-r1"}
     assert body["options"]["catalogType"] == "Process"
+    assert (body["packageName"], body["packageVersion"]) == ("generic", "2.0.0")
 
 
 def test_kubernetes_starts_a_new_pod_for_a_job_whose_pod_failed(monkeypatch):
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_ENDPOINT", "COPERNICUSMARINE_SERVICE_USERNAME"):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "x")
-    body = planning.launch_body("ob-a", {"MODE": "shard"}, "https://x/repo.git", "b")
-    assert (body["packageName"], body["packageVersion"]) == ("generic", "1.4.2")
+    body = planning.launch_body(_catalogue("1.4.3"), "ob-a", {"MODE": "shard"}, "https://x/repo.git", "b")
     assert body["options"]["target"]["edito"]["backoffLimit"] == planning.JOB_BACKOFF_LIMIT == 2
+
+
+@pytest.mark.parametrize("edito", [_catalogue(None), _catalogue("1.4.3", status=502)])
+def test_a_job_is_not_launched_when_the_version_of_the_process_cannot_be_read(monkeypatch, capsys, edito):
+    for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_ENDPOINT", "COPERNICUSMARINE_SERVICE_USERNAME"):
+        monkeypatch.setenv(name, "x")
+    monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "x")
+    job = {"name": "ob-glonet-1", "inputs": {}, "branch": "feature", "repository": "https://github.com/x/y.git"}
+    job_launch.put_job(edito, job)
+    assert job["state"] == run_state.LAUNCH_FAILED
+    assert "ob-glonet-1 failed: cannot read the current version of the package core-processes/generic" in (
+        capsys.readouterr().out
+    )
 
 
 def test_a_failed_launch_prints_the_answer_of_edito_without_its_secrets(monkeypatch, capsys):
