@@ -18,7 +18,6 @@ sys.path.insert(0, str(REPOSITORY_DIRECTORY / "edito" / "process"))
 import edito_job  # noqa: E402
 import edito_client  # noqa: E402
 import job_launch  # noqa: E402
-import launch  # noqa: E402
 import planning  # noqa: E402
 import run_state  # noqa: E402
 from edito_fakes import (  # noqa: E402
@@ -257,24 +256,9 @@ def test_a_long_challenger_name_keeps_the_run_id():
     assert first != second and first.endswith("-123-1-s1") and len(first) <= edito_job.MAX_SERVICE_NAME_LENGTH
 
 
-def test_every_job_reads_the_mixed_layer_depth_store_and_runs_the_launched_commit():
+def test_every_job_runs_the_launched_commit():
     (entry,) = planning.plan(launch_arguments(challengers="glonet", scope="quick", commit="abc123"))
-    inputs = entry["jobs"][0]["inputs"]
-    assert inputs["OCEANBENCH_MIXED_LAYER_DEPTH_STORE"] == planning.DEFAULT_MIXED_LAYER_DEPTH_STORE
-    assert inputs["COMMIT"] == "abc123" and entry["jobs"][0]["branch"] == "b"
-
-
-def test_the_mixed_layer_depth_store_is_a_launch_setting():
-    (entry,) = planning.plan(
-        launch_arguments(challengers="glonet", scope="quick", mixed_layer_depth_store="s3://b/other")
-    )
-    assert entry["jobs"][0]["inputs"]["OCEANBENCH_MIXED_LAYER_DEPTH_STORE"] == "s3://b/other"
-    (entry,) = planning.plan(launch_arguments(challengers="glonet", scope="quick", mixed_layer_depth_store=""))
-    assert "OCEANBENCH_MIXED_LAYER_DEPTH_STORE" not in entry["jobs"][0]["inputs"]
-    button = ["button", "--challengers", "glonet", "--output-prefix", "dev/benchmark/test", "--run-id", "1-1"]
-    assert launch._parser().parse_args(button).mixed_layer_depth_store == planning.DEFAULT_MIXED_LAYER_DEPTH_STORE
-    makefile = (REPOSITORY_DIRECTORY / "Makefile").read_text()
-    assert '$${MIXED_LAYER_DEPTH_STORE+--mixed-layer-depth-store "$$MIXED_LAYER_DEPTH_STORE"}' in makefile
+    assert entry["jobs"][0]["inputs"]["COMMIT"] == "abc123" and entry["jobs"][0]["branch"] == "b"
 
 
 def test_a_relaunch_takes_a_new_name_within_the_length_limit():

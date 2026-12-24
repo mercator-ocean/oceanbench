@@ -22,7 +22,6 @@ from datetime import date
 from pathlib import Path, PurePosixPath
 
 from oceanbench.core import evaluate, sharding
-from oceanbench.core.mixed_layer_depth_progress import print_mixed_layer_depth_progress
 from step_markers import StepMarkers
 
 
@@ -89,6 +88,5 @@ def _parser() -> argparse.ArgumentParser:
 
 if __name__ == "__main__":
     parsed_arguments = _parser().parse_args()
-    print_mixed_layer_depth_progress()
     with contextlib.suppress(BrokenPipeError):
         parsed_arguments.function(parsed_arguments)

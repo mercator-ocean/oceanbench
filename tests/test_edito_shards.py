@@ -3,14 +3,13 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import importlib.util
-import logging
 import sys
 from pathlib import Path
 
 import pytest
 from dask.callbacks import Callback
 
-from oceanbench.core import evaluate, mixed_layer_depth_cache
+from oceanbench.core import evaluate
 
 _PROCESS_DIRECTORY = Path(__file__).resolve().parents[1] / "edito" / "process"
 sys.path.insert(0, str(_PROCESS_DIRECTORY))
@@ -47,16 +46,12 @@ def test_step_markers_exit_unregisters(tmp_path):
         assert markers.callback._callback in Callback.active
     assert markers.callback._callback not in Callback.active
     assert markers not in evaluate.STEP_LOGGER.handlers
-    assert markers not in mixed_layer_depth_cache.logger.handlers
 
 
-def test_step_markers_write_the_steps_and_the_mixed_layer_depth_store_use(tmp_path):
+def test_step_markers_write_the_steps(tmp_path):
     markers_file = tmp_path / "markers.txt"
     with StepMarkers(markers_file):
         evaluate.STEP_LOGGER.info("begin", extra={"step": "rmsd", "event": "begin"})
-        mixed_layer_depth_cache._log_store_use(40, 2)
-        mixed_layer_depth_cache.logger.info("something else")
         evaluate.STEP_LOGGER.info("end", extra={"step": "rmsd", "event": "end"})
     lines = [line.split(" ", 1)[1] for line in markers_file.read_text().splitlines()]
-    assert lines == ["begin rmsd 0 0", "mld store 40 hits 2 misses", "end rmsd 0 0"]
-    logging.getLogger(mixed_layer_depth_cache.logger.name).setLevel(logging.NOTSET)
+    assert lines == ["begin rmsd 0 0", "end rmsd 0 0"]

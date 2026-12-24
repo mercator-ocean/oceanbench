@@ -64,6 +64,7 @@ def _record_asset_openers(monkeypatch, module, opened_assets: set) -> None:
             opened_assets.add(_asset_key(opener_name, challenger_dataset))
             return challenger_dataset
 
+        record_reference.__name__ = opener_name
         monkeypatch.setattr(module, opener_name, record_reference)
     for opener_name in START_REFERENCE_OPENER_NAMES:
 
@@ -74,6 +75,14 @@ def _record_asset_openers(monkeypatch, module, opened_assets: set) -> None:
 
         monkeypatch.setattr(module, opener_name, record_start_references)
     monkeypatch.setattr(module, "ocean_mask", lambda: opened_assets.add(("ocean_mask",)))
+    if module is stage:
+        monkeypatch.setattr(stage, "open_saved_levels", lambda *name: opened_assets.add(("saved_levels", *name)))
+    else:
+        monkeypatch.setattr(
+            module,
+            "reference_mixed_layer_depth",
+            lambda name, dataset, *_: opened_assets.add(("saved_levels", name, get_dataset_resolution(dataset))),
+        )
 
 
 def _forbid(*_args, **_kwargs):
@@ -116,6 +125,8 @@ def test_stage_command_stages_every_asset_and_computes_nothing(challenger_file, 
         ("glorys_reanalysis_dataset", *reference_key),
         ("glo12_analysis_dataset", *reference_key),
         ("observations_by_start", *reference_key),
+        ("saved_levels", "glorys_reanalysis", "quarter_degree"),
+        ("saved_levels", "glo12_analysis", "quarter_degree"),
         ("mean_dynamic_topography", "quarter_degree"),
         ("ocean_mask",),
     }
