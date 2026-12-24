@@ -66,7 +66,7 @@ def measured_decode(decode):
 
     def measured(codec, chunk, out=None):
         decoded = run(codec, chunk, out)
-        BYTES["decoded"] += decoded.nbytes if out is None else out.nbytes
+        BYTES["decoded"] += len(decoded) if isinstance(decoded, bytes) else decoded.nbytes
         return decoded
 
     return measured
