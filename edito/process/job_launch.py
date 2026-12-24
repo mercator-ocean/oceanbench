@@ -46,7 +46,7 @@ def room_now(edito, client, base: str, wanted: int, own_live: int) -> tuple[int,
     try:
         capacity, free, limit, near_full = edito.room()
     except RuntimeError as error:
-        capacity = free = _JOBS_WHEN_QUOTA_UNREAD
+        capacity = free = 0 if os.environ.get("CPUS_KEPT_FREE") else _JOBS_WHEN_QUOTA_UNREAD
         limit, near_full = f"{error}, so at most {_JOBS_WHEN_QUOTA_UNREAD} jobs", False
     if near_full:
         line = f"{limit}, near the project limit: nothing launched, jobs of this run failing before computing deleted"
