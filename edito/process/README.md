@@ -119,6 +119,7 @@ A failure report gives the challenger, the shard, the failing step and the end o
 - `oceanbench/core/s3_client.py` imports only boto3 and botocore, because `edito_job.py` loads it before OceanBench is installed.
 - A job that fails before `job_runner.py` records the failure in its failed marker and ends with status 0, so that Kubernetes does not start a new pod. The watch reads the marker.
 - The clone of the job belongs to root and the branch may have moved since the launch: `run-evaluation.sh` fetches the launched commit into its work directory and runs again from there.
+- EDITO removes the old version of its `generic` process when it publishes a new one, so each launch reads the current version from the public catalogue.
 - The website uses `static-pages` 1.3.3: the image of 1.2.1 can no longer be downloaded.
 - Onyxia keeps the environment of a service on update, so a branch site that changes its scores prefix is deleted and created again. The main site is never deleted.
 - `website/build-website.sh` writes the built commit to `commit.txt` and the scores prefix to `reports-prefix.txt`. `edito/deploy-website.sh` creates a site only when it does not exist, then waits until it serves the latest commit of the branch.

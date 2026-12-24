@@ -54,8 +54,8 @@ _FORECAST_IMAGES = {
 }
 
 
-def _body(name: str, inputs: dict, arguments: argparse.Namespace) -> dict:
-    body = launch_body(name, inputs, arguments.repository, arguments.branch)
+def _body(edito: Edito, name: str, inputs: dict, arguments: argparse.Namespace) -> dict:
+    body = launch_body(edito, name, inputs, arguments.repository, arguments.branch)
     options = {key: value for key, value in body["options"].items() if key != "copernicusMarine"}
     return {**body, "options": options}
 
@@ -70,14 +70,16 @@ def _start_command(model: str) -> str:
     )
 
 
-def _forecast_body(name: str, model: str, forecast_date: str, output: str, arguments: argparse.Namespace) -> dict:
+def _forecast_body(
+    edito: Edito, name: str, model: str, forecast_date: str, output: str, arguments: argparse.Namespace
+) -> dict:
     inputs = {
         "FORECAST_DATE": forecast_date,
         "S3_OUTPUT_FOLDER": output,
         "GLO12_BACKUP_URL": f"{OCTO_BUCKET}/public/data_backup/glo12",
         "IFS_BACKUP_URL": f"{OCTO_BUCKET}/public/data_backup/ifs",
     }
-    body = _body(name, inputs, arguments)
+    body = _body(edito, name, inputs, arguments)
     options = {
         **body["options"],
         "configuration": {
@@ -99,7 +101,7 @@ def _forecast_body(name: str, model: str, forecast_date: str, output: str, argum
     return {**body, "options": options}
 
 
-def _scoring_body(name: str, prefix: str, output_prefix: str, arguments: argparse.Namespace) -> dict:
+def _scoring_body(edito: Edito, name: str, prefix: str, output_prefix: str, arguments: argparse.Namespace) -> dict:
     inputs = {
         "JOB_SCRIPT": "live_job.py",
         "OCEANBENCH_OBSERVATIONS_STORE": f"{STORE_URL}/{BUCKET}/{prefix}/observations",
@@ -107,10 +109,10 @@ def _scoring_body(name: str, prefix: str, output_prefix: str, arguments: argpars
         "OUTPUT_PREFIX": output_prefix,
         "COMMIT": arguments.commit,
     }
-    body = _body(name, inputs, arguments)
+    body = _body(edito, name, inputs, arguments)
     target = body["options"]["target"]
-    edito = {**target["edito"], "backoffLimit": _SCORING_RETRIES}
-    return {**body, "options": {**body["options"], "target": {**target, "edito": edito}}}
+    settings = {**target["edito"], "backoffLimit": _SCORING_RETRIES}
+    return {**body, "options": {**body["options"], "target": {**target, "edito": settings}}}
 
 
 def _result_exists(url: str) -> bool:
@@ -153,7 +155,7 @@ def _make_again(edito: Edito, start: date, model: str, run_folder: str, argument
     # The process reads its start date from the parent folder of the forecast
     output = f"{BUCKET}/{run_folder}/forecasts/{model}/{start}/{start}.zarr"
     name = service_name(SERVICE_PREFIX, model, arguments.run_id, f"{start:%m%d}")
-    body = _forecast_body(name, model, start.isoformat(), output, arguments)
+    body = _forecast_body(edito, name, model, start.isoformat(), output, arguments)
     made = _run_job(edito, name, body, f"{STORE_URL}/{output}/_SUCCESS", _FORECAST_MINUTES)
     return live_forecast(start, model, output, predicted_days(start)[-1]) if made else None
 
@@ -168,7 +170,7 @@ def _score(
     client.put_object(Bucket=BUCKET, Key=f"{folder}/{FORECASTS_FILE}", Body=json.dumps(forecasts).encode())
     name = service_name(SERVICE_PREFIX, "scores", arguments.run_id, label)
     marker = f"{folder}/{DONE_MARKER}"
-    body = _scoring_body(name, prefix, folder, arguments)
+    body = _scoring_body(edito, name, prefix, folder, arguments)
     if not _run_job(edito, name, body, f"{STORE_URL}/{BUCKET}/{marker}", _SCORING_MINUTES):
         return
     print(marker_message(client.get_object(Bucket=BUCKET, Key=marker)["Body"].read()), flush=True)

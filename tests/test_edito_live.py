@@ -35,6 +35,9 @@ class LiveEdito(StubEdito):
         return [event(name, "BackoffLimitExceeded", kind="Job") for name in self.bodies]
 
     def call(self, method, path, body=None):
+        if method == "GET":
+            catalog = {"latestPackages": {"generic": {"version": "9.9.9"}}}
+            return 200, {"catalogs": [{"id": "core-processes", "catalog": catalog}]}
         self.calls.append((method, body["name"] if body else path.rsplit("=", 1)[1]))
         if method == "PUT":
             self.bodies[body["name"]] = body
