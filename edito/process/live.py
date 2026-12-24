@@ -35,7 +35,7 @@ SERVICE_PREFIX = f"{JOB_PREFIX}live-"
 _SECONDS_BETWEEN_CHECKS = 60
 # With the wait for a free GPU, which can be hours: a job that fails is seen at once
 _FORECAST_MINUTES = 240
-_SCORING_MINUTES = 120
+_SCORING_MINUTES = 240
 # The clone fails in the first minutes of a new node, and a new pod starts about every 15 seconds: 7 minutes in all
 _SCORING_RETRIES = 30
 # To read octo's bucket little by little
