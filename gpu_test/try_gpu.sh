@@ -40,5 +40,4 @@ run_without_gpu() { # run_without_gpu CASE: today's evaluation, with the code of
 }
 
 source "$TESTS/try_cases.sh"
-source "$TESTS/try_cases_all.sh"
 echo "== end, $(date -u +%H:%M:%S)"

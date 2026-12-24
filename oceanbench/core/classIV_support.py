@@ -181,17 +181,12 @@ def _prepared_class4_observations(
     depth_key = Dimension.DEPTH.key()
     observation_dimension_key = observations_dataset[time_key].dims[0]
 
-    base_subset = observations_dataset[[time_key, latitude_key, longitude_key, first_day_key, depth_key]].rename(
-        {first_day_key: "first_day"}
-    )
-    lead_day = ((base_subset[time_key] - base_subset["first_day"]) / numpy.timedelta64(1, "D")).astype("int64")
-    base_subset = base_subset.assign(lead_day=lead_day)
-    valid_observation_mask = ((base_subset["lead_day"] >= 0) & (base_subset["lead_day"] < lead_days_count)).compute()
-    selected_observation_indices = numpy.flatnonzero(valid_observation_mask.values)
-    base_subset = base_subset.isel({observation_dimension_key: selected_observation_indices})
-    base_dataframe = base_subset.compute().to_dataframe().reset_index()
-    base_dataframe = base_dataframe.drop(columns=[observation_dimension_key], errors="ignore")
-    base_dataframe = base_dataframe[[time_key, latitude_key, longitude_key, "first_day", depth_key, "lead_day"]]
+    column_keys = [time_key, latitude_key, longitude_key, first_day_key, depth_key]
+    base_dataframe = pandas.DataFrame({key: observations_dataset[key].values for key in column_keys})
+    base_dataframe = base_dataframe.rename(columns={first_day_key: "first_day"})
+    base_dataframe["lead_day"] = (base_dataframe[time_key] - base_dataframe["first_day"]).dt.days
+    selected_observation_indices = numpy.flatnonzero(base_dataframe["lead_day"].between(0, lead_days_count - 1))
+    base_dataframe = base_dataframe.iloc[selected_observation_indices].reset_index(drop=True)
     context = (base_dataframe, selected_observation_indices, observation_dimension_key)
     _CLASS4_OBSERVATIONS_CACHE[cache_key] = context
     return context

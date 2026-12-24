@@ -274,7 +274,7 @@ def _selected_observations_dataset(
     observations_dataset = observations_dataset.rename({source_observation_dimension_key: observation_dimension_key})
     observations_dataset = _assign_standard_names(observations_dataset)
 
-    observation_datetimes = pandas.to_datetime(observations_dataset[time_key].values)
+    observation_datetimes = pandas.to_datetime(observations_dataset[time_key].values, cache=False)
     observations_dataset = observations_dataset.assign_coords(
         {time_key: (observation_dimension_key, observation_datetimes)}
     )
