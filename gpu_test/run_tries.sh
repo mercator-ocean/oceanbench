@@ -16,7 +16,7 @@ set -uo pipefail
 tests="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 repository="$(cd "$tests/.." && pwd)"
 export WORK="${WORK_DIR:-$HOME/tmp/oceanbench-gpu}" RUN="${RUN:?}"
-try="${TRY:-try_cpu.sh}"
+try="${TRY:-try_gpu.sh}"
 branch=julien-test-gpu
 
 log() { echo "[$(date -u +%Y-%m-%dT%H:%M:%SZ)] $*"; }
