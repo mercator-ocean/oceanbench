@@ -11,12 +11,24 @@ import pytest
 import xarray
 from fsspec.implementations.http import HTTPFileSystem
 
+from oceanbench.core import metrics
+from oceanbench.core.reference_depths import nearest_reference_levels
+
 FAILING_CHUNK_KEY = "zos/2.0"
 
 
 class _SilentRequestHandler(SimpleHTTPRequestHandler):
     def log_message(self, *arguments) -> None:
         pass
+
+
+@pytest.fixture(autouse=True)
+def no_saved_mixed_layer_levels(monkeypatch) -> None:
+    monkeypatch.setattr(
+        metrics,
+        "reference_mixed_layer_depth",
+        lambda _name, reference_dataset, depths, compute: compute(nearest_reference_levels(reference_dataset, depths)),
+    )
 
 
 @pytest.fixture(scope="session")

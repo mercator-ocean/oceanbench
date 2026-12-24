@@ -60,7 +60,6 @@ _SHARD_OVERHEAD_HOURS = 0.5
 _TARGET_SHARD_MINUTES = 60.0
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
-DEFAULT_MIXED_LAYER_DEPTH_STORE = "s3://oceanbench-bucket/public/benchmark/mld-store"
 LAUNCH_PREFIX_ROOT = "dev/benchmark/edito-button"
 
 
@@ -209,14 +208,12 @@ def _checked_shard_sizes(arguments: argparse.Namespace, challenger: str, start_c
 
 
 def _common_inputs(arguments: argparse.Namespace, challenger: str, region: str) -> dict:
-    mixed_layer_depth_store = getattr(arguments, "mixed_layer_depth_store", DEFAULT_MIXED_LAYER_DEPTH_STORE).strip()
     return {
         "CHALLENGER": challenger,
         "REGION": region,
         "OUTPUT_BUCKET": BUCKET,
         "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
         **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
-        **({"OCEANBENCH_MIXED_LAYER_DEPTH_STORE": mixed_layer_depth_store} if mixed_layer_depth_store else {}),
     }
 
 

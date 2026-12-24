@@ -11,6 +11,7 @@ the entries a later ``oceanbench evaluate --stage-dir`` run finds.
 
 from oceanbench.core.evaluate import read_challenger_python_code, open_challenger_dataset, resolve_evaluation_region
 from oceanbench.core.ocean_mask import ocean_mask
+from oceanbench.core.reference_mixed_layer_depth import open_saved_levels
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
 from oceanbench.core.references.observations import (
@@ -43,7 +44,10 @@ def stage_challenger_assets(
         _stage_observations(challenger_dataset)
     except ObservationDataUnavailableError:
         pass
-    load_mean_dynamic_topography(get_dataset_resolution(challenger_dataset))
+    resolution = get_dataset_resolution(challenger_dataset)
+    open_saved_levels("glorys_reanalysis", resolution)
+    open_saved_levels("glo12_analysis", resolution)
+    load_mean_dynamic_topography(resolution)
     ocean_mask()
 
 

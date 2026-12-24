@@ -8,7 +8,7 @@ from pathlib import Path
 
 import pytest
 
-from oceanbench.core import mixed_layer_depth_store, s3_client
+from oceanbench.core import s3_client
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "edito" / "process"))
 import edito_job  # noqa: E402
@@ -29,10 +29,6 @@ def _assert_shared_retry_config(client, pool_connections: int) -> None:
     assert config.read_timeout == s3_client._S3_READ_TIMEOUT_SECONDS
     assert config.max_pool_connections == pool_connections
     assert client.meta.endpoint_url == "https://s3.example.org"
-
-
-def test_the_mixed_layer_depth_store_client_retries_with_the_shared_config() -> None:
-    _assert_shared_retry_config(mixed_layer_depth_store._client(), s3_client._S3_DEFAULT_POOL_CONNECTIONS)
 
 
 def test_the_edito_job_client_retries_with_the_shared_config() -> None:
