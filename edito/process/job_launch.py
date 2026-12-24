@@ -6,6 +6,7 @@
 
 import argparse
 import math
+import os
 import time
 
 from edito_job import (
@@ -56,6 +57,7 @@ def room_now(edito, client, base: str, wanted: int, own_live: int) -> tuple[int,
         return 0, False
     others = other_waiting_runs(client, base)
     count = _jobs_to_launch(capacity, free, wanted, own_live, others)
+    count = min(count, max(0, int(os.environ.get("MOST_JOBS_AT_ONCE") or capacity) - own_live))
     held = f" ({limit})" if limit else ""
     line = (
         f"project quota: room for {free} of {capacity} jobs{held}, {own_live} of this run live, {others} other"
