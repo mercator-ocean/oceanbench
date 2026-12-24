@@ -97,11 +97,11 @@ The "Score live forecasts" workflow (`make score-live-forecasts`) brings the liv
 
 1. **Observations.** `live.py days` lists the days that can still change, and `helper_scripts/observations2024_v2` builds them again from the current Copernicus files.
 2. **Provisional scores.** As long as octo keeps the forecasts of a start, they are read there and scored on the days observed so far.
-3. **Final scores.** When the observations of the 10 predicted days are final (about 7 weeks after the start, checked in the list of files each day was built from), octo's process makes the forecasts again from the inputs octo saves for 90 days, one at a time on one GPU. They are scored, then deleted.
+3. **Final scores.** When the observations of the 10 predicted days are final (about 7 weeks after the start, checked in the list of files each day was built from), octo's process makes the forecasts again from the inputs octo saves for 90 days, one at a time on one GPU. They are scored, then deleted, before the next start. A run makes at most `--maximum-final-starts` starts, the latest first, with a pause of 10 minutes between two of them.
 
 All the forecasts of a start are scored on the same observations. The scores are in `<output prefix>/scores/<start>.json`. A model that could not be scored is not in the file.
 
-Every start is followed from `_FIRST_DAILY_START` in `live_plan.py`, and only the Wednesdays before it.
+When a forecast cannot be made again or scored, the run scores what it has for this start, launches nothing more and ends with an error.
 
 ## When something fails
 

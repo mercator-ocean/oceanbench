@@ -155,16 +155,6 @@ def test_a_long_run_of_days_is_drawn_as_its_average_over_seven_days():
 
 
 @needs_node
-def test_weekly_forecasts_are_joined_without_an_average():
-    first_day = date(2026, 10, 7)
-    starts = [_start(first_day + timedelta(days=7 * week), "final", {"glonet": [0.5]}) for week in range(9)]
-    recent = [start for start in starts if start["forecast_date"] >= "2026-11-18"]
-
-    assert [curve["isSmoothed"] for curve in _in_the_browser_code(starts)["curves"]] == [False]
-    assert len(_in_the_browser_code(starts)["curves"][0]["points"]) == len(recent)
-
-
-@needs_node
 def test_days_without_provisional_scores_say_when_they_come():
     starts = [_start(date(2027, 2, 5), "provisional", {"glonet": [0.5]})]
 

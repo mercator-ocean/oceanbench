@@ -95,7 +95,9 @@ def world(monkeypatch):
     monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: str(FINAL_START) in folder)
     monkeypatch.setattr(live, "s3_client", lambda: s3)
     monkeypatch.setattr(live, "_today", lambda: TODAY)
-    return SimpleNamespace(s3=s3, octo=octo)
+    pauses = []
+    monkeypatch.setattr(live.time, "sleep", pauses.append)
+    return SimpleNamespace(s3=s3, octo=octo, pauses=pauses)
 
 
 def _score(monkeypatch, s3, broken=(), run_id="7"):
@@ -123,7 +125,7 @@ def _published(s3, start):
 def test_forecasts_octo_keeps_are_scored_where_they_are_on_the_days_observed_so_far(world, monkeypatch):
     world.s3.objects.update(_observations(EARLY_START, age=1))
     edito = _score(monkeypatch, world.s3)
-    assert list(edito.bodies) == ["ob-live-scores-7-provisional"]
+    assert list(edito.bodies) == ["ob-live-scores-7-provisional-0208"]
     published = _published(world.s3, EARLY_START)
     assert (published["status"], published["scored_on"]) == ("provisional", "2027-02-12")
     assert list(published["models"]) == list(live_plan.MODELS)
@@ -174,13 +176,37 @@ def test_forecasts_are_made_again_one_at_a_time_when_the_observations_are_final(
     assert "copernicus-login" not in json.dumps(edito.bodies)
 
 
-def test_a_model_that_fails_is_missing_then_tried_again_alone(world, monkeypatch):
-    world.s3.objects.update(_observations(FINAL_START) | _scores(FINAL_START, "provisional", live_plan.MODELS))
-    _score(monkeypatch, world.s3, broken=["wenhai"])
-    assert list(_published(world.s3, FINAL_START)["models"]) == ["glonet", "xihe", "langya"]
+def test_starts_are_made_one_after_the_other_the_latest_first_with_a_pause(world, monkeypatch):
+    starts = [FINAL_START - timedelta(days=age) for age in range(3)]
+    monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: True)
+    for start in starts:
+        world.s3.objects.update(_observations(start))
+    edito = _score(monkeypatch, world.s3)
+    names = [f"ob-live-{job}-7-{day}" for day in ("1222", "1221") for job in live_plan.MODELS]
+    names = [*names[:4], "ob-live-scores-7-final-1222", *names[4:], "ob-live-scores-7-final-1221"]
+    assert edito.calls == [(method, name) for name in names for method in ("PUT", "DELETE")]
+    assert world.pauses == [600]
+    assert [f"{FOLDER}/scores/{start}.json" in world.s3.objects for start in starts] == [True, True, False]
+
+
+def test_nothing_more_is_launched_after_a_failure_and_the_rest_is_made_by_the_next_run(world, monkeypatch):
+    monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: True)
+    world.s3.objects.update(_observations(FINAL_START) | _observations(FINAL_START - timedelta(days=1)))
+    with pytest.raises(SystemExit, match="langya, wenhai, xihe for 2026-12-22"):
+        _score(monkeypatch, world.s3, broken=["wenhai"])
+    assert list(_published(world.s3, FINAL_START)["models"]) == ["glonet"]
+    assert not world.pauses and not [key for key in world.s3.objects if "/runs/" in key]
     edito = _score(monkeypatch, world.s3, run_id="8")
-    assert list(edito.bodies) == ["ob-live-wenhai-8-1222", "ob-live-scores-8-final"]
+    assert list(edito.bodies)[:2] == ["ob-live-wenhai-8-1222", "ob-live-xihe-8-1222"]
     assert sorted(_published(world.s3, FINAL_START)["models"]) == sorted(live_plan.MODELS)
+
+
+def test_octo_is_only_asked_about_the_starts_made_again(world, monkeypatch):
+    asked = []
+    monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: asked.append(folder) or True)
+    world.s3.objects.update(_observations(FINAL_START) | _observations(FINAL_START - timedelta(days=1)))
+    next(live_plan.forecasts_to_make_again(world.s3, FOLDER, TODAY))
+    assert asked and all(str(FINAL_START) in folder for folder in asked)
 
 
 def test_a_start_waits_for_the_last_observations(world, monkeypatch):
@@ -192,11 +218,6 @@ def test_a_start_waits_for_the_last_observations(world, monkeypatch):
     days = live_plan.observation_days(world.s3, FOLDER, TODAY)
     assert date(2027, 1, 1) in days and date(2026, 12, 31) not in days
     assert [day for day in days if day > EARLY_START] == [EARLY_START + timedelta(days=lead) for lead in (1, 2, 3)]
-
-
-def test_one_start_per_week_before_the_first_daily_start():
-    starts = live_plan._followed_starts(date(2026, 12, 17))
-    assert starts[:5] == [date(2026, 12, day) for day in (16, 15, 14, 9, 2)]
 
 
 @pytest.mark.parametrize(

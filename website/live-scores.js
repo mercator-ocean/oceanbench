@@ -11,8 +11,6 @@
   const SUMMARY_DAYS = 30;
   const MINIMUM_SUMMARY_FORECASTS = 10;
   const SMOOTHED_DAYS = 7;
-  // One forecast per week was scored before this date, one per day since
-  const FIRST_DAILY_FORECAST = "2026-12-14";
   const CHART_HEIGHT = 340;
   const CURVES_HEIGHT = 56;
   const SLIDER_THUMB_WIDTH = 16;
@@ -55,13 +53,13 @@
   // Splits the points where a forecast is missing.
   const runsOf = (points) =>
     points.reduce((runs, point) => {
-      const isNext = point.x - runs.at(-1)?.at(-1).x === point.step;
+      const isNext = point.x - runs.at(-1)?.at(-1).x === 1;
       return isNext ? [...runs.slice(0, -1), [...runs.at(-1), point]] : [...runs, [point]];
     }, []);
 
   // A long run of days is drawn as its average over the last seven days, any other run as it is.
   function curveOf(run) {
-    const isSmoothed = run[0].step === 1 && run.length > SMOOTHED_DAYS;
+    const isSmoothed = run.length > SMOOTHED_DAYS;
     const smoothed = run.slice(SMOOTHED_DAYS - 1).map((point, index) => ({
       ...point,
       value: d3.mean(run.slice(index, index + SMOOTHED_DAYS), ({ value }) => value),
@@ -79,7 +77,6 @@
           x: predictedDay(start, leadDay),
           value: scoreOf(start, model, series, leadDay),
           isProvisional: start.status === "provisional",
-          step: start.forecast_date < FIRST_DAILY_FORECAST ? 7 : 1,
           start,
         }));
       return { model, points, curves: runsOf(points).map(curveOf) };

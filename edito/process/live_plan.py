@@ -7,6 +7,7 @@
 import json
 import urllib.error
 import urllib.request
+from collections.abc import Iterator
 from datetime import date, datetime, timedelta
 from itertools import takewhile
 
@@ -18,9 +19,6 @@ OCTO_BUCKET = "moiai-octo-bucket"
 MODELS = ("glonet", "wenhai", "xihe", "langya")
 OCTO_INPUTS_DAYS = 90
 _LEAD_DAYS = 10
-# Every start is followed from this one. Before it, one per week: the Wednesdays.
-_FIRST_DAILY_START = date(2026, 12, 14)
-_WEDNESDAY = 2
 # octo keeps 7 forecasts per model: more than 7 days when some are missing
 _OCTO_FORECASTS_DAYS = 20
 # Copernicus changes the last drifter files 39 days after the day, and the sea level files 21 days after
@@ -66,8 +64,7 @@ def _manifest(client, prefix: str, day: date) -> dict:
 
 
 def _followed_starts(today: date) -> list[date]:
-    starts = [today - timedelta(days=age) for age in range(1, OCTO_INPUTS_DAYS)]
-    return [start for start in starts if start >= _FIRST_DAILY_START or start.weekday() == _WEDNESDAY]
+    return [today - timedelta(days=age) for age in range(1, OCTO_INPUTS_DAYS)]
 
 
 def predicted_days(start: date) -> list[date]:
@@ -105,7 +102,7 @@ def _starts_octo_keeps(client, prefix: str, today: date) -> dict[date, list[str]
     }
 
 
-def _models_without_final_scores(client, prefix: str, start: date) -> list[str]:
+def models_without_final_scores(client, prefix: str, start: date) -> list[str]:
     published = read_json(client, scores_key(prefix, start))
     scored = published["models"] if published.get("status") == "final" else {}
     return [model for model in MODELS if model not in scored]
@@ -129,7 +126,7 @@ def observation_days(client, prefix: str, today: date) -> list[date]:
     old_enough = {
         day
         for start in _followed_starts(today)
-        if today - start > _OBSERVATIONS_FINAL_AGE and _models_without_final_scores(client, prefix, start)
+        if today - start > _OBSERVATIONS_FINAL_AGE and models_without_final_scores(client, prefix, start)
         for day in predicted_days(start)
         if today - day >= _OBSERVATIONS_FINAL_AGE
     }
@@ -153,17 +150,13 @@ def early_forecasts(client, prefix: str, today: date) -> list[dict]:
     ]
 
 
-def forecasts_to_make_again(client, prefix: str, today: date) -> dict[date, list[str]]:
-    """Return the models to make again for the starts whose observations are all final, the latest start first."""
-    old_enough = [
-        start for start in _followed_starts(today) if today - predicted_days(start)[-1] >= _OBSERVATIONS_FINAL_AGE
-    ]
-    missing = {start: _models_without_final_scores(client, prefix, start) for start in old_enough}
-    possible = {
-        start: [model for model in models if _has_inputs(model, start)] for start, models in missing.items() if models
-    }
-    return {
-        start: models
-        for start, models in possible.items()
-        if models and all(is_final_day(_manifest(client, prefix, day), day) for day in predicted_days(start))
-    }
+def forecasts_to_make_again(client, prefix: str, today: date) -> Iterator[tuple[date, list[str]]]:
+    """Give one by one the starts whose observations are all final, the latest first, with the models to make again."""
+    for start in _followed_starts(today):
+        if today - predicted_days(start)[-1] < _OBSERVATIONS_FINAL_AGE:
+            continue
+        missing = models_without_final_scores(client, prefix, start)
+        if missing and all(is_final_day(_manifest(client, prefix, day), day) for day in predicted_days(start)):
+            # octo's bucket is only asked about the starts that are really made again
+            if models := [model for model in missing if _has_inputs(model, start)]:
+                yield start, models

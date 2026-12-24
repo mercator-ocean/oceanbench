@@ -10,6 +10,7 @@ import json
 import sys
 import time
 from datetime import date, datetime, timedelta, timezone
+from itertools import islice, takewhile
 
 from edito_client import JOB_PREFIX, Edito, delete_service, job_state, own_events, pass_events
 from edito_job import DONE_MARKER, marker_message, s3_client
@@ -22,6 +23,7 @@ from live_plan import (
     exists,
     forecasts_to_make_again,
     live_forecast,
+    models_without_final_scores,
     observation_days,
     predicted_days,
     read_json,
@@ -31,10 +33,13 @@ from planning import BUCKET, dev_prefix, launch_body, service_name
 
 SERVICE_PREFIX = f"{JOB_PREFIX}live-"
 _SECONDS_BETWEEN_CHECKS = 60
-_FORECAST_MINUTES = 60
+# With the wait for a free GPU, which can be hours: a job that fails is seen at once
+_FORECAST_MINUTES = 240
 _SCORING_MINUTES = 120
 # The clone fails in the first minutes of a new node, and a new pod starts about every 15 seconds: 7 minutes in all
 _SCORING_RETRIES = 30
+# To read octo's bucket little by little
+_MINUTES_BETWEEN_STARTS = 10
 
 # The images are octo's processes: they start from the ocean and weather that octo saved that day, without any login
 _FORECAST_IMAGES = {
@@ -144,22 +149,24 @@ def _run_job(edito: Edito, name: str, body: dict, result: str, minutes: float) -
         print(f"deleted {name}: {delete_service(edito, name)}", flush=True)
 
 
-def _make_again(edito: Edito, start: date, model: str, run_folder: str, arguments: argparse.Namespace) -> list[dict]:
+def _make_again(edito: Edito, start: date, model: str, run_folder: str, arguments: argparse.Namespace) -> dict | None:
     # The process reads its start date from the parent folder of the forecast
     output = f"{BUCKET}/{run_folder}/forecasts/{model}/{start}/{start}.zarr"
     name = service_name(SERVICE_PREFIX, model, arguments.run_id, f"{start:%m%d}")
     body = _forecast_body(name, model, start.isoformat(), output, arguments)
     made = _run_job(edito, name, body, f"{STORE_URL}/{output}/_SUCCESS", _FORECAST_MINUTES)
-    return [live_forecast(start, model, output, predicted_days(start)[-1])] if made else []
+    return live_forecast(start, model, output, predicted_days(start)[-1]) if made else None
 
 
 def _score(
     edito: Edito, client, forecasts: list[dict], status: str, prefix: str, arguments: argparse.Namespace
 ) -> None:
     """Score these forecasts in one job, then publish one file per start."""
-    folder = f"{prefix}/runs/{arguments.run_id}/{status}"
+    # The events of a job stay after it: each job of a run needs its own name
+    label = f"{status}-{date.fromisoformat(forecasts[0]['forecast_date']):%m%d}"
+    folder = f"{prefix}/runs/{arguments.run_id}/{label}"
     client.put_object(Bucket=BUCKET, Key=f"{folder}/{FORECASTS_FILE}", Body=json.dumps(forecasts).encode())
-    name = service_name(SERVICE_PREFIX, "scores", arguments.run_id, status)
+    name = service_name(SERVICE_PREFIX, "scores", arguments.run_id, label)
     marker = f"{folder}/{DONE_MARKER}"
     body = _scoring_body(name, prefix, folder, arguments)
     if not _run_job(edito, name, body, f"{STORE_URL}/{BUCKET}/{marker}", _SCORING_MINUTES):
@@ -191,6 +198,22 @@ def _delete_folder(client, folder: str) -> None:
                 sys.exit(f"{len(errors)} objects of {folder} could not be deleted")
 
 
+def _score_again(
+    edito: Edito, client, start: date, models: list[str], prefix: str, arguments: argparse.Namespace
+) -> None:
+    """Make the forecasts of one start again, score them and delete them. After an error nothing more is launched."""
+    run_folder = f"{prefix}/runs/{arguments.run_id}"
+    try:
+        # One forecast at a time: the project shares a few GPUs
+        attempts = (_make_again(edito, start, model, run_folder, arguments) for model in models)
+        if made_again := list(takewhile(bool, attempts)):
+            _score(edito, client, made_again, "final", prefix, arguments)
+    finally:
+        _delete_folder(client, run_folder)
+    if missing := set(models) & set(models_without_final_scores(client, prefix, start)):
+        sys.exit(f"Stopped: no final scores of {', '.join(sorted(missing))} for {start}")
+
+
 def _today() -> date:
     return datetime.now(timezone.utc).date()
 
@@ -200,27 +223,20 @@ def print_observation_days(arguments: argparse.Namespace) -> None:
 
 
 def score_live_forecasts(arguments: argparse.Namespace) -> None:
-    edito, client, prefix = Edito(), s3_client(), dev_prefix(arguments.output_prefix)
-    run_folder = f"{prefix}/runs/{arguments.run_id}"
-    try:
-        if early := early_forecasts(client, prefix, _today()):
-            _score(edito, client, early, "provisional", prefix, arguments)
-        to_make_again = list(forecasts_to_make_again(client, prefix, _today()).items())[
-            : arguments.maximum_final_starts
-        ]
-        # One forecast at a time: the project shares a few GPUs
-        made_again = [
-            forecast
-            for start, models in to_make_again
-            for model in models
-            for forecast in _make_again(edito, start, model, run_folder, arguments)
-        ]
-        if made_again:
-            _score(edito, client, made_again, "final", prefix, arguments)
-    finally:
-        _delete_folder(client, run_folder)
+    # The run can go on after midnight: it keeps the day it started
+    edito, client, prefix, today = Edito(), s3_client(), dev_prefix(arguments.output_prefix), _today()
     # After that day octo has no inputs to make a forecast again
-    _delete_folder(client, f"{prefix}/observations/{_today() - timedelta(days=OCTO_INPUTS_DAYS + 1):%Y%m%d}.zarr")
+    _delete_folder(client, f"{prefix}/observations/{today - timedelta(days=OCTO_INPUTS_DAYS + 1):%Y%m%d}.zarr")
+    try:
+        if early := early_forecasts(client, prefix, today):
+            _score(edito, client, early, "provisional", prefix, arguments)
+    finally:
+        _delete_folder(client, f"{prefix}/runs/{arguments.run_id}")
+    starts = islice(forecasts_to_make_again(client, prefix, today), arguments.maximum_final_starts)
+    for position, (start, models) in enumerate(starts):
+        if position:
+            time.sleep(_MINUTES_BETWEEN_STARTS * 60)
+        _score_again(edito, client, start, models, prefix, arguments)
 
 
 def _arguments() -> argparse.Namespace:
