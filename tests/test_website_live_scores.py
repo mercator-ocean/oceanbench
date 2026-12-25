@@ -181,6 +181,17 @@ def test_a_long_run_of_days_is_drawn_as_its_average_over_seven_days():
 
 
 @needs_node
+def test_no_line_is_an_average_over_seven_days_while_one_model_has_too_few_days():
+    glonet_only, both = {"glonet": [0.1]}, {"glonet": [0.1], "wenhai": [0.5]}
+    starts = [_start(date(2027, 1, day), "final", glonet_only if day < 3 else both) for day in range(1, 10)]
+
+    [run] = _in_the_browser_code(starts)["curves"]
+
+    assert not run["isSmoothed"]
+    assert len(run["points"]) == 9
+
+
+@needs_node
 def test_days_without_provisional_scores_say_when_they_come():
     starts = [_start(date(2027, 2, 5), "provisional", {"glonet": [0.5]})]
 

@@ -51,9 +51,10 @@
       return isNext ? [...runs.slice(0, -1), [...runs.at(-1), point]] : [...runs, [point]];
     }, []);
 
-  // A long run of days is drawn as its average over the last seven days, any other run as it is.
-  function curveOf(run) {
-    const isSmoothed = run.length > SMOOTHED_DAYS;
+  const isLong = (run) => run.length > SMOOTHED_DAYS;
+
+  // A smoothed run is drawn as its average over the last seven days, any other run as it is.
+  function curveOf(run, isSmoothed) {
     const smoothed = run.slice(SMOOTHED_DAYS - 1).map((point, index) => ({
       ...point,
       value: d3.mean(run.slice(index, index + SMOOTHED_DAYS), ({ value }) => value),
@@ -64,7 +65,7 @@
   function linesByPredictedDay(data, series, leadDay) {
     const firstShownDay = dayNumber(data.today) - SHOWN_DAYS;
     const starts = data.starts.filter((start) => predictedDay(start, leadDay) >= firstShownDay);
-    return scoredModels(data, starts, series, leadDay).map((model) => {
+    const lines = scoredModels(data, starts, series, leadDay).map((model) => {
       const points = starts
         .filter((start) => scoreOf(start, model, series, leadDay) !== null)
         .map((start) => ({
@@ -73,8 +74,15 @@
           isProvisional: !isFinal(start),
           start,
         }));
-      return { model, points, curves: runsOf(points).map(curveOf) };
+      return { model, points, runs: runsOf(points) };
     });
+    // Long runs are only smoothed when every model has one, so that all lines are read in the same way.
+    const areSmoothed = lines.every(({ runs }) => runs.some(isLong));
+    return lines.map(({ model, points, runs }) => ({
+      model,
+      points,
+      curves: runs.map((run) => curveOf(run, areSmoothed && isLong(run))),
+    }));
   }
 
   // Averages of the final forecasts that every compared model has on all its days: each day uses the same forecasts.
