@@ -29,15 +29,19 @@ globalThis.d3 = require(process.argv[2]);
 const page = require(process.argv[1]);
 const data = JSON.parse(require("fs").readFileSync(0, "utf8"));
 const leadDay = Number(process.argv[3]);
+const averages = page.averagesByLeadDay(data, 0);
 const shortLines = (lines) => Object.fromEntries(lines.map(({ model, points }) => [model.name, points]));
 process.stdout.write(JSON.stringify({
-  summary: page.summaryText(data, 0, leadDay),
-  freshness: page.freshnessText(data),
+  averaged: page.averagedText(averages),
+  ranking: page.rankedModels(data, averages, leadDay).map(({ model, value }) => [model.name, value]),
+  absences: Object.fromEntries(data.models.map((model) => [model.name, page.absenceText(data, model, 0, leadDay)])),
+  lastScored: page.lastScoredText(data, Date.parse(data.today) / 86400000),
+  lastReceived: page.lastReceivedText(data),
   chart: page.chartMarkup(page.predictedDayChart(data, 0, leadDay, 800), 800),
   subtitle: page.subtitleText(page.predictedDayChart(data, 0, leadDay, 800), leadDay),
   curves: page.linesByPredictedDay(data, 0, leadDay)[0]?.curves,
   byPredictedDay: shortLines(page.linesByPredictedDay(data, 0, leadDay)),
-  byLeadDay: page.linesByLeadDay(data, 0).forecastCount,
+  byLeadDay: shortLines(averages.lines),
 }));
 """
 
@@ -105,33 +109,43 @@ def test_the_page_data_has_ten_days_per_series_with_nothing_for_a_missing_score(
 
 
 @needs_node
-def test_the_best_system_is_named_from_ten_forecasts_on():
-    values = {"glonet": [0.8], "wenhai": [0.7]}
+def test_the_models_go_from_the_smallest_average_error_to_the_largest():
+    page = _in_the_browser_code(_daily_starts(2, "final", {"glonet": [0.8], "wenhai": [0.7]}))
 
-    assert _in_the_browser_code(_daily_starts(9, "provisional", values))["summary"] == "9 forecasts scored so far."
-    assert _in_the_browser_code(_daily_starts(10, "provisional", values))["summary"] == (
-        "Last 30 days, surface temperature, 1 day ahead: smallest average error "
-        "<strong>WenHai, 0.70 °C</strong> (10 forecasts)."
-    )
+    assert page["ranking"][:2] == [["wenhai", 0.7], ["glonet", 0.8]]
+    assert page["averaged"] == "Average of 2 final forecasts, started 7 February to 8 February."
 
 
 @needs_node
-def test_the_average_only_uses_forecasts_that_every_system_has():
-    common = _daily_starts(10, "provisional", {"glonet": [0.8], "wenhai": [0.7]})
-    only_glonet = _start(TODAY - timedelta(days=20), "provisional", {"glonet": [0.0]})
+def test_a_model_without_an_average_stays_in_the_list_with_the_reason():
+    values = {"glonet": [0.8] * 10, "langya": [0.7] * 7}
+    page = _in_the_browser_code(_daily_starts(2, "final", values), lead_day=8)
 
-    assert "WenHai, 0.70 °C</strong> (10 forecasts)" in _in_the_browser_code([*common, only_glonet])["summary"]
+    assert page["ranking"][0] == ["glonet", 0.8]
+    assert ["langya", None] in page["ranking"]
+    assert page["absences"]["langya"] == "Forecasts 7 days only"
+    assert page["absences"]["xihe"] == "Too few scores yet"
 
 
 @needs_node
-def test_a_new_system_does_not_change_the_averages_of_the_others():
+def test_the_average_only_uses_forecasts_that_every_model_has():
+    common = _daily_starts(10, "final", {"glonet": [0.5], "wenhai": [0.25]})
+    page = _in_the_browser_code([_start(TODAY - timedelta(days=20), "final", {"glonet": [0.0]}), *common])
+
+    assert page["averaged"].startswith("Average of 10 final forecasts")
+    assert page["ranking"][:2] == [["wenhai", 0.25], ["glonet", 0.5]]
+
+
+@needs_node
+def test_a_new_model_does_not_change_the_averages_of_the_others():
     values = {"glonet": [0.8] * 10, "wenhai": [0.7] * 10}
     starts = _daily_starts(20, "final", values)
-    with_new_system = [*starts[:18], *_daily_starts(20, "final", values | {"glonet3": [0.1] * 10})[18:]]
-    before, after = _in_the_browser_code(starts), _in_the_browser_code(with_new_system)
+    with_new_model = [*starts[:18], *_daily_starts(20, "final", values | {"glonet3": [0.1] * 10})[18:]]
+    before, after = _in_the_browser_code(starts), _in_the_browser_code(with_new_model)
 
-    assert after["summary"] == before["summary"]
-    assert after["byLeadDay"] == before["byLeadDay"] == 20
+    assert after["averaged"] == before["averaged"]
+    assert after["byLeadDay"] == before["byLeadDay"]
+    assert ["glonet3", None] in after["ranking"]
     assert len(after["byPredictedDay"]["glonet3"]) == 2
 
 
@@ -183,12 +197,21 @@ def test_the_average_by_days_ahead_only_uses_complete_final_forecasts():
         _start(date(2027, 2, 5), "provisional", complete),
     ]
 
-    assert _in_the_browser_code(starts)["byLeadDay"] == 1
+    assert _in_the_browser_code(starts)["averaged"] == "Average of 1 final forecast, started 1 January."
 
 
 @needs_node
-def test_the_last_forecast_of_each_system_is_shown_with_its_age():
-    assert _in_the_browser_code(_daily_starts(1, "provisional", {"glonet": [0.5]}))["freshness"] == (
-        "Last forecast received: GLONET on 12 February (today); "
-        "GLONET 3, WenHai, XiHe, LangYa on 11 February (1 day ago)."
+def test_provisional_forecasts_are_averaged_until_there_is_a_final_one():
+    page = _in_the_browser_code(_daily_starts(2, "provisional", {"glonet": [0.5]}))
+
+    assert page["averaged"] == "Average of 2 provisional forecasts, started 7 February to 8 February."
+
+
+@needs_node
+def test_the_last_forecast_is_shown_with_its_age():
+    page = _in_the_browser_code(_daily_starts(1, "provisional", {"glonet": [0.5]}))
+
+    assert page["lastScored"] == "Last forecast scored: 8 February, 4 days ago"
+    assert page["lastReceived"] == (
+        "Last forecast received: GLONET on 12 February, GLONET 3, WenHai, XiHe and LangYa on 11 February."
     )

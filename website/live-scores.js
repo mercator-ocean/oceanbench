@@ -8,14 +8,12 @@
   const LEAD_DAYS = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10];
   const DEFAULT_LEAD_DAY = 5;
   const SHOWN_DAYS = 90;
-  const SUMMARY_DAYS = 30;
-  const MINIMUM_SUMMARY_FORECASTS = 10;
   const SMOOTHED_DAYS = 7;
-  const CHART_HEIGHT = 340;
-  const CURVES_HEIGHT = 56;
-  const SLIDER_THUMB_WIDTH = 16;
+  const VALUES_WIDTH = 48;
+  const NAMES_WIDTH = 96;
   const LABEL_HEIGHT = 17;
-  const LABEL_WIDTH = 80;
+  const SLIDER_THUMB_WIDTH = 16;
+  const DRAGGED_DISTANCE = 4;
 
   // --- Dates, as numbers of days ---
 
@@ -44,20 +42,7 @@
   const hasScores = (start, models, series, leadDay) =>
     models.every((model) => scoreOf(start, model, series, leadDay) !== null);
 
-  const average = (starts, model, series, leadDay) =>
-    d3.mean(starts, (start) => scoreOf(start, model, series, leadDay));
-
-  // The average of the last days, over the forecasts that every compared model has. Null under ten of them.
-  function recentAverages(data, series, leadDay) {
-    const scored = data.starts.filter((start) => scoredModels(data, [start], series, leadDay).length);
-    const lastDay = d3.max(scored, (start) => predictedDay(start, leadDay));
-    const recent = scored.filter((start) => predictedDay(start, leadDay) > lastDay - SUMMARY_DAYS);
-    const models = comparedModels(data, recent, series, leadDay);
-    const common = recent.filter((start) => hasScores(start, models, series, leadDay));
-    if (common.length < MINIMUM_SUMMARY_FORECASTS) return { scoredCount: scored.length, averages: null };
-    const averages = models.map((model) => ({ model, value: average(common, model, series, leadDay) }));
-    return { averages, averagedCount: common.length, lastDay };
-  }
+  const isFinal = (start) => start.status === "final";
 
   // Splits the points where a forecast is missing.
   const runsOf = (points) =>
@@ -85,7 +70,7 @@
         .map((start) => ({
           x: predictedDay(start, leadDay),
           value: scoreOf(start, model, series, leadDay),
-          isProvisional: start.status === "provisional",
+          isProvisional: !isFinal(start),
           start,
         }));
       return { model, points, curves: runsOf(points).map(curveOf) };
@@ -93,23 +78,31 @@
   }
 
   // Averages of the final forecasts that every compared model has on all its days: each day uses the same forecasts.
-  function linesByLeadDay(data, series) {
+  // Provisional forecasts are only averaged as long as there is no final one.
+  function averagesByLeadDay(data, series) {
     const firstShownDay = dayNumber(data.today) - SHOWN_DAYS;
-    const starts = data.starts.filter(
-      (start) => start.status === "final" && dayNumber(start.forecast_date) >= firstShownDay
-    );
+    const shown = data.starts.filter((start) => dayNumber(start.forecast_date) >= firstShownDay);
+    const starts = shown.some(isFinal) ? shown.filter(isFinal) : shown;
     const models = LEAD_DAYS.map((leadDay) => comparedModels(data, starts, series, leadDay));
-    const common = starts.filter((start) =>
+    const averaged = starts.filter((start) =>
       LEAD_DAYS.every((leadDay, index) => hasScores(start, models[index], series, leadDay))
     );
-    const lines = data.models.map((model) => {
-      const points = LEAD_DAYS.filter((_, index) => models[index].includes(model)).map((leadDay) => ({
+    const lines = data.models.map((model) => ({
+      model,
+      points: LEAD_DAYS.filter((_, index) => averaged.length && models[index].includes(model)).map((leadDay) => ({
         x: leadDay,
-        value: average(common, model, series, leadDay),
-      }));
-      return { model, points };
-    });
-    return { forecastCount: common.length, lines: common.length ? lines.filter(({ points }) => points.length) : [] };
+        value: d3.mean(averaged, (start) => scoreOf(start, model, series, leadDay)),
+      })),
+    }));
+    return { starts: averaged, lines: lines.filter(({ points }) => points.length) };
+  }
+
+  // Every model from the smallest error to the largest, then those without an average on this day.
+  function rankedModels(data, { lines }, leadDay) {
+    const averageOf = (model) =>
+      lines.find((line) => line.model === model)?.points.find((point) => point.x === leadDay)?.value ?? null;
+    const averages = data.models.map((model) => ({ model, value: averageOf(model) }));
+    return d3.sort(averages, ({ value }) => value ?? Infinity);
   }
 
   // --- Words ---
@@ -122,36 +115,65 @@
 
   const daysAheadText = (leadDay) => `${plural(leadDay, "day")} ahead`;
 
-  const scoreText = (value, unit) => `${value.toFixed(unit === "°C" ? 2 : 3)} ${unit}`;
+  const ageText = (age) => (age > 0 ? `${plural(age, "day")} ago` : "today");
+
+  const scoreText = (value, unit) => `${value.toFixed(3)} ${unit}`;
 
   const colorOf = (model) => `style="color: var(--live-${model.name})"`;
 
   function seriesText({ variable, depth }) {
-    if (variable === "sea level anomaly") return variable;
-    return depth === "surface" ? `surface ${variable}` : `${variable} at ${depthText(depth)}`;
+    if (variable === "sea level anomaly") return capitalized(variable);
+    return depth === "surface" ? `Surface ${variable}` : `${capitalized(variable)} at ${depthText(depth)}`;
   }
 
-  function summaryText(data, series, leadDay) {
-    const { scoredCount, averages, averagedCount, lastDay } = recentAverages(data, series, leadDay);
-    if (!averages) return `${plural(scoredCount, "forecast")} scored so far.`;
-    const isRecent = dayNumber(data.today) - lastDay <= 7;
-    const period = isRecent ? `Last ${SUMMARY_DAYS} days` : `${SUMMARY_DAYS} days up to ${dayText(lastDay)}`;
-    const best = d3.least(averages, (entry) => entry.value);
-    const score = scoreText(best.value, data.series[series].unit);
-    return (
-      `${period}, ${seriesText(data.series[series])}, ${daysAheadText(leadDay)}: smallest average error ` +
-      `<strong>${best.model.label}, ${score}</strong> (${averagedCount} forecasts).`
-    );
+  function averagedText({ starts }) {
+    if (!starts.length) return "No forecast that all models have yet.";
+    const [first, last] = [starts[0], starts.at(-1)].map((start) => dayText(dayNumber(start.forecast_date)));
+    const period = first === last ? first : `${first} to ${last}`;
+    return `Average of ${plural(starts.length, `${starts[0].status} forecast`)}, started ${period}.`;
   }
 
-  function freshnessText(data) {
+  function absenceText(data, model, series, leadDay) {
+    const finalStarts = data.starts.filter(isFinal);
+    const isScored = (day) => finalStarts.some((start) => scoreOf(start, model, series, day) !== null);
+    const lastLeadDay = d3.max(LEAD_DAYS.filter(isScored));
+    return lastLeadDay < leadDay ? `Forecasts ${lastLeadDay} days only` : "Too few scores yet";
+  }
+
+  function lastScoredText(data, today) {
+    const day = dayNumber(data.starts.at(-1).forecast_date);
+    return `Last forecast scored: ${dayText(day)}, ${ageText(today - day)}`;
+  }
+
+  function lastReceivedText(data) {
     const received = d3.groups(data.models, (model) => model.last_forecast_date).map(([lastDate, models]) => {
-      const labels = models.map((model) => model.label).join(", ");
-      if (!lastDate) return `${labels} none`;
-      const age = dayNumber(data.today) - dayNumber(lastDate);
-      return `${labels} on ${dayText(dayNumber(lastDate))} (${age ? `${plural(age, "day")} ago` : "today"})`;
+      const labels = models.map((model) => model.label).join(", ").replace(/, ([^,]*)$/, " and $1");
+      return `${labels} ${lastDate ? `on ${dayText(dayNumber(lastDate))}` : "never"}`;
     });
-    return `Last forecast received: ${received.join("; ")}.`;
+    return `Last forecast received: ${received.join(", ")}.`;
+  }
+
+  // --- Averages ---
+
+  function rowMarkup(data, series, leadDay, highest) {
+    const { unit } = data.series[series];
+    return ({ model, value }) => {
+      const isAbsent = value === null;
+      const bar = `<span class="live-bar" style="width: ${(100 * value) / highest}%"></span>`;
+      const result = isAbsent
+        ? `<span class="live-absent">${absenceText(data, model, series, leadDay)}</span>`
+        : `<span class="live-track" ${colorOf(model)}>${bar}</span><span>${scoreText(value, unit)}</span>`;
+      return (
+        `<button type="button" class="live-row" data-model="${model.name}">` +
+        `<span><span ${colorOf(model)}>●</span> ${model.label}</span>${result}</button>`
+      );
+    };
+  }
+
+  // The bars keep one scale for all the days ahead, so that they grow when the slider moves.
+  function averagesMarkup(data, averages, series, leadDay) {
+    const [, highest = 1] = valueExtent(averages.lines);
+    return rankedModels(data, averages, leadDay).map(rowMarkup(data, series, leadDay, highest)).join("");
   }
 
   // --- Charts ---
@@ -161,10 +183,9 @@
 
   const valueExtent = (lines) => d3.extent(lines.flatMap(({ points }) => points.map(({ value }) => value)));
 
-  function chartLayout({ lines, domain }, width) {
-    const area = { left: 48, right: width - LABEL_WIDTH, top: 12, bottom: CHART_HEIGHT - 28 };
-    const [lowest = 0, highest = 1] = valueExtent(lines);
-    const margin = (highest - lowest || highest) * 0.08;
+  function chartLayout({ domain, height, values: [lowest = 0, highest = 1] }, width) {
+    const area = { left: VALUES_WIDTH, right: width - NAMES_WIDTH, top: 24, bottom: height - 28 };
+    const margin = (highest - lowest || highest) * 0.05;
     const values = d3.nice(Math.max(0, lowest - margin), highest + margin, 5);
     const x = linearScale(domain, [area.left, area.right]);
     return { area, x, y: linearScale(values, [area.bottom, area.top]), valueTicks: d3.ticks(...values, 5) };
@@ -183,16 +204,21 @@
           return `${isContinued ? "" : `M${position(points[index - 1])}`}L${position(points[index])}`;
         })
         .join("");
-    const radius = isSmoothed ? 2 : 3.5;
-    const circles = marks.map((point) => `<circle cx="${x(point.x)}" cy="${y(point.value)}" r="${radius}"/>`);
+    const circles = marks.map(
+      (point) =>
+        `<circle cx="${x(point.x)}" cy="${y(point.value)}" r="${isSmoothed ? 2 : 3.5}"` +
+        `${point.isProvisional ? ' class="live-provisional"' : ""}/>`
+    );
     return (
-      `<g opacity="${isSmoothed ? 0.35 : 1}">${circles.join("")}</g>` +
-      `<path d="${pathOf(false)}"/><path stroke-dasharray="4 5" d="${pathOf(true)}"/>`
+      `<path class="live-target" d="M${position(points[0])}L${points.map(position).join("L")}"/>` +
+      `<path d="${pathOf(false)}"/><path stroke-dasharray="4 5" d="${pathOf(true)}"/>` +
+      `<g opacity="${isSmoothed ? 0.35 : 1}">${circles.join("")}</g>`
     );
   }
 
   const lineMarkup = ({ model, curves }, layout) =>
-    `<g class="live-line" ${colorOf(model)}>${curves.map((curve) => curveMarkup(curve, layout)).join("")}</g>`;
+    `<g class="live-line" data-model="${model.name}" ${colorOf(model)}>` +
+    `${curves.map((curve) => curveMarkup(curve, layout)).join("")}</g>`;
 
   // The names at the end of the lines, moved until none overlaps another or goes under the chart.
   function nameMarkup(lines, { area, x, y }) {
@@ -202,14 +228,17 @@
     return d3.sort(names, ({ wantedY }) => wantedY).map(({ model, wantedY }, index) => {
       const lowestY = area.bottom - (names.length - 1 - index) * LABEL_HEIGHT;
       previousY = Math.max(Math.min(wantedY, lowestY), previousY + LABEL_HEIGHT);
-      return `<text x="${lastX + 10}" y="${previousY + 4}"><tspan ${colorOf(model)}>●</tspan> ${model.label}</text>`;
+      return (
+        `<text class="live-name" data-model="${model.name}" x="${lastX + 12}" y="${previousY + 4}">` +
+        `<tspan ${colorOf(model)}>●</tspan> ${model.label}</text>`
+      );
     });
   }
 
   // The recent days of a choice that has final scores only, after the names of the lines.
   function waitingMarkup({ lines }, { area, x }) {
     if (lines.some(({ points }) => points.at(-1).isProvisional)) return "";
-    const left = lines.length ? d3.max(lines, ({ points }) => x(points.at(-1).x)) + LABEL_WIDTH : area.left;
+    const left = lines.length ? d3.max(lines, ({ points }) => x(points.at(-1).x)) + NAMES_WIDTH : area.left;
     const width = Math.max(area.right - left, 100);
     const middle = `x="${left + width / 2}" text-anchor="middle"`;
     return (
@@ -228,119 +257,96 @@
     const rows = (chart.lines.length ? valueTicks : []).map(
       (tick) =>
         `<line x1="${area.left}" x2="${area.right}" y1="${y(tick)}" y2="${y(tick)}"/>` +
-        `<text x="${area.left - 8}" y="${y(tick) + 4}" text-anchor="end">${tick.toFixed(decimals)}</text>`
+        `<text x="${area.left - 12}" y="${y(tick) + 4}" text-anchor="end">${tick.toFixed(decimals)}</text>`
     );
     const columns = chart.ticks.map(
-      (tick) => `<text x="${x(tick.x)}" y="${area.bottom + 20}" text-anchor="middle">${tick.text}</text>`
+      (tick) => `<text x="${x(tick.x)}" y="${area.bottom + 22}" text-anchor="middle">${tick.text}</text>`
     );
     return (
-      `<svg width="${width}" height="${CHART_HEIGHT}" role="img" aria-label="${chart.title}">` +
-      `<g class="text-muted">${waitingMarkup(chart, layout)}${rows.join("")}${columns.join("")}</g>` +
-      `${chart.lines.map((line) => lineMarkup(line, layout)).join("")}${nameMarkup(chart.lines, layout).join("")}` +
-      '<g class="text-muted"></g></svg>' +
-      '<div class="live-tooltip position-absolute top-0 p-2 border rounded shadow-sm bg-body small ' +
-      'text-nowrap pe-none" hidden></div>'
+      `<svg width="${width}" height="${chart.height}" role="img" aria-label="${chart.title}">` +
+      `<g class="live-axes"><text x="${area.left - 12}" y="10" text-anchor="end">${chart.unit}</text>` +
+      `${chart.waitsForScores ? waitingMarkup(chart, layout) : ""}${rows.join("")}${columns.join("")}</g>` +
+      `<g class="live-cursor">${chart.selected ? verticalLine(chart.selected, layout) : ""}</g>` +
+      `<g>${chart.lines.map((line) => lineMarkup(line, layout)).join("")}</g>` +
+      `${nameMarkup(chart.lines, layout).join("")}</svg>`
     );
   }
 
-  function tooltipMarkup(chart, pointed) {
-    const rows = pointed.map(
-      ({ model, points: [point] }) =>
-        '<div class="d-flex justify-content-between gap-3">' +
-        `<span><span ${colorOf(model)}>●</span> ${model.label}</span>` +
-        `<span>${scoreText(point.value, chart.unit)}</span></div>`
-    );
-    const { heading, details } = chart.describe(pointed[0].points[0]);
-    return `<strong>${heading}</strong>${rows.join("")}${details}`;
-  }
-
-  function drawChart(container, chart) {
-    const width = container.clientWidth;
-    container.innerHTML = chartMarkup(chart, width);
-    const layout = chartLayout(chart, width);
-    const [svg, tooltip] = container.children;
-    const cursor = svg.lastElementChild;
-    const days = chart.lines.flatMap(({ points }) => points.map((point) => point.x));
-    const nearestDay = (event) =>
-      d3.least(days, (day) => Math.abs(layout.x(day) - (event.clientX - svg.getBoundingClientRect().left)));
-
-    function pointAt(event) {
-      const day = nearestDay(event);
-      const pointed = chart.lines
-        .map(({ model, points }) => ({ model, points: points.filter((point) => point.x === day) }))
-        .filter(({ points }) => points.length);
-      const marked = pointed.map(({ model, points }) => ({ model, curves: [{ points, marks: points }] }));
-      cursor.innerHTML = verticalLine(day, layout) + marked.map((line) => lineMarkup(line, layout)).join("");
-      tooltip.innerHTML = tooltipMarkup(chart, pointed);
-      tooltip.hidden = false;
-      const offset = layout.x(day) > width / 2 ? -tooltip.offsetWidth - 14 : 14;
-      tooltip.style.left = `${layout.x(day) + offset}px`;
-    }
-
-    function leave() {
-      cursor.innerHTML = "";
-      tooltip.hidden = true;
-    }
-
-    if (!days.length) return;
-    svg.addEventListener("pointermove", pointAt);
-    svg.addEventListener("pointerdown", pointAt);
-    svg.addEventListener("pointerleave", leave);
+  function leadDayChart(data, { lines }, series, leadDay) {
+    return {
+      title: "Average error by days ahead",
+      unit: data.series[series].unit,
+      height: 250,
+      lines: lines.map(({ model, points }) => ({
+        model,
+        points,
+        curves: [{ points, marks: points.filter((point) => point.x === leadDay) }],
+      })),
+      values: valueExtent(lines),
+      domain: d3.extent(LEAD_DAYS),
+      ticks: LEAD_DAYS.map((day) => ({ x: day, text: day === leadDay ? `<tspan>${day}</tspan>` : day })),
+      selected: leadDay,
+    };
   }
 
   function predictedDayChart(data, series, leadDay, width) {
     const today = dayNumber(data.today);
     const labelledDays = width < 520 ? [1] : [1, 15];
+    const lines = linesByPredictedDay(data, series, leadDay);
     return {
-      title: "Error per day",
+      title: "Error on each date",
       unit: data.series[series].unit,
-      lines: linesByPredictedDay(data, series, leadDay),
+      height: 320,
+      lines,
+      values: valueExtent(lines),
       domain: [today - SHOWN_DAYS, today],
       ticks: d3
         .range(today - SHOWN_DAYS + 3, today)
         .filter((day) => labelledDays.includes(new Date(day * 86400000).getUTCDate()))
         .map((day) => ({ x: day, text: dayText(day, { day: "numeric", month: "short" }) })),
-      describe: ({ x, start }) => ({
-        heading: fullDayText(x),
-        details:
-          `${start.observations[series][leadDay - 1].toLocaleString("en-GB")} observations<br>` +
-          `Forecast of ${dayText(dayNumber(start.forecast_date))}, ${start.status}`,
-      }),
+      waitsForScores: true,
     };
   }
 
-  function subtitleText({ lines, unit }, leadDay) {
-    const isSmoothed = lines.some(({ curves }) => curves.some((curve) => curve.isSmoothed));
-    const isDashed = lines.some(({ curves }) => curves.some(({ points }) => points[1] && points.at(-1).isProvisional));
+  function subtitleText({ lines }, leadDay) {
+    const curves = lines.flatMap((line) => line.curves);
     return [
-      `${capitalized(daysAheadText(leadDay))}, in ${unit}.`,
-      isSmoothed ? "Faint points: single days, with their 7-day average as a line." : "",
-      isDashed ? "Dashed: provisional." : "",
+      `${daysAheadText(leadDay)}, placed on the date that was predicted.`,
+      curves.some((curve) => curve.isSmoothed) ? "Lines: average of 7 days. Faint points: single days." : "",
+      curves.some(({ marks }) => marks.some((point) => point.isProvisional))
+        ? "Dashed lines and open points: provisional."
+        : "",
     ].join(" ");
   }
 
-  // The small curves above the slider, with each day over its stop.
-  function curvesMarkup(lines, leadDay, width) {
-    const x = linearScale([1, LEAD_DAYS.length], [SLIDER_THUMB_WIDTH / 2, width - SLIDER_THUMB_WIDTH / 2]);
-    const y = linearScale(valueExtent(lines), [CURVES_HEIGHT - 5, 5]);
-    const curves = lines.map(({ model, points }) => ({
-      model,
-      curves: [{ points, marks: points.filter((point) => point.x === leadDay) }],
-    }));
-    const markup = curves.map((line) => lineMarkup(line, { x, y })).join("");
-    return `<svg width="${width}" height="${CURVES_HEIGHT}" aria-hidden="true">${markup}</svg>`;
+  function tooltipMarkup(data, chart, series, leadDay, day) {
+    const start = data.starts.find((candidate) => predictedDay(candidate, leadDay) === day);
+    const scores = data.models.map((model) => ({ model, value: scoreOf(start, model, series, leadDay) }));
+    const rows = d3
+      .sort(scores, ({ value }) => value ?? Infinity)
+      .map(
+        ({ model, value }) =>
+          `<div class="d-flex justify-content-between gap-3" data-model="${model.name}">` +
+          `<span><span ${colorOf(model)}>●</span> ${model.label}</span>` +
+          `<span>${value === null ? "no score" : scoreText(value, chart.unit)}</span></div>`
+      );
+    return (
+      `<strong>${fullDayText(day)}</strong>${rows.join("")}` +
+      `Forecast of ${dayText(dayNumber(start.forecast_date))}, ${start.status}<br>` +
+      `${start.observations[series][leadDay - 1].toLocaleString("en-GB")} observations`
+    );
   }
 
   // --- Table of one forecast ---
 
   function seriesRows(data, start, series) {
     const { variable, depth, unit } = data.series[series];
-    const textsOf = (model) => LEAD_DAYS.map((leadDay) => scoreOf(start, model, series, leadDay)?.toFixed(3) ?? "");
-    const lowest = LEAD_DAYS.map((_, index) => d3.min(data.models, (model) => textsOf(model)[index] || undefined));
-    const cell = (text, index) =>
-      `<td class="score-value-cell">${text && text === lowest[index] ? `<strong>${text}</strong>` : text}</td>`;
+    const cells = (model) =>
+      LEAD_DAYS.map((leadDay) => scoreOf(start, model, series, leadDay)?.toFixed(3) ?? "").map(
+        (text) => `<td class="score-value-cell">${text}</td>`
+      );
     const rows = data.models.map(
-      (model) => `<tr><th class="model-col">${model.label}</th>${textsOf(model).map(cell).join("")}</tr>`
+      (model) => `<tr><th class="model-col">${model.label}</th>${cells(model).join("")}</tr>`
     );
     return (
       `<tr class="depth-separator"><th class="depth-separator-cell" colspan="${LEAD_DAYS.length + 1}">` +
@@ -362,97 +368,244 @@
 
   // --- Page ---
 
-  const selectMarkup = (name, label) => `
-    <label class="d-flex align-items-center gap-2"><span class="version-selector-label text-nowrap">${label}</span>
-    <select class="version-select" name="${name}"></select></label>`;
+  const choiceMarkup = (name) =>
+    `<div class="live-choice"><span class="version-selector-label">${capitalized(name)}</span>` +
+    `<div class="selector-chips" role="radiogroup" aria-label="${capitalized(name)}" data-choice="${name}"></div></div>`;
 
   const PAGE_MARKUP = `
-    <div class="d-flex flex-wrap gap-3">${selectMarkup("variable", "Variable")}${selectMarkup("depth", "Depth")}</div>
-    <p class="live-summary fs-5 my-4"></p>
-    <h2 class="m-0 p-0 border-0 fs-5">Error per day</h2>
-    <p class="live-subtitle text-muted small mb-2"></p>
-    <div class="live-chart position-relative"></div>
-    <div class="live-slider">
-      <label for="live-days">Days ahead: <strong></strong><br><span class="text-muted small"></span></label>
-      <div>
-        <div class="live-curves"></div>
-        <input type="range" id="live-days" name="days" min="1" max="${LEAD_DAYS.length}">
-        <div class="live-stops" aria-hidden="true">${LEAD_DAYS.map((day) => `<span>${day}</span>`).join("")}</div>
-      </div>
+    <p class="live-last-scored"><span class="live-dot" aria-hidden="true"></span><span></span></p>
+    ${choiceMarkup("variable")}${choiceMarkup("depth")}
+    <div class="live-averages">
+      <section>
+        <h2>Average error, <span class="live-chosen-day"></span></h2>
+        <p class="live-note live-averaged"></p>
+        <div class="live-rows"></div>
+        <p class="live-note">Select a model to bring it forward.</p>
+      </section>
+      <section>
+        <h2>Error by days ahead</h2>
+        <p class="live-note">Drag to choose the days ahead.</p>
+        <div class="live-chart live-lead-days">
+          <div class="live-plot"></div>
+          <input type="range" name="days" min="1" max="${LEAD_DAYS.length}" aria-label="Days ahead">
+        </div>
+      </section>
     </div>
-    <p class="live-freshness text-muted small my-3"></p>
-    <details><summary>All values</summary><div class="my-3">${selectMarkup("forecast", "Forecast of")}</div>
-    <div class="live-values"></div></details>`;
+    <section>
+      <h2>Error on each date</h2>
+      <p class="live-note live-subtitle"></p>
+      <div class="live-chart live-dates" tabindex="0" role="group" aria-label="Error on each date, read with the arrow keys">
+        <div class="live-plot"></div>
+        <div class="live-tooltip p-2 border rounded shadow-sm bg-body small" aria-live="polite" hidden></div>
+      </div>
+    </section>
+    <input type="hidden" name="model">
+    <details><summary>All values of one forecast</summary>
+      <label class="d-flex align-items-center gap-2 my-3"><span class="version-selector-label">Forecast of</span>
+      <select class="version-select" name="forecast"></select></label>
+      <div class="live-values"></div>
+    </details>`;
+
+  const chipMarkup = (name, value, text, isChosen) =>
+    `<label class="selector-chip"><input type="radio" class="visually-hidden" name="${name}" value="${value}"` +
+    `${isChosen ? " checked" : ""}>${text}</label>`;
 
   // A choice that does not exist falls back to the first one.
-  function setOptions(select, values, textOf, wanted) {
-    select.innerHTML = values.map((value) => `<option value="${value}">${textOf(value)}</option>`).join("");
-    select.value = values.includes(wanted) ? wanted : values[0];
+  const existingOr = (values, wanted) => (values.includes(wanted) ? wanted : values[0]);
+
+  function startDayDragging(plot, days) {
+    let pressedX = 0;
+    function chooseDay(event) {
+      const { left, width } = days.getBoundingClientRect();
+      const position = (event.clientX - left - SLIDER_THUMB_WIDTH / 2) / (width - SLIDER_THUMB_WIDTH);
+      const previousDay = days.value;
+      days.value = Math.round(1 + position * (LEAD_DAYS.length - 1));
+      if (days.value !== previousDay) days.dispatchEvent(new Event("input", { bubbles: true }));
+    }
+    plot.addEventListener("pointerdown", (event) => {
+      if (event.target.closest(".live-name")) return;
+      pressedX = event.clientX;
+      plot.setPointerCapture(event.pointerId);
+    });
+    // A finger that scrolls the page does not go through here, so it leaves the day as it is
+    plot.addEventListener("pointermove", (event) => {
+      if (!plot.hasPointerCapture(event.pointerId)) return;
+      if (Math.abs(event.clientX - pressedX) > DRAGGED_DISTANCE) chooseDay(event);
+    });
+    plot.addEventListener("pointerup", (event) => {
+      if (!plot.hasPointerCapture(event.pointerId)) return;
+      chooseDay(event);
+      days.dispatchEvent(new Event("change", { bubbles: true }));
+    });
   }
 
   function startPage(form, data) {
     if (!data.starts.length) {
-      form.innerHTML = `<p>No forecast scored yet.</p><p>${freshnessText(data)}</p>`;
+      form.innerHTML = "<p>No forecast scored yet.</p>";
       return;
     }
     form.innerHTML = PAGE_MARKUP;
     const part = (selector) => form.querySelector(selector);
-    const { variable, depth, days, forecast } = form.elements;
+    const { days, model, forecast } = form.elements;
+    const dates = part(".live-dates");
+    const tooltip = part(".live-tooltip");
     const starts = new Map(data.starts.map((start) => [start.forecast_date, start]));
-    const forecastText = (date) => `${fullDayText(dayNumber(date))}, ${starts.get(date).status}`;
+    let shown = {};
+    let pointedDay = null;
+    let pointedModel = "";
+
+    function showChips(name, values, textOf, wanted) {
+      const chosen = existingOr(values, wanted);
+      part(`[data-choice=${name}]`).innerHTML = values
+        .map((value) => chipMarkup(name, value, textOf(value), value === chosen))
+        .join("");
+    }
 
     function showDepths(wanted) {
-      const ofVariable = data.series.filter((series) => series.variable === variable.value);
-      setOptions(depth, ofVariable.map((series) => series.depth), depthText, wanted);
+      const ofVariable = data.series.filter((series) => series.variable === form.elements.variable.value);
+      showChips("depth", ofVariable.map((series) => series.depth), depthText, wanted);
+    }
+
+    // Brings one model forward and turns the others grey.
+    function follow() {
+      const followed = pointedModel || model.value;
+      form.querySelectorAll("[data-model]").forEach((element) => {
+        const isFollowed = element.dataset.model === followed;
+        element.classList.toggle("live-behind", Boolean(followed) && !isFollowed);
+        if (element.matches(".live-row")) element.setAttribute("aria-pressed", element.dataset.model === model.value);
+        if (isFollowed && element.matches(".live-line") && element.nextSibling) element.parentElement.append(element);
+      });
+    }
+
+    function pointAtModel(name) {
+      if (name === pointedModel) return;
+      pointedModel = name;
+      follow();
+    }
+
+    function pointAtDay(day) {
+      if (day === pointedDay) return;
+      pointedDay = day;
+      const { chart, series, leadDay } = shown;
+      const width = dates.clientWidth;
+      const layout = chartLayout(chart, width);
+      dates.querySelector(".live-cursor").innerHTML = day === null ? "" : verticalLine(day, layout);
+      tooltip.hidden = day === null;
+      if (day === null) return;
+      tooltip.innerHTML = tooltipMarkup(data, chart, series, leadDay, day);
+      follow();
+      const left = layout.x(day) + (layout.x(day) > width / 2 ? -tooltip.offsetWidth - 14 : 14);
+      tooltip.style.left = `${Math.max(0, Math.min(left, width - tooltip.offsetWidth))}px`;
     }
 
     function draw() {
       const leadDay = Number(days.value);
+      const { variable, depth } = form.elements;
       const isChosen = (series) => series.variable === variable.value && series.depth === depth.value;
       const series = data.series.findIndex(isChosen);
-      const chart = predictedDayChart(data, series, leadDay, part(".live-chart").clientWidth);
-      const { forecastCount, lines } = linesByLeadDay(data, series);
-      part(".live-summary").innerHTML = summaryText(data, series, leadDay);
+      const averages = averagesByLeadDay(data, series);
+      const chart = predictedDayChart(data, series, leadDay, dates.clientWidth);
+      pointAtDay(null);
+      shown = { chart, series, leadDay };
+      part(".live-chosen-day").textContent = daysAheadText(leadDay);
+      part(".live-averaged").textContent = `${seriesText(data.series[series])}. ${averagedText(averages)}`;
+      part(".live-rows").innerHTML = averagesMarkup(data, averages, series, leadDay);
+      part(".live-lead-days .live-plot").innerHTML = chartMarkup(
+        leadDayChart(data, averages, series, leadDay),
+        part(".live-lead-days").clientWidth
+      );
       part(".live-subtitle").textContent = subtitleText(chart, leadDay);
-      drawChart(part(".live-chart"), chart);
-      part(".live-slider strong").textContent = leadDay;
-      part(".live-slider label span").textContent = forecastCount
-        ? `Average of ${plural(forecastCount, "final forecast")}`
-        : "No final forecast yet";
-      part(".live-curves").innerHTML = curvesMarkup(lines, leadDay, part(".live-curves").clientWidth);
+      part(".live-dates .live-plot").innerHTML = chartMarkup(chart, dates.clientWidth);
       part(".live-values").innerHTML = forecastTable(data, starts.get(forecast.value));
+      follow();
     }
 
+    const saveAddress = () => root.history.replaceState(null, "", `?${new URLSearchParams(new FormData(form))}`);
+
+    const shownDays = () =>
+      d3.sort(new Set(shown.chart.lines.flatMap(({ points }) => points.map((point) => point.x))));
+
+    function pointAtNearestDay(event) {
+      const { x } = chartLayout(shown.chart, dates.clientWidth);
+      const pointedX = event.clientX - dates.getBoundingClientRect().left;
+      pointAtDay(d3.least(shownDays(), (day) => Math.abs(x(day) - pointedX)) ?? null);
+    }
+
+    const modelOf = (event) => event.target.closest("[data-model]")?.dataset.model ?? "";
+
     const address = new URLSearchParams(root.location.search);
+    const forecastDates = [...starts.keys()].reverse();
     const variables = [...new Set(data.series.map((series) => series.variable))];
-    setOptions(variable, variables, capitalized, address.get("variable"));
+    showChips("variable", variables, capitalized, address.get("variable"));
     showDepths(address.get("depth"));
     days.value = address.get("days") ?? DEFAULT_LEAD_DAY;
-    setOptions(forecast, [...starts.keys()].reverse(), forecastText, address.get("forecast"));
-    part(".live-freshness").textContent = freshnessText(data);
+    model.value = existingOr(["", ...data.models.map((model) => model.name)], address.get("model"));
+    forecast.innerHTML = forecastDates
+      .map((date) => `<option value="${date}">${fullDayText(dayNumber(date))}, ${starts.get(date).status}</option>`)
+      .join("");
+    forecast.value = existingOr(forecastDates, address.get("forecast"));
+    part(".live-last-scored span:last-child").textContent = lastScoredText(
+      data,
+      Math.max(dayNumber(data.today), Math.floor(Date.now() / 86400000))
+    );
+    part(".live-lead-days").style.setProperty("--slider-left", `${VALUES_WIDTH - SLIDER_THUMB_WIDTH / 2}px`);
+    part(".live-lead-days").style.setProperty("--slider-right", `${NAMES_WIDTH - SLIDER_THUMB_WIDTH / 2}px`);
+
     form.addEventListener("input", (event) => {
-      if (event.target === variable) showDepths(depth.value);
+      if (event.target.name === "variable") showDepths(form.elements.depth.value);
       draw();
     });
-    form.addEventListener("change", () => {
-      root.history.replaceState(null, "", `?${new URLSearchParams(new FormData(form))}`);
+    form.addEventListener("change", saveAddress);
+    form.addEventListener("pointerover", (event) => pointAtModel(event.pointerType === "touch" ? "" : modelOf(event)));
+    form.addEventListener("pointerleave", () => pointAtModel(""));
+    form.addEventListener("focusin", (event) => pointAtModel(event.target.matches(":focus-visible") ? modelOf(event) : ""));
+    form.addEventListener("focusout", () => pointAtModel(""));
+    form.addEventListener("click", (event) => {
+      if (!modelOf(event)) return;
+      model.value = model.value === modelOf(event) ? "" : modelOf(event);
+      follow();
+      saveAddress();
     });
+    form.addEventListener("keydown", (event) => {
+      if (event.key !== "Escape") return;
+      model.value = "";
+      pointAtDay(null);
+      follow();
+      saveAddress();
+    });
+    dates.addEventListener("pointermove", pointAtNearestDay);
+    dates.addEventListener("pointerdown", pointAtNearestDay);
+    dates.addEventListener("pointerleave", (event) => event.pointerType !== "touch" && pointAtDay(null));
+    dates.addEventListener("blur", () => pointAtDay(null));
+    dates.addEventListener("keydown", (event) => {
+      const step = { ArrowLeft: -1, ArrowRight: 1 }[event.key];
+      if (!step) return;
+      event.preventDefault();
+      const ordered = shownDays();
+      const index = pointedDay === null ? ordered.length - 1 : ordered.indexOf(pointedDay) + step;
+      pointAtDay(ordered[Math.max(0, Math.min(index, ordered.length - 1))] ?? null);
+    });
+    startDayDragging(part(".live-lead-days .live-plot"), days);
     root.addEventListener("resize", draw);
     draw();
   }
 
   const api = {
-    linesByLeadDay,
-    linesByPredictedDay,
+    absenceText,
+    averagedText,
+    averagesByLeadDay,
     chartMarkup,
+    lastReceivedText,
+    lastScoredText,
+    linesByPredictedDay,
     predictedDayChart,
+    rankedModels,
     subtitleText,
-    summaryText,
-    freshnessText,
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   else {
     const data = JSON.parse(document.getElementById("live-scores-data").textContent);
+    document.getElementById("live-last-received").textContent = lastReceivedText(data);
     startPage(document.getElementById("live-scores"), data);
   }
 })(typeof window !== "undefined" ? window : globalThis);

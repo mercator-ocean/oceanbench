@@ -522,12 +522,13 @@ body.quarto-dark #region-selector {
   line-height: 1.4;
 }
 
-.selector-chip:hover:not(.active):not(.disabled) {
+.selector-chip:hover:not(.active):not(.disabled):not(:has(:checked)) {
   border-color: var(--ob-accent);
   color: var(--ob-accent);
 }
 
-.selector-chip.active {
+.selector-chip.active,
+.selector-chip:has(:checked) {
   background: var(--ob-accent);
   border-color: var(--ob-accent);
   color: var(--ob-accent-contrast);
@@ -557,12 +558,13 @@ body.quarto-dark .selector-chip {
   border-color: var(--ob-border);
 }
 
-body.quarto-dark .selector-chip:hover:not(.active):not(.disabled) {
+body.quarto-dark .selector-chip:hover:not(.active):not(.disabled):not(:has(:checked)) {
   border-color: var(--ob-accent);
   color: var(--ob-accent);
 }
 
-body.quarto-dark .selector-chip.active {
+body.quarto-dark .selector-chip.active,
+body.quarto-dark .selector-chip:has(:checked) {
   background: var(--ob-accent-soft);
   border-color: var(--ob-accent-line);
   color: var(--ob-accent);
@@ -1215,17 +1217,134 @@ body.quarto-dark #live-scores {
   --live-langya: #9887ef;
 }
 
-.live-chart svg,
-.live-curves svg {
+#live-scores h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1.2rem;
+}
+
+.live-last-scored {
+  margin: -0.5rem 0 1.25rem;
+  font-weight: 600;
+}
+
+.live-note {
+  margin-bottom: 0.5rem;
+  text-wrap: balance;
+  color: var(--ob-muted);
+  font-size: 0.85rem;
+}
+
+.live-choice {
+  display: flex;
+  align-items: baseline;
+  gap: 0.75rem;
+  margin-bottom: 0.6rem;
+}
+
+.live-choice > .version-selector-label {
+  flex: none;
+  width: 5rem;
+}
+
+.selector-chip:has(:focus-visible) {
+  outline: 2px solid var(--ob-accent);
+  outline-offset: 2px;
+}
+
+.live-averages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 1.5rem 2.5rem;
+  margin: 1.75rem 0;
+}
+
+.live-rows {
+  margin: 0.75rem 0;
+}
+
+.live-row {
+  display: grid;
+  grid-template-columns: 6.25rem minmax(0, 1fr) 6rem;
+  align-items: center;
+  gap: 0.75rem;
+  width: calc(100% + 1rem);
+  margin: 0 -0.5rem;
+  padding: 0.5rem;
+  border: 0;
+  border-radius: var(--ob-radius-sm);
+  background: none;
+  color: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.live-row:hover {
+  background: var(--ob-surface);
+}
+
+.live-row[aria-pressed="true"] {
+  background: var(--ob-surface);
+  box-shadow: inset 0 0 0 1px var(--ob-accent);
+}
+
+.live-row:focus-visible,
+.live-dates:focus-visible {
+  outline: 2px solid var(--ob-accent);
+}
+
+.live-row > :last-child {
+  text-align: right;
+}
+
+.live-row > .live-absent {
+  grid-column: 2 / -1;
+  color: var(--ob-muted);
+  text-align: left;
+}
+
+.live-bar {
+  display: block;
+  height: 0.9rem;
+  border-radius: 0 4px 4px 0;
+  background: currentColor;
+}
+
+.live-chart {
+  position: relative;
+}
+
+.live-chart svg {
   display: block;
   fill: currentColor;
   font-size: 0.8rem;
   touch-action: pan-y;
+  user-select: none;
 }
 
-.live-chart line {
+.live-axes {
+  color: var(--ob-muted);
+}
+
+.live-axes line {
   stroke: currentColor;
   opacity: 0.25;
+}
+
+.live-lead-days .live-axes tspan {
+  fill: var(--bs-body-color);
+  font-weight: 700;
+}
+
+.live-axes .live-waiting {
+  opacity: 0.08;
+}
+
+.live-cursor line {
+  stroke: var(--ob-accent);
+  stroke-width: 1.5;
 }
 
 .live-line path {
@@ -1235,55 +1354,72 @@ body.quarto-dark #live-scores {
   stroke-linecap: round;
 }
 
-.live-waiting {
-  opacity: 0.08;
+.live-line .live-target {
+  stroke: transparent;
+  stroke-width: 14;
 }
 
-/* The slider of the days ahead covers its small curves and its numbers, which are as wide as its thumb */
-.live-slider {
-  display: grid;
-  grid-template-columns: 13rem minmax(0, 1fr);
-  align-items: center;
-  gap: 0.5rem 1.5rem;
-  margin-top: 1rem;
+.live-provisional {
+  fill: var(--bs-body-bg);
+  stroke: currentColor;
+  stroke-width: 1.5;
 }
 
-.live-curves {
-  height: 56px;
-}
-
-.live-slider input {
-  display: block;
-  width: 100%;
-  height: 60px;
-  margin: -20px 0;
-  outline: none;
-  accent-color: var(--ob-accent);
+.live-line,
+.live-name {
   cursor: pointer;
 }
 
-.live-slider div:has(> input:focus-visible) {
-  outline: 2px solid var(--ob-accent);
-  outline-offset: 6px;
-  border-radius: 4px;
+.live-behind,
+.live-behind [style] {
+  color: var(--ob-muted) !important;
 }
 
-.live-stops {
-  display: flex;
-  justify-content: space-between;
-  color: var(--ob-muted);
-  font-size: 0.8rem;
+.live-behind.live-line,
+.live-behind .live-track {
+  opacity: 0.4;
+}
+
+#live-scores details {
+  margin-top: 1rem;
+}
+
+#live-scores .version-select {
+  min-width: 0;
+}
+
+.live-tooltip {
+  position: absolute;
+  top: 0;
+  white-space: nowrap;
   pointer-events: none;
 }
 
-.live-stops span {
-  width: 16px;
-  text-align: center;
+/* The slider lies on the axis of the chart, wider by one thumb so that each of its stops is under its day */
+.live-lead-days svg {
+  cursor: ew-resize;
 }
 
-@media (max-width: 767px) {
-  .live-slider {
+.live-lead-days input {
+  position: absolute;
+  bottom: 18px;
+  left: var(--slider-left);
+  width: calc(100% - var(--slider-left) - var(--slider-right));
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ob-accent);
+  cursor: ew-resize;
+}
+
+@media (max-width: 991px) {
+  .live-averages {
     grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 575px) {
+  .live-choice {
+    display: block;
   }
 }
 

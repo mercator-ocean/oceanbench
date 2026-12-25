@@ -12,17 +12,24 @@ format:
     page-layout: full
 ---
 
+Errors of daily ocean forecasts against observations. Smaller is better.
+
 <form id="live-scores"></form>
+
+<details class="mt-3">
+<summary>How it works</summary>
+
+- The error is the RMSD against observations (Class IV validation). All models are scored on the same observations.
+- Scores are provisional until all observations have arrived, about 7 weeks later. They are then computed again and become final.
+- The averages use the final forecasts of the last 90 days, and only those that all the models shown have. A model with less than half of them has no average yet.
+- LangYa predicts 7 days, the other models 10 days.
+- Sea level uses near-real-time satellite data, so do not compare it directly with the benchmark scores.
+- To compare models over a full year, see the [Scores page](../index.qmd).
+- <span id="live-last-received"></span>
+
+</details>
 
 {{< include _live-scores.md >}}
 
 <script src="../vendor/d3-array.v3.min.js"></script>
 <script src="../live-scores.js"></script>
-
-::: {.text-muted .small .mt-4}
-The error is the RMSD against observations (Class IV validation). All systems are scored on the same observations.
-Scores are provisional until all observations have arrived, about 7 weeks later, and are then computed again.
-
-Sea level uses near-real-time satellite data, so do not compare it directly with the benchmark scores.
-LangYa predicts 7 days. To compare systems over a full year, see the [Scores page](../index.qmd).
-:::
