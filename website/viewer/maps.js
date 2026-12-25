@@ -262,10 +262,11 @@ export function createMap({ element, handle, labels, boxes, neighbours, texts, a
   // The box that the layout of the maps has to suit.
   const suited = () => (before ? WORLD : framed);
   const isStacked = () => element.classList.contains("stacked");
+  const limitZoom = () => view.setMinZoom(smallestZoom(sizeFor(isPair, suited())));
   const arrange = () => {
     element.classList.toggle("stacked", isPair && isStackedFor(suited()));
     panes[1].element.hidden = !isPair;
-    view.setMinZoom(smallestZoom(sizeFor(isPair, suited())));
+    limitZoom();
     panes.forEach((pane) => pane.map.updateSize());
     paneCorners = panes.map((pane) => [pane.element.offsetLeft, pane.element.offsetTop]);
   };
@@ -605,6 +606,8 @@ export function createMap({ element, handle, labels, boxes, neighbours, texts, a
     pane.element.addEventListener("keydown", (event) => { if (event.target === pane.element) pressKey(event, index); });
   });
   map.on("change:size", () => {
+    // A limit that comes after the fit would move the map, which looks like a move of the reader.
+    limitZoom();
     if (fitted && map.getSize()?.[0]) zoomTo(fitted.box);
     needsRoom = Boolean(places[1]);
     swipeLine.refresh();
