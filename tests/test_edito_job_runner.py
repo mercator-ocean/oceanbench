@@ -759,6 +759,143 @@ def test_a_merge_of_a_pod_taken_over_writes_no_merge_failed_marker(monkeypatch, 
     assert markers == []
 
 
+MERGED_PREFIX = "dev/t/glonet/merged"
+SHARDS = [f"dev/t/glonet/shards/shard-{index}" for index in (1, 2)]
+OTHER_RUN = "dev/earlier/glonet/shards/shard-1"
+
+
+def _merge_of_viewer_files(monkeypatch, tmp_path, viewer="all", shards=SHARDS):
+    s3, paths = StubS3(), job_runner._JobPaths(tmp_path)
+    for folder in (*SHARDS, OTHER_RUN):
+        for name in ("viewer/glonet.zarr/0.0", "viewer/matchups/0.bin", "merge-inputs/rmsd.json", "_SHARD_DONE"):
+            s3.objects[f"{folder}/{name}"] = f"{folder} {name}".encode()
+
+    def fetch(_settings, _paths):
+        directories = [paths.shards / str(index) for index in (1, 2)]
+        for prefix, directory in zip(shards, directories):
+            for key in [key for key in s3.objects if key.startswith(f"{prefix}/")]:
+                path = directory / key[len(prefix) + 1 :]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(s3.objects[key])
+        return directories
+
+    def merge(*_):
+        for name in ("glonet.zarr/0.0", "matchups/0.bin"):
+            path = paths.viewer / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"merged {name}")
+        (paths.run / "glonet.global.scores.json").write_text("{}")
+
+    def write_challenger(_source, path):
+        path.parent.mkdir(parents=True)
+        path.write_text("")
+
+    monkeypatch.setattr(edito_job, "s3_client", lambda: s3)
+    monkeypatch.setattr(edito_job, "write_challenger", write_challenger)
+    monkeypatch.setattr(edito_job, "_upload_one", lambda _, bucket, path, key: s3.put_object(bucket, key, _read(path)))
+    monkeypatch.setattr(job_runner, "_challenger_source", lambda *_: "")
+    monkeypatch.setattr(job_runner, "_fetch_shards", fetch)
+    monkeypatch.setattr(job_runner, "_run_with_timestamps", merge)
+    environment = {
+        **S3_ENVIRONMENT,
+        "MODE": "merge",
+        "CHALLENGER": "glonet",
+        "OUTPUT_BUCKET": "b",
+        "OUTPUT_PREFIX": MERGED_PREFIX,
+        "SHARD_PREFIXES": ",".join(shards),
+        "VIEWER": viewer,
+        "OCEANBENCH_JOB_START_SECONDS": str(time.time()),
+    }
+    settings = _settings(**environment, WORK_DIR=str(tmp_path))
+    run = lambda: job_runner._compute_and_upload(settings, paths, _StubClock(), environment)  # noqa: E731
+    return s3, run
+
+
+def _read(path):
+    return Path(path).read_bytes()
+
+
+def _removed_keys(s3, run):
+    before = set(s3.objects)
+    run()
+    assert f"{MERGED_PREFIX}/glonet.global.scores.json" in s3.objects
+    return sorted(before - set(s3.objects))
+
+
+def test_a_checked_merge_removes_the_viewer_folders_of_its_own_shards(monkeypatch, tmp_path, capsys):
+    s3, run = _merge_of_viewer_files(monkeypatch, tmp_path)
+    removed = _removed_keys(s3, run)
+    assert removed == [f"{shard}/viewer/{name}" for shard in SHARDS for name in ("glonet.zarr/0.0", "matchups/0.bin")]
+    assert s3.objects[f"{MERGED_PREFIX}/viewer/matchups/0.bin"] == b"merged matchups/0.bin"
+    assert f"Removed s3://b/{SHARDS[1]}/viewer/ after its merge: 2 files" in capsys.readouterr().out
+
+
+def test_a_merge_without_viewer_files_removes_nothing(monkeypatch, tmp_path):
+    assert not _removed_keys(*_merge_of_viewer_files(monkeypatch, tmp_path, viewer=""))
+
+
+@pytest.mark.parametrize("stored", [None, b"", b"MERGED matchups/0.bin"], ids=["missing", "empty", "different"])
+def test_the_shard_folders_stay_when_a_merged_file_is_not_in_the_bucket(monkeypatch, tmp_path, capsys, stored):
+    s3, run = _merge_of_viewer_files(monkeypatch, tmp_path)
+
+    def upload_one(_client, bucket, path, key):
+        body = stored if key.endswith("merged/viewer/matchups/0.bin") else _read(path)
+        if body is not None:
+            s3.put_object(bucket, key, body)
+
+    monkeypatch.setattr(edito_job, "_upload_one", upload_one)
+    assert not _removed_keys(s3, run)
+    printed = capsys.readouterr().out
+    assert "viewer folders of the shards stay: 1 of the 2 merged files are not in the bucket" in printed
+    assert "matchups/0.bin" in printed
+
+
+def test_the_shard_folders_stay_when_one_holds_other_files_than_those_merged(monkeypatch, tmp_path, capsys):
+    s3, run = _merge_of_viewer_files(monkeypatch, tmp_path)
+    fetch = job_runner._fetch_shards
+
+    def fetch_then_write_one_more(*arguments):
+        directories = fetch(*arguments)
+        s3.objects[f"{SHARDS[1]}/viewer/late.bin"] = b"late"
+        return directories
+
+    monkeypatch.setattr(job_runner, "_fetch_shards", fetch_then_write_one_more)
+    assert not _removed_keys(s3, run)
+    assert f"{SHARDS[1]}/viewer/ does not hold the files that were merged" in capsys.readouterr().out
+
+
+def test_the_shard_folders_stay_when_one_is_of_another_run(monkeypatch, tmp_path, capsys):
+    s3, run = _merge_of_viewer_files(monkeypatch, tmp_path, shards=[SHARDS[0], OTHER_RUN])
+    assert not _removed_keys(s3, run)
+    assert f"stay: {OTHER_RUN} is not a shard of this run" in capsys.readouterr().out
+
+
+def test_a_failed_check_keeps_the_shard_folders_and_the_merge(monkeypatch, tmp_path, capsys):
+    s3, run = _merge_of_viewer_files(monkeypatch, tmp_path)
+    monkeypatch.setattr(s3, "get_paginator", lambda _: (_ for _ in ()).throw(OSError("no answer")))
+    assert not _removed_keys(s3, run)
+    assert "the merge is complete, but viewer files of its shards stay: OSError: no answer" in capsys.readouterr().out
+
+
+def test_a_failed_upload_keeps_the_shard_folders(monkeypatch, tmp_path):
+    s3, run = _merge_of_viewer_files(monkeypatch, tmp_path)
+    monkeypatch.setattr(edito_job, "upload", lambda *_: (_ for _ in ()).throw(OSError("no answer")))
+    before = dict(s3.objects)
+    with pytest.raises(OSError, match="no answer"):
+        run()
+    assert s3.objects == before
+
+
+def test_a_merge_taken_over_after_its_upload_keeps_the_shard_folders(monkeypatch, tmp_path):
+    s3, run = _merge_of_viewer_files(monkeypatch, tmp_path)
+    before = dict(s3.objects)
+    owners = iter(["", "ob-later ob-later-aaaaa"])
+    monkeypatch.setattr(job_runner, "_other_owner", lambda *_: next(owners))
+    with pytest.raises(job_runner.Superseded):
+        run()
+    assert before.items() <= s3.objects.items()
+
+
 def test_clearing_another_prefix_than_dev_says_why():
     with pytest.raises(SystemExit, match="clears only a dev/"):
         edito_job.clear_shard_output("b", "benchmark/run/glonet/shards/shard-1")

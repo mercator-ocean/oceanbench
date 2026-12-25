@@ -734,6 +734,18 @@ def _compute_and_upload(settings: _JobSettings, paths: _JobPaths, clock: _StageC
             _require_ownership(settings)
             edito_job.upload(settings.output_bucket, settings.output_prefix, list(map(str, sources)))
             log(f"results in s3://{settings.output_bucket}/{settings.output_prefix}/")
+    if sources and settings.mode == "merge" and settings.viewer:
+        with clock.stage("remove merged shard files"):
+            _require_ownership(settings)
+            _remove_merged_viewer_folders(settings, paths, shard_directories)
+
+
+def _remove_merged_viewer_folders(settings: _JobSettings, paths: _JobPaths, shard_directories: list[Path]) -> None:
+    shards = dict(zip(settings.shard_prefixes, shard_directories, strict=True))
+    try:
+        edito_job.remove_merged_shard_folders(settings.output_bucket, settings.output_prefix, paths.viewer, shards)
+    except Exception as error:
+        log(f"the merge is complete, but viewer files of its shards stay: {type(error).__name__}: {error}")
 
 
 _LOCAL_FILE_ERRORS = (FileNotFoundError, PermissionError, IsADirectoryError, NotADirectoryError, FileExistsError)

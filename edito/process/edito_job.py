@@ -10,6 +10,7 @@ import base64
 import datetime
 import functools
 import gzip
+import hashlib
 import json
 import math
 import mimetypes
@@ -19,7 +20,7 @@ import socket
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 from urllib.request import urlopen
 
 _UPLOAD_THREADS = 16
@@ -31,6 +32,7 @@ STALE_HEARTBEAT_MINUTES = 30.0
 _NO_HEARTBEAT_HOURS = 3.0
 DIAGNOSTICS_FOLDER = "diagnostics"
 LOG_TAIL_LINES = 500
+_SHARD_FOLDER = re.compile(r"dev/.+/shards/shard-[0-9]+")
 MERGE_CLAIM = "_MERGE_CLAIM"
 MERGE_FAILED = "_MERGE_FAILED"
 SETUP_FAILURE = "setup: "
@@ -154,6 +156,71 @@ def download_shard(bucket: str, prefix: str, destination: Path) -> None:
     with ThreadPoolExecutor(max_workers=_UPLOAD_THREADS) as executor:
         list(executor.map(download_one, keys))
     print(f"Downloaded {len(keys)} files of s3://{bucket}/{prefix} to {destination}")
+
+
+def _files_of(directory: Path) -> dict[str, Path]:
+    return {path.relative_to(directory).as_posix(): path for path in directory.rglob("*") if path.is_file()}
+
+
+def _objects_of(client, bucket: str, folder: str) -> dict[str, dict]:
+    return {
+        entry["Key"][len(folder) + 1 :]: entry
+        for page in client.get_paginator("list_objects_v2").paginate(Bucket=bucket, Prefix=f"{folder}/")
+        for entry in page.get("Contents", [])
+    }
+
+
+def _is_stored(path: Path, entry: dict | None) -> bool:
+    if entry is None or entry["Size"] != path.stat().st_size:
+        return False
+    # The ETag of a file sent in one part is its MD5 sum. In several parts it has a dash and is no sum of the file.
+    etag = entry["ETag"].strip('"')
+    return "-" in etag or etag == hashlib.md5(path.read_bytes()).hexdigest()
+
+
+def _reason_to_keep_shard_folders(
+    client, bucket: str, prefix: str, merged_directory: Path, shard_directories: dict[str, Path]
+) -> str:
+    folder_name = merged_directory.name
+    shards_folder = f"{PurePosixPath(prefix).parent}/shards"
+    for shard in shard_directories:
+        if not _SHARD_FOLDER.fullmatch(shard) or str(PurePosixPath(shard).parent) != shards_folder:
+            return f"{shard} is not a shard of this run"
+    files = _files_of(merged_directory)
+    objects = _objects_of(client, bucket, f"{prefix}/{folder_name}")
+    with ThreadPoolExecutor(max_workers=_UPLOAD_THREADS) as executor:
+        are_stored = list(executor.map(lambda name: _is_stored(files[name], objects.get(name)), files))
+    missing = [name for name, is_stored in zip(files, are_stored) if not is_stored]
+    if missing or not files:
+        example = f", for example {missing[0]}" if missing else ""
+        return f"{len(missing)} of the {len(files)} merged files are not in the bucket as they were written{example}"
+    for shard, directory in shard_directories.items():
+        if set(_objects_of(client, bucket, f"{shard}/{folder_name}")) != set(_files_of(directory / folder_name)):
+            return f"{shard}/{folder_name}/ does not hold the files that were merged"
+    return ""
+
+
+def remove_merged_shard_folders(
+    bucket: str, prefix: str, merged_directory: Path, shard_directories: dict[str, Path]
+) -> None:
+    """
+    Remove from each shard the folder that the merge joined into ``merged_directory`` and uploaded to ``prefix``.
+
+    ``shard_directories`` gives the local copy of each shard that was merged. Every folder stays when a merged file is
+    not in the bucket, or when a shard is not one of this run or holds other files than its copy.
+    """
+    client = s3_client()
+    reason = _reason_to_keep_shard_folders(client, bucket, prefix, merged_directory, shard_directories)
+    if reason:
+        print(f"The {merged_directory.name} folders of the shards stay: {reason}", flush=True)
+        return
+    for shard in shard_directories:
+        folder = f"{shard}/{merged_directory.name}"
+        objects = _objects_of(client, bucket, folder)
+        with ThreadPoolExecutor(max_workers=_UPLOAD_THREADS) as executor:
+            list(executor.map(lambda name: client.delete_object(Bucket=bucket, Key=f"{folder}/{name}"), objects))
+        size = sum(entry["Size"] for entry in objects.values()) / 1e9
+        print(f"Removed s3://{bucket}/{folder}/ after its merge: {len(objects)} files, {size:.2f} GB", flush=True)
 
 
 def cgroup_cpu_limit() -> float | None:
@@ -293,7 +360,7 @@ def same_job(writer: str, job_name: str) -> bool:
 
 def clear_shard_output(bucket: str, prefix: str, job_name: str = "", earlier_jobs: tuple[str, ...] = ()) -> None:
     prefix = _normalized_prefix(prefix)
-    if ".." in prefix.split("/") or "" in prefix.split("/") or not re.fullmatch(r"dev/.+/shards/shard-[0-9]+", prefix):
+    if ".." in prefix.split("/") or "" in prefix.split("/") or not _SHARD_FOLDER.fullmatch(prefix):
         sys.exit(
             f"Refusing to clear s3://{bucket}/{prefix}/: a relaunch with OVERWRITE clears only a"
             " dev/<run>/<challenger>/shards/shard-<n> folder. This output prefix is not one: launch the run under dev/"

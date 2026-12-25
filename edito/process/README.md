@@ -69,8 +69,10 @@ EDITO can stop a job before it computes, for example when a new node is not read
 
 With `all` in `viewer`, a launch also writes the files of the ocean viewer, in `<challenger>/merged/viewer/`:
 
-- The forecast maps at the surface and at 15, 92, 222 and 318 m.
+- The forecast maps of sea level, temperature and salinity at the surface, of temperature and salinity at 92, 222 and 318 m, and of the currents at 15 m.
 - In `matchups/`, the Class IV observations and the error of the model at each of them.
+
+Each shard first writes its own part in its `viewer/` folder. The merge joins the parts and removes these folders once it has checked its files in the bucket. When a file is missing, all folders of the shards stay and the log gives the reason. After the removal, a second merge needs a new launch of the challenger.
 
 With `maps`, one job per challenger writes the maps without scoring. It leaves no scores file, and the marker `merged/_SHARD_DONE` shows that it ended.
 

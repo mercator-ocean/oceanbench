@@ -30,7 +30,7 @@ def _deep_layers(name: str, field: xarray.DataArray) -> dict[str, xarray.DataArr
 
 
 def viewer_layers(dataset: xarray.Dataset) -> xarray.Dataset:
-    """The maps of the viewer: each variable at the surface, then the deep ones named with their depth."""
+    """The maps of the viewer: the surface, then the deep ones named with their depth. The currents have 15 m only."""
     standardised = rename_dataset_with_standard_names(dataset)
     layers: dict[str, xarray.DataArray] = {}
     for name in STORED_VALUES:
@@ -38,7 +38,8 @@ def viewer_layers(dataset: xarray.Dataset) -> xarray.Dataset:
             continue
         field = standardised[name]
         has_depth = _DEPTH in field.dims
-        layers[name] = field.isel({_DEPTH: 0}) if has_depth else field
+        if name not in _CURRENTS:
+            layers[name] = field.isel({_DEPTH: 0}) if has_depth else field
         layers |= _deep_layers(name, field) if has_depth else {}
     return (
         xarray.Dataset(

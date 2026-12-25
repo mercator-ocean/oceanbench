@@ -171,3 +171,18 @@ def test_the_deep_layers_are_the_nearest_model_levels_without_interpolation():
     assert layers[f"{TEMPERATURE}_92m"].attrs == {"units": "°C", "level_depth": 92.3}
     assert (layers[f"{TEMPERATURE}_318m"] == 317.5).all()
     assert layers["lead_day"].values.tolist() == [1, 2]
+
+
+def test_the_currents_have_the_map_at_15_metres_alone():
+    dimensions = ("first_day_datetime", "lead_day_index", "depth", "latitude", "longitude")
+    names = [f"{direction}_sea_water_velocity" for direction in ("eastward", "northward")]
+    field = numpy.array([1.0, 0.0]).reshape(1, 1, 2, 1, 1)
+    coordinates = ([numpy.datetime64("2024-01-03", "ns")], [0], [10.0, 20.0], [0.0], [0.0])
+    challenger = xarray.Dataset(
+        {name: (dimensions, field) for name in names}, coords=dict(zip(dimensions, coordinates, strict=True))
+    )
+
+    layers = viewer_layers(challenger)
+
+    assert list(layers) == [f"{name}_15m" for name in names]
+    assert (layers[f"{names[0]}_15m"] == 0.5).all()
