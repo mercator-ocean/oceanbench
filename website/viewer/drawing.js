@@ -40,23 +40,21 @@ export function onePerSquare(points, degreesPerPixel) {
   return ofPoints.get(degrees);
 }
 
-// The points on the screen and around it, and about how many are on the screen. They are kept until the map has moved by half its size.
+// The points on the screen and around it. They are kept until the map has moved by half its size.
 const nearby = new WeakMap();
 function pointsNear({ longitude, latitude }, indices, { shift, west, north, width, height, degrees }) {
   const [wide, high] = [width * degrees, height * degrees];
   const [east, south] = [west + wide, north - high];
   if (!nearby.has(longitude)) nearby.set(longitude, new Map());
   const kept = nearby.get(longitude).get(shift);
-  if (kept?.indices === indices && kept.wide < 3 * wide && kept.west <= west && kept.east >= east && kept.south <= south && kept.north >= north) return kept;
+  if (kept?.indices === indices && kept.wide < 3 * wide && kept.west <= west && kept.east >= east && kept.south <= south && kept.north >= north) return kept.chosen;
   const near = { west: west - wide / 2, east: east + wide / 2, south: south - high / 2, north: north + high / 2 };
   const chosen = [];
   for (const index of indices || longitude.keys()) {
     if (longitude[index] >= near.west && longitude[index] <= near.east && latitude[index] >= near.south && latitude[index] <= near.north) chosen.push(index);
   }
-  const inWorld = (box) => (Math.min(box.east, 180) - Math.max(box.west, -180)) * (Math.min(box.north, 90) - Math.max(box.south, -90));
-  const onScreen = chosen.length * (inWorld({ west, east, south, north }) / inWorld(near));
-  nearby.get(longitude).set(shift, { ...near, wide, indices, chosen, onScreen });
-  return nearby.get(longitude).get(shift);
+  nearby.get(longitude).set(shift, { ...near, wide, indices, chosen });
+  return chosen;
 }
 
 // Each shape is painted once for each colour, then copied to all the points of that colour. `rim` is the width of its ring.
@@ -103,13 +101,17 @@ export function* drawPoints(context, frames, points) {
   const { size, hasRing } = pointsAt(ratio * degrees);
   const indices = onePerSquare(points, ratio * degrees);
   const near = frames.map((frame) => pointsNear(points, indices, frame));
-  const onScreen = near.reduce((sum, part) => sum + part.onScreen, 0);
+  const isOnScreen = (index, west) => {
+    const [x, y] = [(longitude[index] - west) / degrees, (north - latitude[index]) / degrees];
+    return x >= 0 && x <= width && y >= 0 && y <= height;
+  };
+  const onScreen = near.reduce((sum, chosen, part) => sum + chosen.filter((index) => isOnScreen(index, frames[part].west)).length, 0);
   const pointWidth = points.isTrack ? points.width : Math.max(points.width, (LARGE_POINTS.find(([count]) => onScreen < count) || [0, 0])[1]);
   const radius = (Math.round(size * pointWidth) * ratio) / 2;
   const side = 2 * Math.ceil(DIAMOND_SIZE * (radius + 1.5 * ratio)) + 2;
   const places = [];
   const colors = stampsOf(radius, side, hasRing || points.isOnColors ? ratio : 0, points.ring);
-  near.forEach(({ chosen }, part) => {
+  near.forEach((chosen, part) => {
     for (const index of chosen) {
       const x = Math.round((longitude[index] - frames[part].west) / degrees - side / 2);
       const y = Math.round((north - latitude[index]) / degrees - side / 2);

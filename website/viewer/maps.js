@@ -323,10 +323,13 @@ export function createMap({ element, handle, labels, boxes, neighbours, texts, a
       if (box) Object.assign(square.style, { width: `${box[2] - box[0]}px`, height: `${box[3] - box[1]}px`, transform: `translate(${box[0]}px, ${box[1]}px)` });
     });
   };
+  // The same place in the world that is on the screen.
+  const onScreen = ([longitude, latitude]) => [longitude + 360 * Math.round((view.getCenter()[0] - longitude) / 360), latitude];
   // Labels and handle are elements over the maps, so that they move without a new picture. The twin of a mark is at the same place of the other map.
   // While the map moves a card keeps its side, as finding the best one means measuring the page.
   const labelCorners = [];
   const place = () => {
+    if (places[1]) places[1] = onScreen(places[1]);
     placeSquare(0, !isMoving && isOnSquare() && !isOnObservation);
     placeSquare(1, Boolean(places[1]) && isSquareAt(places[1]));
     labels.forEach((label, index) => {
@@ -450,10 +453,10 @@ export function createMap({ element, handle, labels, boxes, neighbours, texts, a
     refreshLabels();
     handlers.onCard(position ? [...inWorld(position).map((value) => Number(value.toFixed(6))), pane].join(",") : "");
   };
-  // The card can be named by an address, and stands in the world that is on the screen.
+  // The card can be named by an address.
   const openCard = (card) => {
     const [longitude, latitude, pane] = card.split(",").map(Number);
-    setCard(card ? [longitude + 360 * Math.round((view.getCenter()[0] - longitude) / 360), latitude] : null, pane);
+    setCard(card ? onScreen([longitude, latitude]) : null, pane);
   };
   const openPointed = () => {
     const isOnCard = isOnObservation || isOnSquare();

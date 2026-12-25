@@ -43,7 +43,10 @@ const more = byId("more");
 const depth = byId("depth");
 const modelBoxes = [...stage.querySelectorAll(".model")];
 // Whether the page has the layout of a phone, with the limit of style.css in letters.
-const isNarrow = () => root.clientWidth <= 46 * parseFloat(getComputedStyle(document.documentElement).fontSize);
+const isNarrow = () => {
+  const letter = parseFloat(getComputedStyle(document.documentElement).fontSize);
+  return root.clientWidth <= 46 * letter && root.clientHeight >= 22 * letter;
+};
 
 let catalog;
 // The label, method and grid of each model of the Scores page.

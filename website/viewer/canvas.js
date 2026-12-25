@@ -8,8 +8,10 @@
 import { inParts } from "./rest.js";
 import { Layer } from "./vendor/openlayers.js";
 
-// Three times around the world, so that the 180 degree line can be in the middle.
-const SMALL_WORLD = { width: 3240, height: 540, degrees: 1 / 3, ratio: 1, west: -540, north: 90 };
+// Twice around the world: its middle is at most 180 degrees from that of the map, which never shows more than one world.
+const SMALL_WORLD = { width: 2160, height: 540, degrees: 1 / 3, ratio: 1, west: -360, north: 90 };
+// The browser needs long to show a canvas of this size, so it waits until the picture has not changed for some time.
+const SMALL_MILLISECONDS = 300;
 
 /** The parts of the world in a box that can cross the 180 degree line: `{ shift, box }`, `shift` degrees west of where they are drawn. */
 export function worldsIn([west, south, east, north]) {
@@ -87,31 +89,34 @@ export function createCanvasLayer(sides, paint, onPlace) {
 
 /** Paints all of `panes()` together, so that they change in the same picture. The returned function asks for it, `isNew` when more than the place has changed. */
 export function createPainter(panes) {
-  let [asked, isSmallOld, isPainting] = [0, false, false];
+  let [asked, answered, isSmallDue, isPainting, isSoon, smallTimer] = [0, 0, false, false, false, 0];
   const paint = async () => {
     if (isPainting) return;
     isPainting = true;
     try {
-      for (let answered = -1; answered !== asked;) {
+      while (answered !== asked || isSmallDue) {
+        const isSmall = answered === asked;
         answered = asked;
         const shown = panes();
         const frames = shown.map((pane) => pane.frame());
         const isHere = () => shown.length === panes().length && shown.every((pane, index) => pane.frame() === frames[index]);
-        const isPainted = await inParts((function* parts() { for (const pane of shown) yield* pane.paint(); return true; }()), isHere);
-        if (isPainted) shown.forEach((pane) => pane.swap());
-        if (isPainted && isSmallOld) {
-          const isDone = await inParts((function* parts() { for (const pane of shown) yield* pane.paintSmall(); return true; }()), () => answered === asked);
-          if (isDone) isSmallOld = false;
-        }
+        const parts = (function* paintAll() { for (const pane of shown) yield* isSmall ? pane.paintSmall() : pane.paint(); return true; }());
+        const isPainted = await inParts(parts, () => (isSmall ? answered === asked : isHere()));
+        if (isPainted && isSmall) isSmallDue = false;
+        else if (isPainted) shown.forEach((pane) => pane.swap());
       }
     } finally { isPainting = false; }
   };
-  let isSoon = false;
-  return (isNew = true) => {
-    asked += 1;
-    isSmallOld ||= isNew;
+  const paintSoon = () => {
     if (isSoon) return;
     isSoon = true;
     requestAnimationFrame(() => { isSoon = false; paint().catch(console.warn); });
+  };
+  return (isNew = true) => {
+    asked += 1;
+    paintSoon();
+    if (!isNew) return;
+    clearTimeout(smallTimer);
+    smallTimer = setTimeout(() => { isSmallDue = true; paintSoon(); }, SMALL_MILLISECONDS);
   };
 }

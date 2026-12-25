@@ -6,7 +6,9 @@
 
 /* The page fills the window: no title block, margins or footer of the site. */
 body:has(#ocean-viewer) :is(#title-block-header, .quarto-title-block, #quarto-margin-sidebar, .nav-footer) { display: none; }
-body:has(#ocean-viewer) { height: 100dvh; }
+/* The height of the top bar, which a script of the site measures later: without it the maps change their size while they load. */
+body.nav-fixed:has(#ocean-viewer) { height: 100dvh; padding-top: 55px; }
+@media (min-width: 992px) { body.nav-fixed:has(#ocean-viewer) { padding-top: 60px; } }
 /* The icon font of the site is large: it waits for the first map. */
 body:has(#ocean-viewer):not(:has(#scale > *)) .bi::before { content: ""; width: 1em; font-family: inherit !important; }
 body:has(#ocean-viewer) :is(#quarto-content, main.content, #quarto-document-content) { display: block; width: 100%; height: 100%; max-width: none; margin: 0; padding: 0; }
@@ -19,7 +21,7 @@ body #ocean-viewer { margin: 0; padding: 0; }
   --series: var(--series-other);
   --map: #f7f9fb;
   --float: 0 1px 5px rgb(0 30 50 / 28%);
-  container-type: inline-size;
+  container-type: size;
   display: grid;
   grid-template: minmax(min-content, 1fr) / minmax(0, 1fr) auto;
   height: 100%;
@@ -283,10 +285,23 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 /* A phone on its side. */
 @media (max-height: 27rem) and (orientation: landscape) {
   #ocean-viewer #stage { --open: 3rem; padding: 8px; }
+  #drawing { display: flex; align-items: center; }
+  #ocean-viewer #drawing button { margin: 0 0 0 8px; }
+  @container (max-width: 46rem) {
+    :is(#place, #views) { padding: 6px 10px; font-size: 0.8rem; white-space: nowrap; }
+    #place { gap: 0 10px; }
+    #ocean-viewer .model { padding: 3px 12px; }
+    #ocean-viewer .model .choice small { display: none; }
+    #stage > #answer { grid-row: 4; max-width: 15rem; padding: 4px 10px; font-size: 0.8rem; }
+    #stage:not([data-view="forecasts"]) #scale { max-width: calc(100% - 15.5rem); }
+    #scale { gap: 4px 12px; padding: 4px 10px; }
+    #scale .colors { width: 10rem; }
+    #time { grid-template-columns: 26px 4.6rem 7.4rem 11rem minmax(0, 1fr); gap: 0 10px; padding: 4px 10px; }
+  }
 }
 
-/* The widths count in letters, so that large text gets this layout too. The same limit is in page.js. */
-@container (max-width: 46rem) {
+/* The sizes count in letters, so that large text gets this layout too. The same limits are in page.js. */
+@container (max-width: 46rem) and (min-height: 22rem) {
   #stage:has(.stacked) { --open: 12rem; }
   #stage { grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(4, auto) / auto 1fr auto; padding: 8px; }
   /* The maps are between the bars, so that both halves are as high and nothing but the names of the models covers them. */
@@ -298,6 +313,16 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #choosing { grid-row: 5; }
   @media (max-height: 36rem) {
     #stage:has(.stacked) { --open: 7rem; }
+  }
+  /* A small phone: the room goes to the maps. The menu of the models tells their kind. */
+  @media (max-height: 42rem) {
+    #stage { gap: 5px; padding: 6px 8px; }
+    #ocean-viewer .model .choice small { display: none; }
+    #ocean-viewer .model { top: 5px; }
+    #drawing { grid-row: 5; }
+    #ocean-viewer #stage > #answer { min-height: 0; padding: 3px 8px; font-size: 0.76rem; line-height: 1.2; }
+    #ocean-viewer #scale { min-height: 4.6rem; padding: 2px 12px; }
+    #ocean-viewer .dates { grid-template-rows: 34px; }
   }
   #more { grid-area: 6 / 3; }
   #more nav { top: auto; bottom: calc(100% + 8px); }
