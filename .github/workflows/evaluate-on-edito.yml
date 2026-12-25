@@ -106,8 +106,6 @@ jobs:
           SCOPE: ${{ inputs.scope }}
           REGION: ${{ inputs.region }}
           MAIN_SCORES: ${{ inputs.main_scores }}
-          MOST_JOBS_AT_ONCE: 5
-          CPUS_KEPT_FREE: 8
           VIEWER: ${{ inputs.viewer != 'none' && inputs.viewer || '' }}
           OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
           BRANCH: ${{ github.ref_name }}
@@ -141,8 +139,6 @@ jobs:
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
           OUTPUT_PREFIX: ${{ needs.evaluate-on-edito.outputs.output_prefix }}
           PART: ${{ matrix.part }}
-          MOST_JOBS_AT_ONCE: 5
-          CPUS_KEPT_FREE: 8
         run: make watch-edito-evaluation
         shell: micromamba-shell {0}
   cleanup-on-cancel:

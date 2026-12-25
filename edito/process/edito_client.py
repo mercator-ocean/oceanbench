@@ -188,10 +188,7 @@ class Edito:
         if status != 200 or not isinstance(quota, dict) or not isinstance(quota.get("spec"), dict):
             raise RuntimeError(f"Cannot read the project quota (HTTP {status})")
         spec, usage = quota["spec"], quota.get("usage") or {}
-        kept_free = float(os.environ.get("CPUS_KEPT_FREE") or 0)
-        used = _cpu_quantity_in_cores(usage.get("requests.cpu", 0))
-        capacity = _jobs_that_fit(spec)
-        free = _jobs_that_fit(spec, usage | {"requests.cpu": str(used + kept_free)})
+        capacity, free = _jobs_that_fit(spec), _jobs_that_fit(spec, usage)
         wording = _limiting_resource_wording(spec, usage)
         if "count/pods" not in spec:
             return capacity, free, wording, False

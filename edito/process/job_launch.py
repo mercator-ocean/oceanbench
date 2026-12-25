@@ -6,7 +6,6 @@
 
 import argparse
 import math
-import os
 import time
 
 from edito_job import (
@@ -46,7 +45,7 @@ def room_now(edito, client, base: str, wanted: int, own_live: int) -> tuple[int,
     try:
         capacity, free, limit, near_full = edito.room()
     except RuntimeError as error:
-        capacity = free = 0 if os.environ.get("CPUS_KEPT_FREE") else _JOBS_WHEN_QUOTA_UNREAD
+        capacity = free = _JOBS_WHEN_QUOTA_UNREAD
         limit, near_full = f"{error}, so at most {_JOBS_WHEN_QUOTA_UNREAD} jobs", False
     if near_full:
         line = f"{limit}, near the project limit: nothing launched, jobs of this run failing before computing deleted"
@@ -57,7 +56,6 @@ def room_now(edito, client, base: str, wanted: int, own_live: int) -> tuple[int,
         return 0, False
     others = other_waiting_runs(client, base)
     count = _jobs_to_launch(capacity, free, wanted, own_live, others)
-    count = min(count, max(0, int(os.environ.get("MOST_JOBS_AT_ONCE") or capacity) - own_live))
     held = f" ({limit})" if limit else ""
     line = (
         f"project quota: room for {free} of {capacity} jobs{held}, {own_live} of this run live, {others} other"
