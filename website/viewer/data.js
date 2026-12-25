@@ -11,7 +11,8 @@ import { instrumentsIn, sumsInside } from "./statistics.js";
 import { cellBox, isInArea, layersOf } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
-const YEARLY_ROOT = `${BENCHMARK}viewer-v2/site-observations-2024-v4.0.0-njord/`;
+const RUNS = `${BENCHMARK}edito-button/julien-test-viewer-data/`;
+const YEARLY_ROOT = `${RUNS}235-1/viewer-data/merged/viewer/`;
 const POSITIONS_ROOT = `${YEARLY_ROOT}positions/`;
 // As in position_errors.py.
 const [POSITION_STEP, ERROR_STEP, INSTRUMENT_COLUMNS] = [0.0001, 0.001, 3];
@@ -22,11 +23,12 @@ const SMALL_GAP_BYTES = 30000;
 // The values of a box come from at least this many cells across, and from no more than this many positions.
 const [FEWEST_CELLS, MOST_SAMPLES] = [20, 120];
 const MATCHUPS_ROOT = `${YEARLY_ROOT}matchups/`;
-// The runs that made the maps. All others come from the first one.
-const MAP_RUNS = { xihe: "next/180-1", langya: "next/180-1", hclimrep: "next/180-1", glo12_persistence: "next/181-1", njord: "njord/199-1" };
-// The maps below the surface are in files of their own.
-const mapsOf = (dataset, isDeep) => (isDeep
-  ? `${BENCHMARK}viewer-v2/site-depth-maps-2024/${dataset}/` : `${BENCHMARK}viewer-v2/julien-test-viewer-${MAP_RUNS[dataset] || "next/176-1"}/${dataset}/merged/viewer/`);
+// The runs that made the maps of the forecasts.
+const MAP_RUNS = {
+  glo12: "222-1", glo12_persistence: "230-1", glonet: "211-1", hclimrep: "219-1", langya: "230-1", njord: "219-1", wenhai: "222-1", xihe: "228-1",
+};
+// The maps that are not forecasts come from an earlier run.
+const mapsOf = (dataset) => `${MAP_RUNS[dataset] ? RUNS + MAP_RUNS[dataset] : `${BENCHMARK}viewer-v2/julien-test-viewer-next/176-1`}/${dataset}/merged/viewer/`;
 
 const LAND = 65535;
 const LARGEST_SPEED = 10;
@@ -179,7 +181,7 @@ const fields = createMemory(40, 120);
 /** The map files of one model and map (see `mapOf`) for a start date and lead day. Tiles are loaded when they are drawn. */
 export async function readField(dataset, { name: variable, depth }, startDate, leadDay) {
   if (Array.isArray(variable)) return speedField(await Promise.all(variable.map((name) => readField(dataset, { name, depth }, startDate, leadDay))));
-  const folder = mapsOf(dataset, Boolean(depth));
+  const folder = mapsOf(dataset);
   const manifest = await loadManifest(dataset, folder);
   const { scale_factor: scale, add_offset: offset } = manifest.variables[variable];
   const start = manifest.start_dates.indexOf(startDate);

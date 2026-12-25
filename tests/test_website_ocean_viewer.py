@@ -463,7 +463,13 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         {},
         {"variable": "temperature", "layer": "0-5m", "view": "forecasts", "lead": "10"},
         {"variable": "temperature", "layer": "100-300m", "view": "forecasts", "b": "glo12_analysis"},
-        {"variable": "temperature", "layer": "100-300m", "view": "forecasts", "a": "xihe", "b": "glo12_analysis"},
+        {
+            "variable": "temperature",
+            "layer": "100-300m",
+            "view": "forecasts",
+            "a": "glorys_twelfth_degree",
+            "b": "glo12_analysis",
+        },
         {"a": "glo12", "b": "glo12", "area": "-12,31,3,44", "start": "0024-01-01"},
         {"area": "baltic"},
         {"area": "toString"},
@@ -473,12 +479,11 @@ def test_an_address_always_gives_a_state_that_can_be_shown(run_in_node):
         {"area": "180,0,-170,5"},
         {"area": "10,0,10,5"},
     ]
-    models = [*CATALOG["models"], {"name": "xihe", "last_lead_day": 10}]
     opening, near_the_surface, half_mapped, unmapped, repaired, named, unknown, sign, drawn, across, edge, empty = (
         run_in_node(
             "state.js",
             "given.addresses.map((address) => api.validState(address, given.catalog))",
-            {"addresses": addresses, "catalog": {**CATALOG, "models": models}},
+            {"addresses": addresses, "catalog": CATALOG},
         )
     )
 
@@ -1059,7 +1064,7 @@ def test_only_the_cells_under_the_edge_of_a_shape_are_cut(run_in_node):
 
 FILES_OF_A_FOLDER = """
           globalThis.fetch = async (address, { headers } = {}) => {
-            const place = address.split("/viewer-v2/")[1].split("/").slice(1).join("/");
+            const place = address.split("/merged/viewer/")[1];
             const [start, end] = headers?.Range.match(/[0-9]+/g).map(Number) || [0, Infinity];
             return new Response(readFileSync(`${given.folder}/${place}`).subarray(start, end + 1));
           };"""
