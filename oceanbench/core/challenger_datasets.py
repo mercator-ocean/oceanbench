@@ -30,6 +30,8 @@ _GLO12_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/a
 _GLO12_FORECAST_VARIABLE_NAMES = ["so", "thetao", "uo", "vo", "zos"]
 _GLO36V1_LEAD_DAYS_COUNT = 7
 _LANGYA_LEAD_DAYS_COUNT = 7
+_NEXTGEN_N1_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/julien-n1-ob2024"
+_NEXTGEN_LEAD_DAYS_COUNT = 9
 
 
 def _default_first_day_datetimes() -> list[datetime]:
@@ -226,6 +228,19 @@ def njord_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.
 def _njord_dataset_path(start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/njord/v1/{start_datetime_string}.zarr"
+
+
+def nextgen_n1(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    return _open_multizarr_forecasts_as_challenger_dataset(
+        _nextgen_n1_dataset_path,
+        first_day_datetimes=first_day_datetimes,
+        lead_days_count=_NEXTGEN_LEAD_DAYS_COUNT,
+    ).rename({"lat": "latitude", "lon": "longitude"})
+
+
+def _nextgen_n1_dataset_path(start_datetime: datetime) -> str:
+    start_datetime_string = start_datetime.strftime("%Y%m%d")
+    return f"{_NEXTGEN_N1_FORECASTS_URL}/{start_datetime_string}.zarr"
 
 
 def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> str:

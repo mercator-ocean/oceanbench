@@ -751,3 +751,21 @@ def njord_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.
     """
 
     return challenger_datasets.njord_1_degree(first_day_datetimes)
+
+
+def nextgen_n1(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the N1 challenger dataset (test branch only), 9 lead days per start.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing the N1 forecasts.
+    """
+
+    return challenger_datasets.nextgen_n1(first_day_datetimes)
