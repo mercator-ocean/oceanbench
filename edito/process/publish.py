@@ -39,6 +39,8 @@ _PUBLISHED_MARKER = "_PUBLISHED"
 _REPLACING_MARKER = "_REPLACING"
 _PUT_BY_THIS_WATCH: set[str] = set()
 _MAIN_REPORTS_PREFIX = "public/evaluation-reports"
+# The scores of this branch stay in the output folder of the run: nothing is published and no site is made.
+_UNPUBLISHED_BRANCH = "julien-test-glonet3-viewer"
 _FROM_MAIN_METADATA = "oceanbench-from-main"
 _BRANCH_SOURCE = "this branch"
 _MAIN_SOURCE = "from main"
@@ -60,7 +62,7 @@ def site_url(branch: str) -> str:
 
 def reports_prefix(branch: str) -> str:
     folder = _site_name(branch).removeprefix(_SITE_PREFIX).strip("-")
-    if branch == MAIN_BRANCH or not folder or folder in _RESERVED_FOLDERS:
+    if branch in (MAIN_BRANCH, _UNPUBLISHED_BRANCH) or not folder or folder in _RESERVED_FOLDERS:
         return ""
     return f"dev/benchmark/{folder}/evaluation-reports"
 

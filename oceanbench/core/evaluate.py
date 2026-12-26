@@ -264,6 +264,7 @@ def _metric_results(
             ),
         )
         for metric_function_name in METRIC_FUNCTION_NAMES
+        if "mixed_layer_depth" not in metric_function_name
     }
 
 
