@@ -78,7 +78,7 @@ let placeOfDays = "";
 let usesWeeks = false;
 
 const theme = () => (document.body.classList.contains("quarto-dark") ? "dark" : "light");
-const labelOf = (name) => REFERENCE_MAPS[name] || catalog.models.find((model) => model.name === name).label;
+const labelOf = (name) => REFERENCE_MAPS[name] || publicModels[name].label;
 const modelsAt = (lead) => catalog.models.filter(({ last_lead_day: last = 10 }) => lead <= last).map(({ name }) => name);
 
 const contextOf = (ofState) => ({

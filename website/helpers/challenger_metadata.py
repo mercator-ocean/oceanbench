@@ -92,6 +92,8 @@ _NJORD = {
     "last_level": 541.1,
 }
 
+_N2 = {"label": "N2", "method": "ML-based", "resolution": "1/4°"}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -109,6 +111,7 @@ CHALLENGERS = {
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
     "njord": _NJORD,
     "njord_1_degree": {**_NJORD, "resolution": "1°"},
+    "nextgen_n2": _N2,
 }
 
 

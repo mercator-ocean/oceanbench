@@ -12,7 +12,8 @@ import { cellBox, isInArea, layersOf } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const RUNS = `${BENCHMARK}edito-button/julien-test-viewer-data/`;
-const YEARLY_ROOT = `${RUNS}235-1/viewer-data/merged/viewer/`;
+const N2_RUNS = `${BENCHMARK}edito-button/julien-test-n2-score/`;
+const YEARLY_ROOT = `${N2_RUNS}244-1/viewer-data/merged/viewer/`;
 const POSITIONS_ROOT = `${YEARLY_ROOT}positions/`;
 // As in position_errors.py.
 const [POSITION_STEP, ERROR_STEP, INSTRUMENT_COLUMNS] = [0.0001, 0.001, 3];
@@ -25,10 +26,11 @@ const [FEWEST_CELLS, MOST_SAMPLES] = [20, 120];
 const MATCHUPS_ROOT = `${YEARLY_ROOT}matchups/`;
 // The runs that made the maps of the forecasts.
 const MAP_RUNS = {
-  glo12: "222-1", glo12_persistence: "230-1", glonet: "211-1", hclimrep: "219-1", langya: "230-1", njord: "219-1", wenhai: "222-1", xihe: "228-1",
+  glo12: `${RUNS}222-1`, glo12_persistence: `${RUNS}230-1`, glonet: `${RUNS}211-1`, hclimrep: `${RUNS}219-1`, langya: `${RUNS}230-1`,
+  nextgen_n2: `${N2_RUNS}243-1`, njord: `${RUNS}219-1`, wenhai: `${RUNS}222-1`, xihe: `${RUNS}228-1`,
 };
 // The maps that are not forecasts come from an earlier run.
-const mapsOf = (dataset) => `${MAP_RUNS[dataset] ? RUNS + MAP_RUNS[dataset] : `${BENCHMARK}viewer-v2/julien-test-viewer-next/176-1`}/${dataset}/merged/viewer/`;
+const mapsOf = (dataset) => `${MAP_RUNS[dataset] || `${BENCHMARK}viewer-v2/julien-test-viewer-next/176-1`}/${dataset}/merged/viewer/`;
 
 const LAND = 65535;
 const LARGEST_SPEED = 10;
