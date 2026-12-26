@@ -9,9 +9,7 @@ set -euo pipefail
 readonly API_URL="https://datalab.dive.edito.eu/api"
 readonly CATALOG_ID="data-visualization"
 readonly PACKAGE_NAME="static-pages"
-# Checked 2026-12-07: the EDITO catalog keeps one patch per minor version, so 1.3.0 is gone, and the image of 1.3.2
-# is not published yet. 1.2.1 is the newest version that can create a new site.
-readonly PACKAGE_VERSION="1.2.1"
+readonly PACKAGE_VERSION="1.3.3"
 readonly BUILD_SCRIPT_PATH="website/build-website.sh"
 readonly MAIN_BRANCH="main"
 readonly MAIN_SERVICE_NAME="${MAIN_SERVICE_NAME:-oceanbench}"
