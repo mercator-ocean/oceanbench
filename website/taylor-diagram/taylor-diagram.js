@@ -25,7 +25,7 @@
   const DRAG_THRESHOLD = 4;
   const DOUBLE_TAP_MILLISECONDS = 300;
   const DOUBLE_TAP_REACH = 30;
-  const MODEL_COLOURS = 8;
+  const MODEL_COLOURS = 9;
   const EMPTY_MESSAGE = "No Taylor diagram scores in this version.";
   const NO_REFERENCE = "–";
   const CANNOT_BE_TOLD_APART = "Cannot be told apart from";

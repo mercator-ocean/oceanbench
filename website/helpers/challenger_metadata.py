@@ -80,6 +80,18 @@ _HCLIMREP = {
     "resolution": "1/4°",
 }
 
+_NJORD = {
+    "label": "Njord",
+    "url": "https://arxiv.org/abs/2605.15470",
+    "organisation": "University of Helsinki, Linköping University",
+    "organisation_url": "https://arxiv.org/abs/2605.15470",
+    "forecasts_run_by": "Authors",
+    "method": "ML-based",
+    "forecast_type": "Ensemble mean (20 members)",
+    "initial_conditions": "GLO12/IFS ENS mean",
+    "resolution": "1/4°",
+}
+
 _GLONET_3 = {
     "label": "GLONET 3",
     "url": "https://mercator-ocean.eu",
@@ -199,6 +211,12 @@ _NEXTGEN_N1 = {
     ),
 }
 
+_NEXTGEN_N2 = {
+    **_GLOW_NEXTGEN_SSTL,
+    "label": "N2 (dev)",
+    "note": "Dev challenger on a test branch. N2: trained 2013-2022, 1/4° grid.",
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -214,6 +232,8 @@ CHALLENGERS = {
     "glo12_persistence_1_degree": {**_GLO12_PERSISTENCE, "resolution": "1°"},
     "hclimrep": _HCLIMREP,
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
+    "njord": _NJORD,
+    "njord_1_degree": {**_NJORD, "resolution": "1°"},
     "glonet3": _GLONET_3,
     "glow-nextgen-sstl": _GLOW_NEXTGEN_SSTL,
     "glow-nextgen-sstl-floor": _GLOW_NEXTGEN_SSTL_FLOOR,
@@ -224,6 +244,7 @@ CHALLENGERS = {
     "nextgen-base2-nolate": _NEXTGEN_BASE2_NOLATE,
     "nextgen-base2-pack52v2": _NEXTGEN_BASE2_PACK52V2,
     "nextgen-n1": _NEXTGEN_N1,
+    "nextgen-n2": _NEXTGEN_N2,
 }
 
 

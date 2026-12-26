@@ -492,6 +492,7 @@ ONE_DEGREE_CHALLENGERS = [
     "glonet_1_degree",
     "hclimrep_1_degree",
     "langya_1_degree",
+    "njord_1_degree",
     "wenhai_1_degree",
     "xihe_1_degree",
 ]
@@ -1670,21 +1671,21 @@ def test_each_model_has_its_own_colour_in_both_themes(tmp_path):
     assert measured["light"]["swatches"] != measured["dark"]["swatches"]
 
 
-def _data_of_the_nine_models() -> dict:
+def _data_of_the_ten_models() -> dict:
     data = _full_page_data()
-    for name in ("glonet", "hclimrep", "nextgen-n1", "xihe"):
+    for name in ("glonet", "hclimrep", "nextgen-n2", "njord", "xihe"):
         data["cells"][name] = data["cells"]["glonet3"]
-    data["labels"]["nextgen-n1"] = "N1 (dev)"
+    data["labels"] |= {"nextgen-n2": "N2 (dev)", "njord": "Njord"}
     return data
 
 
 @pytest.mark.skipif(BROWSER is None, reason="no headless browser is installed")
-def test_nine_models_have_nine_colours_in_both_themes(tmp_path):
-    measured = _run_the_page_in_a_browser(tmp_path, _data_of_the_nine_models(), MODEL_COLOURS_SCRIPT, 1280)
+def test_ten_models_have_ten_colours_in_both_themes(tmp_path):
+    measured = _run_the_page_in_a_browser(tmp_path, _data_of_the_ten_models(), MODEL_COLOURS_SCRIPT, 1280)
 
     for theme in ("light", "dark"):
-        assert len(measured[theme]["swatches"]) == 9, theme
-        assert len(set(measured[theme]["swatches"])) == 9, theme
+        assert len(measured[theme]["swatches"]) == 10, theme
+        assert len(set(measured[theme]["swatches"])) == 10, theme
 
 
 DRAWING_ORDER_SCRIPT = """
@@ -1703,7 +1704,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
 @pytest.mark.skipif(BROWSER is None, reason="no headless browser is installed")
 def test_persistence_is_drawn_above_the_dots_and_the_selected_model_on_top(tmp_path):
-    measured = _run_the_page_in_a_browser(tmp_path, _data_of_the_nine_models(), DRAWING_ORDER_SCRIPT, 1280)
+    measured = _run_the_page_in_a_browser(tmp_path, _data_of_the_ten_models(), DRAWING_ORDER_SCRIPT, 1280)
 
     assert "taylor-point-persistence" in measured["first"]
     assert "taylor-point-persistence" not in measured["selected"]

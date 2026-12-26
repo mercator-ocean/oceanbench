@@ -1822,6 +1822,7 @@ body.quarto-dark .taylor-page {
   --taylor-model-6: #56b4e9;
   --taylor-model-7: #1f1f1f;
   --taylor-model-8: #882255;
+  --taylor-model-9: #6a3d9a;
   position: relative;
   display: flex;
   flex-direction: column;
@@ -1837,6 +1838,7 @@ body.quarto-dark #taylor-diagram-map {
   --taylor-model-6: #9fd8f6;
   --taylor-model-7: #f0f0f0;
   --taylor-model-8: #c2456f;
+  --taylor-model-9: #a98bf0;
 }
 
 .taylor-controls {
@@ -2300,6 +2302,10 @@ body.quarto-dark #taylor-diagram-map {
   color: var(--taylor-model-8);
 }
 
+.taylor-model-9 {
+  color: var(--taylor-model-9);
+}
+
 .taylor-legend-entry[class*="taylor-model-"] {
   color: var(--taylor-ink);
 }
@@ -2334,6 +2340,10 @@ body.quarto-dark #taylor-diagram-map {
 
 .taylor-legend-entry.taylor-model-8 .taylor-swatch {
   color: var(--taylor-model-8);
+}
+
+.taylor-legend-entry.taylor-model-9 .taylor-swatch {
+  color: var(--taylor-model-9);
 }
 
 .taylor-point[class*="taylor-model-"] {
