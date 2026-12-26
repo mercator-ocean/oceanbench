@@ -26,6 +26,8 @@ project:
     - assets/edito.png
     - assets/mercator-ocean.png
     - external-links.js
+    - viewer/*.js
+    - viewer/vendor/*.js
     - news/posts/your-scores-on-the-website/BestModelEver.global.scores.json
 website:
   title: "OceanBench"
@@ -62,6 +64,8 @@ website:
     left:
       - href: index.qmd
         text: Scores
+      - href: viewer/index.qmd
+        text: Viewer
       - challengers/index.qmd
       - news/index.qmd
       - about/index.qmd
@@ -84,11 +88,11 @@ website:
         text: |
           <span class="edito-credit"><span class="edito-credit-label">Powered by</span>
           <img class="only-light" src="/assets/edito-eu-flag-light.png" alt="EDITO logo and EU flag" />
-          <img class="only-dark" src="/assets/edito-eu-flag-dark.png" alt="EDITO logo and EU flag" /></span>
+          <img loading="lazy" class="only-dark" src="/assets/edito-eu-flag-dark.png" alt="EDITO logo and EU flag" /></span>
   page-footer: |
     <a href="https://edito.eu">
-      <img class="only-light edito-banner" src="/assets/edito-digital-twin-ocean-banner-light.png" alt="EDITO, the European Digital Twin Ocean" />
-      <img class="only-dark edito-banner" src="/assets/edito-digital-twin-ocean-banner-dark.png" alt="EDITO, the European Digital Twin Ocean" />
+      <img loading="lazy" class="only-light edito-banner" src="/assets/edito-digital-twin-ocean-banner-light.png" alt="EDITO, the European Digital Twin Ocean" />
+      <img loading="lazy" class="only-dark edito-banner" src="/assets/edito-digital-twin-ocean-banner-dark.png" alt="EDITO, the European Digital Twin Ocean" />
     </a>
 quartodoc:
   package: oceanbench
