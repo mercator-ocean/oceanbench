@@ -5,7 +5,7 @@
 // The bar below the map with the forecast day and the curve of the year, where one forecast or a period is chosen.
 
 import { linePath, tickDigits, ticks } from "./charts.js";
-import { isOneForecast, timeChanges } from "./state.js";
+import { needsMaps, timeChanges } from "./state.js";
 import { aheadText, dateText, dayText, periodText, placeText } from "./texts.js";
 
 const PLAY_MILLISECONDS = 900;
@@ -159,7 +159,7 @@ export function createTime({ bar, menu }, starts, onChoose) {
   const placeOf = ({ clientX }) => (clientX - chart.getBoundingClientRect().left - BOX.left) / stepOf(starts, width);
   const weekAt = (event) => within(Math.floor(placeOf(event)), 0, starts.length - 1);
   const gestureAt = (event) => gestureOf({
-    chosen: chosen(), count: starts.length, isOne: isOneForecast(shown.state), place: within(placeOf(event), 0, starts.length - 0.01),
+    chosen: chosen(), count: starts.length, isOne: needsMaps(shown.state.view), place: within(placeOf(event), 0, starts.length - 0.01),
     reach: (REACH[event.pointerType] || REACH.touch) / stepOf(starts, width),
   });
   const point = (week) => { pointed = week; draw(); };
@@ -198,7 +198,7 @@ export function createTime({ bar, menu }, starts, onChoose) {
     const [first, last] = shown.period;
     const [length, isYear] = [last - first, last - first === starts.length - 1];
     const next = within(first + step, 0, starts.length - 1 - length);
-    if (event.shiftKey && !isOneForecast(shown.state)) choose([first, within(last + step, first, starts.length - 1)]);
+    if (event.shiftKey && !needsMaps(shown.state.view)) choose([first, within(last + step, first, starts.length - 1)]);
     else choose(isYear ? [step > 0 ? first : last, step > 0 ? first : last] : [next, next + length]);
   });
   new ResizeObserver(() => { width = chart.clientWidth; draw(); }).observe(chart);
@@ -258,7 +258,7 @@ export function createTime({ bar, menu }, starts, onChoose) {
       shown = context;
       if (!press) moving = null;
       const { state, period: [first, last], variable, area } = context;
-      const [isOne, isYear] = [isOneForecast(state), last - first === starts.length - 1];
+      const [isOne, isYear] = [needsMaps(state.view), last - first === starts.length - 1];
       const period = capital(periodText(context));
       day.textContent = `Day ${state.lead}`;
       valid.textContent = first === last ? dayText(state.start, state.lead) : "";

@@ -116,7 +116,7 @@ async function loadPositions(catalog, folder, lead, names, cells) {
   }));
 }
 
-const folderOf = (variable, layer, lead) => `${POSITIONS_ROOT}${[variable.name].flat()[0]}/${layer}/${lead}/`;
+const folderOf = (variable, layer, lead) => `${POSITIONS_ROOT}${variable.name}/${layer}/${lead}/`;
 
 /**
  * The measurements of a period in some cells: `{ longitude, latitude, start, count, errors: { model: values } }`, one for each place

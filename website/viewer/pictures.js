@@ -14,7 +14,7 @@ import { MINIMUM_OBSERVATIONS, cellErrors, largestFirst, sumsIn } from "./statis
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
 import { biasText, closerText, dayText, forecastAt, kindsOf, instrumentText, mapText, numberText, observationsText, periodText, sourcesText, timeText, weeksNote } from "./texts.js";
-import { CELL_COLUMNS, CELL_DEGREES, CELL_ROWS, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasMapOf, hasYear, mapOf } from "./variables.js";
+import { CELL_COLUMNS, CELL_DEGREES, CELL_ROWS, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasMapOf, isScored, mapOf } from "./variables.js";
 
 // Satellites measure along lines, so their points are small and close.
 const [POINTS, TRACKS] = [{ width: 11, spacing: 4 }, { width: 6, spacing: 4, isTrack: true }];
@@ -340,10 +340,11 @@ async function mapsView(context) {
       const errors = [a, b].map((name) => (index < 0 ? NaN : matchups.errors[name]?.[index] ?? NaN));
       // All numbers come from the observation when there is one. Sea level has no common zero with it, so its numbers come from the map.
       const isObserved = index >= 0 && !isSeaLevel;
-      const values = [a, b].map((name, side) => (isObserved && matchups.errors[name] ? forecastAt(matchups.observation[index], errors[side]) : onMap[side] ?? NaN));
+      const forecast = isScored(variable) ? forecastAt : (observed, error) => observed + error;
+      const values = [a, b].map((name, side) => (isObserved && matchups.errors[name] ? forecast(matchups.observation[index], errors[side]) : onMap[side] ?? NaN));
       const rows = (isErrors ? compared : [a, b]).map((name) => [name, name === a ? 0 : 1]).map(([name, side]) => [name === a ? "a" : "b", label(name), [
         isErrors && isSeaLevel ? "" : numberText(values[side], variable),
-        Number.isNaN(errors[side]) ? "" : biasText(errors[side], variable),
+        Number.isNaN(errors[side]) || !isScored(variable) ? "" : biasText(errors[side], variable),
         isObserved && !matchups.errors[name] ? "on the map" : "",
       ].filter(Boolean).join(", ")]);
       if (index < 0 && values.every(Number.isNaN)) return "";
@@ -356,7 +357,7 @@ async function mapsView(context) {
 
 /** The view of the state. The errors of one forecast are at the observations, those of a period in cells. */
 export function viewOf(context) {
-  const { state: { view, from, to }, variable } = context;
+  const { state: { view, from, to } } = context;
   if (view === "closer") return closerView(context);
-  return view === "errors" && from !== to && hasYear(variable) ? cellErrorsView(context) : mapsView(context);
+  return view === "errors" && from !== to ? cellErrorsView(context) : mapsView(context);
 }

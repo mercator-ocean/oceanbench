@@ -669,6 +669,21 @@ def test_a_new_view_keeps_the_question(run_in_node):
     assert all({key: state[key] for key in question} == question for state in states)
 
 
+def test_only_the_forecasts_show_a_variable_that_is_not_in_the_scores(run_in_node):
+    shown = run_in_node(
+        "state.js",
+        "['forecasts', 'errors', 'closer'].map((view) => api.validState({ view, variable: 'current-speed' }, given))"
+        ".map(({ view, variable }) => [view, variable, api.variablesOf(view).includes('current-speed')])",
+        {**CATALOG, "layers": {**CATALOG["layers"], "eastward_sea_water_velocity": {"15m": {"lead_days": [1, 5]}}}},
+    )
+
+    assert shown == [
+        ["forecasts", "current-speed", True],
+        ["errors", "eastward-current", False],
+        ["closer", "eastward-current", False],
+    ]
+
+
 def test_a_view_that_cannot_show_the_choice_says_why(run_in_node):
     reasons = run_in_node(
         "texts.js",
@@ -678,13 +693,12 @@ def test_a_view_that_cannot_show_the_choice_says_why(run_in_node):
             ["forecasts", "temperature", "100-300m", "glo12"],
             ["forecasts", "temperature", "0-5m", "glo12"],
             ["errors", "temperature", "100-300m", "glo12"],
-            ["errors", "current-speed", "15m", "glo12"],
             ["closer", "current-speed", "15m", "glo12"],
             ["closer", "temperature", "surface", "glo12_analysis"],
         ],
     )
 
-    assert [bool(reason) for reason in reasons] == [False, False, True, False, False, True, True]
+    assert [bool(reason) for reason in reasons] == [False, False, True, False, False, True]
 
 
 def test_the_sizes_of_errors_have_even_steps_and_places_without_any_look_different(run_in_node):

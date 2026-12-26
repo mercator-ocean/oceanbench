@@ -21,7 +21,7 @@ const DEEP_MAPS = { "5-100m": 92, "100-300m": 222, "300-600m": 318 };
 // Every model has a map for `mapLayer`, at `mapDepth`. The layers of `deepMaps` have one too.
 // `gap` and `field` are the ends of the colour scales of a difference and of a forecast.
 // `measuredBy` says which observations the map shows, with the marks of the legend. A variable with a pair of names is computed from both components.
-// It is not in the score table, so it has no yearly numbers. With `hasOwnZero` each model has its own zero.
+// It is not in the score table, so only the forecasts show it. With `hasOwnZero` each model has its own zero.
 export const VARIABLES = {
   "sea-level": {
     label: "Sea level", unit: "m",
@@ -79,8 +79,8 @@ export function mapOf({ mapName, mapLayer, deepMaps = {} }, layer) {
 /** Whether the map files of a model have a variable in a layer. */
 export const hasMapOf = ({ mapLayer, deepMaps = {} }, layer, model) => layer === mapLayer || Boolean(deepMaps[layer] && !REFERENCE_MAPS[model]);
 
-/** Whether the yearly files have numbers of a variable. */
-export const hasYear = ({ name }) => !Array.isArray(name);
+/** Whether a variable is in the score table. The others have maps but no errors. */
+export const isScored = ({ name }) => !Array.isArray(name);
 
 /** The depth layers with observations of a variable, from the catalog. */
 export const layersOf = (catalog, { name }) => catalog.layers[[name].flat()[0]];

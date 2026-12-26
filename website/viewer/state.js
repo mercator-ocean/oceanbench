@@ -4,7 +4,7 @@
 
 // The whole state of the page is in its address, so that a view can be shared.
 
-import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areasOf, hasMapOf, hasYear, layersOf } from "./variables.js";
+import { LARGEST_CORNERS, REFERENCE_MAPS, VARIABLES, areasOf, hasMapOf, isScored, layersOf } from "./variables.js";
 
 /** What a visitor sees first: the errors of both models over the world and the year. */
 const OPENING = {
@@ -22,8 +22,10 @@ export const needsMaps = (view) => view === "forecasts";
 export const isPair = ({ view, maps }) => view !== "closer" && maps === "side";
 
 /** Whether a view can show the variable and the depth of a state. One of the two models is enough for the forecasts. */
-export const canShow = ({ view, variable, layer, a, b }) => (needsMaps(view)
-  ? [a, b].some((model) => hasMapOf(VARIABLES[variable], layer, model)) : view !== "closer" || hasYear(VARIABLES[variable]));
+export const canShow = ({ view, variable, layer, a, b }) => !needsMaps(view) || [a, b].some((model) => hasMapOf(VARIABLES[variable], layer, model));
+
+/** The variables of a view. Only the forecasts have those that are not in the scores. */
+export const variablesOf = (view) => Object.keys(VARIABLES).filter((name) => needsMaps(view) || isScored(VARIABLES[name]));
 
 // A box may cross the date line: its west side is then larger than its east side.
 function validBox([west, south, east, north]) {
@@ -69,16 +71,16 @@ export function validState(wanted, catalog) {
   const state = { ...OPENING, ...wanted };
   const allowed = (value, values, fallback) => (values.includes(value) ? value : fallback);
   const chosen = (key) => allowed(state[key], CHOICES[key], OPENING[key]);
-  const variable = allowed(state.variable, Object.keys(VARIABLES), OPENING.variable);
+  const asked = chosen("view");
+  const variable = allowed(state.variable, variablesOf(asked), state.variable === "current-speed" ? "eastward-current" : OPENING.variable);
   const { mapLayer } = VARIABLES[variable];
   const layers = layersOf(catalog, VARIABLES[variable]);
   const layer = allowed(state.layer, Object.keys(layers), mapLayer);
-  const asked = chosen("view");
   const forecasts = catalog.models.map((model) => model.name);
   const newest = forecasts.includes("glonet3") ? "glonet3" : OPENING.a;
   const pairOf = (models) => [allowed(state.a, models, newest), allowed(state.b, models, OPENING.b)];
   const withReferences = pairOf([...forecasts, ...Object.keys(REFERENCE_MAPS)]);
-  const view = canShow({ view: asked, variable, layer, a: withReferences[0], b: withReferences[1] }) ? asked : { forecasts: "errors", closer: "forecasts" }[asked];
+  const view = canShow({ view: asked, variable, layer, a: withReferences[0], b: withReferences[1] }) ? asked : "errors";
   const [a, b] = needsMaps(view) ? withReferences : pairOf(forecasts);
   const position = state.position.split(",").map(Number);
   const { lead_days: leadDays } = layers[layer];
@@ -100,15 +102,9 @@ export function validState(wanted, catalog) {
   };
 }
 
-/** Whether a longer period has numbers. The speed of a current has them for one forecast only. */
-export const hasPeriods = ({ variable }) => hasYear(VARIABLES[variable]);
-
-/** Whether the page shows one forecast, whatever period is chosen for the other views. */
-export const isOneForecast = (state) => needsMaps(state.view) || !hasPeriods(state);
-
 /** The first and the last start date of the numbers, as places in the list of start dates. */
 export function periodOf(state, catalog) {
-  const [first, last] = isOneForecast(state) ? [state.start, state.start] : [state.from, state.to];
+  const [first, last] = needsMaps(state.view) ? [state.start, state.start] : [state.from, state.to];
   return [first, last].map((date) => catalog.start_dates.indexOf(date));
 }
 
@@ -116,7 +112,7 @@ export function periodOf(state, catalog) {
 export function timeChanges(state, [first, last], { start_dates: starts }) {
   const { start } = state;
   const [from, to] = [starts[first], starts[last]];
-  if (isOneForecast(state) && state.from !== state.to) return { start: from };
+  if (needsMaps(state.view) && state.from !== state.to) return { start: from };
   return { from, to, start: start >= from && start <= to ? start : from };
 }
 

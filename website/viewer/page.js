@@ -5,19 +5,19 @@
 // Connects the controls, the address, the map, the time and the numbers.
 // Every choice goes through `change`. The page keeps what it shows until all files of the choice are there, then it changes at once.
 
-import { isSlowLine, loadAreaSums, loadCatalog, loadInstruments, loadMatchups, readField } from "./data.js";
+import { isSlowLine, loadAreaSums, loadCatalog, loadInstruments, readField } from "./data.js";
 import { createMap } from "./maps.js";
 import { coarseMaps, fieldEnds, viewOf } from "./pictures.js";
 import { legendOf } from "./legend.js";
 import { createMemory, once } from "./read.js";
 import { nextPicture } from "./rest.js";
 import { LAND_COLORS } from "./scales.js";
-import { canShow, hasPeriods, isPair, needsMaps, periodOf, readAddress, validState, writeAddress } from "./state.js";
+import { canShow, isPair, needsMaps, periodOf, readAddress, validState, variablesOf, writeAddress } from "./state.js";
 import { withPublishedErrors } from "./score-links.js";
-import { areaScores, errorsInside, sharedSums, sumsIn } from "./statistics.js";
+import { scoresOf, sharedSums, sumsIn } from "./statistics.js";
 import { LEAD_DAYS, createTime, weekErrors } from "./time.js";
-import { GLOSSES, answerText, depthsText, helpOf, kindText, layerText, methodText, missingText, modelText, noteOf, proofText, shortLabel, titleOf, variableText } from "./texts.js";
-import { CELL_DEGREES, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isInArea, partInside } from "./variables.js";
+import { GLOSSES, answerText, depthsText, helpOf, kindText, layerText, methodText, missingText, modelText, proofText, shortLabel, titleOf, variableText } from "./texts.js";
+import { CELL_DEGREES, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, isScored, partInside } from "./variables.js";
 
 const COLORS = {
   light: { land: LAND_COLORS.light, coast: "#4d5456", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
@@ -83,7 +83,7 @@ const modelsAt = (lead) => catalog.models.filter(({ last_lead_day: last = 10 }) 
 
 const contextOf = (ofState) => ({
   state: ofState, catalog, period: periodOf(ofState, catalog), variable: VARIABLES[ofState.variable], label: labelOf, theme: theme(),
-  area: areaOf(ofState.area, catalog), seen, models: modelsAt(Number(ofState.lead)), degreesPerPixel: map.degreesPerPixel, hasPeriods: hasPeriods(ofState),
+  area: areaOf(ofState.area, catalog), seen, models: modelsAt(Number(ofState.lead)), degreesPerPixel: map.degreesPerPixel,
 });
 
 // The colours of the forecasts fit the place where the camera goes, unless the state holds them.
@@ -96,7 +96,7 @@ const coarseKeyOf = ({ state: ofState, theme: inTheme }) => ["variable", "layer"
 const placeNow = () => map.placeOf(null, isPair(wanted));
 
 // One line over the map: what happens, or what went wrong with a way to try again.
-const notes = { late: "", map: "", numbers: "", view: "", choice: "" };
+const notes = { late: "", map: "", numbers: "", view: "" };
 const retries = {};
 function showNotes() {
   status.querySelector("span").textContent = [...new Set(Object.values(notes))].filter(Boolean).join(" ");
@@ -297,7 +297,7 @@ function giveUp(error, context, aim) {
 
 const daysAround = (lead) => Array.from({ length: LEAD_DAYS }, (_, index) => index + 1).sort((one, two) => Math.abs(one - lead) - Math.abs(two - lead) || two - one);
 // The days of the views of a period come with the numbers above the slider.
-const hasDaysInYear = (ofState) => !needsMaps(ofState.view) && hasPeriods(ofState) && ofState.from !== ofState.to;
+const hasDaysInYear = (ofState) => !needsMaps(ofState.view) && ofState.from !== ofState.to;
 const sceneOf = (ofState) => keyOf(contextAt({ ...ofState, lead: 1 }, placeNow()));
 
 async function prepare(context, place) {
@@ -377,13 +377,6 @@ async function showDays() {
   time.showDays(context, ["a", "b"].map((mark) => ({ mark, errors: numbers.map(({ scores }) => scores?.models.find(({ name }) => name === context.state[mark])?.error) })));
 }
 
-// The speed of a current has no sums. Its numbers come from the observations of one week.
-async function exactErrors({ hasPeriods: isSummed, period: [first], state: { layer, lead }, variable, area, models }) {
-  if (isSummed) return null;
-  const matchups = await loadMatchups(models, variable.name, layer, catalog.start_dates[first], lead);
-  return matchups && errorsInside(matchups, (...position) => isInArea(area, ...position));
-}
-
 // The numbers of a choice seen or loaded ahead are there at once, in every view.
 const numbersOf = (context) => once(
   `numbers/${["variable", "layer", "lead", "a", "b", "area"].map((key) => context.state[key]).join("/")}/${context.period}`, () => readNumbers(context),
@@ -396,13 +389,14 @@ async function readSums(context, names) {
 }
 
 async function readNumbers(context) {
+  if (!isScored(context.variable)) return NO_NUMBERS;
   const { state: { a, b }, models } = context;
   const names = [a, b].filter((name) => models.includes(name));
-  const [sums, exact, instruments] = await Promise.all([names.length && context.hasPeriods ? readSums(context, names) : null, exactErrors(context), loadInstruments(context)]);
+  const [sums, instruments] = await Promise.all([names.length ? readSums(context, names) : null, loadInstruments(context)]);
   const errors = sums ? weekErrors(sums.shown, names) : names.map(() => []);
   return {
     series: names.map((name, index) => ({ name, mark: name === a ? "a" : "b", label: labelOf(name), errors: errors[index] })),
-    scores: withPublishedErrors(context, areaScores(context.period, names, sums, exact, instruments && instruments.inArea)),
+    scores: withPublishedErrors(context, sums && scoresOf(sums.shown, context.period, sums.shared, instruments && instruments.inArea)),
   };
 }
 
@@ -491,8 +485,6 @@ function cameraOf(ofState) {
 const groupOf = (title, options) => (options ? `<optgroup label="${title}">${options}</optgroup>` : "");
 const optionsOf = (choices) => choices.map(([value, text]) => `<option value="${value}">${text}</option>`).join("");
 
-const WHAT_OPTIONS = optionsOf(Object.entries(VARIABLES).map(([name, { label }]) => [name, label]));
-
 function setOptions(select, options, value) {
   if (select.innerHTML !== options) select.innerHTML = options;
   select.value = value;
@@ -513,7 +505,7 @@ function showChoice({ view, a, b, variable, layer, area }) {
   const { elements } = stage;
   setOptions(elements.a, models, a);
   setOptions(elements.b, models, b);
-  setOptions(elements.what, WHAT_OPTIONS, variable);
+  setOptions(elements.what, optionsOf(variablesOf(view).map((name) => [name, VARIABLES[name].label])), variable);
   elements.view.value = view;
   elements.what.title = GLOSSES[layer] || "";
   byId("views").querySelectorAll("input").forEach((input) => {
@@ -543,7 +535,6 @@ function showState(context, aim) {
   stage.elements.observations.checked = state.observations === "on";
   byId("map-title").textContent = titleOf(context);
   if (!shownView) showModels(context, null);
-  setNote("choice", noteOf(context));
   showUseView();
   time.show(context);
   if (aim) moveTo(aim);
@@ -567,7 +558,7 @@ function isView(area) {
   return viewArea() === area || (asked.length === 4 && seen.length === 4 && seen.every((value, corner) => Math.abs(value - asked[corner]) < 0.02 * (seen[3] - seen[1])));
 }
 
-const showUseView = () => { byId("use-view").hidden = !state.position || isChoosing() || isView(state.area); };
+const showUseView = () => { byId("use-view").hidden = !isScored(VARIABLES[state.variable]) || !state.position || isChoosing() || isView(state.area); };
 
 /** Applies a choice, in the view that can show it. Returns a promise that ends when the choice is on the screen. */
 function change(changes, isDragged = false, isPlayed = false) {

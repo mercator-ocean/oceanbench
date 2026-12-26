@@ -199,19 +199,12 @@ export function proofText(context, scores) {
     ${note && `<p>${note}</p>`}<small>${[observationsText(scores.observations) + (sourcesText(scores.instruments, context) || kindsText(context)), variableText(context), shortLabel(area), `day ${state.lead}`, periodText(context)].join(", ")}</small>`;
 }
 
-/** Why there are no numbers over a longer period. */
-const NO_YEAR_TEXT = "Current speed is not in the published scores. It has numbers for one forecast only.";
-
 /** Why a view cannot show the choice, empty when it can. */
 export function missingText({ view, variable, layer, a, b }) {
   const reference = ["errors", "closer"].includes(view) && [a, b].find((name) => REFERENCE_MAPS[name]);
   if (reference) return `${REFERENCE_MAPS[reference]} is not a forecast.`;
-  if (canShow({ view, variable, layer, a, b })) return "";
-  return needsMaps(view) ? "These models have no forecast map at this depth." : NO_YEAR_TEXT;
+  return canShow({ view, variable, layer, a, b }) ? "" : "These models have no forecast map at this depth.";
 }
-
-/** What the choice cannot show, empty when nothing lacks. */
-export const noteOf = ({ state: { view, from, to }, hasPeriods }) => (needsMaps(view) || hasPeriods || (from === to && view !== "closer") ? "" : NO_YEAR_TEXT);
 
 /** What a reader may not know about the marks and the depths. */
 export const GLOSSES = {

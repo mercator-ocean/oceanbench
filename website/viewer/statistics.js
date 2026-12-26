@@ -40,19 +40,6 @@ export function periodSums(table, startCount, [first, last]) {
   });
 }
 
-/** The error of each model over the observations of one week in an area, where every model has a value. */
-export function errorsInside({ longitude, latitude, errors }, isWanted) {
-  const known = Object.entries(errors).filter(([, values]) => values);
-  const squared = known.map(() => 0);
-  let count = 0;
-  for (let index = 0; index < longitude.length; index += 1) {
-    if (known.some(([, values]) => Number.isNaN(values[index])) || !isWanted(longitude[index], latitude[index])) continue;
-    count += 1;
-    known.forEach(([, values], model) => { squared[model] += values[index] ** 2; });
-  }
-  return { count, errors: Object.fromEntries(known.map(([name], model) => [name, Math.sqrt(squared[model] / count)])) };
-}
-
 /**
  * The instruments behind the observations of a period, from the columns of an `instruments.bin`: how many there are in each cell, and the
  * `numbers` of those in `cells`. One that is not known has the number 0 and does not count.
@@ -120,19 +107,6 @@ export function scoresOf(shown, [first, last] = [0, Infinity], shared = shown, i
   const errorOf = (name) => Math.sqrt(Math.max(0, total(all.squared[name])) / total(all.counts[name]));
   const models = observations ? names.map((name, side) => ({ name, error: errorOf(name), weeks: closer[side] })) : [];
   return { observations, instruments, weeks: one.length, measured, models: models.sort(byError) };
-}
-
-/**
- * The scores of some models over a period, null without numbers. `sums` has those of the area from `sumsIn`, all of them and those on
- * the same observations, and `exact` has the errors over the observations of one week when there are no sums. `instruments` is their
- * number in the area.
- */
-export function areaScores(period, names, sums, exact, instruments) {
-  if (exact) {
-    const models = names.filter((name) => exact.count && Number.isFinite(exact.errors[name])).map((name) => ({ name, error: exact.errors[name] }));
-    return { observations: exact.count, instruments, weeks: 1, models: models.sort(byError) };
-  }
-  return sums && scoresOf(sums.shown, period, sums.shared, instruments);
 }
 
 /**
