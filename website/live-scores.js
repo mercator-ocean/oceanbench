@@ -53,9 +53,10 @@
 
   const isLong = (run) => run.length > SMOOTHED_DAYS;
 
-  // A smoothed run is drawn as its average over the last seven days, any other run as it is.
+  // A smoothed run is drawn as its average over the last seven days, or without a line when it is too short for that.
   function curveOf(run, isSmoothed) {
-    const smoothed = run.slice(SMOOTHED_DAYS - 1).map((point, index) => ({
+    const averagedDays = isLong(run) ? run.slice(SMOOTHED_DAYS - 1) : [];
+    const smoothed = averagedDays.map((point, index) => ({
       ...point,
       value: d3.mean(run.slice(index, index + SMOOTHED_DAYS), ({ value }) => value),
     }));
@@ -76,12 +77,12 @@
         }));
       return { model, points, runs: runsOf(points) };
     });
-    // Long runs are only smoothed when every model has one, so that all lines are read in the same way.
+    // Runs are only smoothed when every model has a long one, so that all lines are read in the same way.
     const areSmoothed = lines.every(({ runs }) => runs.some(isLong));
     return lines.map(({ model, points, runs }) => ({
       model,
       points,
-      curves: runs.map((run) => curveOf(run, areSmoothed && isLong(run))),
+      curves: runs.map((run) => curveOf(run, areSmoothed)),
     }));
   }
 
@@ -217,8 +218,9 @@
         `<circle cx="${x(point.x)}" cy="${y(point.value)}" r="${isSmoothed ? 2 : 3.5}"` +
         `${point.isProvisional ? ' class="live-provisional"' : ""}/>`
     );
+    const target = points.length ? `M${position(points[0])}L${points.map(position).join("L")}` : "";
     return (
-      `<path class="live-target" d="M${position(points[0])}L${points.map(position).join("L")}"/>` +
+      `<path class="live-target" d="${target}"/>` +
       `<path d="${pathOf(false)}"/><path stroke-dasharray="4 5" d="${pathOf(true)}"/>` +
       `<g opacity="${isSmoothed ? 0.35 : 1}">${circles.join("")}</g>`
     );
@@ -229,15 +231,23 @@
     `${curves.map((curve) => curveMarkup(curve, layout)).join("")}</g>`;
 
   // The names at the end of the lines, moved until none overlaps another or goes under the chart.
+  // A smoothed line that ends before the last date has no name there: its value is not comparable.
   function nameMarkup(lines, { area, x, y }) {
-    const lastX = d3.max(lines, ({ points }) => x(points.at(-1).x));
-    const names = lines.map(({ model, curves }) => ({ model, wantedY: y(curves.at(-1).points.at(-1).value) }));
+    const ends = lines.map(({ model, curves }) => ({
+      model,
+      isSmoothed: curves[0].isSmoothed,
+      ...curves.flatMap(({ points }) => points).at(-1),
+    }));
+    const last = d3.max(ends, (end) => end.x);
+    const names = ends
+      .filter((end) => end.x === last || !end.isSmoothed)
+      .map(({ model, value }) => ({ model, wantedY: y(value) }));
     let previousY = 0;
     return d3.sort(names, ({ wantedY }) => wantedY).map(({ model, wantedY }, index) => {
       const lowestY = area.bottom - (names.length - 1 - index) * LABEL_HEIGHT;
       previousY = Math.max(Math.min(wantedY, lowestY), previousY + LABEL_HEIGHT);
       return (
-        `<text class="live-name" data-model="${model.name}" x="${lastX + 12}" y="${previousY + 4}">` +
+        `<text class="live-name" data-model="${model.name}" x="${x(last) + 12}" y="${previousY + 4}">` +
         `<tspan ${colorOf(model)}>●</tspan> ${model.label}</text>`
       );
     });
@@ -605,6 +615,7 @@
     chartMarkup,
     lastReceivedText,
     lastScoredText,
+    leadDayChart,
     linesByPredictedDay,
     predictedDayChart,
     rankedModels,

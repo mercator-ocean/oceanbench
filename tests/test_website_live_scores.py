@@ -38,6 +38,7 @@ process.stdout.write(JSON.stringify({
   lastScored: page.lastScoredText(data, Date.parse(data.today) / 86400000),
   lastReceived: page.lastReceivedText(data),
   chart: page.chartMarkup(page.predictedDayChart(data, 0, leadDay, 800), 800),
+  leadDayChart: page.chartMarkup(page.leadDayChart(data, averages, 0, leadDay), 800),
   subtitle: page.subtitleText(page.predictedDayChart(data, 0, leadDay, 800), leadDay),
   curves: page.linesByPredictedDay(data, 0, leadDay)[0]?.curves,
   byPredictedDay: shortLines(page.linesByPredictedDay(data, 0, leadDay)),
@@ -189,6 +190,27 @@ def test_no_line_is_an_average_over_seven_days_while_one_model_has_too_few_days(
 
     assert not run["isSmoothed"]
     assert len(run["points"]) == 9
+
+
+@needs_node
+def test_a_run_too_short_for_the_average_has_points_but_no_line_and_no_name():
+    glonet_missing, both = {"wenhai": [0.5]}, {"glonet": [0.1], "wenhai": [0.5]}
+    starts = [_start(date(2027, 1, day), "final", glonet_missing if day == 10 else both) for day in range(1, 18)]
+
+    page = _in_the_browser_code(starts)
+    _, short_run = page["curves"]
+
+    assert short_run["points"] == []
+    assert len(short_run["marks"]) == 7
+    assert 'class="live-name" data-model="wenhai"' in page["chart"]
+    assert 'class="live-name" data-model="glonet"' not in page["chart"]
+
+
+@needs_node
+def test_a_model_with_fewer_days_ahead_keeps_its_name():
+    page = _in_the_browser_code(_daily_starts(2, "final", {"glonet": [0.8] * 10, "langya": [0.7] * 7}))
+
+    assert 'class="live-name" data-model="langya"' in page["leadDayChart"]
 
 
 @needs_node

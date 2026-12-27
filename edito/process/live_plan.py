@@ -66,7 +66,8 @@ def _manifest(client, prefix: str, day: date) -> dict:
 
 
 def _followed_starts(today: date) -> list[date]:
-    return [today - timedelta(days=age) for age in range(1, OCTO_INPUTS_DAYS)]
+    # Not the oldest one: octo deletes its inputs the next morning
+    return [today - timedelta(days=age) for age in range(1, OCTO_INPUTS_DAYS - 1)]
 
 
 def predicted_days(start: date) -> list[date]:
@@ -153,10 +154,10 @@ def early_forecasts(client, prefix: str, today: date) -> list[dict]:
 
 
 def forecasts_to_make_again(client, prefix: str, today: date) -> Iterator[tuple[date, list[str]]]:
-    """Give one by one the starts whose observations are all final, the latest first, with the models to make again."""
-    for start in _followed_starts(today):
-        if today - predicted_days(start)[-1] < _OBSERVATIONS_FINAL_AGE:
-            continue
+    """Give one by one the starts whose observations are all final, with the models to make again: the latest, then the
+    oldest first, because octo deletes their inputs first."""
+    over = [day for day in _followed_starts(today) if today - predicted_days(day)[-1] >= _OBSERVATIONS_FINAL_AGE]
+    for start in [*over[:1], *reversed(over[1:])]:
         missing = models_without_final_scores(client, prefix, start)
         if missing and all(is_final_day(_manifest(client, prefix, day), day) for day in predicted_days(start)):
             # octo's bucket is only asked about the starts that are really made again

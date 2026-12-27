@@ -4,7 +4,7 @@
 
 import json
 import sys
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -99,7 +99,7 @@ def world(monkeypatch):
     monkeypatch.setattr(live_plan, "exists", exists)
     monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: str(FINAL_START) in folder)
     monkeypatch.setattr(live, "s3_client", lambda: s3)
-    monkeypatch.setattr(live, "_today", lambda: TODAY)
+    monkeypatch.setattr(live, "_now", lambda: datetime(2027, 2, 12, 18, tzinfo=timezone.utc))
     pauses = []
     monkeypatch.setattr(live.time, "sleep", pauses.append)
     return SimpleNamespace(s3=s3, octo=octo, pauses=pauses)
@@ -118,7 +118,7 @@ def _score(monkeypatch, s3, broken=(), run_id="7"):
             maximum_final_starts=2,
         )
     )
-    assert sorted(edito.deleted) == sorted(edito.bodies)
+    assert set(edito.deleted) == set(edito.bodies)
     assert not [key for key in s3.objects if "/runs/" in key]
     return edito
 
@@ -193,17 +193,28 @@ def test_forecasts_are_made_again_one_at_a_time_when_the_observations_are_final(
     assert "copernicus-login" not in json.dumps(edito.bodies)
 
 
-def test_starts_are_made_one_after_the_other_the_latest_first_with_a_pause(world, monkeypatch):
+def test_starts_are_made_one_after_the_other_the_latest_then_the_oldest_with_a_pause(world, monkeypatch):
     starts = [FINAL_START - timedelta(days=age) for age in range(3)]
     monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: True)
     for start in starts:
         world.s3.objects.update(_observations(start))
     edito = _score(monkeypatch, world.s3)
-    names = [f"ob-live-{job}-7-{day}" for day in ("1222", "1221") for job in live_plan.MODELS]
-    names = [*names[:4], "ob-live-scores-7-final-1222", *names[4:], "ob-live-scores-7-final-1221"]
+    names = [f"ob-live-{job}-7-{day}" for day in ("1222", "1220") for job in live_plan.MODELS]
+    names = [*names[:4], "ob-live-scores-7-final-1222", *names[4:], "ob-live-scores-7-final-1220"]
     assert edito.calls == [(method, name) for name in names for method in ("PUT", "DELETE")]
     assert world.pauses == [600]
-    assert [f"{FOLDER}/scores/{start}.json" in world.s3.objects for start in starts] == [True, True, False]
+    assert [f"{FOLDER}/scores/{start}.json" in world.s3.objects for start in starts] == [True, False, True]
+
+
+def test_no_start_is_begun_shortly_before_octo_makes_its_own_forecasts(world, monkeypatch):
+    monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: True)
+    world.s3.objects.update(_observations(FINAL_START) | _observations(FINAL_START - timedelta(days=1)))
+    clock = [datetime(2027, 2, 12, 6, 59, tzinfo=timezone.utc)]
+    monkeypatch.setattr(live, "_now", lambda: clock[0])
+    monkeypatch.setattr(live.time, "sleep", lambda seconds: clock.append(clock.pop() + timedelta(seconds=seconds)))
+    _score(monkeypatch, world.s3)
+    assert f"{FOLDER}/scores/{FINAL_START}.json" in world.s3.objects
+    assert f"{FOLDER}/scores/{FINAL_START - timedelta(days=1)}.json" not in world.s3.objects
 
 
 def test_nothing_more_is_launched_after_a_failure_and_the_rest_is_made_by_the_next_run(world, monkeypatch):
@@ -215,6 +226,22 @@ def test_nothing_more_is_launched_after_a_failure_and_the_rest_is_made_by_the_ne
     assert not world.pauses and not [key for key in world.s3.objects if "/runs/" in key]
     edito = _score(monkeypatch, world.s3, run_id="8")
     assert list(edito.bodies)[:2] == ["ob-live-wenhai-8-1222", "ob-live-xihe-8-1222"]
+    assert sorted(_published(world.s3, FINAL_START)["models"]) == sorted(live_plan.MODELS)
+
+
+def test_a_launch_that_edito_refuses_is_tried_again_a_few_times(world, monkeypatch):
+    world.s3.objects.update(_observations(FINAL_START))
+    answers, call = [500] * 6, LiveEdito.call
+    monkeypatch.setattr(
+        LiveEdito,
+        "call",
+        lambda self, method, *rest: (answers.pop(), None) if method == "PUT" and answers else call(self, method, *rest),
+    )
+    with pytest.raises(SystemExit, match="Stopped: no final scores"):
+        _score(monkeypatch, world.s3)
+    assert world.pauses == [300] * 3 and len(answers) == 2
+    edito = _score(monkeypatch, world.s3, run_id="8")
+    assert world.pauses == [300] * 5 and [name for method, name in edito.calls if method == "PUT"] == list(edito.bodies)
     assert sorted(_published(world.s3, FINAL_START)["models"]) == sorted(live_plan.MODELS)
 
 

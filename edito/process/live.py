@@ -38,8 +38,13 @@ _FORECAST_MINUTES = 240
 _SCORING_MINUTES = 240
 # The clone fails in the first minutes of a new node, and a new pod starts about every 15 seconds: 7 minutes in all
 _SCORING_RETRIES = 30
+# EDITO itself sometimes refuses a launch (5xx) for some minutes
+_LAUNCHES = 4
+_MINUTES_BETWEEN_LAUNCHES = 5
 # To read octo's bucket little by little
 _MINUTES_BETWEEN_STARTS = 10
+# octo makes its own forecasts from 08:30 to 10:00 UTC, and one start takes up to 75 minutes
+_HOURS_WITHOUT_NEW_STARTS = range(7, 10)
 
 # The images are octo's processes: they start from the ocean and weather that octo saved that day, without any login
 _FORECAST_IMAGES = {
@@ -143,12 +148,17 @@ def _wait_for_result(edito: Edito, name: str, result: str, deadline: float) -> b
 
 def _run_job(edito: Edito, name: str, body: dict, result: str, minutes: float) -> bool:
     """Run one job, delete it, and tell whether its result exists. What failed is tried again the next day."""
-    try:
-        status, _payload = edito.call("PUT", "/my-lab/app", body)
-        print(f"launched {name}: {status}", flush=True)
-        return status == 200 and _wait_for_result(edito, name, result, time.monotonic() + minutes * 60)
-    finally:
-        print(f"deleted {name}: {delete_service(edito, name)}", flush=True)
+    for launch in range(_LAUNCHES):
+        if launch:
+            time.sleep(_MINUTES_BETWEEN_LAUNCHES * 60)
+        try:
+            status, _payload = edito.call("PUT", "/my-lab/app", body)
+            print(f"launched {name}: {status}", flush=True)
+            if status < 500:
+                return status == 200 and _wait_for_result(edito, name, result, time.monotonic() + minutes * 60)
+        finally:
+            print(f"deleted {name}: {delete_service(edito, name)}", flush=True)
+    return False
 
 
 def _make_again(edito: Edito, start: date, model: str, run_folder: str, arguments: argparse.Namespace) -> dict | None:
@@ -216,8 +226,12 @@ def _score_again(
         sys.exit(f"Stopped: no final scores of {', '.join(sorted(missing))} for {start}")
 
 
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
 def _today() -> date:
-    return datetime.now(timezone.utc).date()
+    return _now().date()
 
 
 def print_observation_days(arguments: argparse.Namespace) -> None:
@@ -238,6 +252,9 @@ def score_live_forecasts(arguments: argparse.Namespace) -> None:
     for position, (start, models) in enumerate(starts):
         if position:
             time.sleep(_MINUTES_BETWEEN_STARTS * 60)
+        if _now().hour in _HOURS_WITHOUT_NEW_STARTS:
+            print(f"{start} and the starts after it wait for the next run: octo starts soon", flush=True)
+            return
         _score_again(edito, client, start, models, prefix, arguments)
 
 
