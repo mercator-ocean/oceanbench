@@ -261,7 +261,10 @@ def _selected_observations_dataset(
     first_day_datetime_key = Dimension.FIRST_DAY_DATETIME.key()
 
     observations_dataset = open_remote_multizarr(
-        [observation_path(day, evaluation_year) for day in observation_days],
+        [
+            observation_path(day) if evaluation_year is None else observation_path(day, evaluation_year)
+            for day in observation_days
+        ],
         decode_cf=False,
         parallel=False,
         concat_dim=source_observation_dimension_key,

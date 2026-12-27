@@ -153,16 +153,16 @@ def test_the_index_lists_each_version_with_its_challengers():
     prefix = "dev/benchmark/b/evaluation-reports"
     listing = [
         f"{prefix}/index.json",
-        f"{prefix}/0.7.0/glonet.global.scores.json",
-        f"{prefix}/0.7.0/glonet.mediterranean.scores.json",
-        f"{prefix}/0.7.0/xihe.global.scores.json",
+        f"{prefix}/2024/glonet.global.scores.json",
+        f"{prefix}/2024/glonet.mediterranean.scores.json",
+        f"{prefix}/2024/xihe.global.scores.json",
         f"{prefix}/0.10.0/glo12.global.scores.json",
         f"{prefix}/0.10.0/notes/glo12.global.scores.json",
         f"{prefix}/0.10.0/readme.md",
     ]
     assert publish._index_from_listing(prefix, listing) == {
-        "default": "0.10.0",
-        "versions": {"0.10.0": {"challengers": ["glo12"]}, "0.7.0": {"challengers": ["glonet", "xihe"]}},
+        "default": "2024",
+        "versions": {"0.10.0": {"challengers": ["glo12"]}, "2024": {"challengers": ["glonet", "xihe"]}},
     }
 
 
@@ -183,10 +183,10 @@ def test_the_last_index_written_keeps_the_challengers_of_a_concurrent_run(monkey
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
     prefix = "dev/benchmark/b/evaluation-reports"
     s3 = _RacingS3(
-        f"{prefix}/0.7.0/xihe.global.scores.json", objects={f"{prefix}/0.7.0/glonet.global.scores.json": b"{}"}
+        f"{prefix}/2024/xihe.global.scores.json", objects={f"{prefix}/2024/glonet.global.scores.json": b"{}"}
     )
     index = publish._write_index(s3, prefix)
-    assert index["versions"]["0.7.0"]["challengers"] == ["glonet", "xihe"]
+    assert index["versions"]["2024"]["challengers"] == ["glonet", "xihe"]
     assert json.loads(s3.objects[f"{prefix}/index.json"]) == index
 
 
@@ -204,14 +204,14 @@ def _merged_run(s3, challenger, version, scope="year"):
 def test_a_run_overwrites_its_challengers_keeps_the_others_and_names_the_unmerged(monkeypatch):
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
     prefix = "dev/benchmark/feature-publish/evaluation-reports"
-    s3 = StubS3({f"{prefix}/0.7.0/glonet.global.scores.json": b"old", f"{prefix}/0.7.0/xihe.global.scores.json": b"x"})
+    s3 = StubS3({f"{prefix}/2024/glonet.global.scores.json": b"old", f"{prefix}/2024/xihe.global.scores.json": b"x"})
     _merged_run(s3, "glonet", "0.7.0")
     _merged_run(s3, "glo12", "")
     result = publish._publish_scores(s3, "dev/benchmark/test")
-    assert result["published"] == [f"{prefix}/0.7.0/glonet.global.scores.json"]
-    assert json.loads(s3.objects[f"{prefix}/0.7.0/glonet.global.scores.json"])["oceanbench_version"] == "0.7.0"
-    assert s3.objects[f"{prefix}/0.7.0/xihe.global.scores.json"] == b"x"
-    assert result["index"]["versions"]["0.7.0"]["challengers"] == ["glonet", "xihe"]
+    assert result["published"] == [f"{prefix}/2024/glonet.global.scores.json"]
+    assert json.loads(s3.objects[f"{prefix}/2024/glonet.global.scores.json"])["oceanbench_version"] == "0.7.0"
+    assert s3.objects[f"{prefix}/2024/xihe.global.scores.json"] == b"x"
+    assert result["index"]["versions"]["2024"]["challengers"] == ["glonet", "xihe"]
     assert result["unmerged"] == ["glo12"]
     lines = "\n".join(publish._publish_lines(result, (True, "Healthy")))
     assert "**Not published**" in lines and "`glo12`" in lines
@@ -222,13 +222,13 @@ def test_a_run_overwrites_its_challengers_keeps_the_others_and_names_the_unmerge
 def test_the_summary_says_replacing_only_for_a_file_the_branch_had_before(monkeypatch):
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
     prefix = "dev/benchmark/feature-publish/evaluation-reports"
-    s3 = StubS3({f"{prefix}/0.7.0/glonet.global.scores.json": b"old"})
+    s3 = StubS3({f"{prefix}/2024/glonet.global.scores.json": b"old"})
     _merged_run(s3, "glonet", "0.7.0")
     _merged_run(s3, "xihe", "0.7.0")
     monkeypatch.setattr(publish, "_update_site", lambda branch, prefix: (True, "ok"))
     first = publish.publish(s3, "dev/benchmark/test")
-    assert "- `0.7.0/glonet.global.scores.json`, replacing the earlier scores" in first
-    assert "- `0.7.0/xihe.global.scores.json`, first scores for this branch" in first
+    assert "- `2024/glonet.global.scores.json`, replacing the earlier scores" in first
+    assert "- `2024/xihe.global.scores.json`, first scores for this branch" in first
     assert publish.publish(s3, "dev/benchmark/test") == first
 
 
@@ -241,8 +241,8 @@ def test_after_a_resume_the_summary_tells_the_files_published_earlier_from_the_n
     monkeypatch.setattr(publish, "_PUT_BY_THIS_WATCH", set())
     _merged_run(s3, "xihe", "0.7.0")
     for lines in (publish.publish(s3, "dev/benchmark/test"), publish.publish(s3, "dev/benchmark/test")):
-        assert "- `0.7.0/glonet.global.scores.json`, unchanged: published earlier from this output prefix" in lines
-        assert "- `0.7.0/xihe.global.scores.json`, first scores for this branch" in lines
+        assert "- `2024/glonet.global.scores.json`, unchanged: published earlier from this output prefix" in lines
+        assert "- `2024/xihe.global.scores.json`, first scores for this branch" in lines
 
 
 def test_a_failed_site_update_says_how_to_update_it_by_hand():
@@ -340,13 +340,13 @@ def test_main_scores_fill_the_challengers_the_branch_did_not_score_and_are_tagge
     public = {key: value for key, value in s3.objects.items() if key.startswith("public/")}
     result = _publish_with_main_scores(s3, "glonet", "0.7.0", True)
     assert sorted(result["from_main"]) == [
-        f"{PREFIX}/0.7.0/glo12.global.scores.json",
-        f"{PREFIX}/0.7.0/xihe.global.scores.json",
-        f"{PREFIX}/0.7.0/xihe.ibi.scores.json",
+        f"{PREFIX}/2024/glo12.global.scores.json",
+        f"{PREFIX}/2024/xihe.global.scores.json",
+        f"{PREFIX}/2024/xihe.ibi.scores.json",
     ]
-    assert json.loads(s3.objects[f"{PREFIX}/0.7.0/glonet.global.scores.json"]) == {"oceanbench_version": "0.7.0"}
-    assert s3.objects[f"{PREFIX}/0.7.0/xihe.ibi.scores.json"] == b"main xihe ibi"
-    assert result["index"]["versions"]["0.7.0"] == {
+    assert json.loads(s3.objects[f"{PREFIX}/2024/glonet.global.scores.json"]) == {"oceanbench_version": "0.7.0"}
+    assert s3.objects[f"{PREFIX}/2024/xihe.ibi.scores.json"] == b"main xihe ibi"
+    assert result["index"]["versions"]["2024"] == {
         "challengers": ["glo12", "glonet", "xihe"],
         "sources": {"glo12": "from main", "glonet": "this branch", "xihe": "from main"},
     }
@@ -357,10 +357,10 @@ def test_main_scores_fill_the_challengers_the_branch_did_not_score_and_are_tagge
 
 def test_a_later_branch_run_replaces_the_copy_of_main_and_never_a_branch_file_is_overwritten(monkeypatch):
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
-    s3 = _bucket_with_main(**{f"{PREFIX}/0.7.0/glo12.global.scores.json": b"branch glo12"})
+    s3 = _bucket_with_main(**{f"{PREFIX}/2024/glo12.global.scores.json": b"branch glo12"})
     _publish_with_main_scores(s3, "glonet", "0.7.0", True)
-    assert s3.objects[f"{PREFIX}/0.7.0/glo12.global.scores.json"] == b"branch glo12"
-    assert s3.objects[f"{PREFIX}/0.7.0/xihe.ibi.scores.json"] == b"main xihe ibi"
+    assert s3.objects[f"{PREFIX}/2024/glo12.global.scores.json"] == b"branch glo12"
+    assert s3.objects[f"{PREFIX}/2024/xihe.ibi.scores.json"] == b"main xihe ibi"
     s3.objects = {key: value for key, value in s3.objects.items() if not key.startswith("dev/benchmark/test/")}
     entry = plan_of(challengers="xihe", evaluation_region="global")[0]
     for job in entry["jobs"]:
@@ -371,9 +371,9 @@ def test_a_later_branch_run_replaces_the_copy_of_main_and_never_a_branch_file_is
     s3.objects[key] = json.dumps({"oceanbench_version": "0.7.0"}).encode()
     result = publish._publish_scores(s3, "dev/benchmark/test")
     assert result["from_main"] == []
-    assert f"{PREFIX}/0.7.0/xihe.ibi.scores.json" not in s3.objects
-    assert json.loads(s3.objects[f"{PREFIX}/0.7.0/xihe.global.scores.json"]) == {"oceanbench_version": "0.7.0"}
-    assert result["index"]["versions"]["0.7.0"] == {"challengers": ["glo12", "glonet", "xihe"]}
+    assert f"{PREFIX}/2024/xihe.ibi.scores.json" not in s3.objects
+    assert json.loads(s3.objects[f"{PREFIX}/2024/xihe.global.scores.json"]) == {"oceanbench_version": "0.7.0"}
+    assert result["index"]["versions"]["2024"] == {"challengers": ["glo12", "glonet", "xihe"]}
     assert result["replaced"] == []
 
 
@@ -383,9 +383,9 @@ def test_without_the_option_the_page_shows_only_the_branch_scores(monkeypatch):
     _publish_with_main_scores(s3, "glonet", "0.7.0", True)
     s3.objects = {key: value for key, value in s3.objects.items() if not key.startswith("dev/benchmark/test/")}
     result = _publish_with_main_scores(s3, "glonet", "0.7.0", False)
-    assert result["index"]["versions"]["0.7.0"] == {"challengers": ["glonet"]}
-    assert sorted(key for key in s3.objects if key.startswith(f"{PREFIX}/0.7.0/")) == [
-        f"{PREFIX}/0.7.0/glonet.global.scores.json"
+    assert result["index"]["versions"]["2024"] == {"challengers": ["glonet"]}
+    assert sorted(key for key in s3.objects if key.startswith(f"{PREFIX}/2024/")) == [
+        f"{PREFIX}/2024/glonet.global.scores.json"
     ]
 
 
@@ -411,15 +411,15 @@ def test_copies_of_main_put_before_an_error_stay_from_main_after_the_retry(monke
     entry["main_scores"] = True
     run_state.write_manifest(s3, entry)
     assert "**Not published**: RuntimeError" in "\n".join(publish.publish(s3, "dev/benchmark/test"))
-    assert s3.objects[f"{PREFIX}/0.7.0/glo12.global.scores.json"] == b"main glo12"
+    assert s3.objects[f"{PREFIX}/2024/glo12.global.scores.json"] == b"main glo12"
     lines = "\n".join(publish.publish(s3, "dev/benchmark/test"))
     index = json.loads(s3.objects[f"{PREFIX}/index.json"])
-    assert index["versions"]["0.7.0"]["sources"] == {"glo12": "from main", "glonet": "this branch", "xihe": "from main"}
+    assert index["versions"]["2024"]["sources"] == {"glo12": "from main", "glonet": "this branch", "xihe": "from main"}
     assert "Also shown, from the latest scores of main: `glo12`, `xihe`" in lines
     s3.objects = {key: value for key, value in s3.objects.items() if not key.startswith("dev/benchmark/test/")}
     _publish_with_main_scores(s3, "glonet", "0.7.0", False)
-    assert sorted(key for key in s3.objects if key.startswith(f"{PREFIX}/0.7.0/")) == [
-        f"{PREFIX}/0.7.0/glonet.global.scores.json"
+    assert sorted(key for key in s3.objects if key.startswith(f"{PREFIX}/2024/")) == [
+        f"{PREFIX}/2024/glonet.global.scores.json"
     ]
 
 
@@ -452,13 +452,13 @@ def test_two_runs_of_a_branch_publishing_together_keep_main_s_copies_from_main(m
 
     s3 = _ConcurrentS3(other_run, objects=_bucket_with_main().objects)
     result = _publish_with_main_scores(s3, "glonet", "0.7.0", True)
-    assert result["index"]["versions"]["0.7.0"]["sources"] == {
+    assert result["index"]["versions"]["2024"]["sources"] == {
         "glo12": "from main",
         "glonet": "this branch",
         "xihe": "this branch",
     }
-    assert s3.objects[f"{PREFIX}/0.7.0/glo12.global.scores.json"] == b"main glo12"
-    assert json.loads(s3.objects[f"{PREFIX}/0.7.0/xihe.global.scores.json"]) == {"oceanbench_version": "0.7.0"}
+    assert s3.objects[f"{PREFIX}/2024/glo12.global.scores.json"] == b"main glo12"
+    assert json.loads(s3.objects[f"{PREFIX}/2024/xihe.global.scores.json"]) == {"oceanbench_version": "0.7.0"}
 
 
 def test_a_later_publish_still_lists_every_challenger_shown_from_main(monkeypatch):
@@ -468,9 +468,9 @@ def test_a_later_publish_still_lists_every_challenger_shown_from_main(monkeypatc
     s3.objects = {key: value for key, value in s3.objects.items() if not key.startswith("dev/benchmark/test/")}
     result = _publish_with_main_scores(s3, "glonet", "0.7.0", True)
     assert sorted(result["from_main"]) == [
-        f"{PREFIX}/0.7.0/glo12.global.scores.json",
-        f"{PREFIX}/0.7.0/xihe.global.scores.json",
-        f"{PREFIX}/0.7.0/xihe.ibi.scores.json",
+        f"{PREFIX}/2024/glo12.global.scores.json",
+        f"{PREFIX}/2024/xihe.global.scores.json",
+        f"{PREFIX}/2024/xihe.ibi.scores.json",
     ]
     lines = "\n".join(publish._publish_lines(result, (True, "ok")))
     assert "Also shown, from the latest scores of main: `glo12`, `xihe`" in lines
@@ -479,7 +479,7 @@ def test_a_later_publish_still_lists_every_challenger_shown_from_main(monkeypatc
 @pytest.mark.parametrize("had_scores, wording", [(False, "first scores for this branch"), (True, "replacing")])
 def test_replacing_is_decided_once_and_said_the_same_after_a_failed_deploy(monkeypatch, had_scores, wording):
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
-    s3 = StubS3({f"{PREFIX}/0.7.0/glonet.global.scores.json": b"old"} if had_scores else {})
+    s3 = StubS3({f"{PREFIX}/2024/glonet.global.scores.json": b"old"} if had_scores else {})
     _merged_run(s3, "glonet", "0.7.0")
     deploys = iter([(False, "timeout"), (True, "ok")])
     monkeypatch.setattr(publish, "_update_site", lambda *_: next(deploys))
@@ -487,7 +487,7 @@ def test_replacing_is_decided_once_and_said_the_same_after_a_failed_deploy(monke
     retried = "\n".join(publish.publish(s3, "dev/benchmark/test"))
     later = "\n".join(publish.publish(s3, "dev/benchmark/test"))
     for lines in (failed, retried, later):
-        assert f"`0.7.0/glonet.global.scores.json`, {wording}" in lines
+        assert f"`2024/glonet.global.scores.json`, {wording}" in lines
 
 
 def test_the_deploy_output_hides_secrets_and_passes_the_mask_on(monkeypatch, capsys):

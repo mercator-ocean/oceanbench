@@ -21,6 +21,7 @@ class RuntimeConfiguration:
     stage_directory: str | None = None
     stage_max_workers: int = DEFAULT_STAGE_MAX_WORKERS
     remote_retries: int = DEFAULT_REMOTE_HTTP_RETRIES
+    evaluation_year: int = DEFAULT_EVALUATION_YEAR
     class4_fast_interpolation: bool = False
 
     def __post_init__(self):
@@ -34,6 +35,7 @@ class RuntimeConfiguration:
         if self.remote_retries < 1:
             raise ValueError("remote_retries must be greater than or equal to 1.")
         object.__setattr__(self, "staged_components", normalized_components)
+        object.__setattr__(self, "evaluation_year", validate_evaluation_year(self.evaluation_year))
         object.__setattr__(self, "evaluation_year", validate_evaluation_year(self.evaluation_year))
 
     def has_local_stage(self) -> bool:
@@ -103,17 +105,14 @@ def _parse_runtime_configuration_from_environment() -> RuntimeConfiguration:
     remote_retries = _environment_integer(
         OceanbenchEnvironmentVariable.OCEANBENCH_REMOTE_RETRIES, DEFAULT_REMOTE_HTTP_RETRIES
     )
-    evaluation_year = int(
-        os.environ.get(
-            OceanbenchEnvironmentVariable.OCEANBENCH_EVALUATION_YEAR.value,
-            DEFAULT_EVALUATION_YEAR,
-        )
-    )
     return RuntimeConfiguration(
         staged_components=staged_components,
         stage_directory=stage_directory,
         stage_max_workers=stage_max_workers,
         remote_retries=remote_retries,
+        evaluation_year=int(
+            os.environ.get(OceanbenchEnvironmentVariable.OCEANBENCH_EVALUATION_YEAR.value, DEFAULT_EVALUATION_YEAR)
+        ),
         class4_fast_interpolation=_environment_boolean(
             OceanbenchEnvironmentVariable.OCEANBENCH_CLASS4_FAST_INTERPOLATION, False
         ),

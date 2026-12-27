@@ -167,6 +167,7 @@ evaluate-on-edito:
 	${EDITO_LAUNCH} button --action "$$ACTION" --output-prefix "$$OUTPUT_PREFIX" \
 		--challengers "$$CHALLENGER" --shards "$${SHARDS:-auto}" --scope "$$SCOPE" \
 		--evaluation-region "$${REGION:-global}" \
+		--evaluation-year "$${EVALUATION_YEAR:-2024}" \
 		--run-id "$$RUN_ID" \
 		--max-runtime-hours "$$MAX_RUNTIME_HOURS" \
 		--repository "$$REPOSITORY" --branch "$$BRANCH" --commit "$$COMMIT" \

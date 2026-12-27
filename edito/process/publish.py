@@ -73,6 +73,16 @@ def _challenger_of(file_name: str) -> str:
     return file_name.rsplit(".", 3)[0]
 
 
+def _publication_version(manifest: dict, body: bytes) -> str:
+    evaluation_year = str(manifest.get("jobs", [{}])[0].get("inputs", {}).get("OCEANBENCH_EVALUATION_YEAR", ""))
+    if evaluation_year in {"2024", "2025"}:
+        return evaluation_year
+    package_version = str(json.loads(body).get("oceanbench_version", ""))
+    if not _VERSION_PATTERN.match(package_version):
+        raise ValueError("no valid oceanbench_version")
+    return package_version
+
+
 def _scores_files(prefix: str, listing) -> dict[str, list[str]]:
     versions: dict[str, list[str]] = {}
     for key in listing:
@@ -265,7 +275,9 @@ def _publish_scores(client, base: str) -> dict:
         if merged in result["done"]:
             continue
         body = client.get_object(Bucket=BUCKET, Key=merged)["Body"].read()
-        version = _publication_version({"jobs": [{"inputs": {"OCEANBENCH_EVALUATION_YEAR": result["evaluation_years"].get(merged, "")}}]}, body)
+        version = _publication_version(
+            {"jobs": [{"inputs": {"OCEANBENCH_EVALUATION_YEAR": result["evaluation_years"].get(merged, "")}}]}, body
+        )
         if not _VERSION_PATTERN.match(version):
             result["unmerged"].append(f"{merged.removeprefix(base + '/')} (no valid oceanbench_version)")
             continue

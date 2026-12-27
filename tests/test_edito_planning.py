@@ -41,7 +41,7 @@ def test_start_dates_are_those_of_the_challengers():
 def test_the_form_has_six_fields_and_takes_any_challenger_file_of_the_branch():
     workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text())
     inputs = workflow[True]["workflow_dispatch"]["inputs"]
-    assert list(inputs) == ["challenger", "scope", "region", "action", "run", "main_scores"]
+    assert list(inputs) == ["challenger", "scope", "region", "evaluation_year", "action", "run", "main_scores"]
     assert inputs["challenger"]["type"] == "string" and inputs["challenger"]["default"] == "glonet"
     assert inputs["run"]["default"] == ""
     assert inputs["main_scores"]["type"] == "boolean" and inputs["main_scores"]["default"] is False
@@ -97,7 +97,7 @@ def test_a_twelfth_degree_year_runs_in_shards_that_merge_themselves():
         ("glo12_persistence", [4] * 13),
         ("wenhai", [4] * 13),
         ("xihe", [4] * 13),
-        ("langya", [4] * 13),
+        ("langyaV2", [4] * 13),
         ("glonet", [18, 18, 16]),
         ("hclimrep", [26, 26]),
         ("glo12_1_degree", [12, 10, 10, 10, 10]),
@@ -279,7 +279,7 @@ def test_all_launches_every_job_beyond_the_free_quota_and_succeeds(monkeypatch):
 
 def test_a_twelfth_degree_year_in_one_job_is_refused():
     with pytest.raises(SystemExit, match="choose more shards"):
-        plan_of(challengers="langya", shards="1")
+        plan_of(challengers="langyaV2", shards="1")
 
 
 def test_a_heartbeat_older_than_the_launch_is_not_this_attempt():

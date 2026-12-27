@@ -53,13 +53,13 @@ def test_ml_forecast_output_paths_use_true_evaluation_dates() -> None:
     first_day_datetimes_2025 = evaluation_year_first_day_datetimes(2025)
 
     assert _langyaV2_dataset_path(first_day_datetimes_2025[-1]) == (
-        "s3://oceanbench-bucket/public/ml-forecast-outputs/langya/20251231.zarr"
+        "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs/langya/20251231.zarr"
     )
 
 
 def test_observation_path_uses_evaluation_year_bucket() -> None:
     assert observation_path("2025-01-04", 2025) == "s3://oceanbench-bucket/public/observations2025/20250104.zarr"
-    assert observation_path("2024-01-04", 2024).endswith("/observations2024-v2/20240104.zarr")
+    assert observation_path("2024-01-04", 2024).endswith("/observations2024-v4/20240104.zarr")
 
 
 def test_reference_paths_use_cloudferro_for_2025_evaluations() -> None:

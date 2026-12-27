@@ -20,6 +20,7 @@ import xarray
 import zarr
 from fsspec.implementations.http import HTTPFileSystem
 
+from oceanbench.core.cloudferro import zarr_storage_options
 from oceanbench.core.runtime_configuration import current_runtime_configuration
 
 FIRST_RETRY_BACKOFF_SECONDS = 4
