@@ -330,8 +330,9 @@ def _open_multizarr_forecasts_as_challenger_dataset(
     *,
     first_day_datetimes: list[datetime] | None = None,
     lead_days_count: int = LEAD_DAYS_COUNT,
+    evaluation_year: int | str | None = None,
 ) -> xarray.Dataset:
-    resolved_first_day_datetimes = _resolved_first_day_datetimes(first_day_datetimes)
+    resolved_first_day_datetimes = _resolved_first_day_datetimes(first_day_datetimes, evaluation_year)
     dataset_name = _challenger_dataset_name(forecast_zarr_path_from_start_datetime)
 
     return maybe_stage_weekly_dataset(
