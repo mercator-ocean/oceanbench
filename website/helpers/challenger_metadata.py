@@ -222,10 +222,13 @@ _Y23 = {
     "url": "https://mercator-ocean.eu",
     "organisation": "Mercator Ocean",
     "organisation_url": "https://mercator-ocean.eu",
-    "note": "Test model, trained on 2013 to 2023.",
+    "note": (
+        "Test model, trained on 2013 to 2023. Provisional 2024 scores: the surface temperature and ice maps it reads"
+        " are later versions."
+    ),
     "method": "ML-based",
     "forecast_type": "Deterministic",
-    "initial_conditions": "Real-time observations/IFS",
+    "initial_conditions": "Observations/IFS",
     "resolution": "1/4°",
 }
 
