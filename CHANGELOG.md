@@ -20,36 +20,34 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** mixed layer depth and Class IV temperature (mostly in the top 100 m and at 300-600 m) change for every challenger, and Class IV salinity mostly in the top 100 m. All other scores are comparable with 0.7.0.
+**Scores:** Class IV temperature and salinity, and mixed layer depth, change for every challenger (see Fixed). All other scores are comparable with 0.7.0.
 
 ### Challengers
 
-- 2026-12-22: Njord added, a machine-learning model of the University of Helsinki and Linköping University. The scores are those of the mean of its 20 members, at 1/4 degree and 6 depths down to 541 m, started from GLO12 nowcasts and forced by the mean of the IFS ensemble forecasts. They are published with the 0.6.0 scores of the other challengers. The `njord` and `njord_1_degree` functions open the forecasts ([#409](https://github.com/mercator-ocean/oceanbench/pull/409)).
-
-### Changed
-
-- The 1/12 degree datasets are read one horizontal field at a time, which makes evaluations faster. The values are unchanged, only the dask chunks of the GLO12, LangYa, WenHai, XiHe and GLO12 persistence challenger datasets differ ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
-- Evaluations of many start dates need less memory ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
-- The mixed layer depth of the references is read from small saved files instead of being calculated in each evaluation. The scores of the published models are unchanged ([#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
-- During `oceanbench evaluate`, each mixed layer depth field of the challenger is computed once and kept on local disk until the evaluation ends. `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
-- The website can read its scores from another place, set by `OCEANBENCH_REPORTS_BASE_URL` and `OCEANBENCH_REPORTS_PREFIX`, so that a branch can have its own website. Unset, it reads the published reports as before ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
-- Reading the remote data stores retries after network errors and damaged chunks ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
-- `OCEANBENCH_CLASS4_FAST_INTERPOLATION` accepts the usual boolean words. An empty `OCEANBENCH_CLASS4_FAST_INTERPOLATION`, `OCEANBENCH_STAGE_MAX_WORKERS` or `OCEANBENCH_REMOTE_RETRIES` means the default ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
-- Dependency bounds: `pandas (<3.0.0)` added, `boto3 (>=1.35)` instead of `>=1.26` ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- 2026-12-05: HClimRep forecasts are read from the v2 stores, and its 0.6.0 scores were computed again from them ([#381](https://github.com/mercator-ocean/oceanbench/pull/381)).
+- 2026-12-22: Njord added (`njord` and `njord_1_degree`), the mean of a 20-member machine-learning ensemble from the University of Helsinki and Linköping University ([#409](https://github.com/mercator-ocean/oceanbench/pull/409)).
 
 ### Added
 
-- `OCEANBENCH_START_DATES` (comma-separated dates) or `OCEANBENCH_START_COUNT` (the first N starts) restrict the evaluated start dates. The scores file then lists them in `selected_start_dates` ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
-- The EDITO evaluation can split an evaluation by start dates and merge the parts into the scores file of one evaluation. This adds no public command ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
-- An Evaluate on EDITO workflow, run by hand from the Actions tab, evaluates the challengers of a branch on EDITO and publishes their scores on a website of that branch. `edito/process/README.md` explains how it works ([#396](https://github.com/mercator-ocean/oceanbench/pull/396)).
+- `ifs_nowcasts` input function, which opens the weekly IFS nowcasts of 2024 ([#328](https://github.com/mercator-ocean/oceanbench/pull/328)).
+- `OCEANBENCH_START_DATES` and `OCEANBENCH_START_COUNT` evaluate only some start dates. The scores file then lists them in `selected_start_dates` ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
+- The Evaluate on EDITO workflow evaluates the challengers of a branch and shows their scores on a test website ([#396](https://github.com/mercator-ocean/oceanbench/pull/396), [#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
+- [Data catalog](https://oceanbench.edito.eu/documentation/data-catalog/) of the public datasets on EDITO ([#384](https://github.com/mercator-ocean/oceanbench/pull/384)).
+
+### Changed
+
+- Evaluations are faster and need less memory. `oceanbench evaluate` keeps the mixed layer depths of the challenger in the temporary directory until it ends, `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- The mixed layer depth of the references is read from small public files instead of being computed in each evaluation ([#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
+- Data that arrives damaged is downloaded again ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- Requires `pandas<3` and `boto3>=1.35` ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 
 ### Fixed
 
-- Class IV now compares challengers with observed potential temperature. The observations held in situ temperature, which is warmer at depth (about 0.05 °C at 300-600 m) ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
-- Scoring several challengers in one Python session no longer compares one with the GLORYS or GLO12 reference of another. `oceanbench evaluate` was not affected ([#406](https://github.com/mercator-ocean/oceanbench/pull/406)).
-- The mixed layer depth is computed from the TEOS-10 potential density σ₀. The previous formula expected in situ temperature but received potential temperature ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)).
-- Class IV no longer scores repeated profiles of one Argo dive, eight faulty instruments, drifter temperatures far from the World Ocean Atlas 2023 and warm drifter temperatures under sea ice. It reads the new `observations2024-v4` store ([#405](https://github.com/mercator-ocean/oceanbench/pull/405)).
+- Class IV leaves out faulty and repeated observations, with the new `observations2024-v4` store ([#405](https://github.com/mercator-ocean/oceanbench/pull/405)).
+- Class IV compares potential temperature with potential temperature. Before, the observations were in situ temperature ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
+- Mixed layer depth uses the TEOS-10 potential density ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)). Compare this score only between models with the same depth levels.
 - A challenger with several depth levels nearest to the same reference level no longer stops the evaluation ([#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
+- Scoring several challengers in one Python session no longer mixes their references ([#406](https://github.com/mercator-ocean/oceanbench/pull/406)).
 
 ## 0.7.0 - 2026-11-18
 
@@ -75,17 +73,20 @@ and the affected reports are re-published (never silently overwritten).
 ## 0.6.2 - 2026-10-29
 
 **Scores:** unchanged vs 0.6.1. Data access, packaging and documentation only.
+Not published on its own, its changes ship in 0.7.0.
 
 ### Changed
 
-- Input datasets use a shared dataset convention for locating public stores, including the
-  corrected IFS nowcast collection.
 - Documentation is hosted on the OceanBench website, including the input-data conventions and
   offline-evaluation pages.
 
+### Added
+
+- `oceanbench.datasets.training` opens the GLORYS reanalysis from 1993 to 2019, at 1/12 degree and 1 degree ([#363](https://github.com/mercator-ocean/oceanbench/pull/363)).
+
 ### Reports
 
-- Official reports: `public/evaluation-reports/0.6.1/` (unchanged)
+- Official reports: `public/evaluation-reports/0.6.0/` (unchanged)
 
 ## 0.6.1 - 2026-10-16
 
@@ -93,8 +94,6 @@ and the affected reports are re-published (never silently overwritten).
 
 ### Changed
 
-- HClimRep challenger forecasts are now read from the v2 stores, and the corresponding
-  0.6.0 reports were re-evaluated from these stores.
 - `--stage-dir` or `OCEANBENCH_STAGE_DIR` on its own stages every dataset. `--stage` and `OCEANBENCH_STAGE` still select only some ([#361](https://github.com/mercator-ocean/oceanbench/pull/361)).
 - OceanBench never deletes a stage folder given with `--stage-dir` or `OCEANBENCH_STAGE_DIR`. It only deletes its default temporary folder, after a successful `oceanbench evaluate` without `--keep-stage` ([#361](https://github.com/mercator-ocean/oceanbench/pull/361)).
 - With staging on, `oceanbench evaluate` also copies the ocean mask into the stage directory ([#355](https://github.com/mercator-ocean/oceanbench/pull/355)).
@@ -107,7 +106,6 @@ and the affected reports are re-published (never silently overwritten).
 - `oceanbench.datasets.input.glo12_nowcasts()` and `ifs_forcings()` failed on a clean install because they needed s3fs. They now read the same stores over https ([#364](https://github.com/mercator-ocean/oceanbench/pull/364)).
 
 ### Added
-- Weekly IFS nowcasts for 2024 are exposed through `oceanbench.datasets.input.ifs_nowcasts()` from the CloudFerro public `ifs-nowcast-corrected` Zarr collection ([#323](https://github.com/mercator-ocean/oceanbench/issues/323), [#328](https://github.com/mercator-ocean/oceanbench/pull/328)).
 
 - `oceanbench stage` command, which downloads the data a challenger evaluation needs, ocean mask included, without computing any score. It runs the challenger file like `oceanbench evaluate`, as `__main__` with the current directory importable. For a local challenger file, a later `oceanbench evaluate` with the same stage directory then needs no network ([#355](https://github.com/mercator-ocean/oceanbench/pull/355), [#361](https://github.com/mercator-ocean/oceanbench/pull/361)).
 - [Run OceanBench offline](https://oceanbench.edito.eu/documentation/run-offline/) documentation page, for HPC compute nodes without internet access ([#355](https://github.com/mercator-ocean/oceanbench/pull/355)).

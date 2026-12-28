@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import errno
+import os
 import tempfile
 
 import dask.array
@@ -64,6 +66,20 @@ def test_challenger_from_the_cache_is_identical_and_computed_once(spill_director
         numpy.testing.assert_array_equal(first[MLD].values, values)
     assert calls == [1]
     assert list(spill_directory.iterdir()) == []
+
+
+def test_full_disk_computes_the_field_directly(monkeypatch, spill_directory):
+    dataset = _mixed_layer_depth_dataset(_values())
+
+    def write_on_full_disk(array, path, **_):
+        os.makedirs(path)
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
+
+    monkeypatch.setattr(dask.array, "to_zarr", write_on_full_disk)
+    with mixed_layer_depth_cache.evaluation_cache() as cache:
+        result = mixed_layer_depth_cache.challenger_mixed_layer_depth(("global",), None, lambda _: dataset)
+        assert os.listdir(cache.spill_directory()) == []
+    assert result is dataset
 
 
 def test_challenger_outside_an_evaluation_is_computed_directly(spill_directory):
