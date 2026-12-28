@@ -9,7 +9,8 @@ For each day and each reference level down to 600 m, one bit says that the densi
 threshold, and one bit says that the temperature has a value. The mixed layer depth at any set of these levels
 which begins at the first one follows from the bits, so one file per reference and grid serves every model.
 When the mixed layer depth calculation changes, make the files again with
-``helper_scripts/build_mixed_layer_depth_levels.py``.
+``helper_scripts/build_mixed_layer_depth_levels.py`` and publish them in a new folder, with a new local stage name,
+because released versions and staged copies still use the old ones.
 """
 
 import logging

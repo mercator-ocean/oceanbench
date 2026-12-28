@@ -13,9 +13,10 @@ evaluation ends.
 
 The files go to the system temporary directory (``TMPDIR``). ``OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0`` turns the reuse
 off. A temporary directory on a memory file system (tmpfs, ramfs) is refused: the mixed layer depths are then computed
-as before.
+as before, and also when a file cannot be written, for example on a full disk.
 """
 
+import logging
 import os
 import shutil
 import tempfile
@@ -31,6 +32,8 @@ from oceanbench.core import runtime_configuration
 from oceanbench.core.dataset_utils import Variable
 
 _MEMORY_FILE_SYSTEMS = {"tmpfs", "ramfs", "shm"}
+
+logger = logging.getLogger(__name__)
 
 
 def _reuse_enabled() -> bool:
@@ -116,9 +119,13 @@ class _MixedLayerDepthCache:
         mixed_layer_depth_dataset = compute(challenger_dataset)
         if not self._spillable(mixed_layer_depth_dataset):
             return mixed_layer_depth_dataset
-        data = _write_and_read_back(
-            _mixed_layer_depth_variable(mixed_layer_depth_dataset).data, self._new_store_path("challenger")
-        )
+        path = self._new_store_path("challenger")
+        try:
+            data = _write_and_read_back(_mixed_layer_depth_variable(mixed_layer_depth_dataset).data, path)
+        except OSError as error:
+            logger.warning("Mixed layer depth is not kept in %s: %s", path, error)
+            shutil.rmtree(path, ignore_errors=True)
+            return mixed_layer_depth_dataset
         stored = _with_mixed_layer_depth_data(mixed_layer_depth_dataset, data)
         self._entries[key] = stored
         return stored
