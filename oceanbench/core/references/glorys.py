@@ -12,6 +12,7 @@ from oceanbench.core.resolution import get_dataset_resolution
 from oceanbench.core.dataset_utils import Dimension, cached_for_the_last_dataset, chunked_by_field
 from oceanbench.core.climate_forecast_standard_names import StandardVariable
 from oceanbench.core.reference_depths import (
+    nearest_reference_levels,
     reference_depth_grid_stage_variant,
     with_reference_depth_grid_metadata,
 )
@@ -81,7 +82,7 @@ def _glorys_1_12_path(first_day_datetime, days_count: int, target_depths: numpy.
         chunk_size_limit=0,
     )
 
-    return chunked_by_field(dataset.sel(depth=target_depths, method="nearest"))
+    return chunked_by_field(nearest_reference_levels(dataset, target_depths))
 
 
 def _prepare_glorys_1_12_week_dataset(

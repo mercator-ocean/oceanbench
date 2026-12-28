@@ -4,8 +4,7 @@
 
 """
 Step markers of an EDITO shard job: lines "epoch begin|end step tasks computes" at each step of the evaluation, so
-memory samples can be matched to the metric running (tasks is the sum of the dask graph sizes computed in the step),
-and "epoch mld store N hits M misses" each time the reference mixed layer depths are read from the store.
+memory samples can be matched to the metric running (tasks is the sum of the dask graph sizes computed in the step).
 """
 
 import logging
@@ -14,9 +13,7 @@ from pathlib import Path
 
 from dask.callbacks import Callback
 
-from oceanbench.core import evaluate, mixed_layer_depth_cache
-
-_MIXED_LAYER_DEPTH_STORE_MESSAGE = "MLD STORE: "
+from oceanbench.core import evaluate
 
 
 class StepMarkers(logging.Handler):
@@ -36,11 +33,6 @@ class StepMarkers(logging.Handler):
         print(f"[step marker] {line}", flush=True)
 
     def emit(self, record: logging.LogRecord) -> None:
-        if record.name == mixed_layer_depth_cache.logger.name:
-            if str(record.msg).startswith(_MIXED_LAYER_DEPTH_STORE_MESSAGE):
-                hits, misses = record.args[:2]
-                self._write(f"{time.time():.1f} mld store {hits} hits {misses} misses")
-            return
         event = getattr(record, "event", None)
         if event not in ("begin", "end"):
             return
@@ -50,13 +42,11 @@ class StepMarkers(logging.Handler):
 
     def __enter__(self) -> "StepMarkers":
         self.callback.register()
-        for logger in (evaluate.STEP_LOGGER, mixed_layer_depth_cache.logger):
-            logger.addHandler(self)
-            if not logger.isEnabledFor(logging.INFO):
-                logger.setLevel(logging.INFO)
+        evaluate.STEP_LOGGER.addHandler(self)
+        if not evaluate.STEP_LOGGER.isEnabledFor(logging.INFO):
+            evaluate.STEP_LOGGER.setLevel(logging.INFO)
         return self
 
     def __exit__(self, *exception) -> None:
         evaluate.STEP_LOGGER.removeHandler(self)
-        mixed_layer_depth_cache.logger.removeHandler(self)
         Callback.active.discard(self.callback._callback)

@@ -169,7 +169,6 @@ evaluate-on-edito:
 		--evaluation-region "$${REGION:-global}" \
 		--run-id "$$RUN_ID" \
 		--max-runtime-hours "$$MAX_RUNTIME_HOURS" \
-		$${MIXED_LAYER_DEPTH_STORE+--mixed-layer-depth-store "$$MIXED_LAYER_DEPTH_STORE"} \
 		--repository "$$REPOSITORY" --branch "$$BRANCH" --commit "$$COMMIT" \
 		--main-scores "$${MAIN_SCORES:-false}"
 

@@ -44,7 +44,6 @@ from edito_client import (  # noqa: E402
 )
 from planning import (  # noqa: E402
     BUCKET,
-    DEFAULT_MIXED_LAYER_DEPTH_STORE,
     DEFAULT_MINUTES_PER_START,
     DEFAULT_REPOSITORY,
     dev_prefix,
@@ -246,11 +245,6 @@ def _launch_arguments(command: argparse.ArgumentParser) -> None:
         choices=("true", "false"),
         default="false",
         help="also show on the website the latest scores of main for the challengers the branch did not score",
-    )
-    command.add_argument(
-        "--mixed-layer-depth-store",
-        default=DEFAULT_MIXED_LAYER_DEPTH_STORE,
-        help="S3 prefix of the stored reference mixed layer depth fields (empty: compute them in each job)",
     )
     _wave_arguments(command)
 

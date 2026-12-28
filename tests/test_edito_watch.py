@@ -1213,7 +1213,6 @@ def test_the_watch_and_report_show_the_last_trace_of_a_dead_shard(monkeypatch, t
             "1796711290.1 end rmsd_of_geostrophic_currents_compared_to_glo12_analysis 412 3",
             "rmsd_of_geostrophic_currents_compared_to_glo12_analysis (ended)",
         ),
-        ("1796711291.0 mld store 3 hits 1 misses", "mld store 3 hits 1 misses"),
     ],
 )
 def test_the_last_trace_names_the_step_without_its_raw_marker(marker, step):

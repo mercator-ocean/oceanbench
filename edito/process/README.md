@@ -26,8 +26,6 @@ make evaluate-on-edito ACTION=launch CHALLENGER=glonet SCOPE="quick test" SHARDS
 make watch-edito-evaluation
 ```
 
-The jobs read the mixed layer depth of the references from a store in the bucket. Set `MIXED_LAYER_DEPTH_STORE` to an empty value to compute it in each job.
-
 ## Evaluate on EDITO button
 
 Add the challenger file to `challenger_datasets/` on a branch. In the Actions tab, choose "Evaluate on EDITO", then "Run workflow" on that branch. Type the file name without `.py`, for example `glonet`, and press "Run workflow".
