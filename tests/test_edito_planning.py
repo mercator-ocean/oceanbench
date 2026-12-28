@@ -18,6 +18,7 @@ sys.path.insert(0, str(REPOSITORY_DIRECTORY / "edito" / "process"))
 import edito_job  # noqa: E402
 import edito_client  # noqa: E402
 import job_launch  # noqa: E402
+import launch  # noqa: E402
 import planning  # noqa: E402
 import run_state  # noqa: E402
 from edito_fakes import (  # noqa: E402
@@ -38,10 +39,10 @@ def test_start_dates_are_those_of_the_challengers():
     ]
 
 
-def test_the_form_has_six_fields_and_takes_any_challenger_file_of_the_branch():
+def test_the_form_has_seven_fields_and_takes_any_challenger_file_of_the_branch():
     workflow = yaml.safe_load((REPOSITORY_DIRECTORY / ".github" / "workflows" / "evaluate-on-edito.yml").read_text())
     inputs = workflow[True]["workflow_dispatch"]["inputs"]
-    assert list(inputs) == ["challenger", "scope", "region", "action", "run", "main_scores"]
+    assert list(inputs) == ["challenger", "scope", "region", "action", "run", "main_scores", "viewer"]
     assert inputs["challenger"]["type"] == "string" and inputs["challenger"]["default"] == "glonet"
     assert inputs["run"]["default"] == ""
     assert inputs["main_scores"]["type"] == "boolean" and inputs["main_scores"]["default"] is False
@@ -244,6 +245,31 @@ def test_a_one_degree_challenger_runs_in_one_job():
     assert (job["inputs"]["MODE"], job["inputs"]["START_COUNT"]) == ("evaluate", "4")
 
 
+def test_the_viewer_files_are_written_by_shards_and_their_merge():
+    (entry,) = plan_of(challengers="glonet_1_degree", scope="quick", viewer="all")
+    inputs = entry["jobs"][0]["inputs"]
+    assert (inputs["MODE"], inputs["VIEWER"]) == ("shard", "all")
+    assert planning.merge_job_inputs(inputs)["VIEWER"] == "all"
+    assert "VIEWER" not in plan_of()[0]["jobs"][0]["inputs"]
+
+
+def test_the_viewer_data_are_brought_up_to_date_by_one_job_for_several_runs(monkeypatch):
+    launched = []
+    monkeypatch.setattr(launch, "s3_client", lambda: StubS3({"dev/benchmark/edito-button/b/9-1/glonet/x": b""}))
+    monkeypatch.setattr(launch, "_launch_plan", lambda _arguments, entries: launched.extend(entries))
+    launch.button(launch_arguments(action="update viewer data", run="9,dev/benchmark/other/3-1", commit="abc"))
+    (job,) = launched[0]["jobs"]
+    assert job["inputs"]["VIEWER_RUNS"] == "dev/benchmark/edito-button/b/9-1,dev/benchmark/other/3-1"
+    assert job["inputs"]["OUTPUT_PREFIX"] == "dev/benchmark/test/viewer-data/merged"
+    assert (job["inputs"]["VIEWER"], job["inputs"]["COMMIT"], job["branch"]) == ("data", "abc", "b")
+
+
+def test_the_maps_alone_are_one_job_for_the_whole_year():
+    (entry,) = plan_of(challengers="wenhai", scope="year", viewer="maps")
+    (job,) = entry["jobs"]
+    assert (job["inputs"]["MODE"], job["inputs"]["VIEWER"]) == ("evaluate", "maps")
+
+
 @pytest.mark.parametrize("prefix", ["public/x", "dev/../public", ""])
 def test_outputs_stay_under_dev(prefix):
     with pytest.raises(SystemExit):
@@ -352,6 +378,7 @@ def test_kubernetes_starts_a_new_pod_for_a_job_whose_pod_failed(monkeypatch):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "x")
     body = planning.launch_body(_catalogue("1.4.3"), "ob-a", {"MODE": "shard"}, "https://x/repo.git", "b")
+    assert (body["packageName"], body["packageVersion"]) == ("generic", "1.4.3")
     assert body["options"]["target"]["edito"]["backoffLimit"] == planning.JOB_BACKOFF_LIMIT == 2
 
 

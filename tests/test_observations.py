@@ -209,6 +209,36 @@ def test_expected_observation_basis_version_opens_and_drops_extra_columns(tmp_pa
     assert set(observations._consumed_observation_variable_keys()) <= set(selected.variables)
 
 
+def test_observation_platforms_describe_each_observed_place_once(tmp_path, monkeypatch) -> None:
+    temperature_key = Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()
+    sea_level_key = Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()
+    _write_observation_day_store(tmp_path / "source.zarr", observations.EXPECTED_OBSERVATIONS_BASIS_VERSION)
+    source = xarray.open_dataset(tmp_path / "source.zarr", engine="zarr", decode_cf=False).load()
+    one_level_below = source.isel(obs=[0]).assign({Dimension.DEPTH.key(): ("obs", [50.0])})
+    day_store = xarray.concat([source, one_level_below], dim="obs", data_vars="all").assign(
+        {
+            Dimension.TIME.key(): ("obs", ["2024-01-03 06:00:00"] * 5),
+            temperature_key: ("obs", [1.0, 2.0, numpy.nan, numpy.nan, 3.0]),
+            sea_level_key: ("obs", [numpy.nan, numpy.nan, numpy.nan, 1.0, numpy.nan]),
+            "obs_type": ("obs", [1, 2, 3, 4, 1]),
+            "platform_code": ("obs", ["1901735", "1301570", "5601695", "alg_c178_t433", "1901735"]),
+            "platform_source": ("obs", ["854", "drifting surface float", "", "duacs_l3_my", "854"]),
+            "sla_mission": ("obs", ["", "", "", "alg", ""]),
+        }
+    )
+    day_store.to_zarr(tmp_path / "20240103.zarr")
+    monkeypatch.setattr(observations, "observation_path", lambda _day: str(tmp_path / "20240103.zarr"))
+
+    platforms = observations.observation_platforms(numpy.datetime64("2024-01-03"))
+
+    temperature, sea_level = (platforms[platforms["variable"] == key] for key in (temperature_key, sea_level_key))
+    assert list(temperature["platform"]) == ["1901735", "1301570"]
+    assert list(temperature["instrument"]) == ["argo_profile 854", "drifter_sst"]
+    assert list(temperature["time"]) == [pandas.Timestamp("2024-01-03 06:00")] * 2
+    assert list(sea_level["platform"]) == ["alg_c178_t433"]
+    assert list(sea_level["instrument"]) == ["sla alg"]
+
+
 def test_unexpected_observation_basis_version_raises_with_found_version(tmp_path, monkeypatch) -> None:
     store_path = tmp_path / "20240103.zarr"
     _write_observation_day_store(store_path, "2024-v2.0.1")

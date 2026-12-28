@@ -61,6 +61,7 @@ _TARGET_SHARD_MINUTES = 60.0
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[2]
 DEFAULT_REPOSITORY = "https://github.com/mercator-ocean/oceanbench.git"
 LAUNCH_PREFIX_ROOT = "dev/benchmark/edito-button"
+VIEWER_DATA = "viewer-data"
 
 
 def service_name(job_prefix: str, challenger: str, run_id: str, suffix: str) -> str:
@@ -196,6 +197,8 @@ def _checked_shard_sizes(arguments: argparse.Namespace, challenger: str, start_c
     text = arguments.shards.strip()
     if text not in ("", "auto") and not (text.isdigit() and int(text) > 0):
         sys.exit(f"shards is auto or a positive number, not {arguments.shards!r}")
+    if getattr(arguments, "viewer", "") == "maps":
+        return [start_count]
     sizes = shard_sizes(start_count, int(text) if text not in ("", "auto") else auto_count)
     hours = max(sizes) * _minutes_per_start(challenger) / 60 + _SHARD_OVERHEAD_HOURS
     max_runtime_hours = float(arguments.max_runtime_hours or DEFAULT_JOB_HOURS)
@@ -207,6 +210,11 @@ def _checked_shard_sizes(arguments: argparse.Namespace, challenger: str, start_c
     return sizes
 
 
+def _challenger_folder(output_prefix: str, challenger: str, region: str) -> str:
+    base = dev_prefix(output_prefix)
+    return f"{base}/{challenger}" if region == "global" else f"{base}/{region}/{challenger}"
+
+
 def _common_inputs(arguments: argparse.Namespace, challenger: str, region: str) -> dict:
     return {
         "CHALLENGER": challenger,
@@ -214,6 +222,7 @@ def _common_inputs(arguments: argparse.Namespace, challenger: str, region: str) 
         "OUTPUT_BUCKET": BUCKET,
         "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
         **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
+        **({"VIEWER": arguments.viewer} if getattr(arguments, "viewer", "") else {}),
     }
 
 
@@ -258,15 +267,18 @@ def _challenger_plan(arguments: argparse.Namespace, challenger: str, start_dates
     start_count = None if arguments.scope == "year" else len(start_dates)
     sizes = _checked_shard_sizes(arguments, challenger, len(start_dates))
     region = getattr(arguments, "evaluation_region", "global")
-    base = dev_prefix(arguments.output_prefix)
-    prefix = f"{base}/{challenger}" if region == "global" else f"{base}/{region}/{challenger}"
+    prefix = _challenger_folder(arguments.output_prefix, challenger, region)
     common = _common_inputs(arguments, challenger, region)
     name_parts = [JOB_PREFIX, challenger, arguments.run_id]
     jobs = (
         [_single_job(name_parts, common, prefix, start_count)]
-        if len(sizes) == 1
+        if len(sizes) == 1 and common.get("VIEWER") != "all"
         else _shard_jobs(name_parts, common, prefix, start_dates, sizes, start_count)
     )
+    return _plan_entry(arguments, challenger, prefix, jobs)
+
+
+def _plan_entry(arguments: argparse.Namespace, challenger: str, prefix: str, jobs: list[dict]) -> dict:
     return {
         "challenger": challenger,
         "prefix": prefix,
@@ -282,6 +294,21 @@ def _challenger_plan(arguments: argparse.Namespace, challenger: str, start_dates
         ],
         "main_scores": getattr(arguments, "main_scores", "false") == "true",
     }
+
+
+def viewer_data_plan(arguments: argparse.Namespace, runs: list[str]) -> dict:
+    """The one job that brings the data of the ocean viewer up to date with the models of these runs."""
+    prefix = _challenger_folder(arguments.output_prefix, VIEWER_DATA, "global")
+    inputs = {
+        "CHALLENGER": VIEWER_DATA,
+        "OUTPUT_BUCKET": BUCKET,
+        "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
+        **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
+        "VIEWER": "data",
+        "VIEWER_RUNS": ",".join(runs),
+    }
+    job = _single_job([JOB_PREFIX, VIEWER_DATA, arguments.run_id], inputs, prefix, None)
+    return _plan_entry(arguments, VIEWER_DATA, prefix, [job])
 
 
 def plan(arguments: argparse.Namespace) -> list[dict]:

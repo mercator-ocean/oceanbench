@@ -212,10 +212,14 @@ def _metric_result(
     keep_lagrangian_start_deviations: bool,
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
+    class4_matchups_directory: Path | None,
 ):
     if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
         return core_metrics.class4_rmsd_and_sums_compared_to_observations(
-            challenger_dataset, region, last_start_date=class4_last_start_date
+            challenger_dataset,
+            region,
+            last_start_date=class4_last_start_date,
+            matchups_directory=class4_matchups_directory,
         )
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
         return core_metrics.gridded_metric_with_start_scores(metric_function_name, challenger_dataset, region)
@@ -239,6 +243,7 @@ def _metric_results(
     keep_lagrangian_start_deviations: bool,
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
+    class4_matchups_directory: Path | None,
 ) -> dict:
     return {
         metric_function_name: _printed(
@@ -254,6 +259,7 @@ def _metric_results(
                     keep_lagrangian_start_deviations,
                     lagrangian_seeding_mask,
                     class4_last_start_date,
+                    class4_matchups_directory,
                 ),
             ),
         )
@@ -269,6 +275,7 @@ def evaluate_metrics(
     keep_lagrangian_start_deviations: bool = False,
     lagrangian_seeding_mask: xarray.DataArray | None = None,
     class4_last_start_date: date | None = None,
+    class4_matchups_directory: Path | None = None,
 ) -> MetricResults:
     with mixed_layer_depth_cache.evaluation_cache():
         results = _metric_results(
@@ -279,6 +286,7 @@ def evaluate_metrics(
             keep_lagrangian_start_deviations,
             lagrangian_seeding_mask,
             class4_last_start_date,
+            class4_matchups_directory,
         )
     return MetricResults(
         tables={name: table for name, (table, _) in results.items()},

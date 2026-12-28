@@ -45,6 +45,7 @@ _XIHE = {
 _LANGYA = {
     "label": "LangYa",
     "url": "https://arxiv.org/abs/2412.18097",
+    "last_level": 541.1,
     "organisations": [{"name": "IOCAS", "url": "http://english.qdio.cas.cn/"}],
     "method": "ML-based",
     "forecast_type": "Deterministic",
@@ -73,6 +74,7 @@ _HCLIMREP = {
     "forecast_type": "Deterministic",
     "initial_conditions": "GLO12/ERA5",
     "resolution": "1/4°",
+    "last_level": 541.1,
 }
 
 _NJORD = {
@@ -87,6 +89,7 @@ _NJORD = {
     "forecast_type": "Ensemble mean (20 members)",
     "initial_conditions": "GLO12/IFS ENS mean",
     "resolution": "1/4°",
+    "last_level": 541.1,
 }
 
 CHALLENGERS = {

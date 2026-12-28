@@ -14,6 +14,8 @@ is set).
 start date of the whole year, as one evaluation of the year seeds them.
 
 ``merge`` reads the shard directories, given in start date order, and writes the scores file of the year.
+
+With ``--viewer``, both also write the files of the ocean viewer. ``maps`` writes the maps alone, without scoring.
 """
 
 import argparse
@@ -45,6 +47,7 @@ def _evaluate_shard(arguments: argparse.Namespace) -> None:
             Path(arguments.output_dir),
             seeding_start_date=seeding_start_date,
             last_start_date=last_start_date,
+            viewer=arguments.viewer,
         )
     print(f"Shard scores written to {scores_file}")
 
@@ -58,8 +61,17 @@ def merge(arguments: argparse.Namespace) -> None:
         region,
         [Path(directory) for directory in arguments.shards],
         Path(arguments.output_dir),
+        viewer_directory=Path(arguments.output_dir) / sharding.VIEWER_DIRECTORY if arguments.viewer else None,
     )
     print(f"Scores of {len(arguments.shards)} shards written to {scores_file}")
+
+
+def _maps(arguments: argparse.Namespace) -> None:
+    from oceanbench.publish.viewer_build import write_maps
+
+    code, name = _challenger(arguments)
+    challenger_dataset = evaluate.open_challenger_dataset(code, evaluate.start_date_selection_from_environment())
+    write_maps(Path(arguments.output_dir) / sharding.VIEWER_DIRECTORY, name, challenger_dataset)
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -76,13 +88,19 @@ def _parser() -> argparse.ArgumentParser:
         "--last-start-date", default="", help="the last start date of the year, ISO format (Class IV observations)"
     )
     shard.add_argument("--step-markers", default="", help="file to append the begin and end time of each step to")
+    shard.add_argument("--viewer", action="store_true", help="also write the files of the ocean viewer")
     shard.set_defaults(function=_evaluate_shard)
     merge_command = commands.add_parser("merge")
     merge_command.add_argument("challenger")
     merge_command.add_argument("shards", nargs="+", help="shard directories, in start date order")
     merge_command.add_argument("--output-dir", required=True)
     merge_command.add_argument("--region", default="")
+    merge_command.add_argument("--viewer", action="store_true", help="also join the viewer files of the shards")
     merge_command.set_defaults(function=merge)
+    maps_command = commands.add_parser("maps")
+    maps_command.add_argument("challenger")
+    maps_command.add_argument("--output-dir", required=True)
+    maps_command.set_defaults(function=_maps)
     return parser
 
 

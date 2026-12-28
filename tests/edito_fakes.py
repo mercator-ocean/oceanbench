@@ -77,7 +77,11 @@ class StubS3:
             listing = {"CommonPrefixes": [{"Prefix": folder} for folder in folders]}
             return {**listing, "KeyCount": len(keys) + len(folders), "Contents": [{"Key": key} for key in keys]}
         keys = keys[:MaxKeys]
-        return {"KeyCount": len(keys), "Contents": [{"Key": key, "LastModified": stamp(key)} for key in keys]}
+        return {"KeyCount": len(keys), "Contents": [self._entry(key, stamp(key)) for key in keys]}
+
+    def _entry(self, key, modified):
+        body = self.objects[key]
+        return {"Key": key, "LastModified": modified, "Size": len(body), "ETag": etag(body)}
 
     def get_paginator(self, _name):
         stub = self

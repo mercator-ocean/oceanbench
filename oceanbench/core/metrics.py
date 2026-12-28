@@ -5,6 +5,7 @@
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
+from pathlib import Path
 
 import pandas
 import xarray
@@ -116,6 +117,7 @@ def _class4_by_start_compared_to_observations(
     region: RegionLike,
     keep_sums: bool,
     last_start_date: date | None,
+    matchups_directory: Path | None,
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
     try:
         start_observations = _StartObservationsInRegion(
@@ -129,6 +131,7 @@ def _class4_by_start_compared_to_observations(
         ocean_mask=ocean_mask(),
         variables=_CLASS4_VARIABLES,
         keep_sums=keep_sums,
+        matchups_directory=matchups_directory,
     )
     if not keep_sums:
         start_observations.raise_if_none_overlaps()
@@ -147,12 +150,15 @@ def _class4_compared_to_observations(
     region: RegionLike,
     keep_sums: bool,
     last_start_date: date | None = None,
+    matchups_directory: Path | None = None,
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
     regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     if has_increasing_start_dates(regional_challenger_dataset):
         return _class4_by_start_compared_to_observations(
-            regional_challenger_dataset, region, keep_sums, last_start_date
+            regional_challenger_dataset, region, keep_sums, last_start_date, matchups_directory
         )
+    if matchups_directory is not None:
+        raise ValueError("The Class IV match-ups are only kept for start dates in increasing order.")
     try:
         observation_dataset = subset_dataset_to_region(observations(regional_challenger_dataset), region)
     except ObservationDataUnavailableError as error:
@@ -171,8 +177,15 @@ def class4_rmsd_and_sums_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     last_start_date: date | None = None,
+    matchups_directory: Path | None = None,
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
+    return _class4_compared_to_observations(
+        challenger_dataset,
+        region,
+        keep_sums=True,
+        last_start_date=last_start_date,
+        matchups_directory=matchups_directory,
+    )
 
 
 def rmsd_of_variables_compared_to_observations(

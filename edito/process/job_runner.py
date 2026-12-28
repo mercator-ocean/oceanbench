@@ -30,7 +30,9 @@ from oceanbench.core.runtime_configuration import parse_boolean
 PROCESS_DIRECTORY = Path(__file__).resolve().parent
 REPOSITORY_DIRECTORY = PROCESS_DIRECTORY.parent.parent
 _SHARDS_HELPER = PROCESS_DIRECTORY / "shards.py"
+_VIEWER_DATA_HELPER = PROCESS_DIRECTORY / "update_viewer_data.py"
 _MODES = ("evaluate", "shard", "merge")
+_VIEWER_MODES = {"all": ("shard", "merge"), "maps": ("evaluate",), "data": ("evaluate",)}
 _RECORDED_FAILURE_STATUS = 3
 _TIME_LIMIT_MARGIN_SECONDS = 600
 _CHILD_UNSET_VARIABLES = ("OCEANBENCH_OUTPUT_BUCKET", "OCEANBENCH_OUTPUT_PREFIX")
@@ -113,6 +115,12 @@ class _JobSettings:
     max_runtime_hours: float = 0.0
     commit: str = ""
     earlier_jobs: tuple[str, ...] = ()
+    viewer: str = ""
+    viewer_runs: tuple[str, ...] = ()
+
+    @property
+    def has_scores(self) -> bool:
+        return self.viewer not in edito_job.VIEWER_WITHOUT_SCORES
 
 
 def _boolean(environment: dict, name: str, default: bool) -> bool:
@@ -147,6 +155,8 @@ def _settings_from_environment(environment: dict) -> _JobSettings:
         max_runtime_hours=float(environment.get("MAX_RUNTIME_HOURS") or 0),
         commit=environment.get("COMMIT", "").strip(),
         earlier_jobs=tuple(filter(None, environment.get("EARLIER_JOBS", "").split(","))),
+        viewer=environment.get("VIEWER", "").strip(),
+        viewer_runs=tuple(filter(None, environment.get("VIEWER_RUNS", "").split(","))),
     )
 
 
@@ -179,6 +189,11 @@ def _validate(settings: _JobSettings, environment: dict) -> None:
         not (settings.merge_output_prefix or settings.merge_start_count) or settings.mode == "shard",
         "MERGE_OUTPUT_PREFIX and MERGE_START_COUNT are only for MODE=shard",
     )
+    _require(
+        not settings.viewer or settings.mode in _VIEWER_MODES.get(settings.viewer, ()),
+        "VIEWER is all with MODE=shard and MODE=merge, or maps or data with MODE=evaluate",
+    )
+    _require((settings.viewer == "data") == bool(settings.viewer_runs), "VIEWER_RUNS goes with VIEWER=data")
     if settings.output_bucket:
         _require(bool(settings.output_prefix), "OUTPUT_PREFIX is not set: the job never writes at the root of a bucket")
         _require(
@@ -211,6 +226,10 @@ class _JobPaths:
     @property
     def merge_inputs(self) -> Path:
         return self.run / "merge-inputs"
+
+    @property
+    def viewer(self) -> Path:
+        return self.run / "viewer"
 
     @property
     def memory_csv(self) -> Path:
@@ -249,6 +268,11 @@ def _main_command(
     settings: _JobSettings, paths: _JobPaths, challenger_file: Path, shard_directories: list[Path]
 ) -> list[str]:
     python = [sys.executable]
+    if settings.viewer == "data":
+        return python + [str(_VIEWER_DATA_HELPER), *settings.viewer_runs, "--output-dir", str(paths.viewer)]
+    if settings.viewer == "maps":
+        return python + [str(_SHARDS_HELPER), "maps", str(challenger_file), "--output-dir", str(paths.run)]
+    viewer = ["--viewer"] if settings.viewer else []
     if settings.mode == "shard":
         return python + [
             str(_SHARDS_HELPER),
@@ -262,6 +286,7 @@ def _main_command(
             settings.last_start_date,
             "--step-markers",
             str(paths.step_markers),
+            *viewer,
             *_region_arguments(settings),
         ]
     if settings.mode == "merge":
@@ -272,6 +297,7 @@ def _main_command(
             *map(str, shard_directories),
             "--output-dir",
             str(paths.run),
+            *viewer,
             *_region_arguments(settings),
         ]
     return [
@@ -288,7 +314,9 @@ def _upload_sources(settings: _JobSettings, paths: _JobPaths) -> list[Path]:
     if not settings.output_bucket:
         return []
     shard = [paths.merge_inputs, paths.memory_csv, paths.step_markers] if settings.mode == "shard" else []
-    return [paths.run / scores_file_name(settings), *shard]
+    viewer = [paths.viewer] if settings.viewer else []
+    scores = [paths.run / scores_file_name(settings)] if settings.has_scores else []
+    return [*scores, *shard, *viewer]
 
 
 def _repository_commit(repository: Path = REPOSITORY_DIRECTORY) -> str:
@@ -463,7 +491,7 @@ def _remaining_seconds(settings: _JobSettings, job_start: float) -> float | None
 
 
 def _mark_shard(settings: _JobSettings, name: str, message: str = "") -> None:
-    if settings.mode == "shard" and settings.output_bucket:
+    if (settings.mode == "shard" or not settings.has_scores) and settings.output_bucket:
         edito_job.put_marker(settings.output_bucket, settings.output_prefix, name, message)
 
 
@@ -669,10 +697,11 @@ def _merge_if_last(
 
 def _compute_and_upload(settings: _JobSettings, paths: _JobPaths, clock: _StageClock, environment: dict) -> None:
     challenger_file = paths.challenger_directory / f"{_challenger_name(settings)}.py"
-    with clock.stage("prepare challenger"):
-        edito_job.write_challenger(_challenger_source(settings.challenger), challenger_file)
-        log(f"challenger file: {challenger_file}")
-        print("\n".join(f"    {line}" for line in challenger_file.read_text().splitlines()), flush=True)
+    if settings.viewer != "data":
+        with clock.stage("prepare challenger"):
+            edito_job.write_challenger(_challenger_source(settings.challenger), challenger_file)
+            log(f"challenger file: {challenger_file}")
+            print("\n".join(f"    {line}" for line in challenger_file.read_text().splitlines()), flush=True)
     shard_directories = []
     if settings.mode == "merge":
         with clock.stage("fetch shards"):
@@ -692,6 +721,18 @@ def _compute_and_upload(settings: _JobSettings, paths: _JobPaths, clock: _StageC
             _require_ownership(settings)
             edito_job.upload(settings.output_bucket, settings.output_prefix, list(map(str, sources)))
             log(f"results in s3://{settings.output_bucket}/{settings.output_prefix}/")
+    if sources and settings.mode == "merge" and settings.viewer:
+        with clock.stage("remove merged shard files"):
+            _require_ownership(settings)
+            _remove_merged_viewer_folders(settings, paths, shard_directories)
+
+
+def _remove_merged_viewer_folders(settings: _JobSettings, paths: _JobPaths, shard_directories: list[Path]) -> None:
+    shards = dict(zip(settings.shard_prefixes, shard_directories, strict=True))
+    try:
+        edito_job.remove_merged_shard_folders(settings.output_bucket, settings.output_prefix, paths.viewer, shards)
+    except Exception as error:
+        log(f"the merge is complete, but viewer files of its shards stay: {type(error).__name__}: {error}")
 
 
 _LOCAL_FILE_ERRORS = (FileNotFoundError, PermissionError, IsADirectoryError, NotADirectoryError, FileExistsError)

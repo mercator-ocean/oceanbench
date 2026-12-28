@@ -38,8 +38,9 @@ on:
           - report
           - resume
           - cleanup
+          - update viewer data
       run:
-        description: 'Earlier launch to act on: empty for the latest one, or its run number, URL or output prefix.'
+        description: 'Earlier launch to act on: empty for the latest one, or its run number, URL or output prefix. Several, separated by commas, for the viewer data.'
         required: false
         default: ''
         type: string
@@ -48,6 +49,15 @@ on:
         required: false
         default: false
         type: boolean
+      viewer:
+        description: 'Files of the ocean viewer: all of them next to the scores, or the maps alone without scoring.'
+        required: false
+        default: none
+        type: choice
+        options:
+          - none
+          - all
+          - maps
 permissions:
   actions: read
   contents: read
@@ -91,10 +101,12 @@ jobs:
           COPERNICUSMARINE_SERVICE_USERNAME: ${{ secrets.COPERNICUSMARINE_SERVICE_USERNAME }}
           COPERNICUSMARINE_SERVICE_PASSWORD: ${{ secrets.COPERNICUSMARINE_SERVICE_PASSWORD }}
           ACTION: ${{ inputs.action }}
+          RUN: ${{ inputs.run }}
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
           REGION: ${{ inputs.region }}
           MAIN_SCORES: ${{ inputs.main_scores }}
+          VIEWER: ${{ inputs.viewer != 'none' && inputs.viewer || '' }}
           OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
           BRANCH: ${{ github.ref_name }}
           COMMIT: ${{ github.sha }}
@@ -103,7 +115,7 @@ jobs:
         shell: micromamba-shell {0}
   watch:
     needs: evaluate-on-edito
-    if: ${{ !cancelled() && needs.evaluate-on-edito.outputs.output_prefix != '' && (inputs.action == 'watch' || (inputs.action == 'resume' && needs.evaluate-on-edito.result == 'success') || (inputs.action == 'launch' && needs.evaluate-on-edito.outputs.claimed == 'true')) }}
+    if: ${{ !cancelled() && needs.evaluate-on-edito.outputs.output_prefix != '' && (inputs.action == 'watch' || (inputs.action == 'resume' && needs.evaluate-on-edito.result == 'success') || (contains(fromJSON('["launch", "update viewer data"]'), inputs.action) && needs.evaluate-on-edito.outputs.claimed == 'true')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 355
     strategy:
@@ -131,7 +143,7 @@ jobs:
         shell: micromamba-shell {0}
   cleanup-on-cancel:
     needs: [evaluate-on-edito, watch]
-    if: ${{ cancelled() && inputs.action == 'launch' }}
+    if: ${{ cancelled() && contains(fromJSON('["launch", "update viewer data"]'), inputs.action) }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
