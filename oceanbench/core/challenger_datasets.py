@@ -31,6 +31,8 @@ _GLO12_FORECASTS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/a
 _GLO12_FORECAST_VARIABLE_NAMES = ["so", "thetao", "uo", "vo", "zos"]
 _GLO36V1_LEAD_DAYS_COUNT = 7
 _LANGYA_LEAD_DAYS_COUNT = 7
+# The 2025 one-degree reference stores cover the latitude domain -77.5..89.5.
+_2025_ONE_DEGREE_LATITUDE_BOUNDS = (-77.5, 89.5)
 
 
 def _default_first_day_datetimes() -> list[datetime]:
@@ -57,7 +59,9 @@ def glo12(
 def glo12_1_degree(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
-    return interpolate_1_degree(glo12(first_day_datetimes, evaluation_year=evaluation_year))
+    return _interpolate_challenger_1_degree(
+        glo12(first_day_datetimes, evaluation_year=evaluation_year), evaluation_year
+    )
 
 
 def _glo12_dataset_path(start_datetime: datetime) -> str:
@@ -138,7 +142,9 @@ def glonet(
 def glonet_1_degree(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
-    return interpolate_1_degree(glonet(first_day_datetimes, evaluation_year=evaluation_year))
+    return _interpolate_challenger_1_degree(
+        glonet(first_day_datetimes, evaluation_year=evaluation_year), evaluation_year
+    )
 
 
 def _glonet_dataset_path(start_datetime: datetime) -> str:
@@ -155,7 +161,7 @@ def xihe(first_day_datetimes: list[datetime] | None = None, evaluation_year: int
 def xihe_1_degree(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
-    return interpolate_1_degree(xihe(first_day_datetimes, evaluation_year=evaluation_year))
+    return _interpolate_challenger_1_degree(xihe(first_day_datetimes, evaluation_year=evaluation_year), evaluation_year)
 
 
 def _xihe_dataset_path(start_datetime: datetime) -> str:
@@ -174,7 +180,9 @@ def wenhai(
 def wenhai_1_degree(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
-    return interpolate_1_degree(wenhai(first_day_datetimes, evaluation_year=evaluation_year))
+    return _interpolate_challenger_1_degree(
+        wenhai(first_day_datetimes, evaluation_year=evaluation_year), evaluation_year
+    )
 
 
 def _wenhai_dataset_path(start_datetime: datetime) -> str:
@@ -196,7 +204,9 @@ def langyaV2(
 def langyaV2_1_degree(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
-    return interpolate_1_degree(langyaV2(first_day_datetimes, evaluation_year=evaluation_year))
+    return _interpolate_challenger_1_degree(
+        langyaV2(first_day_datetimes, evaluation_year=evaluation_year), evaluation_year
+    )
 
 
 def _langyaV2_dataset_path(start_datetime: datetime) -> str:
@@ -218,7 +228,9 @@ def glo12_persistence(
 def glo12_persistence_1_degree(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
-    return interpolate_1_degree(glo12_persistence(first_day_datetimes, evaluation_year=evaluation_year))
+    return _interpolate_challenger_1_degree(
+        glo12_persistence(first_day_datetimes, evaluation_year=evaluation_year), evaluation_year
+    )
 
 
 def _glo12_persistence_dataset_path(start_datetime: datetime) -> str:
@@ -237,7 +249,9 @@ def hclimrep(
 def hclimrep_1_degree(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
-    return interpolate_1_degree(hclimrep(first_day_datetimes, evaluation_year=evaluation_year))
+    return _interpolate_challenger_1_degree(
+        hclimrep(first_day_datetimes, evaluation_year=evaluation_year), evaluation_year
+    )
 
 
 def _hclimrep_dataset_path(start_datetime: datetime) -> str:
@@ -262,6 +276,13 @@ def _njord_dataset_path(start_datetime: datetime) -> str:
 
 def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> str:
     return forecast_zarr_path_from_start_datetime.__name__.removeprefix("_").replace("_dataset_path", "")
+
+
+def _interpolate_challenger_1_degree(dataset: xarray.Dataset, evaluation_year: int | str | None) -> xarray.Dataset:
+    if evaluation_year is None:
+        evaluation_year = current_runtime_configuration().evaluation_year
+    latitude_bounds = _2025_ONE_DEGREE_LATITUDE_BOUNDS if validate_evaluation_year(evaluation_year) == 2025 else None
+    return interpolate_1_degree(dataset, latitude_bounds=latitude_bounds)
 
 
 def _resolved_first_day_datetimes(
