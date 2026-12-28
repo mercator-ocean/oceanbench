@@ -47,6 +47,7 @@ MINUTES_PER_START = {
     "hclimrep": 2.0,
     "njord": 2.7,
     "nextgen_y23_r1": 2.0,
+    "nextgen_y23_r2": 2.0,
     "glo12_1_degree": 5.0,
     "glo12_persistence_1_degree": 6.5,
     "wenhai_1_degree": 10.0,

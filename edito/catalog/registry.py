@@ -141,6 +141,12 @@ CATALOG_ENTRIES = (
         OneDegreeVariant.UNAVAILABLE,
     ),
     _challenger(
+        "nextgen_y23_r2",
+        "Y23 forecasts, r2",
+        "dev/julien-y23-r2-ob2024/{first_day}.zarr",
+        OneDegreeVariant.UNAVAILABLE,
+    ),
+    _challenger(
         "glo12_persistence",
         "GLO12 persistence forecasts",
         "public/baseline-forecasts/persistence/{first_day}.zarr",
