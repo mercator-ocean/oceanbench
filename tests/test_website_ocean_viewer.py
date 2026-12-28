@@ -829,9 +829,10 @@ def test_the_curve_of_the_forecast_days_has_each_day_above_its_stop_of_the_slide
 def test_the_menu_groups_models_by_kind_and_grid(run_in_node):
     models = json.loads(re.search(r">(\{.*\})<", _viewer_models_block())[1])
 
-    kinds = run_in_node("texts.js", "given.map(api.kindText)", [models["glonet"], models["njord"], models["glo12"]])
+    names = ["glonet", "njord", "y23", "glo12"]
+    kinds = run_in_node("texts.js", "given.map(api.kindText)", [models[name] for name in names])
 
-    assert kinds == ["AI model, 1/4°", "AI model, 1/4°", "Physical model, 1/12°"]
+    assert kinds == ["AI model, 1/4°", "AI model, 1/4°", "AI model, 1/4°", "Physical model, 1/12°"]
 
 
 def test_the_viewer_knows_the_grid_of_each_public_model():
@@ -1382,6 +1383,22 @@ def test_only_a_published_error_leads_to_the_score_table(run_in_node):
         "cell": f"glonet,surface,{SEA_LEVEL},1",
     }
     assert addresses[1:] == ["", "", ""]
+
+
+def test_no_link_leads_to_a_model_that_is_not_in_the_score_table(run_in_node):
+    errors = [{"count": 9, "error": 0.05}]
+    layer = {"lead_days": [1], "published": {"glonet": errors, "y23": errors}}
+    addresses = run_in_node(
+        "score-links.js",
+        """["y23", "glonet"].map((model) => api.cellAddress({
+            state: { area: "whole-ocean", layer: "surface", lead: 1, a: "y23", b: "glonet" },
+            variable: { name: given.name }, catalog: given.catalog, period: [0, given.catalog.start_dates.length - 1],
+        }, model, 0.05))""",
+        {"name": SEA_LEVEL, "catalog": {**PUBLISHED_CATALOG, "layers": {SEA_LEVEL: {"surface": layer}}}},
+    )
+
+    assert addresses[0] == ""
+    assert "baseline=glonet" in addresses[1]
 
 
 def test_the_year_of_the_whole_ocean_shows_the_error_of_the_catalog(run_in_node):

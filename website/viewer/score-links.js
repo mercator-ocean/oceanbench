@@ -10,6 +10,8 @@ import { VARIABLES } from "./variables.js";
 
 const SCORE_TABLE = "../index.html";
 const SECTION = "comparison-to-observations";
+// This model is only in the viewer.
+const NOT_IN_THE_TABLE = "y23";
 
 // The scores and the match-ups add up numbers of another precision. The same limit as in score_check.py.
 const ROUNDING = 0.00005;
@@ -43,10 +45,10 @@ export const withPublishedErrors = (context, scores) => scores && {
 
 /** Address of the cell of the score table that holds this error of `model`. Empty when no cell holds it. */
 export function cellAddress(context, model, error) {
-  if (!publishedScore(context, model, error)) return "";
+  if (model === NOT_IN_THE_TABLE || !publishedScore(context, model, error)) return "";
   const { state, variable } = context;
   const other = model === state.a ? state.b : state.a;
-  const baseline = model.endsWith("_persistence") ? model : other;
+  const baseline = model.endsWith("_persistence") || other === NOT_IN_THE_TABLE ? model : other;
   const asked = new URLSearchParams({ lead_days: "all", baseline, cell: [model, state.layer, variable.name, state.lead].join() });
   return `${SCORE_TABLE}?${asked}#${SECTION}`;
 }
