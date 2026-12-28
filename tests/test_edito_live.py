@@ -217,6 +217,35 @@ def test_no_start_is_begun_shortly_before_octo_makes_its_own_forecasts(world, mo
     assert f"{FOLDER}/scores/{FINAL_START - timedelta(days=1)}.json" not in world.s3.objects
 
 
+def test_a_start_without_scores_is_scored_on_the_present_observations_after_the_final_ones(world, monkeypatch):
+    empty_start = date(2027, 1, 20)
+    monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: True)
+    world.s3.objects.update(_observations(FINAL_START) | _observations(empty_start, age=9))
+    edito = _score(monkeypatch, world.s3)
+    names = [f"ob-live-{job}-7-{day}" for day in ("1222", "0120") for job in live_plan.MODELS]
+    assert list(edito.bodies) == [
+        *names[:4],
+        "ob-live-scores-7-final-1222",
+        *names[4:],
+        "ob-live-scores-7-provisional-0120",
+    ]
+    published = _published(world.s3, empty_start)
+    assert published["status"] == "provisional" and list(published["models"]) == list(live_plan.MODELS)
+    assert published["models"]["xihe"]["rows"][0]["last_observed_day"] == "2027-01-30"
+    # The next run does not make them again, and the final scores replace them later
+    assert not _score(monkeypatch, world.s3, run_id="8").bodies
+    assert live_plan.models_without_scores(world.s3, FOLDER, empty_start, "final") == list(live_plan.MODELS)
+
+
+def test_the_days_of_the_starts_without_scores_are_built_once(world):
+    days = live_plan.observation_days(world.s3, FOLDER, TODAY)
+    assert days[-1] == TODAY - timedelta(days=1) and len(days) == len(set(days))
+    recent = date(2027, 1, 25)
+    assert recent in days
+    world.s3.objects[f"{FOLDER}/observations/{recent:%Y%m%d}.manifest.json"] = json.dumps(_manifest(recent, 9)).encode()
+    assert recent not in live_plan.observation_days(world.s3, FOLDER, TODAY)
+
+
 def test_nothing_more_is_launched_after_a_failure_and_the_rest_is_made_by_the_next_run(world, monkeypatch):
     monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: True)
     world.s3.objects.update(_observations(FINAL_START) | _observations(FINAL_START - timedelta(days=1)))
@@ -257,7 +286,8 @@ def test_a_start_waits_for_the_last_observations(world, monkeypatch):
     late_day = {
         f"{FOLDER}/observations/20270101.manifest.json": json.dumps(_manifest(date(2027, 1, 1), age=41)).encode()
     }
-    world.s3.objects.update(_observations(FINAL_START) | late_day)
+    early_scores = _scores(FINAL_START, "provisional", live_plan.MODELS)
+    world.s3.objects.update(_observations(FINAL_START) | late_day | early_scores)
     assert not _score(monkeypatch, world.s3).bodies
     days = live_plan.observation_days(world.s3, FOLDER, TODAY)
     assert date(2027, 1, 1) in days and date(2026, 12, 31) not in days

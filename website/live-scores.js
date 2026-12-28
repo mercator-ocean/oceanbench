@@ -51,38 +51,54 @@
       return isNext ? [...runs.slice(0, -1), [...runs.at(-1), point]] : [...runs, [point]];
     }, []);
 
-  const isLong = (run) => run.length > SMOOTHED_DAYS;
-
-  // A smoothed run is drawn as its average over the last seven days, or without a line when it is too short for that.
-  function curveOf(run, isSmoothed) {
-    const averagedDays = isLong(run) ? run.slice(SMOOTHED_DAYS - 1) : [];
-    const smoothed = averagedDays.map((point, index) => ({
-      ...point,
-      value: d3.mean(run.slice(index, index + SMOOTHED_DAYS), ({ value }) => value),
-    }));
-    return { isSmoothed, points: isSmoothed ? smoothed : run, marks: run };
+  // The average of the seven days that end on this one. A model may miss one of them: the average then uses the days
+  // that all such models have.
+  function weekAverage(data, starts, model, series, leadDay, lastDay) {
+    const week = starts.filter((start) => {
+      const age = lastDay - predictedDay(start, leadDay);
+      return age >= 0 && age < SMOOTHED_DAYS;
+    });
+    const isCompared = (candidate) =>
+      week.filter((start) => hasScores(start, [candidate], series, leadDay)).length >= SMOOTHED_DAYS - 1;
+    if (week.length < SMOOTHED_DAYS || !isCompared(model)) return null;
+    const models = data.models.filter(isCompared);
+    const shared = week.filter((start) => hasScores(start, models, series, leadDay));
+    return d3.mean(shared, (start) => scoreOf(start, model, series, leadDay));
   }
 
   function linesByPredictedDay(data, series, leadDay) {
     const firstShownDay = dayNumber(data.today) - SHOWN_DAYS;
     const starts = data.starts.filter((start) => predictedDay(start, leadDay) >= firstShownDay);
-    const lines = scoredModels(data, starts, series, leadDay).map((model) => {
-      const points = starts
-        .filter((start) => scoreOf(start, model, series, leadDay) !== null)
+    const pointsOf = (valueOf) =>
+      starts
         .map((start) => ({
           x: predictedDay(start, leadDay),
-          value: scoreOf(start, model, series, leadDay),
+          value: valueOf(start),
           isProvisional: !isFinal(start),
           start,
-        }));
-      return { model, points, runs: runsOf(points) };
+        }))
+        .filter(({ value }) => value !== null);
+    const lines = scoredModels(data, starts, series, leadDay).map((model) => {
+      const averages = pointsOf((start) =>
+        weekAverage(data, starts, model, series, leadDay, predictedDay(start, leadDay))
+      );
+      return {
+        model,
+        points: pointsOf((start) => scoreOf(start, model, series, leadDay)),
+        averagedRuns: runsOf(averages).filter((run) => run.length > 1),
+      };
     });
-    // Runs are only smoothed when every model has a long one, so that all lines are read in the same way.
-    const areSmoothed = lines.every(({ runs }) => runs.some(isLong));
-    return lines.map(({ model, points, runs }) => ({
+    // Lines are only averages when every model has one, so that all are read in the same way.
+    const isSmoothed = lines.every(({ averagedRuns }) => averagedRuns.length);
+    return lines.map(({ model, points, averagedRuns }) => ({
       model,
       points,
-      curves: runs.map((run) => curveOf(run, areSmoothed)),
+      curves: isSmoothed
+        ? [
+            { isSmoothed, points: [], marks: points },
+            ...averagedRuns.map((run) => ({ isSmoothed, points: run, marks: [] })),
+          ]
+        : runsOf(points).map((run) => ({ isSmoothed, points: run, marks: run })),
     }));
   }
 

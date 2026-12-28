@@ -174,17 +174,31 @@ def test_a_long_run_of_days_is_drawn_as_its_average_over_seven_days():
     starts = [_start(date(2027, 1, day), "final", {"glonet": [0.1 * day]}) for day in range(1, 10)]
 
     [short_run] = _in_the_browser_code(starts[:7])["curves"]
-    [long_run] = _in_the_browser_code(starts)["curves"]
+    single_days, average = _in_the_browser_code(starts)["curves"]
 
     assert [point["value"] for point in short_run["points"]] == pytest.approx([0.1 * day for day in range(1, 8)])
-    assert [point["value"] for point in long_run["points"]] == pytest.approx([0.4, 0.5, 0.6])
-    assert len(long_run["marks"]) == 9
+    assert [point["value"] for point in average["points"]] == pytest.approx([0.4, 0.5, 0.6])
+    assert len(single_days["marks"]) == 9
+
+
+@needs_node
+def test_a_day_that_one_model_misses_is_in_no_average_over_seven_days():
+    starts = [
+        _start(date(2027, 1, day), "final", {"glonet": [0.1 * day]} | ({} if day == 5 else {"glonet3": [0.2 * day]}))
+        for day in range(1, 10)
+    ]
+
+    page = _in_the_browser_code(starts)
+    _, average = page["curves"]
+
+    assert [point["value"] for point in average["points"]] == pytest.approx([2.3 / 6, 3.0 / 6, 3.7 / 6])
+    assert 'class="live-name" data-model="glonet3"' in page["chart"]
 
 
 @needs_node
 def test_no_line_is_an_average_over_seven_days_while_one_model_has_too_few_days():
     glonet_only, both = {"glonet": [0.1]}, {"glonet": [0.1], "wenhai": [0.5]}
-    starts = [_start(date(2027, 1, day), "final", glonet_only if day < 3 else both) for day in range(1, 10)]
+    starts = [_start(date(2027, 1, day), "final", glonet_only if day < 4 else both) for day in range(1, 10)]
 
     [run] = _in_the_browser_code(starts)["curves"]
 
@@ -195,13 +209,13 @@ def test_no_line_is_an_average_over_seven_days_while_one_model_has_too_few_days(
 @needs_node
 def test_a_run_too_short_for_the_average_has_points_but_no_line_and_no_name():
     glonet_missing, both = {"wenhai": [0.5]}, {"glonet": [0.1], "wenhai": [0.5]}
-    starts = [_start(date(2027, 1, day), "final", glonet_missing if day == 10 else both) for day in range(1, 18)]
+    starts = [_start(date(2027, 1, day), "final", glonet_missing if day in (10, 11) else both) for day in range(1, 17)]
 
     page = _in_the_browser_code(starts)
-    _, short_run = page["curves"]
+    single_days, average = page["curves"]
 
-    assert short_run["points"] == []
-    assert len(short_run["marks"]) == 7
+    assert len(average["points"]) == 4
+    assert len(single_days["marks"]) == 14
     assert 'class="live-name" data-model="wenhai"' in page["chart"]
     assert 'class="live-name" data-model="glonet"' not in page["chart"]
 

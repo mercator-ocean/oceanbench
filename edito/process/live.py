@@ -3,7 +3,8 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 """Keep the live scores up to date, once a day. "days" prints the days whose observations have to be built, and "score"
-scores the forecasts octo keeps, then makes the older ones again and scores them on the final observations."""
+scores the forecasts octo keeps, then makes the older ones again and scores them on the final observations. A start
+without any score is made again before its observations are final."""
 
 import argparse
 import json
@@ -23,7 +24,7 @@ from live_plan import (
     exists,
     forecasts_to_make_again,
     live_forecast,
-    models_without_final_scores,
+    models_without_scores,
     observation_days,
     predicted_days,
     read_json,
@@ -211,7 +212,7 @@ def _delete_folder(client, folder: str) -> None:
 
 
 def _score_again(
-    edito: Edito, client, start: date, models: list[str], prefix: str, arguments: argparse.Namespace
+    edito: Edito, client, start: date, status: str, models: list[str], prefix: str, arguments: argparse.Namespace
 ) -> None:
     """Make the forecasts of one start again, score them and delete them. After an error nothing more is launched."""
     run_folder = f"{prefix}/runs/{arguments.run_id}"
@@ -219,11 +220,11 @@ def _score_again(
         # One forecast at a time: the project shares a few GPUs
         attempts = (_make_again(edito, start, model, run_folder, arguments) for model in models)
         if made_again := list(takewhile(bool, attempts)):
-            _score(edito, client, made_again, "final", prefix, arguments)
+            _score(edito, client, made_again, status, prefix, arguments)
     finally:
         _delete_folder(client, run_folder)
-    if missing := set(models) & set(models_without_final_scores(client, prefix, start)):
-        sys.exit(f"Stopped: no final scores of {', '.join(sorted(missing))} for {start}")
+    if missing := set(models) & set(models_without_scores(client, prefix, start, status)):
+        sys.exit(f"Stopped: no {status} scores of {', '.join(sorted(missing))} for {start}")
 
 
 def _now() -> datetime:
@@ -249,13 +250,13 @@ def score_live_forecasts(arguments: argparse.Namespace) -> None:
     finally:
         _delete_folder(client, f"{prefix}/runs/{arguments.run_id}")
     starts = islice(forecasts_to_make_again(client, prefix, today), arguments.maximum_final_starts)
-    for position, (start, models) in enumerate(starts):
+    for position, (start, status, models) in enumerate(starts):
         if position:
             time.sleep(_MINUTES_BETWEEN_STARTS * 60)
         if _now().hour in _HOURS_WITHOUT_NEW_STARTS:
             print(f"{start} and the starts after it wait for the next run: octo starts soon", flush=True)
             return
-        _score_again(edito, client, start, models, prefix, arguments)
+        _score_again(edito, client, start, status, models, prefix, arguments)
 
 
 def _arguments() -> argparse.Namespace:

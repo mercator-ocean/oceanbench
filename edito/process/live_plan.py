@@ -105,9 +105,9 @@ def _starts_octo_keeps(client, prefix: str, today: date) -> dict[date, list[str]
     }
 
 
-def models_without_final_scores(client, prefix: str, start: date) -> list[str]:
+def models_without_scores(client, prefix: str, start: date, status: str) -> list[str]:
     published = read_json(client, scores_key(prefix, start))
-    scored = published["models"] if published.get("status") == "final" else {}
+    scored = published["models"] if published.get("status") == status else {}
     return [model for model in MODELS if model not in scored]
 
 
@@ -129,11 +129,19 @@ def observation_days(client, prefix: str, today: date) -> list[date]:
     old_enough = {
         day
         for start in _followed_starts(today)
-        if today - start > _OBSERVATIONS_FINAL_AGE and models_without_final_scores(client, prefix, start)
+        if today - start > _OBSERVATIONS_FINAL_AGE and models_without_scores(client, prefix, start, "final")
         for day in predicted_days(start)
         if today - day >= _OBSERVATIONS_FINAL_AGE
     }
-    return sorted({*early, *(day for day in old_enough if not is_final_day(_manifest(client, prefix, day), day))})
+    not_final = {day for day in old_enough if not is_final_day(_manifest(client, prefix, day), day)}
+    empty = {day for start in _starts_without_scores(client, prefix, today) for day in predicted_days(start)}
+    return sorted({*early, *not_final, *(day for day in empty if not _manifest(client, prefix, day))})
+
+
+def _starts_without_scores(client, prefix: str, today: date) -> list[date]:
+    """Return the starts without any score whose predicted days are all over."""
+    over = [start for start in _followed_starts(today) if predicted_days(start)[-1] < today]
+    return [start for start in over if not key_exists(client, BUCKET, scores_key(prefix, start))]
 
 
 def _last_observed_day(client, prefix: str, start: date, today: date) -> date | None:
@@ -153,13 +161,18 @@ def early_forecasts(client, prefix: str, today: date) -> list[dict]:
     ]
 
 
-def forecasts_to_make_again(client, prefix: str, today: date) -> Iterator[tuple[date, list[str]]]:
-    """Give one by one the starts whose observations are all final, with the models to make again: the latest, then the
-    oldest first, because octo deletes their inputs first."""
+def forecasts_to_make_again(client, prefix: str, today: date) -> Iterator[tuple[date, str, list[str]]]:
+    """Give one by one the starts to make again, with the status of their scores and the models. First those whose
+    observations are all final: the latest, then the oldest first, because octo deletes their inputs first. Then those
+    without any score, the latest first."""
     over = [day for day in _followed_starts(today) if today - predicted_days(day)[-1] >= _OBSERVATIONS_FINAL_AGE]
     for start in [*over[:1], *reversed(over[1:])]:
-        missing = models_without_final_scores(client, prefix, start)
+        missing = models_without_scores(client, prefix, start, "final")
         if missing and all(is_final_day(_manifest(client, prefix, day), day) for day in predicted_days(start)):
             # octo's bucket is only asked about the starts that are really made again
             if models := [model for model in missing if _has_inputs(model, start)]:
-                yield start, models
+                yield start, "final", models
+    for start in _starts_without_scores(client, prefix, today):
+        if all(_manifest(client, prefix, day) for day in predicted_days(start)):
+            if models := [model for model in MODELS if _has_inputs(model, start)]:
+                yield start, "provisional", models
