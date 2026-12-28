@@ -38,6 +38,16 @@ START_DATES = tuple(
     for days in range(0, (_YEAR_LAST_START_DATE - _YEAR_FIRST_START_DATE).days + 1, 7)
 )
 _QUICK_TEST_START_COUNT = 4
+SUPPORTED_EVALUATION_YEARS = (2024, 2025)
+
+
+def _evaluation_year_start_dates(year: int) -> tuple[str, ...]:
+    first = date(year, 1, 1) + timedelta(days=(2 - date(year, 1, 1).weekday()) % 7)
+    last = date(year, 12, 31) - timedelta(days=(date(year, 12, 31).weekday() - 2) % 7)
+    return tuple((first + timedelta(days=days)).isoformat() for days in range(0, (last - first).days + 1, 7))
+
+
+START_DATES_BY_YEAR = {year: _evaluation_year_start_dates(year) for year in SUPPORTED_EVALUATION_YEARS}
 MINUTES_PER_START = {
     "glo12": 7.0,
     "glo12_persistence": 14.5,
@@ -46,6 +56,8 @@ MINUTES_PER_START = {
     "langya": 16.0,
     "glonet": 2.5,
     "hclimrep": 2.0,
+    "glo36v1": 2.5,
+    "glonet_high_resolution": 2.5,
     "glo12_1_degree": 5.0,
     "glo12_persistence_1_degree": 6.5,
     "wenhai_1_degree": 10.0,
@@ -109,11 +121,12 @@ def _start_groups(start_dates: tuple[str, ...], sizes: list[int]) -> list[tuple[
     return [start_dates[end - size : end] for size, end in zip(sizes, ends)]
 
 
-def _selected_start_dates(scope: str) -> tuple[str, ...]:
+def _selected_start_dates(scope: str, evaluation_year: int = 2024) -> tuple[str, ...]:
+    start_dates = START_DATES_BY_YEAR[evaluation_year]
     if scope == "year":
-        return START_DATES
+        return start_dates
     if scope == "quick":
-        return START_DATES[:_QUICK_TEST_START_COUNT]
+        return start_dates[:_QUICK_TEST_START_COUNT]
     sys.exit(f"The scope is year or quick, not {scope!r}")
 
 
@@ -211,6 +224,7 @@ def _common_inputs(arguments: argparse.Namespace, challenger: str, region: str) 
     return {
         "CHALLENGER": challenger,
         "REGION": region,
+        "OCEANBENCH_EVALUATION_YEAR": str(getattr(arguments, "evaluation_year", 2024)),
         "OUTPUT_BUCKET": BUCKET,
         "MAX_RUNTIME_HOURS": arguments.max_runtime_hours or str(DEFAULT_JOB_HOURS),
         **({"COMMIT": arguments.commit} if getattr(arguments, "commit", "") else {}),
@@ -286,7 +300,10 @@ def _challenger_plan(arguments: argparse.Namespace, challenger: str, start_dates
 
 
 def plan(arguments: argparse.Namespace) -> list[dict]:
-    start_dates = _selected_start_dates(arguments.scope)
+    evaluation_year = int(getattr(arguments, "evaluation_year", 2024))
+    if evaluation_year not in SUPPORTED_EVALUATION_YEARS:
+        sys.exit(f"evaluation_year must be one of {SUPPORTED_EVALUATION_YEARS}, not {evaluation_year}")
+    start_dates = _selected_start_dates(arguments.scope, evaluation_year)
     challengers = [
         _challenger_plan(arguments, challenger, start_dates) for challenger in _challengers(arguments.challengers)
     ]

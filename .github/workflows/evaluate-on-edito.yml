@@ -27,6 +27,14 @@ on:
         options:
           - global
           - ibi
+      evaluation_year:
+        description: 'Evaluation year.'
+        required: true
+        default: '2024'
+        type: choice
+        options:
+          - '2024'
+          - '2025'
       action:
         description: 'What to do, see edito/process/README.md.'
         required: false
@@ -103,6 +111,7 @@ jobs:
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
           REGION: ${{ inputs.region }}
+          EVALUATION_YEAR: ${{ inputs.evaluation_year }}
           MAIN_SCORES: ${{ inputs.main_scores }}
           OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}
           BRANCH: ${{ github.ref_name }}
