@@ -129,6 +129,22 @@ quartodoc:
           contents:
             - name: datasets.challenger
               children: embedded
+              members:
+                - glo12
+                - glo12_1_degree
+                - glo36v1
+                - glonet
+                - glonet_1_degree
+                - xihe
+                - xihe_1_degree
+                - wenhai
+                - wenhai_1_degree
+                - langya
+                - langya_1_degree
+                - glo12_persistence
+                - glo12_persistence_1_degree
+                - hclimrep
+                - hclimrep_1_degree
         - kind: page
           path: datasets/input/index
           summary:
