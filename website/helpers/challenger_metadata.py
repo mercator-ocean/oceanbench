@@ -217,6 +217,18 @@ _NEXTGEN_N2 = {
     "note": "Dev challenger on a test branch. N2: trained 2013-2022, 1/4° grid.",
 }
 
+_Y23 = {
+    "label": "y23",
+    "url": "https://mercator-ocean.eu",
+    "organisation": "Mercator Ocean",
+    "organisation_url": "https://mercator-ocean.eu",
+    "note": "Test model, trained on 2013 to 2023.",
+    "method": "ML-based",
+    "forecast_type": "Deterministic",
+    "initial_conditions": "Real-time observations/IFS",
+    "resolution": "1/4°",
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -245,6 +257,7 @@ CHALLENGERS = {
     "nextgen-base2-pack52v2": _NEXTGEN_BASE2_PACK52V2,
     "nextgen-n1": _NEXTGEN_N1,
     "nextgen-n2": _NEXTGEN_N2,
+    "y23": _Y23,
 }
 
 
