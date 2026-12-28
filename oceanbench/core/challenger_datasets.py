@@ -262,6 +262,17 @@ def _nextgen_y23_r3_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_DEV_URL}/julien-y23-r3-ob2024/{start_datetime_string}.zarr"
 
 
+def nextgen_y23_r6(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    return _open_multizarr_forecasts_as_challenger_dataset(
+        _nextgen_y23_r6_dataset_path, first_day_datetimes=first_day_datetimes
+    ).rename({"lat": "latitude", "lon": "longitude"})
+
+
+def _nextgen_y23_r6_dataset_path(start_datetime: datetime) -> str:
+    start_datetime_string = start_datetime.strftime("%Y%m%d")
+    return f"{_CLOUDFERRO_DEV_URL}/julien-y23-r6-ob2024/{start_datetime_string}.zarr"
+
+
 def _challenger_dataset_name(forecast_zarr_path_from_start_datetime: Callable[[datetime], str]) -> str:
     return forecast_zarr_path_from_start_datetime.__name__.removeprefix("_").replace("_dataset_path", "")
 
