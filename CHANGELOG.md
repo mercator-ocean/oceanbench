@@ -18,26 +18,27 @@ A challenger added or a challenger's forecasts refreshed does not bump the versi
 recorded as a dated bullet under a **Challengers** heading in the current version's section,
 and the affected reports are re-published (never silently overwritten).
 
-## Unreleased
+## 0.8.0 - 2026-12-29
 
-**Scores:** Class IV temperature and salinity, and mixed layer depth, change for every challenger (see Fixed). All other scores are comparable with 0.7.0.
+**Scores:** Class IV temperature and salinity, and mixed layer depth, change for every challenger (see Fixed). Do not compare these scores with those of earlier versions. All other scores are comparable with 0.6.0 and 0.7.0.
 
 ### Challengers
 
-- 2026-12-05: HClimRep forecasts are read from the v2 stores, and its 0.6.0 scores were computed again from them ([#381](https://github.com/mercator-ocean/oceanbench/pull/381)).
+- 2026-12-05: HClimRep forecasts are read from a new version of its files, and its 0.6.0 scores were computed again from them ([#381](https://github.com/mercator-ocean/oceanbench/pull/381)).
 - 2026-12-22: Njord added (`njord` and `njord_1_degree`), the mean of a 20-member machine-learning ensemble from the University of Helsinki and Linköping University ([#409](https://github.com/mercator-ocean/oceanbench/pull/409)).
 
 ### Added
 
 - `ifs_nowcasts` input function, which opens the weekly IFS nowcasts of 2024 ([#328](https://github.com/mercator-ocean/oceanbench/pull/328)).
-- `OCEANBENCH_START_DATES` and `OCEANBENCH_START_COUNT` evaluate only some start dates. The scores file then lists them in `selected_start_dates` ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
-- The Evaluate on EDITO workflow evaluates the challengers of a branch and shows their scores on a test website ([#396](https://github.com/mercator-ocean/oceanbench/pull/396), [#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
+- `OCEANBENCH_START_DATES` and `OCEANBENCH_START_COUNT` evaluate only some start dates. Set only one of the two. The scores file then lists them in `selected_start_dates` ([#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
+- For maintainers: the Evaluate on EDITO workflow evaluates the challengers of a branch and shows their scores on a test website ([#396](https://github.com/mercator-ocean/oceanbench/pull/396), [#399](https://github.com/mercator-ocean/oceanbench/pull/399)).
 - [Data catalog](https://oceanbench.edito.eu/documentation/data-catalog/) of the public datasets on EDITO ([#384](https://github.com/mercator-ocean/oceanbench/pull/384)).
 
 ### Changed
 
-- Evaluations are faster and need less memory. `oceanbench evaluate` keeps the mixed layer depths of the challenger in the temporary directory until it ends, `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` turns this off ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
+- Evaluations are faster and need less memory. `oceanbench evaluate` keeps the mixed layer depths of the challenger in the temporary directory until it ends. Set `OCEANBENCH_MIXED_LAYER_DEPTH_REUSE=0` to turn this off ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - The mixed layer depth of the references is read from small public files instead of being computed in each evaluation ([#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
+- Use a new stage directory (`--stage-dir`) for 0.8.0. A directory made with 0.7.0 does not have the new observations and mixed layer depth files, and can hold the old HClimRep forecasts ([#381](https://github.com/mercator-ocean/oceanbench/pull/381), [#405](https://github.com/mercator-ocean/oceanbench/pull/405), [#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
 - Data that arrives damaged is downloaded again ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 - Requires `pandas<3` and `boto3>=1.35` ([#398](https://github.com/mercator-ocean/oceanbench/pull/398)).
 
@@ -45,9 +46,13 @@ and the affected reports are re-published (never silently overwritten).
 
 - Class IV leaves out faulty and repeated observations, with the new `observations2024-v4` store ([#405](https://github.com/mercator-ocean/oceanbench/pull/405)).
 - Class IV compares potential temperature with potential temperature. Before, the observations were in situ temperature ([#400](https://github.com/mercator-ocean/oceanbench/pull/400)).
-- Mixed layer depth uses the TEOS-10 potential density ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)). Compare this score only between models with the same depth levels.
+- Mixed layer depth uses the TEOS-10 potential density, and the reference is read at the depth levels of the challenger on every grid ([#356](https://github.com/mercator-ocean/oceanbench/pull/356)). Compare this score only between models with the same depth levels.
 - A challenger with several depth levels nearest to the same reference level no longer stops the evaluation ([#411](https://github.com/mercator-ocean/oceanbench/pull/411)).
 - Scoring several challengers in one Python session no longer mixes their references ([#406](https://github.com/mercator-ocean/oceanbench/pull/406)).
+
+### Reports
+
+- Official reports: `public/evaluation-reports/0.8.0/`
 
 ## 0.7.0 - 2026-11-18
 
