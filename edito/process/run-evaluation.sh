@@ -70,7 +70,7 @@ python3 -m pip freeze >"$WORK_DIRECTORY/pip-freeze.txt"
 cd "$PROCESS_DIRECTORY"
 trap - EXIT
 status=0
-python3 "$PROCESS_DIRECTORY/job_runner.py" || status=$?
+python3 "$PROCESS_DIRECTORY/${JOB_SCRIPT:-job_runner.py}" || status=$?
 if [ "$status" -eq 3 ]; then
     log "failure recorded on S3: exit status 0, so that Kubernetes does not run the job again"
     exit 0

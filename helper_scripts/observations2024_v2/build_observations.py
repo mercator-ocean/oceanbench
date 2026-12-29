@@ -138,6 +138,20 @@ SLA_SATELLITES = {
     "swon": "cmems_obs-sl_glo_phy-ssh_my_swon-l3-duacs_PT1S",
 }
 
+# The same seven satellites in SEALEVEL_GLO_PHY_L3_NRT_008_044, for days that
+# the reprocessed product does not reach yet. Two of them differ: SARAL is
+# served under "al", and Sentinel-6A only exists in high resolution mode.
+# j3g (Jason-3) stays out, as j3n does above.
+NEAR_REAL_TIME_SLA_SATELLITES = {
+    "al": "cmems_obs-sl_glo_phy-ssh_nrt_al-l3-duacs_PT1S",
+    "c2n": "cmems_obs-sl_glo_phy-ssh_nrt_c2n-l3-duacs_PT1S",
+    "h2b": "cmems_obs-sl_glo_phy-ssh_nrt_h2b-l3-duacs_PT1S",
+    "s3a": "cmems_obs-sl_glo_phy-ssh_nrt_s3a-l3-duacs_PT1S",
+    "s3b": "cmems_obs-sl_glo_phy-ssh_nrt_s3b-l3-duacs_PT1S",
+    "s6a_hr": "cmems_obs-sl_glo_phy-ssh_nrt_s6a-hr-l3-duacs_PT1S",
+    "swon": "cmems_obs-sl_glo_phy-ssh_nrt_swon-l3-duacs_PT1S",
+}
+
 WOA23_URL = "https://www.ncei.noaa.gov/data/oceans/woa/WOA23/DATA/temperature/netcdf"
 WOA23_MEAN = "t_an"
 WOA23_STANDARD_DEVIATION = "t_sd"
@@ -672,7 +686,11 @@ def extract_drifter_sst(nc_path: Path) -> pd.DataFrame:
     return _extract_profile_like(nc_path, OBS_TYPE_DRIFTER_SST, with_salinity=False)
 
 
-def extract_sla_nc(nc_path: Path, mission: str) -> pd.DataFrame:
+def sla_satellites(near_real_time: bool) -> dict[str, str]:
+    return NEAR_REAL_TIME_SLA_SATELLITES if near_real_time else SLA_SATELLITES
+
+
+def extract_sla_nc(nc_path: Path, mission: str, source: str = "duacs_l3_my") -> pd.DataFrame:
     """One DUACS L3 along-track file. Filtered and unfiltered SLA are both kept."""
     ds = xr.open_dataset(nc_path)
     try:
@@ -710,7 +728,7 @@ def extract_sla_nc(nc_path: Path, mission: str) -> pd.DataFrame:
             columns["platform_code"] = np.array([f"{mission}_c{c}_t{t}" for c, t in zip(cycles, tracks)], dtype=object)
         else:
             columns["platform_code"] = np.full(n, mission, dtype=object)
-        columns["platform_source"] = np.full(n, "duacs_l3_my", dtype=object)
+        columns["platform_source"] = np.full(n, source, dtype=object)
 
         frame = pd.DataFrame(columns)
         frame["time_ns"] = to_datetime_ns(ds["time"].values)[keep]
@@ -720,7 +738,7 @@ def extract_sla_nc(nc_path: Path, mission: str) -> pd.DataFrame:
 
 
 def extract_sla(
-    date: dt.date, tmp_dir: Path, archive_dir: Path | None, retries: int = 3
+    date: dt.date, tmp_dir: Path, archive_dir: Path | None, near_real_time: bool = False, retries: int = 3
 ) -> tuple[pd.DataFrame, list[dict], list[str]]:
     """Download and parse every DUACS L3 satellite for one day."""
     import copernicusmarine
@@ -729,7 +747,7 @@ def extract_sla(
     files: list[dict] = []
     satellites_found: list[str] = []
 
-    for mission, dataset_id in SLA_SATELLITES.items():
+    for mission, dataset_id in sla_satellites(near_real_time).items():
         for attempt in range(1, retries + 1):
             try:
                 before = set(tmp_dir.glob("*.nc"))
@@ -761,7 +779,7 @@ def extract_sla(
                             "mission": mission,
                         }
                     )
-                    frame = extract_sla_nc(path, mission)
+                    frame = extract_sla_nc(path, mission, "duacs_l3_nrt" if near_real_time else "duacs_l3_my")
                     files[-1]["n_rows"] = int(len(frame))
                     archive_file(path, archive_dir, date)
                     path.unlink(missing_ok=True)
@@ -1340,9 +1358,10 @@ def check_gates(
     satellites_found: list[str],
     min_satellites: int,
     allow_missing_sla: bool,
+    allow_missing_in_situ: bool = False,
 ) -> None:
     for stream in ["currents", "profiles", "drifter_sst"]:
-        if not stream_files.get(stream):
+        if not stream_files.get(stream) and not allow_missing_in_situ:
             raise GateFailure(f"{date:%Y%m%d}: in-situ stream '{stream}' has zero files")
 
     age_days = (dt.date.today() - date).days
@@ -1409,14 +1428,21 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
             if len(frame) > 0:
                 frames.append(frame)
 
-        sla_frame, sla_files, satellites_found = extract_sla(date, tmp_dir, archive_dir)
+        sla_frame, sla_files, satellites_found = extract_sla(date, tmp_dir, archive_dir, args.near_real_time_sla)
         stream_files["sla"] = sla_files
         counts_before["sla"] = int(len(sla_frame))
         if len(sla_frame) > 0:
             frames.append(sla_frame)
         logger.info("%s: sla -> %d rows from %s", date_str, len(sla_frame), satellites_found)
 
-        check_gates(date, stream_files, satellites_found, args.min_satellites, args.allow_missing_sla)
+        check_gates(
+            date,
+            stream_files,
+            satellites_found,
+            args.min_satellites,
+            args.allow_missing_sla,
+            args.allow_missing_in_situ,
+        )
 
         if not frames:
             raise GateFailure(f"{date_str}: no rows extracted from any stream")
@@ -1458,7 +1484,7 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
                 {
                     "currents": {"product": CURRENTS_PRODUCT, "dataset": CURRENTS_DATASET},
                     "temperature_salinity": {"product": TS_PRODUCT, "dataset": TS_DATASET},
-                    "sla": SLA_SATELLITES,
+                    "sla": sla_satellites(args.near_real_time_sla),
                 }
             ),
             "sla_satellites_found": json.dumps(satellites_found),
@@ -1552,6 +1578,18 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--tmp-root", default=None, dest="tmp_root", help="parent directory for scratch space")
     parser.add_argument("--overwrite", action="store_true", help="rebuild days that already have a valid manifest")
     parser.add_argument("--allow-missing-sla", action="store_true", dest="allow_missing_sla")
+    parser.add_argument(
+        "--allow-missing-in-situ",
+        action="store_true",
+        dest="allow_missing_in_situ",
+        help="accept a recent day whose drifter or profile file is not published yet",
+    )
+    parser.add_argument(
+        "--near-real-time-sla",
+        action="store_true",
+        dest="near_real_time_sla",
+        help="read sea level from the near real time product, for days after the reprocessed one",
+    )
     parser.add_argument("--min-satellites", type=int, default=DEFAULT_MIN_SATELLITES, dest="min_satellites")
     parser.add_argument("--workers", type=int, default=1, help="number of day-level worker processes")
     parser.add_argument("--results-csv", default=None, dest="results_csv")

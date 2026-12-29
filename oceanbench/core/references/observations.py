@@ -5,6 +5,7 @@
 import datetime
 import hashlib
 from collections.abc import Iterator
+from os import environ
 from pathlib import Path
 
 import numpy
@@ -14,6 +15,7 @@ from xarray import Dataset, open_dataset
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.dataset_utils import Dimension, Variable
+from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.local_stage import (
     local_stage_directory,
     open_or_create_local_stage_dataset,
@@ -33,6 +35,7 @@ _OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY = 1
 OBSERVATIONS_STAGE_VERSION = "v7"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
 EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v4.0.0"
+_BENCHMARK_OBSERVATIONS_STORE = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v4"
 
 
 class ObservationDataUnavailableError(ValueError):
@@ -102,12 +105,23 @@ def load_mean_dynamic_topography(resolution: str) -> Dataset:
 
 def observation_path(day_datetime: numpy.datetime64) -> str:
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
-    return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v4/{day_string}.zarr"
+    return f"{_live_observations_store() or _BENCHMARK_OBSERVATIONS_STORE}/{day_string}.zarr"
+
+
+def _live_observations_store() -> str:
+    return environ.get(OceanbenchEnvironmentVariable.OCEANBENCH_OBSERVATIONS_STORE.value, "").rstrip("/")
+
+
+def _has_expected_basis_version(found_basis_version: str | None) -> bool:
+    if _live_observations_store():
+        rules_version = EXPECTED_OBSERVATIONS_BASIS_VERSION.partition("-")[2]
+        return str(found_basis_version).partition("-")[2] == rules_version
+    return found_basis_version == EXPECTED_OBSERVATIONS_BASIS_VERSION
 
 
 def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dataset:
     found_basis_version = day_observations_dataset.attrs.get(OBSERVATIONS_BASIS_VERSION_ATTRIBUTE)
-    if found_basis_version != EXPECTED_OBSERVATIONS_BASIS_VERSION:
+    if not _has_expected_basis_version(found_basis_version):
         raise ObservationBasisVersionError(
             "Observation day store was built on an unexpected basis version. "
             f"Expected {OBSERVATIONS_BASIS_VERSION_ATTRIBUTE}={EXPECTED_OBSERVATIONS_BASIS_VERSION!r}, "

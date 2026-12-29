@@ -183,3 +183,19 @@ delete-cancelled-edito-evaluation: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMEN
 delete-cancelled-edito-evaluation:
 	${ACTIVATE_ENVIRONMENT}
 	${EDITO_LAUNCH} cleanup --cancelled --output-prefix "$$OUTPUT_PREFIX" --run-id "$$RUN_ID"
+
+OBSERVATIONS_ENVIRONMENT = /tmp/oceanbench-observations
+
+score-live-forecasts: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}
+score-live-forecasts:
+	${ACTIVATE_ENVIRONMENT}
+	OBSERVATION_DAYS="$$(python edito/process/live.py days --output-prefix "$$OUTPUT_PREFIX")"
+	if [ -n "$$OBSERVATION_DAYS" ]; then
+		python -m venv --system-site-packages ${OBSERVATIONS_ENVIRONMENT}
+		${OBSERVATIONS_ENVIRONMENT}/bin/pip install s3fs==2025.2.0
+		${OBSERVATIONS_ENVIRONMENT}/bin/python helper_scripts/observations2024_v2/build_observations.py --dates $$OBSERVATION_DAYS \
+			--target "s3://oceanbench-bucket/$$OUTPUT_PREFIX/observations" --workers 2 --overwrite \
+			--obs-basis-version 2026-v4.0.0 --near-real-time-sla --allow-missing-in-situ --allow-missing-sla
+	fi
+	python edito/process/live.py score --output-prefix "$$OUTPUT_PREFIX" --run-id "$$RUN_ID" \
+		--repository "$$REPOSITORY" --branch "$$BRANCH" --commit "$$COMMIT"
