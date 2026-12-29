@@ -223,8 +223,10 @@ _Y23 = {
     "organisation": "Mercator Ocean",
     "organisation_url": "https://mercator-ocean.eu",
     "note": (
-        "Test model, trained on 2013 to 2023. Provisional 2024 scores: the surface temperature and ice maps it reads"
-        " are later versions."
+        "Test model, trained on 2013 to 2023. Provisional 2024 scores. Surface temperature and sea ice inputs come from"
+        " OSTIA. OSTIA uses drifting buoys, which are also used to judge the surface temperature. The starts of 3, 10"
+        " and 17 January use OSTIA temperature at 0.25 degree and OSI SAF sea ice, because the public OSTIA archive"
+        " begins on 17 January 2024."
     ),
     "method": "ML-based",
     "forecast_type": "Deterministic",
