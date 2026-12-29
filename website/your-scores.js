@@ -63,7 +63,7 @@
 
   /** The reasons a parsed JSON value is not a supported scores file; empty when it is one. */
   function scoresFileErrors(document) {
-    if (!isObject(document)) return ["The file is not a JSON object."];
+    if (!isObject(document)) return ["This is not a scores file"];
     if (document.schema_version !== SUPPORTED_SCHEMA_VERSION) {
       return [
         `schema_version is ${document.schema_version === undefined ? "missing" : JSON.stringify(document.schema_version)}, ` +

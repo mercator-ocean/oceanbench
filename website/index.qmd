@@ -11,6 +11,7 @@ format:
   html:
     echo: false
     page-layout: full
+    body-classes: first-page
 ---
 
 <!--
@@ -104,8 +105,8 @@ Want to evaluate your model or get involved in OceanBench? Check out the [GitHub
 <div class="page-width">
   <div id="changed-options"></div>
   <p id="one-degree-note" hidden>The interpolation method and the reference datasets of the 1 degree track are <a href="documentation/one-degree-track/index.html">documented here</a>.</p>
-  <p id="your-scores-message" role="status"></p>
-  <p id="score-version"></p>
+  <p id="score-messages" role="status"></p>
+  <p id="score-version">Loading the scores.</p>
   <div id="score-sections"></div>
   <p id="hidden-variables"></p>
   <div id="challenger-notes"></div>

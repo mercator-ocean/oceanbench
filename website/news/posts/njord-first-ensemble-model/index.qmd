@@ -1,6 +1,6 @@
 ---
 title: "Njord, the first ensemble model on OceanBench"
-description: "[Njord](https://arxiv.org/abs/2605.15470) is a machine learning model from the University of Helsinki and Linköping University. It forecasts the global ocean at 1/4° for 10 days, and its scores are now on the [Scores page](/index.qmd)."
+description: "Njord is a machine learning model from the University of Helsinki and Linköping University. It forecasts the global ocean at 1/4° for 10 days, and its scores are now on the Scores page."
 date: 2026-12-29
 categories: [News, Challengers]
 image: opening_kuroshio_speed_thumbnail.webp

@@ -399,15 +399,16 @@ body.quarto-dark .challengers-table-wrap {
   stroke-linejoin: round;
 }
 
-body:has(.band) #title-block-header {
+body.first-page #title-block-header {
   display: none;
 }
 
-body:has(.band) #quarto-content {
+body.first-page #quarto-content {
   grid-template-rows: auto;
+  align-content: start;
 }
 
-body:has(.band) #quarto-content > main {
+body.first-page #quarto-content > main {
   margin-top: 0;
   padding-block: 0;
 }
@@ -610,8 +611,9 @@ body:has(.band) #quarto-content > main {
   height: 28px;
   padding: 0 24px 0 10px;
   background-position: right 7px center;
+  width: 10.5rem;
   font-size: inherit;
-  field-sizing: content;
+  text-overflow: ellipsis;
 }
 
 /* Each color has room for the number under its right end, or else some numbers go.
@@ -740,7 +742,6 @@ body:has(.band) #quarto-content > main {
   align-items: center;
   gap: 0.6rem 1rem;
   width: max-content;
-  max-height: calc(100vh - var(--bar-height) - 1rem);
   margin-top: 0.6rem;
   overflow-y: auto;
   padding: 1rem 1.2rem;
@@ -751,12 +752,18 @@ body:has(.band) #quarto-content > main {
   font-size: 0.9rem;
 }
 
+#score-options.is-above {
+  bottom: 100%;
+  margin: 0 0 0.6rem;
+}
+
 #score-options select,
 #your-scores-dialog select,
 .option-buttons button,
 #changed-options button,
 #hidden-variables a {
   max-width: 100%;
+  overflow-wrap: anywhere;
   padding: 0.25rem 0.6rem;
   border: 1px solid var(--ob-border);
   border-radius: var(--ob-radius-sm);
@@ -802,18 +809,23 @@ body:has(.band) #quarto-content > main {
 
 #changed-options,
 #one-degree-note,
-#your-scores-message {
+#score-messages {
   margin: 1.1rem 0 0;
 }
 
-:is(#changed-options, #your-scores-message, #challenger-notes, #hidden-variables):empty {
+:is(#changed-options, #score-messages, #challenger-notes, #hidden-variables):empty {
   display: none;
 }
 
-#your-scores-message,
+#score-messages,
 #one-degree-note,
 #challenger-notes {
   font-size: 0.9rem;
+}
+
+#score-messages {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 #challenger-notes,
@@ -839,6 +851,11 @@ body:has(.band) #quarto-content > main {
   margin: 18px 0 -8px;
   color: var(--ob-muted);
   font-size: 0.9rem;
+}
+
+/* The controls show when they are filled. */
+#all-scores:has(#score-sections:empty) .score-bar > * {
+  visibility: hidden;
 }
 
 /* The end of the page does not show before the scores. */
@@ -944,13 +961,26 @@ body:has(.band) #quarto-content > main {
   margin-top: 20px;
 }
 
+/* A table with more days than the screen can hold slides beside its models. */
 .comparison {
   max-width: 100%;
+  overflow-x: auto;
 }
 
-/* A table with more days than the screen can hold slides beside its models. */
-.comparison:not(:has(.phone-table)) {
-  overflow-x: auto;
+/* Titles on one line, so that tables side by side start at the same height. */
+@media (min-width: 992px) {
+  .comparison {
+    min-width: min-content;
+  }
+
+  .comparison h3 {
+    white-space: nowrap;
+  }
+}
+
+/* A link to a table outlines its card. */
+.comparison:focus {
+  outline: none;
 }
 
 .comparison h3 {
@@ -1096,6 +1126,16 @@ body:has(.band) #quarto-content > main {
   font-size: 0.72em;
 }
 
+/* A long name of the visitor is cut, the full name shows under the mouse. */
+.your-scores-name {
+  display: inline-block;
+  max-width: calc(100% - 14px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  vertical-align: bottom;
+  white-space: nowrap;
+}
+
 /* A copied table has no colgroup, its cells hold the widths. */
 .is-copied .detail-table {
   color: #33415c;
@@ -1182,6 +1222,7 @@ body:has(.band) #quarto-content > main {
 
   #score-facts {
     gap: 12px;
+    min-height: 61px;
   }
 
   #score-facts li {
@@ -1258,20 +1299,28 @@ body:has(.band) #quarto-content > main {
   }
 
   .score-bar #bar-baseline select {
-    max-width: 7rem;
-    text-overflow: ellipsis;
+    width: 7rem;
   }
 
   .legend-bins {
     flex: 1;
   }
 
-  :is(#bar-baseline > span > span, .legend-bold) {
+  /* Two short lines, so that the colors keep their room. */
+  #bar-baseline > span > span {
+    display: block;
+  }
+
+  #bar-baseline > span {
+    line-height: 1.1;
+  }
+
+  .legend-bold {
     display: none;
   }
 
   .bold-note {
-    display: inline;
+    display: block;
   }
 
   .comparisons,
@@ -1279,73 +1328,31 @@ body:has(.band) #quarto-content > main {
     padding-left: 7px;
   }
 
-  .comparison:has(.phone-table) {
-    display: block;
-  }
-
   .comparison + .comparison {
     margin-top: 24px;
   }
 
-  .content .detail-table:not(.phone-table) tr > :first-child {
+  .content .detail-table tr > :first-child {
     position: sticky;
     left: 0;
     background-color: var(--ob-surface);
   }
 
-  .content .phone-table {
-    font-size: 0.82rem;
-  }
-
-  .phone-table thead th:first-child {
-    width: 34px;
-  }
-
-  .content .phone-table :is(th, td) {
-    height: 28px;
-    border-width: 0 1px 1px 0;
-  }
-
-  .content .phone-table thead th {
-    position: sticky;
-    top: calc(var(--sticky-height) - 1px);
-    z-index: 2;
-    height: 34px;
-    background-color: var(--ob-surface-raised);
-    box-shadow: 0 0 0 1px var(--ob-surface-raised), 1px 3px var(--ob-header-line);
-    color: var(--ob-heading);
-    font-size: 0.69rem;
-    font-weight: 650;
-    letter-spacing: -0.04em;
-    overflow-wrap: anywhere;
-  }
-
-  .phone-table thead .baseline small {
-    display: block;
-    white-space: nowrap;
-  }
-
-  .content .phone-table tbody tr:not(.depths) th {
-    padding: 0;
-    box-shadow: inset -2px 0 var(--ob-header-line);
-    font-size: 0.8rem;
-    font-weight: 650;
-  }
-
-  .content .phone-table tr:not(.depths) th {
-    text-align: center;
-  }
-
-  .content .phone-table tr.depths th {
-    height: 40px;
-    padding: 0 7px 4px;
-    border: 0;
-    font-size: 1.05rem;
-    vertical-align: bottom;
+  .content .detail-table :is(th, td) {
+    height: 30px;
   }
 }
 
 /* --- All pages --- */
+
+:root {
+  color-scheme: light;
+}
+
+/* The menus and the scroll bars of the browser follow the colors of the page. */
+:root:is(.starts-dark, :has(> body.quarto-dark)) {
+  color-scheme: dark;
+}
 
 /* The page of a visitor who chose the dark colors never shows the light ones. */
 html.starts-dark {
@@ -1372,7 +1379,7 @@ html.starts-dark body:not(.quarto-dark) {
 }
 
 /* The same edges on all pages. */
-body:not(:has(.band)) #quarto-content {
+body:not(.first-page) #quarto-content {
   display: block;
   width: min(1280px, 100% - 64px);
   margin-inline: auto;
@@ -1380,7 +1387,7 @@ body:not(:has(.band)) #quarto-content {
 }
 
 @media (max-width: 759px) {
-  body:not(:has(.band)) #quarto-content {
+  body:not(.first-page) #quarto-content {
     width: calc(100% - 36px);
   }
 }
@@ -1392,7 +1399,7 @@ body:not(:has(.band)) #quarto-content {
 }
 
 @media (min-width: 992px) {
-  body:not(:has(.band)) #quarto-content {
+  body:not(.first-page) #quarto-content {
     display: flex;
     gap: 44px;
   }
@@ -1406,7 +1413,7 @@ body:not(:has(.band)) #quarto-content {
     order: 1;
   }
 
-  body:not(:has(.band)) main.content {
+  body:not(.first-page) main.content {
     flex: 1 1 0;
     min-width: 0;
     max-width: 800px;
@@ -1414,21 +1421,39 @@ body:not(:has(.band)) #quarto-content {
     padding-inline: 0;
   }
 
-  body:not(:has(.band)) main.content.column-page {
+  body:not(.first-page) main.content.column-page {
     max-width: none;
   }
 }
 
 @media (max-width: 379px) {
   #bar-baseline label span {
-    display: none;
+    display: block;
   }
+}
+
+/* The script draws the tables for this width, which the zoom below fits on the paper. */
+.is-printing #score-sections {
+  width: 1240px;
+  margin: 0;
+}
+
+.is-printing .score-card {
+  padding: 20px 26px;
 }
 
 @media print {
   @page {
-    size: A4 landscape;
+    size: A4;
     margin: 10mm;
+  }
+
+  @page scores {
+    size: A4 landscape;
+  }
+
+  body:has(#all-scores) {
+    page: scores;
   }
 
   :is(#quarto-header, .score-bar > [data-layout], .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
@@ -1437,7 +1462,7 @@ body:not(:has(.band)) #quarto-content {
 
   body {
     padding-top: 0 !important;
-    zoom: 0.72;
+    zoom: 0.844;
     print-color-adjust: exact;
   }
 
@@ -1445,6 +1470,14 @@ body:not(:has(.band)) #quarto-content {
     position: static;
     border: 0;
     box-shadow: none;
+  }
+
+  .page-width {
+    width: 100%;
+  }
+
+  main {
+    display: block !important;
   }
 
   #all-scores {
@@ -1458,13 +1491,18 @@ body:not(:has(.band)) #quarto-content {
     background: none;
   }
 
-  :is(.comparison, .score-card header, .challengers-table-wrap tr) {
+  :is(.detail-table, .card-row, .score-card header, figure, .challengers-table-wrap tr) {
     break-inside: avoid;
   }
 
-  .score-card header {
+  :is(.score-card header, .comparison h3, .comparison-variable, main h2) {
     break-after: avoid;
   }
+}
+
+/* The veil under the search is dark in both themes. */
+.aa-DetachedOverlay {
+  background: rgb(10 18 32 / 0.55);
 }
 
 /* --- Navbar --- */
@@ -1488,16 +1526,16 @@ body:not(:has(.band)) #quarto-content {
 }
 
 /* The first page shows the whole logo under the bar. */
-body:has(.band) .navbar-brand {
+body.first-page .navbar-brand {
   display: none;
 }
 
 /* On the first page the site bar scrolls away, and its open menu covers the page. */
-body:has(.band) {
+body.first-page {
   padding-top: 56px !important;
 }
 
-body:has(.band) #quarto-header {
+body.first-page #quarto-header {
   position: absolute;
   inset: 0 0 auto;
   z-index: 1030;
@@ -1513,6 +1551,19 @@ body:has(.band) #quarto-header {
   font-weight: 700;
 }
 
+.navbar .dropdown-menu {
+  padding: 6px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-md);
+  background: var(--ob-surface-raised);
+  box-shadow: 0 14px 34px -14px rgb(0 0 0 / 0.45);
+}
+
+.navbar .dropdown-item {
+  border-radius: var(--ob-radius-sm);
+  color: var(--ob-text);
+}
+
 /* Blue on blue is not visible. */
 :is(.navbar, .band) :is(a, button):focus-visible {
   outline: 2px solid #ffffff;
@@ -1525,8 +1576,24 @@ body:has(.band) #quarto-header {
     width: 100%;
   }
 
+  /* The pages of a menu are listed under its name. */
+  .navbar .navbar-nav .nav-item.dropdown {
+    display: block;
+  }
+
+  .navbar .dropdown-menu {
+    padding: 0 0 6px 1rem;
+    border: 0;
+    background: none;
+    box-shadow: none;
+  }
+
+  .navbar .dropdown-item {
+    color: rgb(255 255 255 / 0.85);
+  }
+
   /* Without the logo, the buttons keep their place when the menu opens. */
-  body:has(.band) .navbar-container {
+  body.first-page .navbar-container {
     padding-block: 12px;
   }
 
@@ -1539,7 +1606,7 @@ body:has(.band) #quarto-header {
 }
 
 @media (min-width: 992px) {
-  body:has(.band) .navbar-collapse {
+  body.first-page .navbar-collapse {
     margin-left: -0.6rem;
   }
 
@@ -1734,6 +1801,11 @@ a.external-link[href*="marine.copernicus.eu"]::after {
   box-shadow: var(--ob-soft-shadow);
 }
 
+/* The top stays at its place when another format has a longer example. */
+#export-dialog {
+  margin-top: min(12vh, 6rem);
+}
+
 #export-dialog::backdrop,
 #your-scores-dialog::backdrop {
   background: rgba(0, 0, 0, 0.45);
@@ -1866,6 +1938,11 @@ a.external-link[href*="marine.copernicus.eu"]::after {
   border-radius: var(--ob-radius-md);
   background: var(--ob-surface);
   color: inherit;
+}
+
+#your-scores-status {
+  white-space: pre-line;
+  overflow-wrap: anywhere;
 }
 
 #your-scores-status[data-level="error"] {

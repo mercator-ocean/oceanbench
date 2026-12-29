@@ -9,7 +9,7 @@ project:
     - python add_api_page_titles.py
   post-render:
     - python publish_scores.py
-    - python strip_index_from_links.py
+    - python finish_pages.py
   resources:
     - assets/external-link-arrow.svg
     - assets/github.svg
@@ -165,6 +165,12 @@ format:
           const savedColors = localStorage.getItem("quarto-color-scheme");
           const startsDark = savedColors ? savedColors === "alternate" : matchMedia("(prefers-color-scheme: dark)").matches;
           document.documentElement.classList.toggle("starts-dark", startsDark);
+          // A dark page waits for its style. The others load it later, see site-controls.js.
+          if (startsDark) document.querySelectorAll(".quarto-color-alternate").forEach((style) => {
+            style.remove();
+            style.rel = "stylesheet";
+            document.write(style.outerHTML);
+          });
           addEventListener("load", () => document.documentElement.classList.remove("starts-dark"));
         </script>
     include-before-body:

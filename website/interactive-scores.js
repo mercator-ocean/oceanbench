@@ -63,6 +63,7 @@ let selectedModels = null;
 // The only reference to show, a key of COMPARISON_LABELS. Null shows all of them.
 let selectedComparison = null;
 let showPercentDiff = false;
+let isPrinting = false;
 let parsedData = null;
 let challengerLabels = {};
 let challengerNotes = {};
@@ -223,7 +224,8 @@ function nameMarksHtml(name) {
 }
 
 function displayNameHtml(name) {
-  return displayName(name) + nameMarksHtml(name);
+  const text = displayName(name);
+  return (isYourScores(name) ? `<span class="your-scores-name" title="${text}">${text}</span>` : text) + nameMarksHtml(name);
 }
 
 function displayNameText(name) {
@@ -353,9 +355,13 @@ function pythonKeywordArguments(selection) {
     .join("\n");
 }
 
+function exportFileName(exportFormat) {
+  return `oceanbench_${activeVersion}_${activeRegion}_${activeTrack}.${exportFormat}`;
+}
+
 function exportSnippets(exportFormat) {
   const url = scoresExportUrl(exportFormat);
-  const fileName = `${activeRegion}_${activeTrack}.${exportFormat}`;
+  const fileName = exportFileName(exportFormat);
   const selection = exampleScoreSelection();
   const zarrSelection = selection
     ? `scores["value"].sel(\n${pythonKeywordArguments(selection)}\n)`
@@ -389,7 +395,7 @@ function buildExportPrimaryActionHtml(exportFormat) {
   const url = scoresExportUrl(exportFormat);
   return exportFormat === "zarr"
     ? `<button type="button" class="export-action export-action--primary export-copy-button" data-copy-text="${url}">Copy the Zarr store URL</button>`
-    : `<a class="export-action export-action--primary" href="${url}" download>Download ${exportFormatLabel(exportFormat)}</a>`;
+    : `<a class="export-action export-action--primary" href="${url}" download="${exportFileName(exportFormat)}">Download ${exportFormatLabel(exportFormat)}</a>`;
 }
 
 function buildExportDataExplorerLinkHtml(exportFormat) {
@@ -456,6 +462,7 @@ const AUTOMATIC_COMPARISON = "";
 const YOUR_SCORES_MAXIMUM_BYTES = 20 * 1024 * 1024;
 const YOUR_SCORES_MAXIMUM_COUNT = 5;
 const YOUR_SCORES_REMINDER = "The comparison is only meaningful when your scores use the same forecasts as the published scores.";
+const EXPECTED_FILE = "Choose the file ending in .scores.json that oceanbench evaluate writes.";
 const YOUR_SCORES_NOTE = "Computed locally and loaded in this page. It is not part of the published scores.";
 const YOUR_SCORES_CATEGORY = "model";
 
@@ -522,10 +529,16 @@ function describeVersionComparison(fileVersion, comparedVersion) {
     : ` Compared with the scores of ${comparedVersion} although the file comes from OceanBench ${fileVersion}: the metrics may differ.`;
 }
 
-function describeYourScores(document, comparedVersion) {
+// The tables of the page can be those of another version, region or resolution than the file.
+function describeYourScores({ document, version, region, track }) {
+  const missing =
+    (version !== activeVersion && `version ${activeVersion}`) ||
+    (region !== activeRegion && regionLabel(activeRegion)) ||
+    (track !== activeTrack && `the resolution ${TRACK_LABELS[activeTrack]}`);
+  if (missing) return `${document.challenger} has no scores for ${missing}.`;
   return (
     `${document.challenger}: ${document.lead_days_count} lead days.` +
-    describeVersionComparison(document.oceanbench_version, comparedVersion)
+    describeVersionComparison(document.oceanbench_version, version)
   );
 }
 
@@ -546,7 +559,7 @@ function failure(text) {
 
 async function showYourScores(document, sourceUrl) {
   const errors = yourScoresApi().scoresFileErrors(document);
-  if (errors.length > 0) return failure(`Not a valid scores file: ${errors.join("; ")}.`);
+  if (errors.length > 0) return failure(`${errors.join(", ")}. ${EXPECTED_FILE}`);
   const data = ensureParsedData();
   const versions = getVersions(data);
   const comparedVersion = yourScoresApi().comparedVersion(
@@ -582,26 +595,32 @@ async function showYourScores(document, sourceUrl) {
   const tables = publishedTables(regionData);
   const scores = keepPublishedTables(yourScoresApi().scoresFileToModelScores(document, ""), tables);
   injectYourScores(document, scores, versionData);
-  const entry = {
-    key,
-    version: comparedVersion,
-    region: document.region.id,
-    url: sourceUrl,
-    message: describeYourScores(document, comparedVersion),
-  };
-  yourScoresEntries = [...yourScoresEntries, entry];
   activeRegion = document.region.id;
   activeTrack = trackKeyForChallenger(key);
+  yourScoresEntries = [
+    ...yourScoresEntries,
+    { key, document, version: comparedVersion, region: activeRegion, track: activeTrack, url: sourceUrl },
+  ];
   applyActiveVersion();
   renderAllTables();
-  return { ok: true, text: `${entry.message} ${YOUR_SCORES_REMINDER}` };
+  return { ok: true, text: `${document.challenger} is compared with the scores of ${comparedVersion}.` };
+}
+
+// The files on the page follow a new choice of Compare with. The visitor stays in the same region.
+async function compareYourScoresAgain() {
+  const [region, track] = [activeRegion, activeTrack];
+  const results = [];
+  for (const { document, url } of yourScoresEntries) results.push(await showYourScores(document, url));
+  if (getRegionIds(parsedData).includes(region)) [activeRegion, activeTrack] = [region, track];
+  renderAllTables();
+  return joinResults(results);
 }
 
 function parseYourScoresText(text) {
   try {
     return { document: JSON.parse(text) };
   } catch {
-    return { failureResult: failure("The file is not valid JSON.") };
+    return { failureResult: failure(`This is not a scores file. ${EXPECTED_FILE}`) };
   }
 }
 
@@ -621,10 +640,21 @@ async function loadYourScoresFile(file) {
   return loadYourScoresText(await file.text(), null);
 }
 
+// One line for each file, the problems first, and once which file is expected.
+function joinResults(results) {
+  const [good, problems] = [true, false].map((isGood) => results.filter(({ ok }) => ok === isGood).map(({ text }) => text));
+  const lines = problems.map((text) => text.replace(` ${EXPECTED_FILE}`, ""));
+  if (problems.some((text) => text.includes(EXPECTED_FILE))) lines.push(EXPECTED_FILE);
+  return { ok: problems.length === 0, text: [...lines, ...good].join("\n") };
+}
+
 async function loadYourScoresFiles(files) {
   const results = [];
-  for (const file of files) results.push(await loadYourScoresFile(file));
-  return { ok: results.every((result) => result.ok), text: results.map((result) => result.text).join(" ") };
+  for (const file of files) {
+    const { ok, text } = await loadYourScoresFile(file);
+    results.push({ ok, text: ok || files.length === 1 ? text : `${file.name}: ${text}` });
+  }
+  return joinResults(results);
 }
 
 async function loadYourScoresUrl(url) {
@@ -671,21 +701,26 @@ function yourScoresDialogElement() {
     </form>
     <p id="your-scores-status" role="status" aria-live="polite"></p>`;
   const status = dialog.querySelector("#your-scores-status");
-  const report = (result) => {
-    status.textContent = result.text;
-    status.dataset.level = result.ok ? "success" : "error";
+  const report = ({ ok, text }) => {
+    status.textContent = text;
+    status.dataset.level = ok ? "success" : "error";
+  };
+  const reportFiles = (result) => {
+    report(result);
     if (result.ok) dialog.close();
   };
+  dialog.addEventListener("close", () => { status.textContent = ""; });
   dialog.querySelector("#your-scores-compare-with").addEventListener("change", (event) => {
     compareWithVersion = event.target.value;
+    compareYourScoresAgain().then(report);
   });
   dialog.querySelector("#your-scores-file").addEventListener("change", (event) => {
     const files = [...event.target.files];
-    if (files.length > 0) loadYourScoresFiles(files).then(report);
+    if (files.length > 0) loadYourScoresFiles(files).then(reportFiles);
   });
   dialog.querySelector("#your-scores-url-form").addEventListener("submit", (event) => {
     event.preventDefault();
-    loadYourScoresUrl(dialog.querySelector("#your-scores-url").value.trim()).then(report);
+    loadYourScoresUrl(dialog.querySelector("#your-scores-url").value.trim()).then(reportFiles);
   });
   dialog.addEventListener("click", (event) => {
     if (event.target === dialog) dialog.close();
@@ -694,17 +729,17 @@ function yourScoresDialogElement() {
   return dialog;
 }
 
-function yourScoresDescription() {
-  return yourScoresEntries.length === 0
-    ? ""
-    : `${yourScoresEntries.map((entry) => entry.message).join(" ")} ${YOUR_SCORES_REMINDER}`;
+function yourScoresDescription(displayed) {
+  const isShown = yourScoresEntries.some(({ key }) => displayed.names.includes(key));
+  return [...yourScoresEntries.map(describeYourScores), isShown ? YOUR_SCORES_REMINDER : ""];
 }
 
 async function loadYourScoresFromLocation() {
   for (const url of requestedYourScoresUrls.slice(0, YOUR_SCORES_MAXIMUM_COUNT)) {
     const result = await loadYourScoresUrl(url);
-    if (!result.ok) document.getElementById("your-scores-message").textContent = `${url}: ${result.text}`;
+    if (!result.ok) linkProblems.push(`${url}: ${result.text}`);
   }
+  renderMessages(resolveDisplayedScores());
 }
 
 function getVersionTracks(versionData) {
@@ -888,7 +923,6 @@ const CHARACTER_WIDTH = 9;
 const SMALLEST_PHONE_CELL_WIDTH = 35;
 const PHONE_CHARACTER_WIDTH = 8;
 const LONGEST_NORMAL_NUMBER = 4;
-const SMALLEST_PHONE_COLUMN_WIDTH = 44;
 
 function depthLabel(depth) {
   return depth === FLAT_DEPTH_KEY ? "" : depth.replace("-", " to ").replace(/(\d)m$/, "$1 m");
@@ -1039,7 +1073,7 @@ function splitEvenly(items, maximumSize) {
 }
 
 function isPhonePage() {
-  return window.matchMedia("(max-width: 759px)").matches;
+  return !isPrinting && window.matchMedia("(max-width: 759px)").matches;
 }
 
 function pageWidth() {
@@ -1057,11 +1091,6 @@ function topicComparisons(topic) {
     comparison,
     seriesList: topic.series.filter((series) => series.comparison === comparison),
   })).filter(({ seriesList }) => seriesList.length > 0);
-}
-
-// Few models stand in columns on a phone. More of them stand in rows, as on a laptop.
-function hasModelsInColumns(displayed) {
-  return isPhonePage() && cardWidth() / (displayed.names.length + 1) >= SMALLEST_PHONE_COLUMN_WIDTH;
 }
 
 // The width of the columns, the same in all tables of the page. The widest number
@@ -1202,7 +1231,7 @@ function tableLabel(topic, comparison) {
 
 // Models in rows and lead days in columns. The depths share the names of the models,
 // and the first day of each depth leaves a space on its left.
-function wideTableHtml(displayed, topic, names, comparison, seriesList) {
+function tableHtml(displayed, topic, names, comparison, seriesList) {
   const { modelWidth, cellWidth } = displayed.grid;
   const eachDay = (cellHtml) =>
     seriesList
@@ -1228,35 +1257,13 @@ function wideTableHtml(displayed, topic, names, comparison, seriesList) {
     <tbody>${rows.join("")}</tbody></table>`;
 }
 
-// Models in columns and lead days in rows, for a phone.
-function phoneTableHtml(displayed, topic, names, comparison) {
-  const { seriesList } = comparison;
-  // A long name such as HClimRep can break between its two parts.
-  const nameHtml = (name) => displayName(name).replace(/([a-z])([A-Z])/g, "$1<wbr>$2") + nameMarksHtml(name);
-  const headings = names.map(
-    (name) => `<th scope="col" class="${rowClass(displayed, name)}">${nameHtml(name)}${baselineWordHtml(displayed, name)}</th>`,
-  );
-  const depths = seriesList.map((series) => {
-    const title = depthTitleHtml(topic, series);
-    const rows = series.days.map(
-      (day) =>
-        `<tr><th scope="row">${day}</th>${names.map((name) => scoreCellHtml(displayed, series, name, day, rowClass(displayed, name))).join("")}</tr>`,
-    );
-    return `<tbody>${title ? `<tr class="depths"><th scope="rowgroup" colspan="${names.length + 1}">${title}</th></tr>` : ""}${rows.join("")}</tbody>`;
-  });
-  return `<table class="detail-table phone-table" aria-label="${tableLabel(topic, comparison)}">
-    <thead><tr><th scope="col">Days ahead</th>${headings.join("")}</tr></thead>${depths.join("")}</table>`;
-}
-
 function comparisonHtml(displayed, topic, comparison) {
   const { id, seriesList, tables, width } = comparison;
   const names = displayed.names.filter((name) =>
     seriesList.some((series) => series.days.some((day) => seriesValue(displayed, series, name, day) !== null)),
   );
-  const tablesHtml = tables
-    ? tables.map((depths) => wideTableHtml(displayed, topic, names, comparison, depths)).join("")
-    : phoneTableHtml(displayed, topic, names, comparison);
-  return `<div class="comparison" id="${id}"${width ? ` style="width:${width}px"` : ""}>${comparisonTitleHtml(topic, comparison)}${tablesHtml}</div>`;
+  const tablesHtml = tables.map((depths) => tableHtml(displayed, topic, names, comparison, depths)).join("");
+  return `<div class="comparison" id="${id}" style="width:${width}px">${comparisonTitleHtml(topic, comparison)}${tablesHtml}</div>`;
 }
 
 // The numbers stand at the limits between two colors.
@@ -1290,7 +1297,7 @@ function topicDescriptionHtml(displayed, topic) {
 }
 
 function topicHtml(displayed, topic, roomWidth) {
-  const comparisons = hasModelsInColumns(displayed) ? topicComparisons(topic) : placeComparisons(displayed.grid, topic, roomWidth);
+  const comparisons = placeComparisons(displayed.grid, topic, roomWidth);
   return `<section id="${topic.id}" class="score-card" data-group="${escapeAttribute(topic.group || topic.title)}">
     <header>${iconHtml(topic.icon || OTHER_ICON)}<div><h2>${topic.title}</h2>${topicDescriptionHtml(displayed, topic)}</div></header>
     <div class="comparisons">${comparisons.map((comparison) => comparisonHtml(displayed, topic, comparison)).join("")}</div></section>`;
@@ -1337,7 +1344,7 @@ function renderVersion() {
   const anchor = parsedData.changelog_anchors[activeVersion];
   const region = activeRegion === defaultRegionValue ? "Forecasts" : `${regionLabel(activeRegion)}, forecasts`;
   document.getElementById("score-version").innerHTML =
-    `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a class="external-link" href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a> <span class="bold-note"><b>Bold</b>: smallest error.</span>`;
+    `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a class="external-link" href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a> <span class="bold-note">Smaller is better. <b>Bold</b>: smallest error.</span>`;
 }
 
 // The variables that have no score against the only reference that is shown.
@@ -1345,7 +1352,7 @@ function renderHiddenVariables({ topics, allTopics }) {
   const hiddenTopics = allTopics.filter(({ id }) => !topics.some((topic) => topic.id === id));
   const names = [...new Set(hiddenTopics.map(({ group, title }) => (group || title).toLowerCase()))];
   const comparisons = new Set(hiddenTopics.flatMap(({ series }) => series.map(({ comparison }) => comparison)));
-  const verb = names.length > 1 || names[0]?.endsWith("s") ? "are" : "is";
+  const verb = verbFor(names);
   document.getElementById("hidden-variables").innerHTML = names.length === 0
     ? ""
     : `${capitalized(listText(names))} ${verb} only scored against ${comparisonsText([...comparisons])}. <a href="#${hiddenTopics[0].id}">Show ${verb === "is" ? "it" : "them"}</a>`;
@@ -1552,7 +1559,6 @@ function changedOptions(displayed) {
     { key: "track", isChanged: activeTrack !== "high_resolution", text: TRACK_LABELS[activeTrack], resetValue: "high_resolution" },
     { key: "models", isChanged: shownModels.length < models.length, text: `${shownModels.length} of ${models.length} models`, resetValue: "all" },
     { key: "against", isChanged: displayed.shownComparison, text: displayed.shownComparison && onlyText(displayed.shownComparison), resetValue: "" },
-    { key: "baseline", isChanged: displayed.baseline !== displayed.defaultBaseline, text: `Colors compared with ${displayName(displayed.baseline)}`, resetValue: displayed.defaultBaseline },
     { key: "scale", isChanged: maxScale !== DEFAULT_SCALE, text: `Strongest color at ${maxScale}%`, resetValue: DEFAULT_SCALE },
     { key: "display", isChanged: showPercentDiff, text: "Difference in %", resetValue: "value" },
     { key: LEAD_DAYS_URL_PARAMETER, isChanged: showAllLeadDays, text: "All lead days", resetValue: "key" },
@@ -1560,7 +1566,7 @@ function changedOptions(displayed) {
   ];
   return [
     ...options.filter(({ isChanged }) => isChanged),
-    ...yourScoresEntries.map(({ key }) => ({ key: "your-scores", text: displayName(key), resetValue: key })),
+    ...yourScoresEntries.map(({ key, document }) => ({ key: "your-scores", text: escapeAttribute(document.challenger), resetValue: key })),
   ];
 }
 
@@ -1568,7 +1574,7 @@ function renderChangedOptions(displayed) {
   document.getElementById("changed-options").innerHTML = changedOptions(displayed)
     .map(
       ({ key, text, resetValue }) =>
-        `<button type="button" data-reset-option="${key}" value="${escapeAttribute(resetValue)}" aria-label="Remove ${text}">${text} <span aria-hidden="true">&times;</span></button>`,
+        `<button type="button" data-reset-option="${key}" value="${escapeAttribute(resetValue)}" aria-label="Remove ${text}">${text}&nbsp;<span aria-hidden="true">&times;</span></button>`,
     )
     .join("");
 }
@@ -1579,6 +1585,7 @@ async function changeVersion(version) {
   await ensureActiveVersionLoaded().catch((error) => {
     console.error(error);
     activeVersion = previousVersion;
+    linkProblems = [`The scores of version ${version} could not be loaded.`];
   });
   applyActiveVersion();
 }
@@ -1598,6 +1605,7 @@ const OPTION_CHANGES = {
 };
 
 async function changeOption(key, value) {
+  linkProblems = [];
   await OPTION_CHANGES[key](value);
   const focusedId = document.activeElement?.id;
   renderAllTables();
@@ -1627,7 +1635,7 @@ function renderAllTables() {
   renderVersion();
   fitBar();
   document.getElementById("one-degree-note").hidden = activeTrack !== "one_degree";
-  document.getElementById("your-scores-message").textContent = yourScoresDescription();
+  renderMessages(displayed);
   renderDetails(displayed);
   renderHiddenVariables(displayed);
   document.getElementById("challenger-notes").innerHTML = buildChallengerNotesHtml(displayed.names);
@@ -1635,6 +1643,45 @@ function renderAllTables() {
   restorePlace();
   markCurrentVariable();
   writeUrlState();
+}
+
+// What the link of the page asks for and cannot have, until the visitor changes an option.
+let linkProblems = [];
+
+function renderMessages(displayed) {
+  document.getElementById("score-messages").textContent = [...linkProblems, ...yourScoresDescription(displayed)]
+    .filter(Boolean)
+    .join("\n");
+}
+
+function verbFor(names) {
+  return names.length > 1 || names[0]?.endsWith("s") ? "are" : "is";
+}
+
+// The names of a model come from all loaded versions, because this one may not have it.
+function findLinkProblems(parameters) {
+  const displayed = resolveDisplayedScores();
+  if (!displayed) return [];
+  const asked = (key) => parameters.get(key) || "";
+  if (asked("version") && asked("version") !== activeVersion) {
+    return [`Version ${asked("version")} could not be shown. This is version ${activeVersion}.`];
+  }
+  const labels = Object.assign({}, ...Object.values(parsedData.versions).map((version) => version.challenger_labels));
+  const shownModels = displayed.trackChallengerNames.map(modelKey);
+  const missingModels = [...asked("models").split(","), asked("baseline")]
+    .filter((name) => name && !shownModels.includes(modelKey(name)))
+    .map((name) => labels[name] || name);
+  const hash = window.location.hash.slice(1);
+  const missing = [
+    asked("region") !== activeRegion && asked("region"),
+    asked("track") !== activeTrack && (TRACK_LABELS[asked("track")] || asked("track")),
+    ...missingModels,
+    !displayed.allTopics.some(({ id }) => id === hash) && TOPICS.find(({ id }) => id === hash)?.title,
+  ].filter(Boolean);
+  const names = [...new Set(missing)];
+  const region = activeRegion === getRegionIds(parsedData)[0] ? "" : ` for ${regionLabel(activeRegion)}`;
+  const track = activeTrack === "one_degree" ? " at 1 degree" : "";
+  return names.length === 0 ? [] : [`${listText(names)} ${verbFor(names)} not in version ${activeVersion}${region}${track}.`];
 }
 
 function comparisonFromHash() {
@@ -1668,9 +1715,14 @@ function goToHash() {
   if (!target?.closest("#all-scores")) return;
   // The title of the card stays in view when there is room for it.
   const card = target.closest(".score-card") || target;
-  const roomHeight = window.innerHeight - parseFloat(getComputedStyle(card).scrollMarginTop);
-  const isFirstLine = target.offsetTop === card.querySelector(".comparison")?.offsetTop;
-  (isFirstLine || card.offsetHeight <= roomHeight ? card : target).scrollIntoView();
+  const cardMargin = parseFloat(getComputedStyle(card).scrollMarginTop);
+  const roomHeight = window.innerHeight - cardMargin;
+  const placeInCard = target.getBoundingClientRect().top - card.getBoundingClientRect().top;
+  if (card.offsetHeight <= roomHeight || placeInCard <= roomHeight / 2) {
+    target.style.scrollMarginTop = `${placeInCard + cardMargin}px`;
+  }
+  // Until the page is loaded, the browser goes to the link itself, and Safari undoes an earlier jump.
+  if (document.readyState === "complete") target.scrollIntoView();
   if (!card.matches(".score-card")) return;
   askedCardId = card.id;
   markCurrentVariable();
@@ -1728,6 +1780,15 @@ async function copyLink(link) {
   setTimeout(() => { if (link.hasAttribute("data-tip-open")) closeTapTooltip(); }, 2000);
 }
 
+// The options open on the side of the bar with more room and scroll inside, so the page does not move.
+function placeOptions() {
+  const { top, bottom } = document.querySelector(".score-bar .page-width").getBoundingClientRect();
+  const roomBelow = window.innerHeight - bottom;
+  const options = document.getElementById("score-options");
+  options.classList.toggle("is-above", top > roomBelow);
+  options.style.maxHeight = `${Math.max(top, roomBelow) - 16}px`;
+}
+
 function attachScoreListeners() {
   const page = document.getElementById("all-scores");
   const optionsMenu = document.getElementById("options-menu");
@@ -1766,9 +1827,7 @@ function attachScoreListeners() {
   document.addEventListener("click", (event) => {
     if (event.target.isConnected && !event.target.closest("#options-menu, dialog")) optionsMenu.open = false;
   });
-  optionsMenu.addEventListener("toggle", () => {
-    if (optionsMenu.open) document.getElementById("score-options").scrollIntoView({ block: "nearest" });
-  });
+  optionsMenu.addEventListener("toggle", placeOptions);
 
   optionsMenu.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeOptions();
@@ -1777,6 +1836,15 @@ function attachScoreListeners() {
   page.addEventListener("copy", copyInLight);
   attachCellKeyboard(page);
 
+  // The paper has one width, whatever the screen.
+  for (const type of ["beforeprint", "afterprint"]) {
+    window.addEventListener(type, () => {
+      isPrinting = type === "beforeprint";
+      page.classList.toggle("is-printing", isPrinting);
+      renderAllTables();
+    });
+  }
+
   let isMarkScheduled = false;
   window.addEventListener("scroll", () => {
     if (isMarkScheduled) return;
@@ -1784,6 +1852,7 @@ function attachScoreListeners() {
     requestAnimationFrame(() => {
       isMarkScheduled = false;
       markCurrentVariable();
+      placeOptions();
     });
   }, { passive: true });
 
@@ -1974,6 +2043,7 @@ function followTheme() {
 
 async function init() {
   if (!document.getElementById("scores-data")) return;
+  const linkParameters = new URLSearchParams(window.location.search);
   applyUrlStateFromLocation();
   attachScoreListeners();
   attachTapTooltips();
@@ -1988,6 +2058,7 @@ async function init() {
     activeVersion = resolveDefaultVersion(parsedData);
   });
   applyActiveVersion();
+  linkProblems = findLinkProblems(linkParameters);
   renderAllTables();
   document.fonts.ready.then(fitBar);
   if (window.location.hash) goToHash();
