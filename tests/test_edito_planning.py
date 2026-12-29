@@ -342,7 +342,8 @@ def test_every_job_is_told_its_own_name(monkeypatch):
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_ENDPOINT", "COPERNICUSMARINE_SERVICE_USERNAME"):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "x")
-    body = planning.launch_body("ob-a-r1", {"MODE": "shard"}, "https://x/repo.git", "b")
+    monkeypatch.setattr(planning, "_current_package_version", lambda _: "1.4.2")
+    body = planning.launch_body(StubEdito(), "ob-a-r1", {"MODE": "shard"}, "https://x/repo.git", "b")
     inputs = {item["name"]: item["value"] for item in body["options"]["processInputs"]}
     assert inputs == {"MODE": "shard", "JOB_NAME": "ob-a-r1"}
     assert body["options"]["catalogType"] == "Process"
@@ -352,7 +353,8 @@ def test_kubernetes_starts_a_new_pod_for_a_job_whose_pod_failed(monkeypatch):
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_ENDPOINT", "COPERNICUSMARINE_SERVICE_USERNAME"):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_PASSWORD", "x")
-    body = planning.launch_body("ob-a", {"MODE": "shard"}, "https://x/repo.git", "b")
+    monkeypatch.setattr(planning, "_current_package_version", lambda _: "1.4.2")
+    body = planning.launch_body(StubEdito(), "ob-a", {"MODE": "shard"}, "https://x/repo.git", "b")
     assert (body["packageName"], body["packageVersion"]) == ("generic", "1.4.2")
     assert body["options"]["target"]["edito"]["backoffLimit"] == planning.JOB_BACKOFF_LIMIT == 2
 

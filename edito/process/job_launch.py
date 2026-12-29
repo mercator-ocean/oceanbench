@@ -71,9 +71,13 @@ def _is_quota_refusal(status: int, payload) -> bool:
 
 def put_job(edito: Edito, job: dict) -> None:
     try:
-        status, payload = edito.call(
-            "PUT", "/my-lab/app", launch_body(job["name"], job["inputs"], job["repository"], job["branch"])
-        )
+        body = launch_body(edito, job["name"], job["inputs"], job["repository"], job["branch"])
+    except (RuntimeError, OSError) as error:
+        job["state"] = LAUNCH_FAILED
+        print(f"Launching {job['name']} failed: {error}", flush=True)
+        return
+    try:
+        status, payload = edito.call("PUT", "/my-lab/app", body)
     except OSError as error:
         job["state"] = UNKNOWN
         warn(f"{job['name']}: the launch call failed ({error}); the service may exist, the watch reads its status")
