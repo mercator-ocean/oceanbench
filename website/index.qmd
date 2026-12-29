@@ -1,6 +1,7 @@
 ---
 description: "OceanBench is a benchmarking tool to evaluate ocean forecasting systems against reference ocean datasets and observations."
 hide-description: true
+html-math-method: plain
 listing:
   id: news-feed
   contents: news/posts
@@ -23,56 +24,118 @@ SPDX-License-Identifier: EUPL-1.2
 
 {{< include _scores-data.html >}}
 
-# Evaluating ocean forecasting systems
-
-::: {.page-introduction .column-screen-inset}
-
-OceanBench is a benchmarking tool to evaluate ocean forecasting systems against reference ocean analysis datasets (such as 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) and [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024)) as well as in-situ ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [satellite](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) observations.
-
-Most challenger forecasts are produced by running each system at [Mercator Ocean International](https://www.mercator-ocean.eu/). The [Challengers](challengers/index.qmd) page shows who ran each forecast.
-
-Evaluating ocean forecasts is complex, as users have varying priorities: some focus on accurate predictions of currents, others on sea level or salinity. OceanBench therefore provides a comprehensive set of metrics. They capture key aspects of forecast quality rather than the complete picture.
-
-Want to evaluate your system or get involved in OceanBench? Check out the [GitHub project](https://github.com/mercator-ocean/oceanbench/)!
-
-:::
-
-::: {#all-scores .column-screen-inset}
+::: {.column-screen}
 
 ```{=html}
-<div class="score-reading">
-  <p>Forecast errors for each lead day (1 to 10 days). Lower is better, the lowest is in bold.</p>
-  <div id="score-legend"></div>
-</div>
-<div class="score-bar">
-  <nav id="variable-list" aria-label="Variables"></nav>
-  <button type="button" id="download-scores" aria-label="Download" aria-haspopup="dialog"><span aria-hidden="true">&darr;</span> <span class="download-word">Download</span></button>
-  <details id="options-menu">
-    <summary>Options</summary>
-    <div id="score-options"></div>
-  </details>
-</div>
-<div id="changed-options"></div>
-<p id="your-scores-message" class="muted" role="status"></p>
-<div id="score-sections"></div>
-<div id="challenger-notes"></div>
+<header class="band">
+  <div class="page-width">
+    <img class="mark" src="favicon-light.png" alt="" />
+    <div>
+      <span class="wordmark" role="img" aria-label="OceanBench, evaluating next-generation ocean models"></span>
+      <h1>A benchmark that compares ocean forecasts with observations, reanalysis and analysis</h1>
+      <div class="band-buttons">
+        <a href="#all-scores">See the scores <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a>
+        <a href="https://github.com/mercator-ocean/oceanbench/">Evaluate your model <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+      </div>
+    </div>
+    <ul id="score-facts"></ul>
+  </div>
+  <svg class="waves" viewBox="0 0 1400 60" preserveAspectRatio="none" aria-hidden="true">
+    <path fill="#2c6aa8" d="M-60 16q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0V60H-60z"/>
+    <path fill="#00a2d6" d="M-120 29q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0V60H-120z"/>
+    <path fill="var(--ob-page-bg)" d="M-20 42q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0V60H-20z"/>
+  </svg>
+</header>
 ```
 
 :::
 
-::: {.score-notes .column-screen-inset}
+::: {.about .column-screen}
 
-**Observations.** Absolute RMSD scores against 2024 Argo profiles and surface drifters ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [along-track altimetry](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) (sea level anomaly) observations (Class IV validation). See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-observations).
+:::: {.page-width}
 
-**GLORYS reanalysis and GLO12 analysis.** Absolute RMSD scores against the 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) and [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024). These are the deterministic scores for the forecasted variables and physically consistent diagnostic variables. See the evaluation method for the [reanalysis](evaluation-methods/index.qmd#evaluation-methods-reanalysis) and the [analysis](evaluation-methods/index.qmd#evaluation-methods-analysis).
+::: {}
+### What the forecasts are compared with
 
-**Colors.** The colors denote % difference to the selected baseline, GLO12 unless you choose another one in the options.
+OceanBench is a benchmarking tool to evaluate ocean forecasting systems against reference ocean analysis datasets (such as 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) and [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024)) as well as in-situ ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [satellite](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) observations.
+:::
 
-**1 degree track.** The interpolation method used for challengers, the corresponding reference datasets, and the exact implementation paths are documented [here](documentation/one-degree-track/index.qmd).
+::: {}
+### What is measured
 
-Implemented by [Mercator Ocean International](https://www.mercator-ocean.eu/).
+Evaluating ocean forecasts is complex, as users have varying priorities: some focus on accurate predictions of currents, others on sea level or salinity. OceanBench therefore provides a comprehensive set of metrics. They capture key aspects of forecast quality rather than the complete picture.
+:::
 
-<a href="https://www.mercator-ocean.eu/"><img src="https://www.nemo-ocean.eu/wp-content/uploads/MOI.png" alt="Mercator Ocean International logo" height="70"/></a>
+::: {}
+### Who ran the forecasts
+
+Most challenger forecasts are produced by running each system at [Mercator Ocean International](https://www.mercator-ocean.eu/). The [Challengers](challengers/index.qmd) page shows who ran each forecast.
+
+Want to evaluate your system or get involved in OceanBench? Check out the [GitHub project](https://github.com/mercator-ocean/oceanbench/)!
+:::
+
+::::
+
+:::
+
+::: {#all-scores .column-screen}
+
+```{=html}
+<div class="score-bar">
+  <div class="page-width">
+    <select id="option-region" data-option="region" aria-label="Region"></select>
+    <nav id="variable-list" aria-label="Variables"></nav>
+    <button type="button" id="download-scores" aria-label="Download" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span>Download</span></button>
+    <details id="options-menu">
+      <summary aria-label="Options"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h10M18 7h2M4 17h2M10 17h10M14 7a2 2 0 1 0 4 0a2 2 0 1 0-4 0M6 17a2 2 0 1 0 4 0a2 2 0 1 0-4 0"/></svg><span>Options</span></summary>
+      <div id="score-options"></div>
+    </details>
+  </div>
+</div>
+<div class="page-width">
+  <div id="changed-options"></div>
+  <p id="one-degree-note" hidden>The interpolation method and the reference datasets of the 1 degree track are <a href="documentation/one-degree-track/index.html">documented here</a>.</p>
+  <p id="your-scores-message" role="status"></p>
+  <div id="score-sections"></div>
+  <div id="challenger-notes"></div>
+</div>
+```
+
+:::
+
+::: {.score-notes .column-screen}
+
+:::: {.page-width}
+
+::: {}
+### Observations
+
+Absolute RMSD scores against 2024 Argo profiles and surface drifters ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [along-track altimetry](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) (sea level anomaly) observations (Class IV validation). See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-observations).
+:::
+
+::: {}
+### GLORYS reanalysis and GLO12 analysis
+
+Absolute RMSD scores against the 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) and [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024). These are the deterministic scores for the forecasted variables and physically consistent diagnostic variables. See the evaluation method for the [reanalysis](evaluation-methods/index.qmd#evaluation-methods-reanalysis) and the [analysis](evaluation-methods/index.qmd#evaluation-methods-analysis).
+:::
+
+::: {}
+### Colors
+
+The colors denote % difference to the selected baseline. You can choose another baseline in the options.
+
+### 1 degree track
+
+The interpolation method used for challengers, the corresponding reference datasets, and the exact implementation paths are documented [here](documentation/one-degree-track/index.qmd).
+:::
+
+::: {}
+### Implemented by
+
+<a href="https://www.mercator-ocean.eu/"><img src="assets/mercator-ocean.png" alt=""/>Mercator Ocean International</a>
+:::
+
+::::
 
 :::
 

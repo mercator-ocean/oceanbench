@@ -4,41 +4,59 @@
  * SPDX-License-Identifier: EUPL-1.2
  */
 
-:root {
-  --ob-accent: var(--bs-primary, #046293);
-  --ob-accent-contrast: #ffffff;
-  --ob-border: var(--bs-border-color, #dee2e6);
-  --ob-muted: #646c74;
-  --ob-radius-sm: 0.35rem;
-  --ob-radius-md: 0.55rem;
-  --ob-radius-pill: 999px;
-  --ob-surface: var(--bs-tertiary-bg, #f4f6f7);
-  --ob-surface-raised: var(--bs-body-bg, #fafaf7);
-  --ob-soft-shadow: 0 0.35rem 1.2rem rgba(15, 23, 42, 0.06);
+/* Both fonts are free (SIL Open Font License) and served by this site. */
+@font-face {
+  font-family: Figtree;
+  src: url("assets/fonts/figtree.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
 }
 
-/*
- * Dark palette: blue-tinted neutrals and a single accent, the brand sky blue.
- * Mirrors the variables at the top of theme-dark.scss, which feeds the same
- * values to Bootstrap; keep the two in step. The scale is page -> panel ->
- * raised chrome, so elevation reads as a step towards the viewer, and text
- * stops at a soft white. The accent marks only what can be acted on or is
- * selected; the score tiles carry the only other colour.
- */
+@font-face {
+  font-family: Jost;
+  src: url("assets/fonts/jost.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+/* The colours of the logo: navy, cyan and sand. theme-light.scss and
+   theme-dark.scss give the same values to Bootstrap, keep them in step. */
+:root {
+  --ob-accent: #046293;
+  --ob-accent-contrast: #ffffff;
+  --ob-band: linear-gradient(90deg, #14233f 0%, #1b2f57 38%, #25508c 100%);
+  --ob-border: #e2dcd5;
+  --ob-cyan: #00a2d6;
+  --ob-disc: #1b2f57;
+  --ob-heading: #1b2f57;
+  --ob-heading-font: Jost, sans-serif;
+  --ob-muted: #5d6a82;
+  --ob-page-bg: #f6f4f1;
+  --ob-radius-sm: 0.35rem;
+  --ob-radius-md: 0.75rem;
+  --ob-radius-pill: 999px;
+  --ob-selected: #1b2f57;
+  --ob-selected-text: #ffffff;
+  --ob-surface: #ffffff;
+  --ob-surface-raised: #ffffff;
+  --ob-soft-shadow: 0 0.35rem 1.2rem rgb(20 35 63 / 0.08);
+}
+
 body.quarto-dark {
   --ob-accent: #8fd0e8;
-  --ob-accent-contrast: #1c2128;
-  --ob-border: #444c56;
-  --ob-grid-border: rgba(240, 246, 252, 0.06);
-  --ob-heading: #cdd9e5;
-  --ob-muted: #909dab;
-  --ob-page-bg: #1c2128;
-  --ob-surface: #22272e;
-  --ob-surface-raised: #2d333b;
-  --ob-soft-shadow: 0 6px 20px rgba(1, 4, 9, 0.55);
-  --ob-text: #adbac7;
-  background-color: var(--ob-page-bg);
-  color: var(--ob-text);
+  --ob-accent-contrast: #101a2c;
+  --ob-border: #2a3a56;
+  --ob-disc: #25508c;
+  --ob-grid-border: rgb(240 246 252 / 0.06);
+  --ob-heading: #eaf1f8;
+  --ob-muted: #92a2ba;
+  --ob-page-bg: #101a2c;
+  --ob-selected: #dbe8f4;
+  --ob-selected-text: #14233f;
+  --ob-surface: #17233a;
+  --ob-surface-raised: #17233a;
+  --ob-soft-shadow: 0 6px 20px rgb(1 4 9 / 0.55);
+  --ob-text: #b7c4d8;
 }
 
 /* Prose links carry the accent (from the theme) and a faint underline that
@@ -152,24 +170,24 @@ nav.quarto-title-breadcrumbs .breadcrumb li:last-of-type a {
 
 /* --- Quarto markdown tables (e.g. Challengers page) --- */
 
-.content table:not(.score-table) th,
-.content table:not(.score-table) td {
+.content table:not(.detail-table) th,
+.content table:not(.detail-table) td {
   border: 1px solid var(--ob-border);
 }
 
-.content table:not(.score-table) th {
+.content table:not(.detail-table) th {
   background: var(--ob-surface);
 }
 
 /* Dark tables drop the vertical grid and keep their row lines, like the
    score table; links inside them are set apart by colour alone. */
-body.quarto-dark .content table:not(.score-table) th,
-body.quarto-dark .content table:not(.score-table) td {
+body.quarto-dark .content table:not(.detail-table) th,
+body.quarto-dark .content table:not(.detail-table) td {
   border-left-color: transparent;
   border-right-color: transparent;
 }
 
-body.quarto-dark .content table:not(.score-table) th {
+body.quarto-dark .content table:not(.detail-table) th {
   background: var(--ob-surface-raised);
   color: var(--ob-heading);
 }
@@ -178,8 +196,9 @@ body.quarto-dark .content table:not(.score-table) th {
   text-decoration: none;
 }
 
-/* Long code names wrap instead of pushing the table out of the page. */
-.content table:not(.score-table) code {
+/* Long code names wrap instead of pushing the page out of the screen. */
+.content :not(pre) > code {
+  white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
@@ -200,10 +219,11 @@ body.quarto-dark .challengers-table-wrap {
   box-shadow: var(--ob-soft-shadow);
 }
 
-.challengers-table-wrap table {
+.content .challengers-table-wrap table {
   width: 100%;
+  margin: 0;
+  background: transparent;
   font-size: 0.9rem;
-  margin-bottom: 0;
 }
 
 .challengers-table-wrap th,
@@ -278,78 +298,232 @@ body.quarto-dark .challengers-table-wrap {
   cursor: help;
 }
 
-/* --- Scores page --- */
+/* --- First page --- */
+
+.page-width {
+  width: min(1280px, 100% - 64px);
+  margin-inline: auto;
+}
+
+.icon {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  vertical-align: -0.25em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+body:has(.band) #title-block-header {
+  display: none;
+}
+
+body:has(.band) #quarto-content > main {
+  margin-top: 0;
+  padding-block: 0;
+}
+
+.band {
+  position: relative;
+  overflow: hidden;
+  background: var(--ob-band);
+  color: #dbe8f4;
+}
+
+.band .page-width {
+  display: grid;
+  grid-template-columns: 196px 1fr auto;
+  align-items: center;
+  gap: 40px;
+  padding: 14px 0 72px;
+}
+
+.mark {
+  width: 100%;
+  border-radius: 50%;
+}
+
+/* The name, cut out of the logo. */
+.wordmark {
+  --size: 300px;
+  display: block;
+  width: var(--size);
+  height: calc(var(--size) * 0.182);
+  margin-bottom: 12px;
+  background: url("assets/oceanbench-logo-dark-blue.png") no-repeat calc(var(--size) * -0.956) calc(var(--size) * -0.312) /
+    calc(var(--size) * 2.121);
+}
+
+.band h1 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 2.2rem;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+
+.band-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.band-buttons a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 22px;
+  border: 1.5px solid #7fa6cc;
+  border-radius: var(--ob-radius-pill);
+  color: #ffffff;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.band-buttons a:first-child {
+  border-color: #ede4dd;
+  background: #ede4dd;
+  color: #1b2f57;
+}
+
+.band-buttons a:hover {
+  border-color: #ffffff;
+}
+
+#score-facts {
+  display: grid;
+  gap: 14px;
+  max-width: 200px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+#score-facts li {
+  padding-left: 13px;
+  border-left: 2px solid var(--ob-cyan);
+  font-size: 0.85rem;
+  line-height: 1.3;
+}
+
+#score-facts b {
+  display: block;
+  color: #ffffff;
+  font: 600 2.1rem/1.05 var(--ob-heading-font);
+}
+
+.waves {
+  position: absolute;
+  bottom: -1px;
+  left: 0;
+  width: 100%;
+  height: 58px;
+}
+
+.about .page-width,
+.score-notes .page-width {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px 44px;
+  padding: 26px 0 22px;
+  font-size: 0.94rem;
+  line-height: 1.5;
+}
+
+.score-notes .page-width {
+  grid-template-columns: 1.1fr 1.1fr 1fr 0.8fr;
+  gap: 24px 40px;
+  padding: 40px 0 48px;
+  font-size: 0.9rem;
+}
+
+.about h3,
+.score-notes h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.1rem;
+}
+
+.about p,
+.score-notes p {
+  margin-bottom: 0.6rem;
+}
+
+.score-notes img {
+  display: block;
+  height: 42px;
+  margin-bottom: 0.4rem;
+}
+
+/* --- Scores --- */
 
 #all-scores {
-  --page: var(--ob-page-bg, #fafaf7);
-  --variable-list-height: 2.75rem;
-  --sticky-top: var(--navbar-full-height, 55px);
-  font-variant-numeric: tabular-nums;
-}
-
-/* Quarto puts the page title on the narrow text column. */
-h1:has(+ .page-introduction) {
-  grid-column: screen-start-inset / screen-end-inset !important;
-  margin: 0 auto 0.6rem;
-  font-size: 1.7rem;
-}
-
-h1:has(+ .page-introduction),
-.page-introduction,
-#all-scores,
-.score-notes {
-  width: 100%;
-  max-width: 1400px;
-  margin-inline: auto;
+  --sticky-top: var(--navbar-full-height, 56px);
+  --bar-height: 54px;
+  scroll-margin-top: var(--sticky-top);
 }
 
 body.nav-hidden #all-scores {
   --sticky-top: 0px;
 }
 
-#all-scores small,
-#all-scores .muted {
+#all-scores small {
   color: var(--ob-muted);
-  font-size: 0.8rem;
+  font-size: 0.8em;
   font-weight: 400;
 }
 
-.page-introduction {
-  columns: 2;
-  column-gap: 3.5rem;
-}
-
-.page-introduction p {
-  margin-bottom: 0.7rem;
-  break-inside: avoid;
-}
-
-.score-reading {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: space-between;
-  align-items: center;
-  gap: 0.2rem 2rem;
-  margin-top: 1rem;
-  color: var(--ob-muted);
-  font-size: 0.9rem;
-}
-
-.score-reading p {
-  margin: 0;
-}
-
-/* The bar stays on the screen: the variables, the download and the options. */
+/* The bar stays on the screen: the region, the variables, the download and the options. */
 .score-bar {
   position: sticky;
   top: var(--sticky-top);
   z-index: 4;
+  border-block: 1px solid var(--ob-border);
+  background: var(--ob-surface-raised);
+  box-shadow: 0 6px 16px -12px rgb(20 35 63 / 0.5);
+}
+
+.score-bar .page-width {
   display: flex;
   align-items: center;
-  gap: 0.5rem;
-  height: var(--variable-list-height);
-  border-bottom: 1px solid var(--ob-border);
-  background: var(--page);
+  gap: 8px;
+  height: var(--bar-height);
+}
+
+#option-region,
+#options-menu > summary,
+#download-scores {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-pill);
+  background-color: transparent;
+  color: var(--ob-heading);
+  font-size: 0.88rem;
+  font-weight: 600;
+  list-style: none;
+  cursor: pointer;
+}
+
+#option-region {
+  max-width: 16rem;
+}
+
+#option-region option {
+  background: var(--ob-surface-raised);
+}
+
+:is(#option-region, #options-menu > summary, #download-scores):hover {
+  border-color: var(--ob-accent);
 }
 
 #options-menu {
@@ -357,23 +531,36 @@ body.nav-hidden #all-scores {
   margin: 0;
 }
 
-#options-menu > summary,
-#download-scores {
-  margin: 0;
-  padding: 0.25rem 0.7rem;
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
-  background: none;
-  color: inherit;
-  font-size: 0.9rem;
-  line-height: 1.5;
-  white-space: nowrap;
-  list-style: none;
-  cursor: pointer;
-}
-
 #options-menu > summary::-webkit-details-marker {
   display: none;
+}
+
+#variable-list {
+  display: flex;
+  flex: 1;
+  gap: 2px;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+#variable-list a {
+  padding: 7px 11px;
+  border-radius: var(--ob-radius-pill);
+  color: var(--bs-body-color);
+  font-size: 0.9rem;
+  font-weight: 550;
+  line-height: 1.5;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+#variable-list a:hover {
+  color: var(--ob-accent);
+}
+
+#variable-list a[aria-current] {
+  background: var(--ob-selected);
+  color: var(--ob-selected-text);
 }
 
 #score-options {
@@ -385,13 +572,14 @@ body.nav-hidden #all-scores {
   align-items: center;
   gap: 0.6rem 1rem;
   width: max-content;
-  max-height: calc(100vh - var(--sticky-top) - var(--variable-list-height) - 1rem);
-  margin-top: 0.4rem;
+  max-height: calc(100vh - var(--sticky-top) - var(--bar-height) - 1rem);
+  margin-top: 0.6rem;
   overflow-y: auto;
   padding: 1rem 1.2rem;
+  border: 1px solid var(--ob-border);
   border-radius: var(--ob-radius-md);
   background: var(--ob-surface-raised);
-  box-shadow: 0 0.4rem 1.6rem rgba(1, 4, 9, 0.25);
+  box-shadow: 0 0.4rem 1.6rem rgb(1 4 9 / 0.25);
   font-size: 0.9rem;
 }
 
@@ -403,7 +591,7 @@ body.nav-hidden #all-scores {
   padding: 0.25rem 0.6rem;
   border: 1px solid var(--ob-border);
   border-radius: var(--ob-radius-sm);
-  background-color: var(--ob-page-bg, #fafaf7);
+  background-color: var(--ob-surface-raised);
   color: inherit;
 }
 
@@ -426,195 +614,313 @@ body.nav-hidden #all-scores {
   display: flex;
   flex-wrap: wrap;
   gap: 0.5rem;
-  margin-top: 1rem;
   font-size: 0.85rem;
 }
 
-#changed-options:empty {
+#changed-options,
+#one-degree-note,
+#your-scores-message {
+  margin: 1.1rem 0 0;
+}
+
+:is(#changed-options, #your-scores-message, #challenger-notes):empty {
   display: none;
 }
 
-.score-table {
-  margin: 0;
-  border-collapse: separate;
-  border-spacing: 0;
-  table-layout: fixed;
+#your-scores-message,
+#one-degree-note,
+#challenger-notes {
+  font-size: 0.9rem;
 }
 
-.score-table th,
-.score-table td {
-  height: 26px;
-  padding: 0;
-  border: 1px solid var(--page);
-  background-clip: padding-box;
-  font-size: 0.8rem;
-  font-weight: 400;
-  line-height: 1.2;
-  text-align: center;
-  vertical-align: middle;
+#challenger-notes {
+  margin-top: 1.2rem;
 }
 
-.score-table tbody th,
-.score-table thead th:first-child {
-  text-align: left;
+.score-card {
+  margin-top: 26px;
+  padding: 26px 26px 30px;
+  border-radius: 20px;
+  background: var(--ob-surface-raised);
+  box-shadow: 0 1px 2px rgb(20 35 63 / 0.06), 0 14px 34px -22px rgb(20 35 63 / 0.35);
 }
 
-.score-table td.score-value-cell {
-  border-radius: 4px;
+.score-card,
+.comparison {
+  scroll-margin-top: calc(var(--sticky-top) + var(--bar-height) + 14px);
 }
 
-.score-table td.no-forecast {
-  color: var(--ob-muted);
-}
-
-.score-table tbody tr:hover {
-  outline: 2px solid var(--ob-accent);
-  border-radius: 4px;
-}
-
-.score-table tbody tr:hover th {
-  color: var(--ob-accent);
-  font-weight: 700;
-}
-
-#score-legend {
+.score-card header {
   display: flex;
   align-items: center;
-  gap: 0.6rem;
+  gap: 16px;
 }
 
-.legend-bins {
-  display: flex;
+.score-card header > .icon {
+  width: 54px;
+  height: 54px;
+  padding: 15px;
+  border-radius: 50%;
+  background: var(--ob-disc);
+  color: #ffffff;
 }
 
-.legend-bins i {
-  width: 16px;
-  height: 12px;
-}
-
-#variable-list {
-  display: flex;
+.score-card header > div:not([class]) {
   flex: 1;
-  gap: 1.1rem;
-  overflow-x: auto;
-  font-size: 0.9rem;
-  white-space: nowrap;
-  scrollbar-width: none;
 }
 
-#variable-list a {
-  color: var(--ob-muted);
-  text-decoration: none;
-}
-
-#variable-list a[aria-current],
-#variable-list a:hover {
-  color: var(--ob-accent);
-}
-
-#variable-list a[aria-current] {
-  font-weight: 700;
-}
-
-#score-sections section,
-#score-sections h3,
-.detail-table {
-  scroll-margin-top: calc(var(--sticky-top) + var(--variable-list-height));
-}
-
-#all-scores {
-  scroll-margin-top: var(--sticky-top);
-}
-
-#score-sections h2 {
+.score-card h2 {
   margin: 0;
-  padding: 1.2rem 0 0.4rem;
+  padding: 0;
   border: 0;
-  font-size: 1.4rem;
+  font-size: 1.9rem;
 }
 
-#score-sections section {
-  --comparison-height: 0px;
-  --heading-height: 28px;
-}
-
-.detail-table {
-  width: 0;
-  margin-bottom: 1.4rem;
-}
-
-.detail-table col {
-  width: var(--day-width);
-}
-
-.detail-table col.first-day {
-  width: calc(var(--day-width) + var(--group-gap));
-}
-
-.detail-table col.models {
-  width: var(--model-width);
-}
-
-.detail-table .first-day {
-  padding-left: var(--group-gap);
-}
-
-.detail-table td.first-day {
-  clip-path: inset(1px 1px 1px calc(var(--group-gap) + 1px) round 4px);
-}
-
-.detail-table thead th {
-  position: sticky;
-  top: calc(var(--sticky-top) + var(--variable-list-height) + var(--comparison-height));
-  z-index: 2;
-  height: var(--heading-height);
-  background: var(--page);
-  background-clip: border-box;
-  font-weight: 700;
-}
-
-.detail-table thead .lead-days th {
-  top: calc(var(--sticky-top) + var(--variable-list-height) + var(--comparison-height) + var(--heading-height));
-  height: 26px;
+.score-card p {
+  margin: 0;
   color: var(--ob-muted);
-  font-weight: 400;
-}
-
-/* The name of the comparison: in the corner of the table, or above each group. */
-.detail-table thead tr:first-child th:first-child,
-.by-comparison thead tr:first-child .first-day {
-  font-size: 0.95rem;
+  font-size: 0.9rem;
 }
 
 #all-scores .standard-name {
   cursor: help;
 }
 
-.score-notes {
-  padding-top: 3rem;
+.score-card .score-legend {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  margin-left: auto;
+  color: inherit;
+  font-size: 0.88rem;
+}
+
+.legend-bins {
+  display: flex;
+  overflow: hidden;
+  border-radius: 6px;
+}
+
+.legend-bins i {
+  width: 16px;
+  height: 16px;
+}
+
+.legend-bold {
+  margin-left: 12px;
+}
+
+/* A line holds one table, or several small ones. */
+.comparison-line {
+  display: flex;
+  gap: 40px;
+  margin-top: 24px;
+}
+
+.comparison-line.continued {
+  margin-top: 16px;
+}
+
+.comparison h3 {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  margin: 0 0 8px;
+  font-size: 1.25rem;
+  font-weight: 400;
+}
+
+.comparison h3 .icon {
+  color: var(--ob-cyan);
+}
+
+.comparison h3 b {
+  font-weight: 600;
+}
+
+.comparison h3 small {
+  display: block;
+}
+
+.content .detail-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0 2px;
+  table-layout: fixed;
   font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
 }
 
-.score-notes p {
-  max-width: 48rem;
+#all-scores .detail-table {
+  background: transparent;
 }
 
-@media (max-width: 600px) {
-  .page-introduction {
-    columns: 1;
+.content .detail-table :is(th, td) {
+  height: 33px;
+  padding: 0;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  font-weight: 500;
+  line-height: 1.15;
+  text-align: center;
+  vertical-align: middle;
+}
+
+.content .detail-table th:first-child {
+  text-align: left;
+}
+
+.content .detail-table tbody th {
+  padding-block: 3px;
+  padding-right: 6px;
+  color: var(--ob-heading);
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.content .detail-table tr.depths th {
+  height: 28px;
+  border-bottom: 2px solid var(--ob-border);
+  color: var(--ob-heading);
+  font-family: var(--ob-heading-font);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.content .detail-table .lead-days th {
+  height: 26px;
+  color: var(--ob-muted);
+  font-size: 0.82rem;
+}
+
+.content .detail-table .no-forecast {
+  color: var(--ob-muted);
+}
+
+.content .detail-table .score-value-cell b {
+  font-weight: 800;
+}
+
+.content .detail-table .reference.score-value-cell,
+.content .detail-table .reference .score-value-cell {
+  background-color: color-mix(in srgb, var(--ob-border) 45%, transparent);
+}
+
+.detail-table .reference small {
+  display: block;
+}
+
+.detail-table tbody tr:hover > .score-value-cell {
+  box-shadow: inset 0 2px var(--ob-heading), inset 0 -2px var(--ob-heading);
+}
+
+@media (max-width: 1100px) {
+  .band .page-width {
+    grid-template-columns: 150px 1fr;
   }
 
-  /* Almost the whole screen, so that two depths fit side by side. */
-  h1:has(+ .page-introduction),
-  .page-introduction,
-  #all-scores,
-  .score-notes {
-    width: calc(100vw - 20px);
-    margin-inline: calc((100% - 100vw) / 2 + 10px);
+  #score-facts {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, 1fr);
+    max-width: none;
   }
 
-  .download-word {
+  .score-card header {
+    flex-wrap: wrap;
+  }
+
+  .score-card .score-legend {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+
+  .score-notes .page-width {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+@media (max-width: 759px) {
+  .page-width {
+    width: calc(100% - 36px);
+  }
+
+  .band .page-width {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 6px 0 54px;
+  }
+
+  .mark {
+    width: 92px;
+  }
+
+  .wordmark {
+    --size: 250px;
+  }
+
+  .band h1 {
+    font-size: 1.6rem;
+  }
+
+  .band-buttons {
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .band-buttons a {
+    height: 44px;
+    padding: 0 16px;
+    font-size: 0.94rem;
+  }
+
+  .band-buttons .icon,
+  :is(#download-scores, #options-menu > summary) span {
     display: none;
+  }
+
+  #score-facts {
+    gap: 12px;
+  }
+
+  #score-facts li {
+    padding-left: 9px;
+    font-size: 0.8rem;
+  }
+
+  #score-facts b {
+    font-size: 1.7rem;
+  }
+
+  .waves {
+    width: 1000px;
+    height: 44px;
+  }
+
+  /* The scores come first, the texts after them. */
+  .about,
+  .score-notes {
+    order: 1;
+  }
+
+  .about .page-width,
+  .score-notes .page-width {
+    grid-template-columns: 1fr;
+  }
+
+  .score-bar .page-width {
+    width: calc(100% - 20px);
+    gap: 6px;
+  }
+
+  #option-region {
+    max-width: 7rem;
+  }
+
+  #options-menu > summary,
+  #download-scores {
+    padding: 0 9px;
   }
 
   #options-menu {
@@ -622,73 +928,183 @@ body.nav-hidden #all-scores {
   }
 
   #score-options {
-    left: 0;
+    right: 10px;
+    left: 10px;
     width: auto;
     padding: 0.8rem;
     column-gap: 0.6rem;
   }
 
+  #score-sections {
+    margin-inline: -12px;
+  }
+
+  .score-card {
+    margin-top: 16px;
+    padding: 20px 7px;
+    border-radius: 16px;
+  }
+
+  .score-card header,
+  .comparison h3 {
+    padding: 0 7px;
+  }
+
+  .score-card header {
+    gap: 12px;
+  }
+
+  .score-card h2 {
+    font-size: 1.6rem;
+  }
+
+  .score-card .score-legend {
+    flex-wrap: wrap;
+    gap: 6px 8px;
+    font-size: 0.78rem;
+  }
+
   .legend-bins i {
-    width: 12px;
+    width: 8px;
   }
 
-  #score-sections section {
-    --comparison-height: 30px;
+  .legend-bold {
+    margin-left: 0;
   }
 
-  #score-sections section.by-comparison {
-    --comparison-height: 0px;
-    --heading-height: 48px;
-  }
-
-  #score-sections h3 {
-    position: sticky;
-    top: calc(var(--sticky-top) + var(--variable-list-height));
-    z-index: 3;
-    height: var(--comparison-height);
-    margin: 0;
-    background: var(--page);
-    font-size: 1rem;
-    line-height: var(--comparison-height);
-  }
-
-  .score-table th,
-  .score-table td,
-  #all-scores .detail-table small {
-    font-size: 0.7rem;
-  }
-
-  .by-comparison thead tr:first-child th:first-child,
-  .by-comparison thead tr:first-child .first-day {
-    font-size: 0.8rem;
-  }
-
-  .by-comparison thead small {
+  .comparison-line {
     display: block;
   }
 
-  .detail-table {
-    margin-bottom: 0.8rem;
+  .comparison + .comparison {
+    margin-top: 24px;
+  }
+
+  /* A table with more days than the screen can hold slides beside its models. */
+  .comparison:not(:has(.phone-table)) {
+    overflow-x: auto;
+  }
+
+  .content .detail-table:not(.phone-table) tr > :first-child {
+    position: sticky;
+    left: 0;
+    background-color: var(--ob-surface);
+  }
+
+  .comparison h3 {
+    font-size: 1.15rem;
+  }
+
+  .content .phone-table {
+    border-spacing: 0 1px;
+    font-size: 0.82rem;
+  }
+
+  .phone-table col:first-child {
+    width: 36px;
+  }
+
+  .content .phone-table :is(th, td) {
+    height: 27px;
+  }
+
+  .content .phone-table thead th {
+    position: sticky;
+    top: calc(var(--sticky-top) + var(--bar-height));
+    z-index: 2;
+    height: 34px;
+    background-color: var(--ob-surface-raised);
+    color: var(--ob-heading);
+    font-size: 0.62rem;
+    font-weight: 650;
+    letter-spacing: -0.04em;
+    overflow-wrap: anywhere;
+  }
+
+  .content .phone-table tbody tr:not(.depths) th {
+    padding: 0;
+    color: var(--ob-muted);
+    font-size: 0.75rem;
+    font-weight: 500;
+  }
+
+  .content .phone-table tr:not(.depths) th {
+    text-align: center;
+  }
+
+  .content .phone-table tr.depths th {
+    height: 40px;
+    padding: 0 7px 4px;
+    border: 0;
+    font-size: 1.05rem;
+    vertical-align: bottom;
   }
 }
 
 /* --- Navbar --- */
 
-.navbar-logo {
-  height: 30px !important;
-  max-height: none !important;
-  width: auto !important;
+.navbar {
+  min-height: 56px;
+  padding: 0;
+  background: var(--ob-band);
 }
 
-.navbar {
-  padding-top: 0px !important;
-  padding-bottom: 0px !important;
-  min-height: 55px !important;
+.navbar .navbar-container {
+  width: min(1280px, 100% - 64px);
+  padding-inline: 0;
+}
+
+.navbar-logo {
+  width: auto;
+  height: 36px;
+  max-height: none;
+  border-radius: 50%;
+}
+
+/* The first page shows the whole logo under the bar. */
+body:has(.band) .navbar-brand {
+  display: none;
+}
+
+/* Quarto first reserves too much room for the menu, then the page jumps. */
+body:has(.band) {
+  padding-top: var(--navbar-full-height, 57px) !important;
 }
 
 .navbar .navbar-nav .nav-item {
   display: flex;
   align-items: center;
+}
+
+.navbar .nav-link.active {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+@media (max-width: 991px) {
+  .navbar .navbar-container {
+    width: 100%;
+  }
+}
+
+@media (min-width: 992px) {
+  body:has(.band) .navbar-collapse {
+    margin-left: -0.6rem;
+  }
+
+  .navbar .nav-link.active {
+    background: linear-gradient(var(--ob-cyan) 0 0) bottom / 1.6rem 3px no-repeat;
+  }
+}
+
+/* The empty sides of the footer take no line on a phone. */
+.nav-footer > :is(.nav-footer-left, .nav-footer-right) {
+  min-height: 0;
+  margin-block: 0;
+}
+
+.nav-footer > .nav-footer-center {
+  margin-block: 8px;
 }
 
 /* --- EDITO credit --- */
@@ -716,14 +1132,6 @@ body.nav-hidden #all-scores {
 }
 
 /* --- Theme switching --- */
-
-body.quarto-dark .navbar-logo {
-  content: url('https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/logo/favicon-dark-blue.png');
-}
-
-body.quarto-light .navbar-logo {
-  content: url('https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/logo/favicon-light.png');
-}
 
 body.quarto-light .only-dark {
   display: none !important;

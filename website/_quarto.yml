@@ -19,6 +19,10 @@ project:
     - assets/copernicus-marine.svg
     - assets/edito.png
     - assets/mercator-ocean.png
+    - assets/oceanbench-logo-light.png
+    - assets/oceanbench-logo-dark-blue.png
+    - assets/fonts/figtree.woff2
+    - assets/fonts/jost.woff2
     - external-links.js
     - news/posts/your-scores-on-the-website/BestModelEver.global.scores.json
 website:
@@ -51,7 +55,7 @@ website:
             - documentation/api/datasets/reference/index.qmd
             - documentation/api/datasets/training/index.qmd
   navbar:
-    logo: https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/logo/favicon-light.png
+    logo: favicon-light.png
     logo-alt: "OceanBench logo."
     left:
       - href: index.qmd
