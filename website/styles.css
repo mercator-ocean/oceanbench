@@ -1781,3 +1781,319 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 #your-scores-status[data-level="error"] {
   color: var(--bs-danger, #b02a37);
 }
+
+/* --- Taylor diagram --- */
+
+:root:has(.taylor-card) {
+  overflow-anchor: none;
+}
+
+.taylor-card {
+  --challenger: var(--ob-muted);
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 13rem;
+  gap: 14px 26px;
+  padding: 20px 26px;
+  border-radius: 20px;
+  background: var(--ob-surface-raised);
+  box-shadow: var(--ob-soft-shadow);
+}
+
+.taylor-plot {
+  position: relative;
+  width: min(100%, max(26rem, 100svh - 17rem));
+  margin-inline: auto;
+}
+
+#taylor-diagram {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+#taylor-diagram.zoomed {
+  border-radius: var(--ob-radius-md);
+  outline: 1px solid var(--ob-border);
+  cursor: grab;
+  touch-action: none;
+}
+
+#taylor-diagram * {
+  pointer-events: none;
+}
+
+.taylor-card path,
+.taylor-card ellipse {
+  fill: none;
+  stroke: var(--ob-border);
+}
+
+.taylor-card .edge,
+.taylor-card .observed {
+  stroke: var(--ob-header-line);
+  stroke-width: 1.5;
+}
+
+.taylor-card .rmsd {
+  stroke: var(--ob-accent);
+  stroke-dasharray: 2 4;
+}
+
+.taylor-card .cross {
+  stroke: var(--ob-heading);
+  stroke-width: 3;
+}
+
+.taylor-card .uncertainty {
+  fill: var(--challenger);
+  fill-opacity: 0.16;
+  stroke: var(--challenger);
+  stroke-opacity: 0.7;
+}
+
+.taylor-card .marker {
+  fill: var(--challenger);
+  stroke: var(--ob-surface-raised);
+  stroke-width: 2;
+  paint-order: stroke;
+}
+
+#taylor-diagram text {
+  fill: var(--ob-muted);
+  stroke: var(--ob-surface-raised);
+  stroke-width: 4;
+  paint-order: stroke;
+  font-size: 12px;
+  text-anchor: middle;
+  dominant-baseline: central;
+}
+
+#taylor-diagram text.rmsd {
+  fill: var(--ob-accent);
+  stroke-dasharray: none;
+}
+
+#taylor-diagram text.title {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+#taylor-diagram text.name {
+  fill: var(--ob-heading);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: start;
+}
+
+.taylor-card .faded {
+  opacity: 0.2;
+}
+
+.taylor-zoom {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  gap: 6px;
+}
+
+.taylor-zoom button {
+  width: 36px;
+  height: 36px;
+  border: 1px solid var(--ob-border);
+  border-radius: 50%;
+  background: var(--ob-surface-raised);
+  color: var(--ob-heading);
+  font-size: 1.2rem;
+  line-height: 1;
+}
+
+.taylor-zoom button:disabled {
+  opacity: 0.4;
+}
+
+#taylor-tooltip {
+  position: absolute;
+  z-index: 5;
+  padding: 8px 12px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-md);
+  background: var(--ob-surface-raised);
+  box-shadow: var(--ob-soft-shadow);
+  font-size: 0.85rem;
+  pointer-events: none;
+}
+
+#taylor-tooltip strong {
+  color: var(--ob-heading);
+}
+
+#taylor-tooltip dl {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0 12px;
+  margin: 0;
+  white-space: nowrap;
+}
+
+#taylor-tooltip :is(dt, dd) {
+  margin: 0;
+  font-weight: 400;
+}
+
+#taylor-tooltip dd {
+  color: var(--ob-heading);
+  font-weight: 600;
+  text-align: right;
+}
+
+#taylor-legend {
+  align-self: center;
+  font-size: 0.9rem;
+}
+
+#taylor-legend :is(button, span) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  padding: 5px 0;
+  border: 0;
+  background: none;
+  color: var(--bs-body-color);
+  text-align: left;
+}
+
+#taylor-legend button {
+  color: var(--ob-heading);
+  font-weight: 600;
+}
+
+#taylor-legend button:disabled {
+  opacity: 0.4;
+}
+
+#taylor-legend hr {
+  margin: 8px 0;
+}
+
+#taylor-legend svg {
+  flex: none;
+  width: 20px;
+  height: 20px;
+}
+
+.taylor-controls {
+  display: flex;
+  flex-wrap: wrap;
+  grid-column: 1 / -1;
+  align-items: center;
+  justify-content: center;
+  gap: 12px 26px;
+}
+
+.taylor-controls select {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-pill);
+  background-color: var(--ob-surface-raised);
+  color: var(--ob-heading);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.taylor-controls label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--ob-heading);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+.taylor-controls output {
+  width: 1.2rem;
+}
+
+.taylor-controls input {
+  width: 12rem;
+  accent-color: var(--ob-accent);
+}
+
+[data-challenger="glo12"] {
+  --challenger: var(--ob-heading);
+}
+
+[data-challenger="glonet"] {
+  --challenger: #0072b2;
+}
+
+[data-challenger="wenhai"] {
+  --challenger: #d55e00;
+}
+
+[data-challenger="xihe"] {
+  --challenger: #009e73;
+}
+
+[data-challenger="langya"] {
+  --challenger: #cc79a7;
+}
+
+[data-challenger="hclimrep"] {
+  --challenger: #e69f00;
+}
+
+[data-challenger="njord"] {
+  --challenger: #56b4e9;
+}
+
+.quarto-dark [data-challenger="glonet"] {
+  --challenger: #1a80c4;
+}
+
+.quarto-dark [data-challenger="wenhai"] {
+  --challenger: #dc6210;
+}
+
+.quarto-dark [data-challenger="xihe"] {
+  --challenger: #00a077;
+}
+
+.quarto-dark [data-challenger="langya"] {
+  --challenger: #d583b1;
+}
+
+.quarto-dark [data-challenger="hclimrep"] {
+  --challenger: #eda81a;
+}
+
+.quarto-dark [data-challenger="njord"] {
+  --challenger: #66bdee;
+}
+
+@media (max-width: 759px) {
+  .taylor-card {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 12px;
+  }
+
+  .taylor-controls {
+    grid-row: 2;
+  }
+
+  #taylor-legend {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    column-gap: 12px;
+    width: 100%;
+  }
+
+  #taylor-legend hr {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+}

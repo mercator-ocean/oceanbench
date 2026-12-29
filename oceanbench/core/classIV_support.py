@@ -23,7 +23,7 @@ from oceanbench.core.dataset_utils import (
     is_global_longitude_grid,
 )
 from oceanbench.core.lead_day_utils import lead_day_labels
-from oceanbench.core.references.observations import load_mean_dynamic_topography
+from oceanbench.core.references.observations import climatology_variable_key, load_mean_dynamic_topography
 from oceanbench.core.resolution import (
     QUARTER_DEGREE_SPACING,
     TWELFTH_DEGREE_SPACING,
@@ -35,6 +35,8 @@ REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT = -0.1148
 VELOCITY_TARGET_DEPTH_METERS = 15.0
 OBSERVATION_COUNT_COLUMN = "Observations"
 MISSING_COUNT_COLUMN = "Missing"
+OBSERVATION_VALUE_COLUMN = "observation_value"
+CLIMATOLOGY_VALUE_COLUMN = "climatology_value"
 _CLASS4_CHALLENGER_TIME_SLICES_READ_AHEAD = 2
 _FEWEST_MODEL_DEPTH_LEVELS_FOR_DEPTH_INTERPOLATION = 2
 _CLASS4_OBSERVATIONS_CACHE: dict[tuple[int, int], tuple[pandas.DataFrame, numpy.ndarray, str]] = {}
@@ -65,6 +67,14 @@ def _assign_temperature_depth_bins(depth_values: numpy.ndarray) -> numpy.ndarray
     return bin_assignments
 
 
+def _value_columns(observations_dataframe: pandas.DataFrame) -> list[str]:
+    return [
+        column
+        for column in (OBSERVATION_VALUE_COLUMN, CLIMATOLOGY_VALUE_COLUMN)
+        if column in observations_dataframe.columns
+    ]
+
+
 def _interpolate_observations_to_target_depth(
     observations_dataframe: pandas.DataFrame,
     target_depth: float,
@@ -79,8 +89,9 @@ def _interpolate_observations_to_target_depth(
     longitude_key = Dimension.LONGITUDE.key()
     depth_key = Dimension.DEPTH.key()
     group_keys = [time_key, latitude_key, longitude_key, "first_day", "lead_day"]
+    value_columns = _value_columns(filtered_observations_dataframe)
     target_columns = [
-        "observation_value",
+        *value_columns,
         time_key,
         latitude_key,
         longitude_key,
@@ -97,20 +108,24 @@ def _interpolate_observations_to_target_depth(
         return pandas.DataFrame(columns=target_columns)
     groups_count = int(group_numbers.max()) + 1
     depths = rows[depth_key].to_numpy(dtype=float)
-    values = rows["observation_value"].to_numpy(dtype=float)
     below_depth = numpy.full(groups_count, -numpy.inf)
     numpy.maximum.at(below_depth, group_numbers[depths <= target_depth], depths[depths <= target_depth])
     above_depth = numpy.full(groups_count, numpy.inf)
     numpy.minimum.at(above_depth, group_numbers[depths >= target_depth], depths[depths >= target_depth])
     bracketed = numpy.isfinite(below_depth) & numpy.isfinite(above_depth)
-    below_value = _group_mean_at_depth(group_numbers, depths, values, below_depth, groups_count)
-    above_value = _group_mean_at_depth(group_numbers, depths, values, above_depth, groups_count)
-    with numpy.errstate(divide="ignore", invalid="ignore"):
-        interpolated_value = numpy.where(
-            numpy.isclose(below_depth, above_depth),
-            below_value,
-            below_value + ((target_depth - below_depth) / (above_depth - below_depth)) * (above_value - below_value),
-        )
+
+    def interpolated_value(value_column: str) -> numpy.ndarray:
+        values = rows[value_column].to_numpy(dtype=float)
+        below_value = _group_mean_at_depth(group_numbers, depths, values, below_depth, groups_count)
+        above_value = _group_mean_at_depth(group_numbers, depths, values, above_depth, groups_count)
+        with numpy.errstate(divide="ignore", invalid="ignore"):
+            return numpy.where(
+                numpy.isclose(below_depth, above_depth),
+                below_value,
+                below_value
+                + ((target_depth - below_depth) / (above_depth - below_depth)) * (above_value - below_value),
+            )
+
     first_rows = numpy.unique(group_numbers, return_index=True)[1]
     kept_groups = numpy.flatnonzero(bracketed)
     if kept_groups.size == 0:
@@ -118,7 +133,10 @@ def _interpolate_observations_to_target_depth(
     result = (
         rows.iloc[first_rows[kept_groups]][group_keys]
         .reset_index(drop=True)
-        .assign(observation_value=interpolated_value[kept_groups], **{depth_key: target_depth})
+        .assign(
+            **{value_column: interpolated_value(value_column)[kept_groups] for value_column in value_columns},
+            **{depth_key: target_depth},
+        )
     )
     return result[target_columns]
 
@@ -202,17 +220,32 @@ def _create_observations_dataframe(
     latitude_key = Dimension.LATITUDE.key()
     longitude_key = Dimension.LONGITUDE.key()
     depth_key = Dimension.DEPTH.key()
-    observation_values = (
-        observations_dataset[observation_variable_key]
-        .isel({observation_dimension_key: selected_observation_indices})
-        .compute()
-        .values
-    )
+
+    def selected_values(variable_key: str) -> numpy.ndarray:
+        return (
+            observations_dataset[variable_key]
+            .isel({observation_dimension_key: selected_observation_indices})
+            .compute()
+            .values
+        )
+
+    observation_values = selected_values(observation_variable_key)
     valid_observation_mask = ~numpy.isnan(observation_values)
     observations_dataframe = base_observations_dataframe.loc[valid_observation_mask].copy()
-    observations_dataframe["observation_value"] = observation_values[valid_observation_mask]
+    observations_dataframe[OBSERVATION_VALUE_COLUMN] = observation_values[valid_observation_mask]
+    climatology_key = climatology_variable_key(standard_variable_key)
+    if climatology_key in observations_dataset:
+        observations_dataframe[CLIMATOLOGY_VALUE_COLUMN] = selected_values(climatology_key)[valid_observation_mask]
     observations_dataframe = observations_dataframe[
-        ["observation_value", time_key, latitude_key, longitude_key, "first_day", depth_key, "lead_day"]
+        [
+            *_value_columns(observations_dataframe),
+            time_key,
+            latitude_key,
+            longitude_key,
+            "first_day",
+            depth_key,
+            "lead_day",
+        ]
     ]
 
     if standard_variable_key in (

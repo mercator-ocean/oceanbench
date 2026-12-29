@@ -242,10 +242,13 @@ def _metric_result(
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
 ):
-    if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
-        return core_metrics.class4_rmsd_and_sums_compared_to_observations(
+    if metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
+        table, class4_sums = core_metrics.class4_rmsd_and_sums_compared_to_observations(
             challenger_dataset, region, last_start_date=class4_last_start_date
         )
+        if class4_sums is not None and not keep_start_scores:
+            class4_sums.raise_if_no_start_overlaps_region()
+        return table, class4_sums
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
         return core_metrics.gridded_metric_with_start_scores(metric_function_name, challenger_dataset, region)
     if keep_lagrangian_start_deviations and metric_function_name in LAGRANGIAN_METRIC_FUNCTION_NAMES:
@@ -328,20 +331,20 @@ def evaluate_metrics(
     )
 
 
-def _tables_of_metrics(
+def _results_of_metrics(
     challenger_python_code: str,
     selection: StartDateSelection,
     region: RegionSpec,
     runtime_configuration: RuntimeConfiguration,
     metric_function_names: Sequence[str],
-) -> tuple[dict[str, pandas.DataFrame], dict[str, float]]:
+) -> tuple[MetricResults, dict[str, float]]:
     set_runtime_configuration(runtime_configuration)
     timings: dict[str, float] = {}
     threads = min(dask.config.get("num_workers", CPU_COUNT), _LARGEST_NUMBER_OF_THREADS_OF_A_METRIC)
     with dask.config.set(num_workers=threads):
         challenger_dataset = open_challenger_dataset(challenger_python_code, selection)
         results = evaluate_metrics(challenger_dataset, region, timings, metric_function_names=metric_function_names)
-    return results.tables, timings
+    return results, timings
 
 
 def _number_of_processes(challenger_dataset: xarray.Dataset, runtime_configuration: RuntimeConfiguration) -> int:
@@ -353,24 +356,28 @@ def _number_of_processes(challenger_dataset: xarray.Dataset, runtime_configurati
     return number_of_processes(min(len(_METRICS_COMPUTED_TOGETHER), CPU_COUNT), metric_memory)
 
 
-def _metric_tables(
+def _tables_and_class4_sums(
     challenger_dataset: xarray.Dataset,
     challenger_python_code: str,
     selection: StartDateSelection,
     region: RegionSpec,
     runtime_configuration: RuntimeConfiguration,
     timings: dict[str, float],
-) -> dict[str, pandas.DataFrame]:
+) -> tuple[dict[str, pandas.DataFrame], core_metrics.Class4StartSums | None]:
     processes_count = _number_of_processes(challenger_dataset, runtime_configuration)
     if processes_count == 1:
-        return evaluate_metrics(challenger_dataset, region, timings).tables
-    tables_of = partial(_tables_of_metrics, challenger_python_code, selection, region, runtime_configuration)
+        results = evaluate_metrics(challenger_dataset, region, timings)
+        return results.tables, results.class4_sums
+    results_of = partial(_results_of_metrics, challenger_python_code, selection, region, runtime_configuration)
     with started_processes(processes_count, __name__) as processes:
-        results = list(processes.map(tables_of, _METRICS_COMPUTED_TOGETHER))
+        results = list(processes.map(results_of, _METRICS_COMPUTED_TOGETHER))
     for _, timings_of_metrics in results:
         timings.update(timings_of_metrics)
-    tables = {name: table for tables_of_metrics, _ in results for name, table in tables_of_metrics.items()}
-    return {name: tables[name] for name in METRIC_FUNCTION_NAMES}
+    tables = {name: table for metric_results, _ in results for name, table in metric_results.tables.items()}
+    class4_sums = next(
+        (metric_results.class4_sums for metric_results, _ in results if metric_results.class4_sums), None
+    )
+    return {name: tables[name] for name in METRIC_FUNCTION_NAMES}, class4_sums
 
 
 def format_evaluation_timings(timings: dict[str, float], scores_name: str) -> str:
@@ -412,7 +419,7 @@ def _evaluate_challenger(
         "open_challenger_dataset",
         lambda: open_challenger_dataset(challenger_python_code, selection),
     )
-    tables = _metric_tables(
+    tables, class4_sums = _tables_and_class4_sums(
         challenger_dataset, challenger_python_code, selection, region, runtime_configuration, timings
     )
     timings["total"] = perf_counter() - evaluation_start
@@ -420,7 +427,14 @@ def _evaluate_challenger(
     challenger_name = PurePosixPath(challenger_python_code_uri_or_local_path).stem
     output_file_name = scores_file_name(challenger_name, region)
     document = scores_document(
-        challenger_name, challenger_python_code, challenger_dataset, region, tables, timings, selection
+        challenger_name,
+        challenger_python_code,
+        challenger_dataset,
+        region,
+        tables,
+        timings,
+        selection,
+        class4_sums,
     )
     output_name = f"{output_prefix}/{output_file_name}" if output_prefix else output_file_name
     if output_bucket:

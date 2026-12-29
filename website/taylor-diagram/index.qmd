@@ -1,0 +1,36 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+---
+title: "Taylor diagram"
+format:
+  html:
+    echo: false
+    page-layout: full
+---
+
+How the models follow the observed variations of the global ocean in 2024. The closer to the cross, the better. [How to read it](../evaluation-methods/index.qmd#taylor-diagram)
+
+{{< include _taylor-diagram-data.html >}}
+
+```{=html}
+<div class="taylor-card">
+  <div class="taylor-plot">
+    <svg id="taylor-diagram" role="img" aria-label="Taylor diagram"></svg>
+    <div class="taylor-zoom">
+      <button type="button" id="zoom-in" aria-label="Zoom in">+</button>
+      <button type="button" id="zoom-out" aria-label="Zoom out">−</button>
+    </div>
+    <div id="taylor-tooltip" role="status" hidden></div>
+  </div>
+  <div id="taylor-legend"></div>
+  <div class="taylor-controls">
+    <select id="taylor-variable" aria-label="Variable and depth"></select>
+    <label>Lead day <output id="lead-day-value">1</output><input type="range" id="lead-day" min="1" max="10" value="1" /></label>
+  </div>
+</div>
+<script src="taylor-diagram.js"></script>
+```

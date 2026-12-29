@@ -13,6 +13,7 @@
 /documentation/get-started/
 /objects.json
 /scores/
+/taylor-diagram/_taylor-diagram-data.html
 /api/
 
 **/*.quarto_ipynb

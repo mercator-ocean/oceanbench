@@ -49,6 +49,26 @@ Class IV scores the same observations for every challenger, whatever its grid. A
 
 `Observations` gives the number of these observations at the first lead day, and `Missing` how many of them the challenger has no value for; those are left out of the RMSD.
 
+### Taylor diagram {#taylor-diagram}
+
+The [Taylor diagram](../taylor-diagram/index.qmd) ([Taylor, 2001](https://doi.org/10.1029/2000JD900719)) compares the variations of a model with the observed ones, on the same observations as the Class IV RMSD:
+
+- **Correlation** (the angle): whether the model puts the highs and lows at the right place and time
+- **Standard deviation ratio** (the distance to the origin): the size of the variations of the model divided by the size of the observed ones. Below 1 the model is too smooth, above 1 its variations are too strong
+- **Centred RMSD ratio** (the distance to the cross, dotted lines): the RMSD left once the mean difference is removed, divided by the observed standard deviation. Its square is $1 + s^2 - 2 s r$, with $s$ the standard deviation ratio and $r$ the correlation
+
+The cross is a model equal to the observations. No model can reach it, because the observations hold measurement noise and scales smaller than the model grid.
+
+**Anomalies.** The variations are the differences to the monthly [GLORYS climatology](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030), interpolated to the time, position and depth of each observation. Without this step, the contrast between warm and cold regions would give every model a correlation close to 1.
+
+**Pooling.** For each variable, depth bin and lead day, all observations of all start dates count equally in one sum, and one mean is removed. An observation counts when both the model and the climatology have a value there.
+
+**Uncertainty.** The ellipse holds the position of the model with a probability of 95 %, had other weeks of the year been scored. It comes from 2,000 redraws of the start dates, in blocks of 8 successive dates because neighbouring weeks are alike. It is not computed below 9 start dates. The models are scored on the same dates, so two ellipses that overlap do not prove that the two models are equal.
+
+**GLO12 persistence** repeats the GLO12 nowcast for all lead days. Any useful forecast should do better.
+
+The Scores page ranks on the full RMSD, which also counts the mean difference. The order of the models can therefore differ between the two pages.
+
 ## Comparison to reanalysis {#evaluation-methods-reanalysis}
 
 ### Root Mean Square Deviation (RMSD) of variables compared to GLORYS reanalysis
