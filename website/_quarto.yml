@@ -24,6 +24,7 @@ project:
     - assets/fonts/figtree.woff2
     - assets/fonts/jost.woff2
     - external-links.js
+    - site-controls.js
     - news/posts/your-scores-on-the-website/BestModelEver.global.scores.json
 website:
   title: "OceanBench"
@@ -36,6 +37,7 @@ website:
       title: Technical documentation
       contents:
         - documentation/index.qmd
+        - evaluation-methods/index.qmd
         - documentation/get-started/index.ipynb
         - documentation/shape-of-the-challenger-dataset/index.qmd
         - documentation/input-datasets-for-oceanbench-challenger-evaluation/index.qmd
@@ -152,5 +154,20 @@ format:
       light: [flatly, theme-light.scss]
       dark: [darkly, theme-dark.scss]
     css: styles.css
+    # Quarto shows the light colors first, also to a visitor who chose the dark ones.
+    include-in-header:
+      text: |
+        <link rel="preload" href="/assets/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+        <link rel="preload" href="/assets/fonts/jost.woff2" as="font" type="font/woff2" crossorigin>
+        <script>
+          const savedColors = localStorage.getItem("quarto-color-scheme");
+          const startsDark = savedColors ? savedColors === "alternate" : matchMedia("(prefers-color-scheme: dark)").matches;
+          document.documentElement.classList.toggle("starts-dark", startsDark);
+          addEventListener("load", () => document.documentElement.classList.remove("starts-dark"));
+        </script>
+    include-before-body:
+      text: <a class="skip-link" href="#quarto-document-content">Skip to content</a>
     include-after-body:
-      text: <script src="/external-links.js"></script>
+      text: |
+        <script src="/external-links.js"></script>
+        <script src="/site-controls.js"></script>
