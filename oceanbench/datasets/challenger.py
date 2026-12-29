@@ -402,7 +402,7 @@ def wenhai_1_degree(
     return challenger_datasets.wenhai_1_degree(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def langyaV2(
+def langya(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
     """
@@ -420,7 +420,7 @@ def langyaV2(
 
     Examples
     --------
-    >>> langyaV2() # doctest: +ELLIPSIS
+    >>> langya() # doctest: +ELLIPSIS
     <xarray.Dataset> Size: 2TB
     Dimensions:             (first_day_datetime: 52, lead_day_index: 7, depth: 32,
                              latitude: 2041, longitude: 4320)
@@ -442,10 +442,10 @@ def langyaV2(
         forecast_reference_time:  2024-01-02
     """
 
-    return challenger_datasets.langyaV2(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
+    return challenger_datasets.langya(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def langyaV2_1_degree(
+def langya_1_degree(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
     """
@@ -463,7 +463,7 @@ def langyaV2_1_degree(
 
     Examples
     --------
-    >>> langyaV2_1_degree() # doctest: +ELLIPSIS
+    >>> langya_1_degree() # doctest: +ELLIPSIS
     <xarray.Dataset> Size: 11GB
     Dimensions:                          (first_day_datetime: 52,
                                           lead_day_index: 7, depth: 32,
@@ -486,9 +486,7 @@ def langyaV2_1_degree(
         forecast_reference_time:  2024-01-02
     """
 
-    return challenger_datasets.langyaV2_1_degree(
-        first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year
-    )
+    return challenger_datasets.langya_1_degree(first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year)
 
 
 def glo12_persistence(

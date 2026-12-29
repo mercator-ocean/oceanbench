@@ -139,12 +139,18 @@ def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
     bundles = {version: bundle for version, bundle in bundles.items() if bundle["region_order"]}
 
     year_bundles = {version: bundles[version] for version in DISPLAYED_YEAR_VERSIONS if version in bundles}
-    combined_sources = {version: _canonicalize_combined_bundle(bundle) for version, bundle in year_bundles.items()}
-    combined_bundle = averaged_version_bundle(
-        combined_sources,
-        DISPLAYED_YEAR_VERSIONS,
-        COMBINED_VERSION_LABEL,
-    )
+    combined_bundle = None
+    if all(version in year_bundles for version in DISPLAYED_YEAR_VERSIONS):
+        library_versions = {year_bundles[version]["library_version"] for version in DISPLAYED_YEAR_VERSIONS}
+        if len(library_versions) == 1:
+            combined_sources = {
+                version: _canonicalize_combined_bundle(year_bundles[version]) for version in DISPLAYED_YEAR_VERSIONS
+            }
+            combined_bundle = averaged_version_bundle(
+                combined_sources,
+                DISPLAYED_YEAR_VERSIONS,
+                COMBINED_VERSION_LABEL,
+            )
     bundles = {COMBINED_VERSION: combined_bundle, **bundles}
     bundles = {version: bundle for version, bundle in bundles.items() if bundle is not None}
 
@@ -168,14 +174,15 @@ def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
     if selected_library_version:
         library_year_bundles[selected_library_version] = available_year_bundles
     selected_years = library_year_bundles.get(selected_library_version, {})
-    selected_year = max(selected_years, default="")
+    selected_year = "2024" if "2024" in selected_years else next(iter(selected_years), "")
     selected_bundle = selected_years.get(selected_year, selected_library_version)
     metadata = {
         "library_version_order": library_versions,
         "default_library_version": selected_library_version,
         "library_year_bundles": library_year_bundles,
         "library_default_bundles": {
-            version: max(years.values(), default=version) for version, years in library_year_bundles.items()
+            version: (years.get("2024") or next(iter(years.values()), version))
+            for version, years in library_year_bundles.items()
         },
     }
     default_bundle = selected_bundle if selected_bundle in bundles else next(iter(bundles), "")

@@ -6,6 +6,6 @@
 import xarray
 import oceanbench
 
-challenger_dataset: xarray.Dataset = oceanbench.datasets.challenger.langyaV2_1_degree()
+challenger_dataset: xarray.Dataset = oceanbench.datasets.challenger.langya_1_degree()
 
 challenger_dataset

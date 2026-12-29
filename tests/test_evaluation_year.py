@@ -10,11 +10,13 @@ from oceanbench.core.evaluation_year import (
     evaluation_year_first_day_datetimes,
     validate_evaluation_year,
 )
-from oceanbench.core.challenger_datasets import _langyaV2_dataset_path
+from oceanbench.core.challenger_datasets import _langya_dataset_path
 from oceanbench.core.references.glo12 import _glo12_1_4_path
 from oceanbench.core.references.glorys import _glorys_1_4_path, _glorys_1_degree_path
 from oceanbench.core.references.observations import observation_path
 from oceanbench.core.start_date_selection import StartDateSelection, selecting_start_dates
+from oceanbench.core.runtime_configuration import RuntimeConfiguration
+import oceanbench.core.runtime_configuration as runtime_configuration
 
 
 def test_evaluation_year_first_day_datetimes_use_wednesdays_in_supported_year() -> None:
@@ -39,6 +41,15 @@ def test_challenger_year_follows_runtime_and_preserves_shard_selection(monkeypat
     assert resolved_dates == selected_dates
 
 
+def test_challenger_year_uses_current_runtime_configuration(monkeypatch) -> None:
+    monkeypatch.delenv("OCEANBENCH_EVALUATION_YEAR", raising=False)
+    monkeypatch.setattr(runtime_configuration, "_runtime_configuration", RuntimeConfiguration(evaluation_year=2025))
+
+    resolved_dates = _resolved_first_day_datetimes(None)
+
+    assert resolved_dates[0].strftime("%Y-%m-%d") == "2025-01-01"
+
+
 def test_validate_evaluation_year_rejects_unsupported_year() -> None:
     with pytest.raises(ValueError, match="evaluation_year"):
         validate_evaluation_year(2023)
@@ -52,8 +63,8 @@ def test_evaluation_report_output_names_include_the_evaluation_year() -> None:
 def test_ml_forecast_output_paths_use_true_evaluation_dates() -> None:
     first_day_datetimes_2025 = evaluation_year_first_day_datetimes(2025)
 
-    assert _langyaV2_dataset_path(first_day_datetimes_2025[-1]) == (
-        "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs/langya/20251231.zarr"
+    assert _langya_dataset_path(first_day_datetimes_2025[-1]) == (
+        "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs/langya/v2/20251231.zarr"
     )
 
 

@@ -190,31 +190,31 @@ def _wenhai_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/wenhai/v2/{start_datetime_string}.zarr"
 
 
-def langyaV2(
+def langya(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
     return _open_multizarr_forecasts_as_challenger_dataset(
-        _langyaV2_dataset_path,
+        _langya_dataset_path,
         first_day_datetimes=first_day_datetimes,
         lead_days_count=_LANGYA_LEAD_DAYS_COUNT,
         evaluation_year=evaluation_year,
     )
 
 
-def langyaV2_1_degree(
+def langya_1_degree(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
     return _interpolate_challenger_1_degree(
-        langyaV2(first_day_datetimes, evaluation_year=evaluation_year), evaluation_year
+        langya(first_day_datetimes, evaluation_year=evaluation_year), evaluation_year
     )
 
 
-def _langyaV2_dataset_path(start_datetime: datetime) -> str:
+def _langya_dataset_path(start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
-    return f"{_CLOUDFERRO_ML_FORECASTS_URL}/langya/{start_datetime_string}.zarr"
+    return f"{_CLOUDFERRO_ML_FORECASTS_URL}/langya/v2/{start_datetime_string}.zarr"
 
 
-_langya_dataset_path = _langyaV2_dataset_path
+_langya_dataset_path = _langya_dataset_path
 
 
 def glo12_persistence(
@@ -291,9 +291,8 @@ def _resolved_first_day_datetimes(
     if first_day_datetimes is not None:
         return selected_first_day_datetimes(first_day_datetimes)
     if evaluation_year is None:
-        from oceanbench.core.runtime_configuration import runtime_configuration_from_environment
 
-        evaluation_year = runtime_configuration_from_environment().evaluation_year
+        evaluation_year = current_runtime_configuration().evaluation_year
     return selected_first_day_datetimes(evaluation_year_first_day_datetimes(validate_evaluation_year(evaluation_year)))
 
 
@@ -309,7 +308,7 @@ def _prepared_challenger_week_dataset(
 
 
 _FIELD_CHUNKED_CHALLENGERS = frozenset(
-    {_langyaV2_dataset_path, _wenhai_dataset_path, _xihe_dataset_path, _glo12_persistence_dataset_path}
+    {_langya_dataset_path, _wenhai_dataset_path, _xihe_dataset_path, _glo12_persistence_dataset_path}
 )
 
 
