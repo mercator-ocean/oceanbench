@@ -292,8 +292,9 @@ function standardNameDefinition(standardName) {
 }
 
 // Two digits more than the cell, to tell apart scores that look equal.
-function cellTooltip({ variable, unit }, day, value, referenceValue, isBaseline, baselineName) {
-  let tooltip = `${titleCase(variable)}, lead day ${day}\nValue: ${value.toFixed(4)} ${unit}`;
+function cellTooltip({ variable, unit, factor, digits }, day, value, referenceValue, isBaseline, baselineName) {
+  const shownValue = (value * factor).toFixed(digits + 2);
+  let tooltip = `${titleCase(variable)}, lead day ${day}\nValue: ${shownValue} ${unit}`;
   if (!isBaseline && referenceValue !== null) {
     tooltip += `\nvs ${displayName(baselineName)}: ${formatPercentDiff(referenceValue, value)}`;
   }
@@ -406,7 +407,7 @@ function buildExportDialogInnerHtml(exportFormat) {
     <h3>Download the scores</h3>
     <p class="export-dialog-context">${context}</p>
     <div class="option-buttons">${formatButtons.join("")}</div>
-    <p>${EXPORT_FORMAT_DESCRIPTIONS[exportFormat]}</p>
+    <p>${EXPORT_FORMAT_DESCRIPTIONS[exportFormat]} Sea level is in m and currents in m/s.</p>
     <div class="export-actions">${buildExportPrimaryActionHtml(exportFormat)}${buildExportDataExplorerLinkHtml(exportFormat)}</div>
     ${exportSnippets(exportFormat).map(buildSnippetHtml).join("")}
     <p class="export-dialog-footer">Also available through the <a href="documentation/scores-api/">Scores API</a>.</p>`;
@@ -825,6 +826,16 @@ const TOPICS = [
 ];
 const OTHER_ICON = "M2 8c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 13c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 18c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2";
 
+// Their errors are a few centimetres. The exports and the API keep metres.
+const VARIABLES_IN_CENTIMETRES = [
+  "sea surface height",
+  "sea level anomaly",
+  "zonal current",
+  "meridional current",
+  "zonal geostrophic current",
+  "meridional geostrophic current",
+];
+
 // What the forecasts are compared with, in the order of the page.
 const COMPARISON_LABELS = {
   observations: "observations",
@@ -887,7 +898,7 @@ function listSeries(models, sections) {
             metricKey,
             depth,
             variable,
-            unit: getUnit(score, depth, variable),
+            ...shownUnit(variable, getUnit(score, depth, variable)),
             standardName: getStandardName(score, depth, variable),
             sensor: findSensor(sectionConfig, depth, variable),
             days: getLeadDays(score, depth, variable),
@@ -896,6 +907,12 @@ function listSeries(models, sections) {
       });
     });
   });
+}
+
+function shownUnit(variable, unit) {
+  return VARIABLES_IN_CENTIMETRES.includes(variable) && unit.startsWith("m")
+    ? { unit: `c${unit}`, factor: 100, digits: 1 }
+    : { unit, factor: 1, digits: 2 };
 }
 
 function groupByTopic(seriesList) {
@@ -953,7 +970,7 @@ function scoreText(displayed, series, name, day) {
   const reference = seriesValue(displayed, series, displayed.baseline, day);
   return showPercentDiff && name !== displayed.baseline && reference !== null
     ? formatPercentDiffForCell(reference, value)
-    : value.toFixed(2);
+    : (value * series.factor).toFixed(series.digits);
 }
 
 function scoreCellHtml(displayed, series, name, day, className) {
