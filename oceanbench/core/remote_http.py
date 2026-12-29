@@ -184,11 +184,7 @@ def open_remote_zarr(
     storage_options: dict[str, Any] | None = None,
     **open_dataset_keyword_arguments: Any,
 ) -> xarray.Dataset:
-    return xarray.open_dataset(
-        remote_zarr_store(url, storage_options),
-        engine="zarr",
-        **open_dataset_keyword_arguments,
-    )
+    return xarray.open_zarr(remote_zarr_store(url, storage_options), **open_dataset_keyword_arguments)
 
 
 def open_remote_multizarr(
@@ -196,8 +192,15 @@ def open_remote_multizarr(
     storage_options: dict[str, Any] | None = None,
     **open_mfdataset_keyword_arguments: Any,
 ) -> xarray.Dataset:
-    return xarray.open_mfdataset(
-        [remote_zarr_store(url, storage_options) for url in urls],
-        engine="zarr",
-        **open_mfdataset_keyword_arguments,
-    )
+    preprocess = open_mfdataset_keyword_arguments.pop("preprocess", None)
+    combine = open_mfdataset_keyword_arguments.pop("combine", "by_coords")
+    concat_dim = open_mfdataset_keyword_arguments.pop("concat_dim", None)
+    open_mfdataset_keyword_arguments.pop("parallel", None)
+    datasets = [
+        xarray.open_zarr(remote_zarr_store(url, storage_options), **open_mfdataset_keyword_arguments) for url in urls
+    ]
+    if preprocess is not None:
+        datasets = [preprocess(dataset) for dataset in datasets]
+    if combine == "nested":
+        return xarray.combine_nested(datasets, concat_dim=concat_dim)
+    return xarray.combine_by_coords(datasets)
