@@ -25,9 +25,7 @@ from oceanbench.core.remote_http import require_remote_dataset_dimensions
 from oceanbench.core.resolution import get_dataset_resolution
 
 GLO36V1_BASE_URL = "https://minio.dive.edito.eu/project-moi-glo36-oceanbench/public"
-GLONET_HIGH_RESOLUTION_BASE_URL = (
-    "https://s3.waw3-1.cloudferro.com/moiai-octo-bucket/public/octo/v0/ai-gallery/octo-glonet-hr-p1d"
-)
+GLONET_HIGH_RESOLUTION_BASE_URL = "s3://oceanbench-2-bucket/public/ml-forecast-outputs/oceanlens"
 GLO36V1_LEAD_DAYS_COUNT = 7
 GLO36V1_FIRST_DAY_DATETIMES = generate_dates("2023-01-04", "2024-01-03", 7)
 GLONET_HIGH_RESOLUTION_LEAD_DAYS_COUNT = 10

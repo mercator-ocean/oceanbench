@@ -96,11 +96,10 @@ def test_prepare_glo36v1_week_dataset_accepts_time_dimension_without_first_day()
     assert prepared[Dimension.LEAD_DAY_INDEX.key()].values.tolist() == [0, 1]
 
 
-def test_glonet_high_resolution_dataset_path_uses_2026_cloudferro_stream_path() -> None:
+def test_glonet_high_resolution_dataset_path_uses_oceanlens_base_path() -> None:
     assert (
         glo36v1.glonet_high_resolution_dataset_path(numpy.datetime64("2026-09-05"))
-        == "https://s3.waw3-1.cloudferro.com/moiai-octo-bucket/public/octo/v0/ai-gallery/"
-        "octo-glonet-hr-p1d/2026-09-04/2026-09-04.zarr"
+        == "s3://oceanbench-2-bucket/public/ml-forecast-outputs/oceanlens/2026-09-04/2026-09-04.zarr"
     )
 
 
@@ -226,6 +225,11 @@ def test_glonet_high_resolution_week_loader_opens_zarr_lazily(monkeypatch) -> No
         challenger_datasets,
         "prepare_glo36v1_week_dataset",
         fake_prepare_glo36v1_week_dataset,
+    )
+
+    monkeypatch.setenv(
+        OceanbenchEnvironmentVariable.OCEANBENCH_GLONET_HIGH_RESOLUTION_BASE_URI.value,
+        "https://s3.example.test/octo-glonet-hr-p1d",
     )
 
     challenger_datasets.glonet_high_resolution()
