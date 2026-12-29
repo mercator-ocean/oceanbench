@@ -205,12 +205,14 @@ def _build_staged_observations_dataset(
     first_day_timestamps: pandas.DatetimeIndex,
     first_day_datetimes: numpy.ndarray,
     lead_days_count: int,
+    evaluation_year: int | None = None,
 ) -> None:
     observations_dataset = _selected_observations_dataset(
         observation_days=observation_days,
         first_day_timestamps=first_day_timestamps,
         first_day_datetimes=first_day_datetimes,
         lead_days_count=lead_days_count,
+        evaluation_year=evaluation_year,
     )
     try:
         write_dataset_to_local_stage(
@@ -370,6 +372,7 @@ def _observations(
     first_day_start = first_day_timestamps.min().strftime("%Y-%m-%d")
     last_day_end = last_observation_day.strftime("%Y-%m-%d")
     observation_days = numpy.array(generate_dates(first_day_start, last_day_end, 1), dtype="datetime64[D]")
+    evaluation_year = int(first_day_timestamps[0].year)
     local_stage_path = _observations_stage_path(first_day_timestamps, first_day_start, last_day_end, lead_days_count)
 
     def open_selected_observations() -> Dataset:
@@ -379,6 +382,7 @@ def _observations(
                 first_day_timestamps=first_day_timestamps,
                 first_day_datetimes=first_day_datetimes,
                 lead_days_count=lead_days_count,
+                evaluation_year=evaluation_year,
             )
         return open_or_create_local_stage_dataset(
             local_stage_path,
@@ -389,6 +393,7 @@ def _observations(
                 first_day_timestamps=first_day_timestamps,
                 first_day_datetimes=first_day_datetimes,
                 lead_days_count=lead_days_count,
+                evaluation_year=evaluation_year,
             ),
         )
 
