@@ -117,7 +117,7 @@ def test_observations_stage_path_uses_overlap_safe_version() -> None:
         observations._observations_stage_path(
             pandas.to_datetime(["2024-12-25", "2024-01-03"]), "2024-01-03", "2025-01-03", 10
         ).name
-        == "observations-v7-20240103-20250103-10d-2starts-4fb144071950.zarr"
+        == "observations-v8-20240103-20250103-10d-2starts-4fb144071950.zarr"
     )
 
 
@@ -147,7 +147,7 @@ def test_observations_stage_of_an_earlier_version_is_not_reused(tmp_path, monkey
     assert selected[temperature_key].values.tolist() == [1.0, 2.0, 3.0]
     assert sorted(path.name.split("-")[1] for path in (tmp_path / "stage").glob("observations-*.zarr")) == [
         "v6",
-        "v7",
+        "v8",
     ]
 
 
@@ -195,18 +195,45 @@ def _write_observation_day_store(
 def test_expected_observation_basis_version_opens_and_drops_extra_columns(tmp_path, monkeypatch) -> None:
     store_path = tmp_path / "20240103.zarr"
     _write_observation_day_store(store_path, observations.EXPECTED_OBSERVATIONS_BASIS_VERSION)
+    climatology_path = tmp_path / "climatology" / "20240103.zarr"
     monkeypatch.setattr(observations, "observation_path", lambda _day: str(store_path))
-    first_day_datetimes = numpy.array(["2024-01-03"], dtype="datetime64[ns]")
+    monkeypatch.setattr(observations, "climatology_path", lambda _day: str(climatology_path))
 
-    selected = observations._selected_observations_dataset(
+    selected = _selected_observations_of_first_day()
+
+    assert "obs_id" not in selected.variables
+    assert set(observations._consumed_observation_variable_keys()) <= set(selected.variables)
+
+
+def _selected_observations_of_first_day() -> xarray.Dataset:
+    first_day_datetimes = numpy.array(["2024-01-03"], dtype="datetime64[ns]")
+    return observations._selected_observations_dataset(
         observation_days=numpy.array(["2024-01-03"], dtype="datetime64[D]"),
         first_day_timestamps=pandas.to_datetime(first_day_datetimes),
         first_day_datetimes=first_day_datetimes,
         lead_days_count=10,
     )
 
-    assert "obs_id" not in selected.variables
-    assert set(observations._consumed_observation_variable_keys()) <= set(selected.variables)
+
+def test_the_climatology_is_read_in_the_row_order_of_the_observations(tmp_path, monkeypatch, caplog) -> None:
+    store_path = tmp_path / "observations.zarr"
+    climatology_path = tmp_path / "climatology.zarr"
+    _write_observation_day_store(store_path, observations.EXPECTED_OBSERVATIONS_BASIS_VERSION)
+    monkeypatch.setattr(observations, "observation_path", lambda _day: str(store_path))
+    monkeypatch.setattr(observations, "climatology_path", lambda _day: str(climatology_path))
+    temperature_key = Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()
+    climatology_key = observations.climatology_variable_key(temperature_key)
+
+    assert climatology_key not in _selected_observations_of_first_day()
+    assert "a file is missing" in caplog.text
+
+    xarray.Dataset(
+        {climatology_key: ("obs", [10.0, 20.0, 30.0, 40.0])},
+        attrs={observations.OBSERVATIONS_BASIS_VERSION_ATTRIBUTE: observations.EXPECTED_OBSERVATIONS_BASIS_VERSION},
+    ).to_zarr(climatology_path)
+    selected = _selected_observations_of_first_day()
+
+    assert selected[climatology_key].values.tolist() == (10 * selected[temperature_key]).values.tolist()
 
 
 def test_unexpected_observation_basis_version_raises_with_found_version(tmp_path, monkeypatch) -> None:

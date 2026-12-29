@@ -22,6 +22,10 @@ and the affected reports are re-published (never silently overwritten).
 
 **Scores:** comparable with 0.8.0.
 
+### Added
+
+- A [Taylor diagram](https://oceanbench.lab.dive.edito.eu/taylor-diagram/) of the comparison to observations, with its uncertainty. The rows of the comparison to observations in `*.scores.json` have a new optional field `taylor`: correlation, standard deviation ratio and uncertainty.
+
 ### Changed
 
 - Evaluations are faster: `oceanbench evaluate` computes several scores at once, each in its own process, as many as the memory allows. It can therefore run the challenger file several times ([#417](https://github.com/mercator-ocean/oceanbench/pull/417)).

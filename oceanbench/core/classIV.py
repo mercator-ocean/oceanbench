@@ -11,6 +11,7 @@ import pandas
 import xarray
 
 from oceanbench.core.classIV_support import (
+    CLIMATOLOGY_VALUE_COLUMN,
     Class4PopulationLayers,
     class4_observations_in_shared_population,
     class4_population_layers,
@@ -25,7 +26,25 @@ from oceanbench.core.classIV_support import (
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import Dimension, Variable
 
-CLASS4_SUM_COLUMNS = ["variable", "first_day", "depth_bin", "lead_day", "sum_of_squares", "scored", "count", "missing"]
+ANOMALY_SUM_COLUMNS = [
+    "anomaly_count",
+    "model_anomaly",
+    "observed_anomaly",
+    "model_anomaly_square",
+    "observed_anomaly_square",
+    "anomaly_product",
+]
+CLASS4_SUM_COLUMNS = [
+    "variable",
+    "first_day",
+    "depth_bin",
+    "lead_day",
+    "sum_of_squares",
+    "scored",
+    "count",
+    "missing",
+    *ANOMALY_SUM_COLUMNS,
+]
 _CLASS4_OBSERVATION_TABLES_PREPARED_AHEAD = 1
 
 ModelVariable = Callable[[], xarray.DataArray]
@@ -162,13 +181,31 @@ def _start_observation_slices(observations: xarray.Dataset) -> list[slice] | Non
     return [slice(begin, end) for begin, end in zip(edges[:-1], edges[1:])]
 
 
+def _anomaly_terms(observations_dataframe: pandas.DataFrame) -> dict[str, pandas.Series]:
+    if CLIMATOLOGY_VALUE_COLUMN not in observations_dataframe:
+        return {}
+    climatology = observations_dataframe[CLIMATOLOGY_VALUE_COLUMN].astype(float)
+    model_anomaly = observations_dataframe["model_value"] - climatology
+    observed_anomaly = (observations_dataframe["observation_value"] - climatology).where(model_anomaly.notna())
+    return {
+        "anomaly_count": model_anomaly.notna(),
+        "model_anomaly": model_anomaly,
+        "observed_anomaly": observed_anomaly,
+        "model_anomaly_square": model_anomaly**2,
+        "observed_anomaly_square": observed_anomaly**2,
+        "anomaly_product": model_anomaly * observed_anomaly,
+    }
+
+
 def _class4_start_sums(observations_dataframe: pandas.DataFrame, variable_key: str) -> pandas.DataFrame:
     eligible = observations_dataframe.dropna(subset=["observation_value"])
+    anomaly_terms = _anomaly_terms(eligible)
     sums = (
         eligible.assign(
             sum_of_squares=(eligible["model_value"] - eligible["observation_value"]) ** 2,
             scored=eligible["model_value"].notna(),
             missing=eligible["model_value"].isna(),
+            **anomaly_terms,
         )
         .groupby(["first_day", "depth_bin", "lead_day"], as_index=False)
         .agg(
@@ -176,10 +213,11 @@ def _class4_start_sums(observations_dataframe: pandas.DataFrame, variable_key: s
             scored=("scored", "sum"),
             count=("sum_of_squares", "size"),
             missing=("missing", "sum"),
+            **{column: (column, "sum") for column in anomaly_terms},
         )
         .assign(variable=variable_key)
     )
-    return sums[CLASS4_SUM_COLUMNS]
+    return sums.reindex(columns=CLASS4_SUM_COLUMNS)
 
 
 def class4_table_from_sums(sums: pandas.DataFrame, lead_days_count: int) -> pandas.DataFrame:

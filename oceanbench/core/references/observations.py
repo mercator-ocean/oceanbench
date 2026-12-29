@@ -4,6 +4,7 @@
 
 import datetime
 import hashlib
+import logging
 from collections.abc import Iterator
 from pathlib import Path
 
@@ -30,9 +31,22 @@ from oceanbench.core.remote_http import (
 OBSERVATIONS_FIRST_AVAILABLE_DATE = numpy.datetime64("2024-01-01")
 LOCAL_STAGE_OBSERVATIONS_KEY = "observations"
 _OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY = 1
-OBSERVATIONS_STAGE_VERSION = "v7"
+OBSERVATIONS_STAGE_VERSION = "v8"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
 EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v4.0.0"
+_CLIMATOLOGY_AT_OBSERVATIONS_URL = (
+    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/climatology-at-observations2024-v4"
+)
+OBSERVED_VARIABLES = [
+    Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID,
+    Variable.SEA_WATER_POTENTIAL_TEMPERATURE,
+    Variable.SEA_WATER_SALINITY,
+    Variable.EASTWARD_SEA_WATER_VELOCITY,
+    Variable.NORTHWARD_SEA_WATER_VELOCITY,
+]
+_SOURCE_OBSERVATION_DIMENSION = "obs"
+
+logger = logging.getLogger(__name__)
 
 
 class ObservationDataUnavailableError(ValueError):
@@ -105,6 +119,30 @@ def observation_path(day_datetime: numpy.datetime64) -> str:
     return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v4/{day_string}.zarr"
 
 
+def climatology_path(day_datetime: numpy.datetime64) -> str:
+    day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
+    return f"{_CLIMATOLOGY_AT_OBSERVATIONS_URL}/{day_string}.zarr"
+
+
+def climatology_variable_key(variable_key: str) -> str:
+    return f"{variable_key}_climatology"
+
+
+def _with_climatology(observations_dataset: Dataset, observation_days: numpy.ndarray) -> Dataset:
+    try:
+        climatology_dataset = open_remote_multizarr(
+            list(map(climatology_path, observation_days)),
+            parallel=False,
+            concat_dim=_SOURCE_OBSERVATION_DIMENSION,
+            combine="nested",
+            preprocess=_require_observation_basis_version,
+        )
+    except FileNotFoundError:
+        logger.warning("No Taylor diagram statistics, a file is missing in %s", _CLIMATOLOGY_AT_OBSERVATIONS_URL)
+        return observations_dataset
+    return observations_dataset.assign(climatology_dataset.data_vars)
+
+
 def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dataset:
     found_basis_version = day_observations_dataset.attrs.get(OBSERVATIONS_BASIS_VERSION_ATTRIBUTE)
     if found_basis_version != EXPECTED_OBSERVATIONS_BASIS_VERSION:
@@ -122,11 +160,7 @@ def _consumed_observation_variable_keys() -> list[str]:
         Dimension.DEPTH.key(),
         Dimension.LATITUDE.key(),
         Dimension.LONGITUDE.key(),
-        Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(),
-        Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(),
-        Variable.SEA_WATER_SALINITY.key(),
-        Variable.EASTWARD_SEA_WATER_VELOCITY.key(),
-        Variable.NORTHWARD_SEA_WATER_VELOCITY.key(),
+        *(variable.key() for variable in OBSERVED_VARIABLES),
     ]
 
 
@@ -154,11 +188,7 @@ def _prepare_day_observations_dataset(day_observations_dataset: Dataset) -> Data
 
 def _assign_standard_names(observations_dataset: Dataset) -> Dataset:
     standard_name_keys = [
-        Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key(),
-        Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key(),
-        Variable.SEA_WATER_SALINITY.key(),
-        Variable.EASTWARD_SEA_WATER_VELOCITY.key(),
-        Variable.NORTHWARD_SEA_WATER_VELOCITY.key(),
+        *(variable.key() for variable in OBSERVED_VARIABLES),
         Dimension.TIME.key(),
         Dimension.DEPTH.key(),
         Dimension.LATITUDE.key(),
@@ -247,7 +277,6 @@ def _selected_observations_dataset(
     lead_days_count: int,
 ) -> Dataset:
     time_key = Dimension.TIME.key()
-    source_observation_dimension_key = "obs"
     observation_dimension_key = "observations"
     first_day_datetime_key = Dimension.FIRST_DAY_DATETIME.key()
 
@@ -255,13 +284,13 @@ def _selected_observations_dataset(
         list(map(observation_path, observation_days)),
         decode_cf=False,
         parallel=False,
-        concat_dim=source_observation_dimension_key,
+        concat_dim=_SOURCE_OBSERVATION_DIMENSION,
         combine="nested",
         preprocess=_prepare_day_observations_dataset,
     )
     observations_dataset = require_remote_dataset_dimensions(
         observations_dataset,
-        [source_observation_dimension_key],
+        [_SOURCE_OBSERVATION_DIMENSION],
         "observation dataset open",
     )
     if time_key not in observations_dataset.variables:
@@ -269,10 +298,11 @@ def _selected_observations_dataset(
             f"Remote dataset opened without expected variable {time_key!r} during observation dataset open. "
             f"Available variables: {sorted(observations_dataset.variables)}"
         )
+    observations_dataset = _with_climatology(observations_dataset, observation_days)
     # Each variable would download them again. The observations of one start date fit in memory.
     if len(first_day_datetimes) == 1:
         observations_dataset = observations_dataset.load()
-    observations_dataset = observations_dataset.rename({source_observation_dimension_key: observation_dimension_key})
+    observations_dataset = observations_dataset.rename({_SOURCE_OBSERVATION_DIMENSION: observation_dimension_key})
     observations_dataset = _assign_standard_names(observations_dataset)
 
     observation_datetimes = pandas.DatetimeIndex(observations_dataset[time_key].values)
