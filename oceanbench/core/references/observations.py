@@ -269,10 +269,13 @@ def _selected_observations_dataset(
             f"Remote dataset opened without expected variable {time_key!r} during observation dataset open. "
             f"Available variables: {sorted(observations_dataset.variables)}"
         )
+    # Each variable would download them again. The observations of one start date fit in memory.
+    if len(first_day_datetimes) == 1:
+        observations_dataset = observations_dataset.load()
     observations_dataset = observations_dataset.rename({source_observation_dimension_key: observation_dimension_key})
     observations_dataset = _assign_standard_names(observations_dataset)
 
-    observation_datetimes = pandas.to_datetime(observations_dataset[time_key].values)
+    observation_datetimes = pandas.DatetimeIndex(observations_dataset[time_key].values)
     observations_dataset = observations_dataset.assign_coords(
         {time_key: (observation_dimension_key, observation_datetimes)}
     )

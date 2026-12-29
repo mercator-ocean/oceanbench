@@ -9,6 +9,7 @@ This module exposes the challenger datasets evaluated in the benchmark.
 import xarray
 from datetime import datetime, timedelta
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.start_date_selection import selected_first_day_datetimes
@@ -73,10 +74,11 @@ def _open_glo12_forecast_week(first_day_datetime: datetime) -> xarray.Dataset:
 
 
 def _remote_glo12_dataset(first_day_datetimes: list[datetime]) -> xarray.Dataset:
-    return xarray.concat(
-        [_open_glo12_forecast_week(first_day_datetime) for first_day_datetime in first_day_datetimes],
-        dim="first_day_datetime",
-    ).assign({"first_day_datetime": first_day_datetimes})
+    with ThreadPoolExecutor() as threads:
+        forecast_week_datasets = list(threads.map(_open_glo12_forecast_week, first_day_datetimes))
+    return xarray.concat(forecast_week_datasets, dim="first_day_datetime").assign(
+        {"first_day_datetime": first_day_datetimes}
+    )
 
 
 def glo36v1(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
@@ -279,7 +281,7 @@ def _remote_multizarr_forecasts_as_challenger_dataset(
         ),
         combine="nested",
         concat_dim="first_day_datetime",
-        parallel=False,
+        parallel=True,
     ).assign({"first_day_datetime": first_day_datetimes})
     return challenger_dataset
 
