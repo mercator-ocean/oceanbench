@@ -1032,7 +1032,7 @@ function smallestCellWidth(displayed, topic) {
 }
 
 // Cuts the tables in lines so that every number has room. A table with too many
-// depths goes on in the next line, below its name, and small tables share a line.
+// depths goes on in the next line, and small tables share a line.
 function tableLines(displayed, topic) {
   const cellWidth = smallestCellWidth(displayed, topic);
   const modelWidth = modelColumnWidth(displayed);
@@ -1041,16 +1041,15 @@ function tableLines(displayed, topic) {
   let freeWidth = 0;
   topicComparisons(topic).forEach(({ seriesList, ...comparison }) => {
     const mostDepths = Math.floor((cardWidth() - modelWidth) / Math.max(...seriesList.map(depthWidth)));
-    const parts = splitEvenly(seriesList, Math.max(1, mostDepths));
-    parts.forEach((depths, index) => {
+    splitEvenly(seriesList, Math.max(1, mostDepths)).forEach((depths, index) => {
       const width = depths.reduce((sum, series) => sum + depthWidth(series), modelWidth);
       const table = { ...comparison, seriesList: depths, isFirst: index === 0, modelWidth, width };
-      if (width > freeWidth || parts.length > 1) {
+      if (width > freeWidth) {
         lines.push([]);
         freeWidth = cardWidth();
       }
       lines[lines.length - 1].push(table);
-      freeWidth = parts.length > 1 ? 0 : freeWidth - width - TABLE_GAP;
+      freeWidth -= width + TABLE_GAP;
     });
   });
   return lines;
@@ -1063,12 +1062,12 @@ function cardWidth() {
   return pageWidth() - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
 }
 
-function comparisonTitleHtml(topic, comparison, seriesList) {
+function comparisonTitleHtml(topic, { comparison, seriesList, isFirst }) {
   const sensors = [...new Set(seriesList.map(({ sensor }) => sensor).filter(Boolean))];
   const title = sensors.length > 0 ? sensors.map((sensor) => sensor.label).join(" and ") : `the ${COMPARISON_LABELS[comparison]}`;
   const icons = sensors.length > 0 ? sensors.map((sensor) => sensor.icon) : [MODEL_ICON];
   const variable = topic.variables.length > 1 ? ` <small>${seriesList[0].variable}</small>` : "";
-  return `<h3>${icons.map(iconHtml).join("")}<span>Compared with <b>${title}</b>${variable}</span></h3>`;
+  return `<h3>${icons.map(iconHtml).join("")}<span>Compared with <b>${title}</b>${isFirst ? "" : ", deeper levels"}${variable}</span></h3>`;
 }
 
 function depthTitleHtml(topic, series) {
@@ -1122,8 +1121,8 @@ function phoneTableHtml(displayed, topic, names, { seriesList }) {
     <thead><tr><th scope="col">Days ahead</th>${headings.join("")}</tr></thead>${depths.join("")}</table>`;
 }
 
-function comparisonHtml(displayed, topic, table) {
-  const { id, comparison, seriesList, isFirst, modelWidth } = table;
+function comparisonHtml(displayed, topic, table, isTitled) {
+  const { id, seriesList, isFirst, modelWidth } = table;
   const names = displayed.names.filter((name) =>
     seriesList.some((series) => series.days.some((day) => seriesValue(displayed, series, name, day) !== null)),
   );
@@ -1133,7 +1132,7 @@ function comparisonHtml(displayed, topic, table) {
   const size = modelWidth
     ? ` style="flex: ${dayCount} 1 ${fixedWidth}px"`
     : "";
-  return `<div class="comparison"${isFirst ? ` id="${id}"` : ""}${size}>${isFirst ? comparisonTitleHtml(topic, comparison, seriesList) : ""}${tableHtml(displayed, topic, names, table)}</div>`;
+  return `<div class="comparison"${isFirst ? ` id="${id}"` : ""}${size}>${isTitled ? comparisonTitleHtml(topic, table) : ""}${tableHtml(displayed, topic, names, table)}</div>`;
 }
 
 function topicTablesHtml(displayed, topic) {
@@ -1141,10 +1140,11 @@ function topicTablesHtml(displayed, topic) {
     ? topicComparisons(topic).map((comparison) => [{ ...comparison, isFirst: true }])
     : tableLines(displayed, topic);
   return lines
-    .map(
-      (tables) =>
-        `<div class="comparison-line${tables[0].isFirst ? "" : " continued"}">${tables.map((table) => comparisonHtml(displayed, topic, table)).join("")}</div>`,
-    )
+    .map((tables, index) => {
+      // The name is not repeated when a table only goes on below itself.
+      const isContinued = !tables[0].isFirst && lines[index - 1].length === 1;
+      return `<div class="comparison-line${isContinued ? " continued" : ""}">${tables.map((table) => comparisonHtml(displayed, topic, table, !isContinued)).join("")}</div>`;
+    })
     .join("");
 }
 
