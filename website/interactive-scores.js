@@ -840,7 +840,6 @@ const VARIABLES_IN_CENTIMETRES = [
 const COMPARISON_LABELS = {
   observations: "observations",
   reanalysis: "GLORYS reanalysis",
-  analysis: "GLO12 analysis",
 };
 
 const SENSORS = {
@@ -856,7 +855,6 @@ const LARGEST_MODEL_COLUMN_WIDTH = 190;
 const DEPTH_GAP = 13;
 const TABLE_GAP = 40;
 const SMALLEST_CELL_WIDTH = 39;
-const LARGEST_CELL_WIDTH = 120;
 const CHARACTER_WIDTH = 9;
 const SMALLEST_PHONE_COLUMN_WIDTH = 36;
 
@@ -1132,7 +1130,7 @@ function comparisonHtml(displayed, topic, table, isTitled) {
   const dayCount = seriesList.reduce((count, { days }) => count + days.length, 0);
   const fixedWidth = modelWidth + seriesList.length * DEPTH_GAP;
   const size = modelWidth
-    ? ` style="flex: ${dayCount} 1 ${fixedWidth}px; max-width: ${fixedWidth + dayCount * LARGEST_CELL_WIDTH}px"`
+    ? ` style="flex: ${dayCount} 1 ${fixedWidth}px"`
     : "";
   return `<div class="comparison"${isFirst ? ` id="${id}"` : ""}${size}>${isTitled ? comparisonTitleHtml(topic, comparison, seriesList) : ""}${tableHtml(displayed, topic, names, table)}</div>`;
 }
@@ -1376,9 +1374,11 @@ function comparisonFromHash() {
 
 function goToHash() {
   const comparison = comparisonFromHash();
+  const id = window.location.hash.slice(1);
+  // A link to a comparison that is not shown goes to its variable.
   const target = comparison
     ? document.querySelector(`#score-sections [id$="-${comparison}"]`)
-    : document.getElementById(window.location.hash.slice(1));
+    : document.getElementById(id) || document.getElementById(id.replace(/-\w+$/, ""));
   if (target?.closest("#all-scores")) target.scrollIntoView();
 }
 

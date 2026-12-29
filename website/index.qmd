@@ -32,7 +32,7 @@ SPDX-License-Identifier: EUPL-1.2
     <img class="mark" src="favicon-light.png" alt="" />
     <div>
       <span class="wordmark" role="img" aria-label="OceanBench, evaluating next-generation ocean models"></span>
-      <h1>A benchmark that compares ocean forecasts with observations, reanalysis and analysis</h1>
+      <h1>A benchmark that compares ocean forecasts with observations and reanalysis</h1>
       <div class="band-buttons">
         <a href="#all-scores">See the scores <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a>
         <a href="https://github.com/mercator-ocean/oceanbench/">Evaluate your model <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
@@ -57,7 +57,7 @@ SPDX-License-Identifier: EUPL-1.2
 ::: {}
 ### What the forecasts are compared with
 
-OceanBench is a benchmarking tool to evaluate ocean forecasting systems against reference ocean analysis datasets (such as 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) and [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024)) as well as in-situ ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [satellite](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) observations.
+OceanBench is a benchmarking tool to evaluate ocean forecasting systems against the 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) as well as in-situ ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [satellite](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) observations.
 :::
 
 ::: {}
@@ -114,9 +114,9 @@ Absolute RMSD scores against 2024 Argo profiles and surface drifters ([temperatu
 :::
 
 ::: {}
-### GLORYS reanalysis and GLO12 analysis
+### GLORYS reanalysis
 
-Absolute RMSD scores against the 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) and [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024). These are the deterministic scores for the forecasted variables and physically consistent diagnostic variables. See the evaluation method for the [reanalysis](evaluation-methods/index.qmd#evaluation-methods-reanalysis) and the [analysis](evaluation-methods/index.qmd#evaluation-methods-analysis).
+Absolute RMSD scores against the 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030). These are the deterministic scores for the forecasted variables and physically consistent diagnostic variables. See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-reanalysis).
 :::
 
 ::: {}
