@@ -553,6 +553,8 @@ body.nav-hidden #all-scores {
   position: sticky;
   top: var(--sticky-top);
   z-index: 4;
+  /* The bar is too wide while it looks for its layout, and a phone then lands on the wrong card. */
+  overflow-x: clip;
   border-block: 1px solid var(--ob-border);
   background: var(--ob-surface-raised);
   box-shadow: 0 6px 16px -12px rgb(20 35 63 / 0.5);
@@ -1207,6 +1209,7 @@ body.nav-hidden #all-scores {
 
   .legend-bins i {
     flex: 1;
+    width: 0;
     height: 12px;
   }
 

@@ -1308,7 +1308,11 @@ function renderFacts(displayed) {
 function markCurrentVariable() {
   const links = [...document.querySelectorAll("#variable-list a")];
   const navbarHeight = parseFloat(document.documentElement.style.getPropertyValue("--navbar-full-height")) || 0;
-  const readingLine = navbarHeight + document.querySelector(".score-bar").offsetHeight + 40;
+  // The last cards cannot reach the top of the window: at the end of the page, the lowest visible row counts.
+  const isAtEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
+  const readingLine = isAtEnd
+    ? window.innerHeight * 0.6
+    : navbarHeight + document.querySelector(".score-bar").offsetHeight + 60;
   const cardTop = (link) => document.querySelector(link.getAttribute("href")).getBoundingClientRect().top;
   const passedLinks = links.filter((link) => cardTop(link) <= readingLine);
   // Two cards can share a row. The one that was asked for is marked, or else the first one.
