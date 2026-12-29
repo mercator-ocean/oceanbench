@@ -296,9 +296,10 @@ function standardNameDefinition(standardName) {
   return standardNameDefinitions[standardName] || "";
 }
 
-function cellTooltip(variable, unit, day, value, referenceValue, isBaseline, baselineName) {
-  const unitSuffix = unit ? ` ${unit}` : "";
-  let tooltip = `${titleCase(variable)}, lead day ${day}\nValue: ${value.toFixed(2)}${unitSuffix}`;
+// Two digits more than the cell, to tell apart scores that look equal.
+function cellTooltip({ variable, unit, factor, digits }, day, value, referenceValue, isBaseline, baselineName) {
+  const shownValue = (value * factor).toFixed(digits + 2);
+  let tooltip = `${titleCase(variable)}, lead day ${day}\nValue: ${shownValue} ${unit}`;
   if (!isBaseline && referenceValue !== null) {
     tooltip += `\nvs ${displayName(baselineName)}: ${formatPercentDiff(referenceValue, value)}`;
   }
@@ -411,7 +412,7 @@ function buildExportDialogInnerHtml(exportFormat) {
     <h3>Download the scores</h3>
     <p class="export-dialog-context">${context}</p>
     <div class="option-buttons">${formatButtons.join("")}</div>
-    <p>${EXPORT_FORMAT_DESCRIPTIONS[exportFormat]}</p>
+    <p>${EXPORT_FORMAT_DESCRIPTIONS[exportFormat]} Sea level is in m and currents in m/s.</p>
     <div class="export-actions">${buildExportPrimaryActionHtml(exportFormat)}${buildExportDataExplorerLinkHtml(exportFormat)}</div>
     ${exportSnippets(exportFormat).map(buildSnippetHtml).join("")}
     <p class="export-dialog-footer">Also available through the <a href="documentation/scores-api/">Scores API</a>.</p>`;
@@ -831,6 +832,16 @@ const TOPICS = [
   { id: "drift", title: "Drift path", variables: ["lagrangian trajectory deviation"] },
 ];
 
+// Their errors are a few centimetres. The exports and the API keep metres.
+const VARIABLES_IN_CENTIMETRES = [
+  "sea surface height",
+  "sea level anomaly",
+  "zonal current",
+  "meridional current",
+  "zonal geostrophic current",
+  "meridional geostrophic current",
+];
+
 const COMPARISON_LABELS = {
   observations: "Observations",
   reanalysis: "GLORYS reanalysis",
@@ -882,7 +893,7 @@ function listSeries(baselineScores, sections) {
           metricKey,
           depth,
           variable,
-          unit: getUnit(score, depth, variable),
+          ...shownUnit(variable, getUnit(score, depth, variable)),
           standardName: getStandardName(score, depth, variable),
           sensor: sensorLabel(sectionConfig, depth, variable),
           days: getLeadDays(score, depth),
@@ -890,6 +901,12 @@ function listSeries(baselineScores, sections) {
       );
     });
   });
+}
+
+function shownUnit(variable, unit) {
+  return VARIABLES_IN_CENTIMETRES.includes(variable) && unit.startsWith("m")
+    ? { unit: `c${unit}`, factor: 100, digits: 1 }
+    : { unit, factor: 1, digits: 2 };
 }
 
 function groupByTopic(seriesList) {
@@ -933,19 +950,11 @@ function seriesValue(displayed, series, name, day) {
   return getValue(displayed.challengers[name][series.metricKey], series.depth, series.variable, day);
 }
 
-// As shown: rounded, and in percent mode the baseline stands for 0%.
-function shownNumber(displayed, series, name, day) {
-  const value = seriesValue(displayed, series, name, day);
-  const reference = seriesValue(displayed, series, displayed.baseline, day);
-  if (value === null) return Infinity;
-  return showPercentDiff && reference
-    ? Math.round(((value - reference) / Math.abs(reference)) * 100)
-    : Number(value.toFixed(2));
-}
-
-function isSmallestShown(displayed, series, name, day) {
-  const numbers = displayed.names.map((other) => shownNumber(displayed, series, other, day));
-  return shownNumber(displayed, series, name, day) === Math.min(...numbers);
+function isSmallest(displayed, series, name, day) {
+  const values = displayed.names
+    .map((other) => seriesValue(displayed, series, other, day))
+    .filter((value) => value !== null);
+  return seriesValue(displayed, series, name, day) === Math.min(...values);
 }
 
 function scoreText(displayed, series, name, day) {
@@ -954,7 +963,7 @@ function scoreText(displayed, series, name, day) {
   const reference = seriesValue(displayed, series, displayed.baseline, day);
   return showPercentDiff && name !== displayed.baseline && reference !== null
     ? formatPercentDiffForCell(reference, value)
-    : value.toFixed(2);
+    : (value * series.factor).toFixed(series.digits);
 }
 
 function scoreCellHtml(displayed, series, name, day, className) {
@@ -967,9 +976,8 @@ function scoreCellHtml(displayed, series, name, day, className) {
   const isCompared = !isBaseline && reference !== null;
   const style = isCompared ? ` style="${getCellStyle(reference, value)}"` : "";
   const text = scoreText(displayed, series, name, day);
-  const isSmallest = isSmallestShown(displayed, series, name, day);
-  const tooltip = cellTooltip(series.variable, series.unit, day, value, reference, isBaseline, displayed.baseline);
-  return `<td class="score-value-cell ${className}"${style} title="${escapeAttribute(tooltip)}">${isSmallest ? `<b>${text}</b>` : text}</td>`;
+  const tooltip = cellTooltip(series, day, value, reference, isBaseline, displayed.baseline);
+  return `<td class="score-value-cell ${className}"${style} title="${escapeAttribute(tooltip)}">${isSmallest(displayed, series, name, day) ? `<b>${text}</b>` : text}</td>`;
 }
 
 function modelRowsHtml(displayed, names, cellsHtml) {
