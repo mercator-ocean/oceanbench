@@ -184,6 +184,34 @@
             "integer",
             "null"
           ]
+        },
+        "taylor": {
+          "description": "Class IV only: position in a Taylor diagram, from the anomalies of the model and of the observations relative to a climatology. The uncertainty is the covariance [xx, xy, yy] of this position, with x = standard_deviation_ratio * correlation and y = standard_deviation_ratio * sqrt(1 - correlation^2), or null with too few start dates.",
+          "type": "object",
+          "required": [
+            "correlation",
+            "standard_deviation_ratio",
+            "uncertainty"
+          ],
+          "properties": {
+            "correlation": {
+              "type": "number"
+            },
+            "standard_deviation_ratio": {
+              "type": "number"
+            },
+            "uncertainty": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            }
+          }
         }
       }
     }

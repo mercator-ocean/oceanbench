@@ -88,6 +88,10 @@ class Class4StartSums:
     overlaps_region: bool
     region_overlap_error: str | None
 
+    def raise_if_no_start_overlaps_region(self) -> None:
+        if not self.overlaps_region and self.region_overlap_error:
+            raise RegionDoesNotOverlapError(self.region_overlap_error)
+
 
 class _StartObservationsInRegion:
     def __init__(self, start_observations_datasets: Iterator[xarray.Dataset], region: RegionLike) -> None:

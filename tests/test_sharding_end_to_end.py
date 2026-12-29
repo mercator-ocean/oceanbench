@@ -15,6 +15,7 @@ from oceanbench.core.references import glorys
 from oceanbench.core.regions import resolve_region
 from oceanbench.core.scores import score_rows
 from oceanbench.core.start_date_selection import StartDateSelection, start_date_selection
+from oceanbench.core.taylor_diagram import with_taylor_statistics
 from oceanbench.core import lagrangian_trajectory
 from tests import synthetic_class4, synthetic_sharding
 
@@ -78,11 +79,12 @@ def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references
     assert "selected_start_dates" not in merged_document
     merged_rows = merged_document["rows"]
 
-    unsplit_by_metric = _rows_by_metric(unsplit_rows)
+    unsplit_by_metric = _rows_by_metric(with_taylor_statistics(unsplit_rows, unsplit.class4_sums.sums))
     merged_by_metric = _rows_by_metric(merged_rows)
     for name in _METRIC_FUNCTION_NAMES:
         assert any(isinstance(row.get("value"), float) for row in unsplit_by_metric[name]), name
         assert merged_by_metric[name] == unsplit_by_metric[name], name
+    assert any("taylor" in row for row in merged_rows)
 
 
 def test_a_shard_seeding_on_its_own_first_start_date_is_refused(synthetic_references, tmp_path) -> None:
