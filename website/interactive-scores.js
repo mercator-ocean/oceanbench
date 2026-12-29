@@ -43,12 +43,12 @@ const PALETTE = {
 const DARK_CELL_TEXT = "#e6edf3";
 
 function isDarkMode() {
-  return document.body.classList.contains("quarto-dark");
+  return document.body.classList.contains("quarto-dark") && !document.querySelector("#all-scores.is-copied");
 }
 
 // The middle of the scale is the colour of the card, a hexadecimal token of styles.css.
 function cardColor() {
-  const color = getComputedStyle(document.body).getPropertyValue("--ob-surface").trim();
+  const color = getComputedStyle(document.getElementById("all-scores")).getPropertyValue("--ob-surface").trim();
   return [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16));
 }
 
@@ -138,8 +138,8 @@ function percentText(percent) {
   return `${rounded > 0 ? "+" : ""}${rounded}%`;
 }
 
-function getCellStyle(percent) {
-  const color = getBinColor(getBinIndex(percent ?? 0));
+function getCellStyle(binIndex) {
+  const color = getBinColor(binIndex);
   return `background-color:rgb(${color[0]}, ${color[1]}, ${color[2]}); color: ${textColorForBackground(color)}`;
 }
 
@@ -990,7 +990,8 @@ function scoreCellHtml(displayed, series, name, day, className) {
   const reference = seriesValue(displayed, series, displayed.baseline, day);
   const { text, number } = shownScore(displayed, series, name, day);
   const isColored = name !== displayed.baseline && reference !== null && !(showPercentDiff && number === 0);
-  const style = isColored ? ` style="${getCellStyle(percentDifference(reference, value))}"` : "";
+  const bin = getBinIndex(percentDifference(reference, value) ?? 0);
+  const style = isColored ? ` data-bin="${bin}" style="${getCellStyle(bin)}"` : "";
   const tooltip = cellTooltip(series, name, day, value, reference, displayed.baseline);
   const textHtml = escapeAttribute(text);
   const isSmallest = number === smallestShownNumber(displayed, series, day);
@@ -1072,7 +1073,7 @@ function placeComparisons({ modelWidth, depthWidth }, topic, roomWidth) {
     const tables = splitEvenly(comparison.seriesList, isBeside ? beside : alone);
     const width = modelWidth + tables[0].length * depthWidth;
     usedWidth = isBeside ? usedWidth + TABLE_GAP + width : width;
-    return { ...comparison, tables, width, isBeside };
+    return { ...comparison, tables, width };
   });
 }
 
@@ -1121,16 +1122,13 @@ function comparisonName({ comparison, seriesList }) {
   return sensors.length > 0 ? sensors.map(({ label }) => label).join(" and ") : COMPARISON_LABELS[comparison];
 }
 
-// The title names the variable again when the title of the card is far above.
+// The title names the variable only when the card shows more than one.
 function comparisonTitleHtml(topic, comparison) {
-  const [{ variable, unit }] = comparison.seriesList;
   const sensorIcons = [...new Set(comparison.seriesList.map(({ sensor }) => sensor?.icon).filter(Boolean))];
   const icons = sensorIcons.length > 0 ? sensorIcons : [MODEL_ICON];
-  const isBelow = !comparison.isBeside && comparison.id !== topicComparisons(topic)[0].id;
-  const name = topic.variables.length > 1 ? titleCase(variable) : topic.title;
   return `<h3>${icons.map(iconHtml).join("")}<span>Compared with <b>${comparisonName(comparison)}</b></span>
     <a class="share-link" href="#${comparison.id}" aria-label="Copy the link to this table" title="Copy the link to this table">${iconHtml(LINK_ICON)}</a></h3>
-    ${isBelow ? `<p class="comparison-unit">${name}, ${showPercentDiff ? "difference in %" : unit}</p>` : ""}`;
+    ${topic.variables.length > 1 ? `<p class="comparison-variable">${comparison.seriesList[0].variable}</p>` : ""}`;
 }
 
 // A variable with one depth has nothing to tell apart.
@@ -1263,8 +1261,6 @@ function renderDetails(displayed) {
         : `<div class="card-row">${legendHtml(displayed)}${topics.map((topic) => topicHtml(displayed, topic, halfCardWidth(), false)).join("")}</div>`,
     )
     .join("");
-  sections.querySelector(".no-forecast")?.closest(".comparison")
-    .insertAdjacentHTML("beforeend", '<p class="no-forecast-note">- means no forecast for this day.</p>');
   // One stop of the keyboard for each table, the arrows move inside.
   sections.querySelectorAll("table").forEach((table) => { table.querySelector(".score-value-cell").tabIndex = 0; });
 }
@@ -1540,6 +1536,19 @@ function attachCellKeyboard(page) {
   page.addEventListener("focusout", closeTapTooltip);
 }
 
+// A table is pasted on a white page most of the time, so the copy is made in the light colors.
+function copyInLight(event) {
+  const page = event.currentTarget;
+  if (page.classList.contains("is-copied")) return;
+  const cells = page.querySelectorAll("[data-bin]");
+  const paint = () => cells.forEach((cell) => { cell.style.cssText = getCellStyle(Number(cell.dataset.bin)); });
+  page.classList.add("is-copied");
+  paint();
+  if (document.execCommand("copy")) event.preventDefault();
+  page.classList.remove("is-copied");
+  paint();
+}
+
 async function copyLink(link) {
   window.history.replaceState(null, "", link.hash);
   await navigator.clipboard.writeText(link.href);
@@ -1590,6 +1599,7 @@ function attachScoreListeners() {
     if (event.key === "Escape") closeOptions();
   });
 
+  page.addEventListener("copy", copyInLight);
   attachCellKeyboard(page);
 
   let isMarkScheduled = false;
