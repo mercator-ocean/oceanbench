@@ -1000,8 +1000,8 @@ body.nav-hidden #all-scores {
     font-size: 0.82rem;
   }
 
-  .phone-table col:first-child {
-    width: 36px;
+  .phone-table thead th:first-child {
+    width: 30px;
   }
 
   .content .phone-table :is(th, td) {
@@ -1015,7 +1015,7 @@ body.nav-hidden #all-scores {
     height: 34px;
     background-color: var(--ob-surface-raised);
     color: var(--ob-heading);
-    font-size: 0.62rem;
+    font-size: 0.6rem;
     font-weight: 650;
     letter-spacing: -0.04em;
     overflow-wrap: anywhere;
@@ -1127,8 +1127,8 @@ body:has(.band) {
 }
 
 .edito-banner {
-  height: 130px;
-  width: auto;
+  max-height: 130px;
+  max-width: 100%;
 }
 
 /* --- Theme switching --- */
