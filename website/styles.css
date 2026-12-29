@@ -27,6 +27,7 @@
   --ob-accent-contrast: #ffffff;
   --ob-band: linear-gradient(90deg, #14233f 0%, #1b2f57 38%, #25508c 100%);
   --ob-border: #d5dde8;
+  --ob-cell-text: black;
   --ob-cream: #ede4dd;
   --ob-cyan: #00a2d6;
   --ob-disc: #1b2f57;
@@ -50,6 +51,7 @@ body.quarto-dark {
   --ob-accent: #8fd0e8;
   --ob-accent-contrast: #101a2c;
   --ob-border: #2a3a56;
+  --ob-cell-text: #e6edf3;
   --ob-disc: #25508c;
   --ob-grid-border: rgb(240 246 252 / 0.06);
   --ob-header-line: #5b6f90;
@@ -1035,7 +1037,13 @@ body:has(.band) #quarto-content > main {
   background: var(--ob-header-line);
 }
 
-.content .detail-table .no-forecast {
+/* A cell without a color, such as the baseline, keeps its place in the grid with a thin line inside. */
+.content .detail-table .score-value-cell:not([data-bin]) {
+  box-shadow: inset 0 0 0 1px var(--ob-border);
+  color: var(--ob-cell-text);
+}
+
+.content .detail-table .score-value-cell.no-forecast {
   color: var(--ob-muted);
 }
 
