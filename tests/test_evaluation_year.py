@@ -12,7 +12,7 @@ from oceanbench.core.evaluation_year import (
 )
 from oceanbench.core.challenger_datasets import _langyaV2_dataset_path
 from oceanbench.core.references.glo12 import _glo12_1_4_path
-from oceanbench.core.references.glorys import _glorys_1_4_path
+from oceanbench.core.references.glorys import _glorys_1_4_path, _glorys_1_degree_path
 from oceanbench.core.references.observations import observation_path
 from oceanbench.core.start_date_selection import StartDateSelection, selecting_start_dates
 
@@ -62,6 +62,9 @@ def test_observation_path_uses_evaluation_year_bucket() -> None:
     assert observation_path("2024-01-04", 2024).endswith("/observations2024-v4/20240104.zarr")
 
 
-def test_reference_paths_use_cloudferro_for_2025_evaluations() -> None:
+def test_reference_paths_use_cloudferro_for_supported_evaluations() -> None:
     assert _glo12_1_4_path("2025-12-31") == ("s3://oceanbench-bucket/public/references/glo14_2025_v2/20251231.zarr")
     assert _glorys_1_4_path("2025-12-31") == ("s3://oceanbench-bucket/public/references/glorys14_2025_v2/20251231.zarr")
+    assert _glorys_1_degree_path("2024-01-03") == (
+        "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/glorys_1degree_2024_V2/20240103.zarr"
+    )
