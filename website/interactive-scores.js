@@ -1248,7 +1248,8 @@ function topicDescriptionHtml(displayed, topic) {
   const isDistance = metricKey.startsWith("lagrangian");
   const baselineName = displayName(displayed.baseline);
   const methodUrl = `evaluation-methods/index.html#${method || "evaluation-methods-observations"}`;
-  const sibling = group && displayed.topics.find((other) => other.group === group && other !== topic);
+  // The two geostrophic currents are next to each other.
+  const sibling = group === "Currents" && displayed.topics.find((other) => other.group === group && other !== topic);
   const name = isDistance ? "Distance" : `Error (<a href="${methodUrl}">RMSD</a>)`;
   return `<p>${[
     source,
@@ -1261,7 +1262,7 @@ function topicDescriptionHtml(displayed, topic) {
 
 function topicHtml(displayed, topic, roomWidth) {
   const comparisons = hasModelsInColumns(displayed) ? topicComparisons(topic) : placeComparisons(displayed.grid, topic, roomWidth);
-  return `<section id="${topic.id}" class="score-card">
+  return `<section id="${topic.id}" class="score-card" data-group="${escapeAttribute(topic.group || topic.title)}">
     <header>${iconHtml(topic.icon || OTHER_ICON)}<div><h2>${topic.title}</h2>${topicDescriptionHtml(displayed, topic)}</div></header>
     <div class="comparisons">${comparisons.map((comparison) => comparisonHtml(displayed, topic, comparison)).join("")}</div></section>`;
 }
@@ -1322,22 +1323,72 @@ function renderFacts(displayed) {
     .join("");
 }
 
+// The card of the last click or link. Its variable stays marked while its row is under the bar.
+let askedCardId = null;
+
+// The card under the bar and its place in the window, after the last scroll.
+let placeUnderBar = null;
+
+function readingLine() {
+  return document.querySelector(".score-bar").offsetHeight + 60;
+}
+
+// Two cards can share a row. The one that was asked for counts, or else the first one.
+function cardUnderBar() {
+  const rows = [...document.getElementById("score-sections").children];
+  const passedRows = rows.filter((row) => row.getBoundingClientRect().top <= readingLine());
+  const row = passedRows[passedRows.length - 1] || rows[0];
+  if (!row || row.matches(".score-card")) return row;
+  return [...row.children].find((card) => card.id === askedCardId) || row.firstElementChild;
+}
+
+function variableLink(card) {
+  return [...document.querySelectorAll("#variable-list a")].find((link) => link.textContent === card.dataset.group);
+}
+
 function markCurrentVariable() {
-  const links = [...document.querySelectorAll("#variable-list a")];
-  // The last cards cannot reach the top of the window: at the end of the page, the lowest visible row counts.
-  const isAtEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
-  const readingLine = isAtEnd
-    ? window.innerHeight * 0.6
-    : document.querySelector(".score-bar").offsetHeight + 60;
-  const cardTop = (link) => document.querySelector(link.getAttribute("href")).getBoundingClientRect().top;
-  const passedLinks = links.filter((link) => cardTop(link) <= readingLine);
-  // Two cards can share a row. The one that was asked for is marked, or else the first one.
-  const rowLinks = passedLinks.filter((link) => cardTop(link) === cardTop(passedLinks[passedLinks.length - 1]));
-  const current = rowLinks.find((link) => link.hash === window.location.hash) || rowLinks[0] || links[0];
-  if (!current || current.hasAttribute("aria-current")) return;
-  links.forEach((link) => link.removeAttribute("aria-current"));
+  const card = cardUnderBar();
+  if (!card) return;
+  if (card.id !== askedCardId) askedCardId = null;
+  const isBarAtTop = document.querySelector(".score-bar").getBoundingClientRect().top <= 0;
+  placeUnderBar = isBarAtTop ? { id: card.id, top: card.getBoundingClientRect().top } : null;
+  const current = variableLink(card);
+  if (current.hasAttribute("aria-current")) return;
+  document.querySelector("#variable-list [aria-current]")?.removeAttribute("aria-current");
   current.setAttribute("aria-current", "true");
   document.getElementById("variable-menu").value = current.hash;
+}
+
+// The outline answers the click, also when the page does not have to move.
+function outlineAskedCards(card) {
+  const isWholeGroup = variableLink(card).hash === `#${card.id}`;
+  document.querySelectorAll(".score-card").forEach((other) => {
+    other.classList.remove("is-asked");
+    // Reading the width starts the animation again.
+    void other.offsetWidth;
+    const isAsked = other === card || (isWholeGroup && other.dataset.group === card.dataset.group);
+    other.classList.toggle("is-asked", isAsked);
+  });
+}
+
+// The styles add the space that the last row needs to reach the bar.
+function measurePageEnd() {
+  const page = document.getElementById("all-scores");
+  const lastRow = document.getElementById("score-sections").lastElementChild;
+  if (!lastRow) return;
+  const lastRowTop = lastRow.getBoundingClientRect().top + window.scrollY;
+  const space = parseFloat(getComputedStyle(page).paddingBottom);
+  const endHeight = document.documentElement.scrollHeight - space - lastRowTop;
+  page.style.setProperty("--end-height", `${Math.floor(endHeight)}px`);
+}
+
+// New tables can have other heights. The card under the bar keeps its place.
+function restorePlace() {
+  const card = placeUnderBar && document.getElementById(placeUnderBar.id);
+  if (!card) return;
+  const { top, height } = card.getBoundingClientRect();
+  const isStillInCard = placeUnderBar.top + height > readingLine();
+  window.scrollBy(0, top - (isStillInCard ? placeUnderBar.top : parseFloat(getComputedStyle(card).scrollMarginTop)));
 }
 
 function choicesHtml(choices, currentValue) {
@@ -1512,12 +1563,14 @@ function renderAllTables() {
   renderChangedOptions(displayed);
   renderFacts(displayed);
   renderVersion();
-  renderDetails(displayed);
   fitBar();
-  markCurrentVariable();
   document.getElementById("one-degree-note").hidden = activeTrack !== "one_degree";
-  document.getElementById("challenger-notes").innerHTML = buildChallengerNotesHtml(displayed.names);
   document.getElementById("your-scores-message").textContent = yourScoresDescription();
+  renderDetails(displayed);
+  document.getElementById("challenger-notes").innerHTML = buildChallengerNotesHtml(displayed.names);
+  measurePageEnd();
+  restorePlace();
+  markCurrentVariable();
   writeUrlState();
 }
 
@@ -1539,6 +1592,15 @@ function goToHash() {
   const roomHeight = window.innerHeight - parseFloat(getComputedStyle(card).scrollMarginTop);
   const isFirstLine = target.offsetTop === card.querySelector(".comparison")?.offsetTop;
   (isFirstLine || card.offsetHeight <= roomHeight ? card : target).scrollIntoView();
+  if (!card.matches(".score-card")) return;
+  askedCardId = card.id;
+  markCurrentVariable();
+  outlineAskedCards(card);
+}
+
+function askForVariable(hash) {
+  window.location.hash = hash;
+  goToHash();
 }
 
 // The cell reached by an arrow of the keyboard. All rows of a table have the same length.
@@ -1598,10 +1660,14 @@ function attachScoreListeners() {
   page.addEventListener("change", (event) => {
     if (event.target.dataset.option) changeOption(event.target.dataset.option, event.target.value);
     if (event.target.closest("#model-choice")) changeOption("models", checkedModels());
-    if (event.target.id === "variable-menu") {
-      window.location.hash = event.target.value;
-      goToHash();
-    }
+    if (event.target.id === "variable-menu") askForVariable(event.target.value);
+  });
+
+  page.addEventListener("click", (event) => {
+    const link = event.target.closest("#variable-list a, .score-card header a[href^='#']");
+    if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    event.preventDefault();
+    askForVariable(link.hash);
   });
 
   page.addEventListener("click", (event) => {
@@ -1641,6 +1707,9 @@ function attachScoreListeners() {
       markCurrentVariable();
     });
   }, { passive: true });
+
+  const pageEnd = new ResizeObserver(measurePageEnd);
+  document.querySelectorAll("#score-sections, #challenger-notes, footer").forEach((part) => pageEnd.observe(part));
 
   let renderedWidth = pageWidth();
   window.addEventListener("resize", () => {

@@ -427,7 +427,7 @@ body:has(.band) #quarto-content > main {
   padding: 14px 0 72px;
 }
 
-.mark {
+.round-logo {
   width: 100%;
   border-radius: 50%;
 }
@@ -831,8 +831,11 @@ body:has(.band) #quarto-content > main {
   min-height: 200vh;
 }
 
+/* The title of the last card can reach the bar. The script measures the end of the page. */
 #all-scores {
-  padding-bottom: 12px;
+  --card-gap: 14px;
+  padding-bottom: max(12px, 100vh - var(--sticky-height) - var(--card-gap) - var(--end-height, 100vh));
+  padding-bottom: max(12px, 100lvh - var(--sticky-height) - var(--card-gap) - var(--end-height, 100lvh));
 }
 
 .score-card {
@@ -845,7 +848,26 @@ body:has(.band) #quarto-content > main {
 
 .score-card,
 .comparison {
-  scroll-margin-top: calc(var(--sticky-height) + 14px);
+  scroll-margin-top: calc(var(--sticky-height) + var(--card-gap));
+}
+
+/* The card of the variable that was clicked. */
+.score-card.is-asked {
+  outline: 2px solid transparent;
+  animation: asked-card 2.6s;
+}
+
+@keyframes asked-card {
+  0%,
+  75% {
+    outline-color: var(--ob-accent);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .score-card.is-asked {
+    animation-timing-function: step-end;
+  }
 }
 
 .score-card header {
@@ -1116,7 +1138,7 @@ body:has(.band) #quarto-content > main {
     padding: 6px 0 54px;
   }
 
-  .mark {
+  .round-logo {
     width: 92px;
   }
 
@@ -1408,6 +1430,10 @@ body:not(:has(.band)) #quarto-content {
     position: static;
     border: 0;
     box-shadow: none;
+  }
+
+  #all-scores {
+    padding-bottom: 0;
   }
 
   .score-bar #bar-baseline select {
