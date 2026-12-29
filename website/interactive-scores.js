@@ -820,10 +820,10 @@ const TOPICS = [
   { id: "sea-level", title: "Sea level", variables: ["sea surface height", "sea level anomaly"], icon: "M2 18c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M12 12V3M9 6l3-3 3 3M9.5 9.5 12 12l2.5-2.5" },
   { id: "eastward-current", group: "Currents", title: "Eastward current", variables: ["zonal current"], icon: "M3 12h17M14 6l6 6-6 6M3 6.500h6M3 17.500h6" },
   { id: "northward-current", group: "Currents", title: "Northward current", variables: ["meridional current"], icon: "M12 21V4M6 10l6-6 6 6M6.5 21v-6M17.5 21v-6" },
-  { id: "eastward-geostrophic-current", group: "Geostrophic currents", title: "Eastward geostrophic current", variables: ["zonal geostrophic current"], icon: "M12 12a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S11.5 5 14 5c4 0 7 3 7 7M12 12a7 7 0 0 1-9 6M14 20h7M18.5 17.5 21 20l-2.5 2.5" },
-  { id: "northward-geostrophic-current", group: "Geostrophic currents", title: "Northward geostrophic current", variables: ["meridional geostrophic current"], icon: "M10 13a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S9.5 6 12 6c3 0 5 2 5 5M10 13a7 7 0 0 1-7 7M20.5 21v-8M18 15.500l2.5-2.5 2.5 2.5" },
-  { id: "mixed-layer-depth", group: "Mixed layer", title: "Mixed layer depth", variables: ["mixed layer depth"], icon: "M2 6c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M12 9v8M9.5 14.5 12 17l2.5-2.5M3 21h18" },
-  { id: "drift", title: "Drift path", description: "Distance to the reference path", variables: ["lagrangian trajectory deviation"], icon: "M3 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M7.5 18.500C14 17.5 9 9.5 15 8M15 6.5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" },
+  { id: "eastward-geostrophic-current", group: "Geostrophic currents", title: "Eastward geostrophic current", source: "Computed from the sea surface height", variables: ["zonal geostrophic current"], icon: "M12 12a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S11.5 5 14 5c4 0 7 3 7 7M12 12a7 7 0 0 1-9 6M14 20h7M18.5 17.5 21 20l-2.5 2.5" },
+  { id: "northward-geostrophic-current", group: "Geostrophic currents", title: "Northward geostrophic current", source: "Computed from the sea surface height", variables: ["meridional geostrophic current"], icon: "M10 13a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S9.5 6 12 6c3 0 5 2 5 5M10 13a7 7 0 0 1-7 7M20.5 21v-8M18 15.500l2.5-2.5 2.5 2.5" },
+  { id: "mixed-layer-depth", title: "Mixed layer depth", source: "Computed from temperature and salinity", variables: ["mixed layer depth"], icon: "M2 6c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M12 9v8M9.5 14.5 12 17l2.5-2.5M3 21h18" },
+  { id: "drift", title: "Trajectories", method: { title: "Deviation of Lagrangian trajectories", id: "deviation-of-lagrangian-trajectories-compared-to-glorys-reanalysis" }, variables: ["lagrangian trajectory deviation"], icon: "M3 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M7.5 18.500C14 17.5 9 9.5 15 8M15 6.5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" },
 ];
 const OTHER_ICON = "M2 8c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 13c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 18c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2";
 
@@ -913,7 +913,7 @@ function listSeries(models, sections) {
 function shownUnit(variable, unit) {
   return VARIABLES_IN_CENTIMETRES.includes(variable) && unit.startsWith("m")
     ? { unit: `c${unit}`, factor: 100, digits: 1 }
-    : { unit, factor: 1, digits: 2 };
+    : { unit, factor: 1, digits: unit === "km" ? 1 : 2 };
 }
 
 function groupByTopic(seriesList) {
@@ -1168,17 +1168,18 @@ function legendHtml(displayed) {
   return `<p class="score-legend"><span>Smaller error than ${displayName(displayed.baseline)}</span><span class="legend-bins">${bins.join("")}</span><span>Larger error</span><span class="legend-bold"><b>Bold</b> smallest error</span></p>`;
 }
 
-function topicDescriptionHtml(topic) {
-  const [{ metricKey, unit, standardName }] = topic.series;
-  const isAverageError = metricKey.startsWith("rmsd");
+function topicDescriptionHtml({ method, series, source, variables }) {
+  const [{ metricKey, unit, standardName }] = series;
+  if (metricKey.startsWith("lagrangian")) {
+    const reference = metricKey.split("_").pop().toUpperCase();
+    return `<p>Distance in ${unit} between particles carried by the forecast currents and by the ${reference} currents. <a href="evaluation-methods/index.html#${method.id}">${method.title}</a></p>`;
+  }
+  if (!metricKey.startsWith("rmsd")) return `<p>${titleCase(variables[0])}, in ${unit}</p>`;
   const tooltip = [
-    isAverageError ? "Root mean square deviation, the typical size of the error." : "",
+    "Root mean square deviation, the typical size of the error.",
     standardName && standardName !== "unknown" ? `CF name: ${standardName}. ${standardNameDefinition(standardName)}` : "",
   ].filter(Boolean).join("\n");
-  const text = isAverageError ? `Error in ${unit} (RMSD)` : `${topic.description || titleCase(topic.variables[0])}, in ${unit}`;
-  return tooltip
-    ? `<p><span class="standard-name" title="${escapeAttribute(tooltip)}">${text}</span></p>`
-    : `<p>${text}</p>`;
+  return `<p>${source ? `${source}. ` : ""}<span class="standard-name" title="${escapeAttribute(tooltip)}">Error in ${unit} (RMSD)</span></p>`;
 }
 
 function topicHtml(displayed, topic) {
