@@ -790,3 +790,43 @@ def glonet3(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset
     """
 
     return challenger_datasets.glonet3(first_day_datetimes)
+
+
+def glonet3_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the GLONET 3 challenger dataset interpolated to the 1 degree resolution.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing GLONET 3 forecasts interpolated to 1 degree resolution.
+
+    Examples
+    --------
+    >>> glonet3_1_degree() # doctest: +ELLIPSIS
+    <xarray.Dataset> Size: 11GB
+    Dimensions:                          (first_day_datetime: 52,
+                                          lead_day_index: 10, depth: 21,
+                                          latitude: 168, longitude: 360)
+    Coordinates:
+      * depth                            (depth) float32 84B 0.494 9.57 ... 763.3
+      * lead_day_index                   (lead_day_index) int64 80B 0 1 2 ... 7 8 9
+      * first_day_datetime               ...
+      * latitude                         (latitude) float64 1kB -77.5 -76.5 ... 89.5
+      * longitude                        (longitude) float64 3kB -179.5 ... 179.5
+    Data variables:
+        sea_water_salinity               (first_day_datetime, lead_day_index, depth, latitude, longitude) float32 3GB dask.array<chunksize=(1, 1, 1, 168, 360), meta=np.ndarray>
+        sea_water_potential_temperature  (first_day_datetime, lead_day_index, depth, latitude, longitude) float32 3GB dask.array<chunksize=(1, 1, 1, 168, 360), meta=np.ndarray>
+        eastward_sea_water_velocity      (first_day_datetime, lead_day_index, depth, latitude, longitude) float32 3GB dask.array<chunksize=(1, 1, 1, 168, 360), meta=np.ndarray>
+        northward_sea_water_velocity     (first_day_datetime, lead_day_index, depth, latitude, longitude) float32 3GB dask.array<chunksize=(1, 1, 1, 168, 360), meta=np.ndarray>
+        sea_surface_height_above_geoid   (first_day_datetime, lead_day_index, latitude, longitude) float32 126MB dask.array<chunksize=(1, 1, 168, 360), meta=np.ndarray>
+    Attributes:
+        ...
+    """
+
+    return challenger_datasets.glonet3_1_degree(first_day_datetimes)
