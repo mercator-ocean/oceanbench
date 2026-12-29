@@ -113,6 +113,24 @@ div.sourceCode.cell-code pre.sourceCode {
   box-shadow: none;
 }
 
+/* Quarto loads its light code colours after its dark ones, so dark code
+   needs its own. */
+body.quarto-dark code.sourceCode span {
+  color: var(--ob-heading);
+}
+
+body.quarto-dark code.sourceCode span.st {
+  color: #abe338;
+}
+
+body.quarto-dark code.sourceCode :is(span.fu, span.im, span.kw, span.cf) {
+  color: #ffa07a;
+}
+
+nav.quarto-title-breadcrumbs .breadcrumb li:last-of-type a {
+  color: var(--ob-text);
+}
+
 .code-copy-button {
   border-radius: var(--ob-radius-sm);
   box-shadow: none;
@@ -158,6 +176,16 @@ body.quarto-dark .content table:not(.score-table) th {
 
 :where(body.quarto-dark main.content) table a {
   text-decoration: none;
+}
+
+/* Long code names wrap instead of pushing the table out of the page. */
+.content table:not(.score-table) code {
+  overflow-wrap: anywhere;
+}
+
+/* The partner logos of the About page are drawn for a white page. */
+body.quarto-dark .content a > img {
+  background: #ffffff;
 }
 
 body.quarto-dark .challengers-table-wrap {

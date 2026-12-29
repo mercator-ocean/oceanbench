@@ -57,7 +57,7 @@ See the [documentation](/documentation/one-degree-track/index.qmd).
 ### 9. How often are scores updated?
 
 All official challengers are re-evaluated with each new OceanBench version, and the scores of every version stay available on the Scores page.
-They can be exported as CSV, Parquet or Zarr with the Export buttons, opened in the [EDITO Data Explorer](https://datalab.dive.edito.eu/data-explorer), or fetched through the [Scores API](/documentation/scores-api/index.qmd).
+They can be exported as CSV, Parquet or Zarr with the Download button of that page, opened in the [EDITO Data Explorer](https://datalab.dive.edito.eu/data-explorer), or fetched through the [Scores API](/documentation/scores-api/index.qmd).
 
 ## The science
 
