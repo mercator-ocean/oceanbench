@@ -863,6 +863,10 @@ const LARGEST_MODEL_COLUMN_WIDTH = 190;
 const DEPTH_GAP = 12;
 const TABLE_GAP = 40;
 const SMALLEST_CELL_WIDTH = 39;
+// A table does not stretch over empty space, so that a score has about the same size in all tables.
+const LARGEST_CELL_WIDTH = 56;
+const CARD_GAP = 24;
+const SMALLEST_HALF_CARD_WIDTH = 480;
 const CHARACTER_WIDTH = 9;
 const SMALLEST_PHONE_COLUMN_WIDTH = 36;
 
@@ -1032,6 +1036,7 @@ function modelColumnWidth(displayed) {
   return Math.min(largestWidth, Math.max(SMALLEST_MODEL_COLUMN_WIDTH, longestName * CHARACTER_WIDTH));
 }
 
+// The least room that a number needs.
 function smallestCellWidth(displayed, topic) {
   const textLengths = topic.series.flatMap((series) =>
     displayed.names.flatMap((name) => series.days.map((day) => scoreText(displayed, series, name, day).length)),
@@ -1039,22 +1044,27 @@ function smallestCellWidth(displayed, topic) {
   return Math.max(SMALLEST_CELL_WIDTH, Math.max(...textLengths) * CHARACTER_WIDTH);
 }
 
+function tableWidth(seriesList, modelWidth, cellWidth) {
+  return seriesList.reduce((sum, { days }) => sum + DEPTH_GAP + days.length * cellWidth, modelWidth);
+}
+
 // Cuts the tables in lines so that every number has room. A table with too many
 // depths goes on in the next line, and small tables share a line.
-function tableLines(displayed, topic) {
+function tableLines(displayed, topic, roomWidth) {
   const cellWidth = smallestCellWidth(displayed, topic);
   const modelWidth = modelColumnWidth(displayed);
-  const depthWidth = ({ days }) => DEPTH_GAP + days.length * cellWidth;
   const lines = [];
   let freeWidth = 0;
   topicComparisons(topic).forEach(({ seriesList, ...comparison }) => {
-    const mostDepths = Math.floor((cardWidth() - modelWidth) / Math.max(...seriesList.map(depthWidth)));
+    const widestDepth = Math.max(...seriesList.map((series) => tableWidth([series], 0, cellWidth)));
+    const mostDepths = Math.floor((roomWidth - modelWidth) / widestDepth);
     splitEvenly(seriesList, Math.max(1, mostDepths)).forEach((depths, index) => {
-      const width = depths.reduce((sum, series) => sum + depthWidth(series), modelWidth);
-      const table = { ...comparison, seriesList: depths, isFirst: index === 0, modelWidth, width };
+      const width = tableWidth(depths, modelWidth, cellWidth);
+      const largestWidth = tableWidth(depths, modelWidth, Math.max(cellWidth, LARGEST_CELL_WIDTH));
+      const table = { ...comparison, seriesList: depths, isFirst: index === 0, modelWidth, width, largestWidth };
       if (width > freeWidth) {
         lines.push([]);
-        freeWidth = cardWidth();
+        freeWidth = roomWidth;
       }
       lines[lines.length - 1].push(table);
       freeWidth -= width + TABLE_GAP;
@@ -1063,11 +1073,44 @@ function tableLines(displayed, topic) {
   return lines;
 }
 
-// The room for the tables in a card, without its padding.
-function cardWidth() {
+function cardPadding() {
   const card = document.querySelector(".score-card");
   const { paddingLeft, paddingRight } = card ? getComputedStyle(card) : {};
-  return pageWidth() - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
+  return (parseFloat(paddingLeft) || 0) + (parseFloat(paddingRight) || 0);
+}
+
+// The room for the tables in a card, without its padding.
+function cardWidth() {
+  return pageWidth() - cardPadding();
+}
+
+function halfCardWidth() {
+  return (pageWidth() - CARD_GAP) / 2 - cardPadding();
+}
+
+// A variable with one small table does not need the whole page.
+function fitsHalfCard(displayed, topic) {
+  const lines = tableLines(displayed, topic, halfCardWidth());
+  return halfCardWidth() >= SMALLEST_HALF_CARD_WIDTH && lines.length === 1 && lines[0].length === 1;
+}
+
+// Two small cards share a row. The variables of one group stay together.
+function cardRows(displayed) {
+  const groups = [];
+  displayed.topics.forEach((topic) => {
+    const lastGroup = groups[groups.length - 1];
+    if (topic.group && lastGroup?.[0].group === topic.group) lastGroup.push(topic);
+    else groups.push([topic]);
+  });
+  const rows = [];
+  groups.forEach((topics) => {
+    const lastRow = rows[rows.length - 1];
+    const areSmall = topics.every((topic) => fitsHalfCard(displayed, topic));
+    if (!areSmall) rows.push(...topics.map((topic) => [topic]));
+    else if (topics.length === 1 && lastRow?.length === 1 && fitsHalfCard(displayed, lastRow[0])) lastRow.push(topics[0]);
+    else rows.push(...splitEvenly(topics, 2));
+  });
+  return rows;
 }
 
 function comparisonTitleHtml(topic, { comparison, seriesList, isFirst }) {
@@ -1097,7 +1140,7 @@ function rowClass(displayed, name) {
 }
 
 // Models in rows and lead days in columns. The depths share the names of the models.
-function wideTableHtml(displayed, topic, names, { seriesList, modelWidth, width }) {
+function wideTableHtml(displayed, topic, names, { seriesList, modelWidth, width, largestWidth }) {
   const eachDay = (cellHtml) =>
     seriesList
       .map((series) => `<td class="gap"></td>${series.days.map((day) => cellHtml(series, day)).join("")}`)
@@ -1109,7 +1152,7 @@ function wideTableHtml(displayed, topic, names, { seriesList, modelWidth, width 
     (name) =>
       `<tr class="${rowClass(displayed, name)}"><th scope="row">${modelNameHtml(displayed, name)}</th>${eachDay((series, day) => scoreCellHtml(displayed, series, name, day, ""))}</tr>`,
   );
-  return `<table class="detail-table" style="min-width:${width}px">
+  return `<table class="detail-table" style="min-width:${width}px; max-width:${largestWidth}px">
     <colgroup><col style="width:${modelWidth}px">${seriesList.map(({ days }) => `<col style="width:${DEPTH_GAP}px"><col span="${days.length}">`).join("")}</colgroup>
     <thead>${seriesList.some((series) => depthTitleHtml(topic, series)) ? `<tr class="depths"><td></td>${depths}</tr>` : ""}
     <tr class="lead-days"><th scope="col">Days ahead</th>${eachDay((series, day) => `<th scope="col">${day}</th>`)}</tr></thead>
@@ -1147,10 +1190,10 @@ function comparisonHtml(displayed, topic, table, isTitled) {
   return `<div class="comparison"${isFirst ? ` id="${id}"` : ""}${size}>${isTitled ? comparisonTitleHtml(topic, table) : ""}${tableHtml(displayed, topic, names, table)}</div>`;
 }
 
-function topicTablesHtml(displayed, topic) {
+function topicTablesHtml(displayed, topic, roomWidth) {
   const lines = hasModelsInColumns(displayed)
     ? topicComparisons(topic).map((comparison) => [{ ...comparison, isFirst: true }])
-    : tableLines(displayed, topic);
+    : tableLines(displayed, topic, roomWidth);
   return lines
     .map((tables, index) => {
       // The name is not repeated when a table only goes on below itself.
@@ -1187,16 +1230,22 @@ function topicDescriptionHtml({ method, series, source, variables }) {
   return `<p>${source ? `${source}. ` : ""}<span class="standard-name" title="${escapeAttribute(tooltip)}">Error in ${unit} (RMSD)</span></p>`;
 }
 
-function topicHtml(displayed, topic) {
+function topicHtml(displayed, topic, roomWidth) {
   return `<section id="${topic.id}" class="score-card">
     <header>${iconHtml(topic.icon || OTHER_ICON)}<div><h2>${topic.title}</h2>${topicDescriptionHtml(topic)}</div>${legendHtml(displayed)}</header>
-    ${topicTablesHtml(displayed, topic)}</section>`;
+    ${topicTablesHtml(displayed, topic, roomWidth)}</section>`;
 }
 
 function renderDetails(displayed) {
   const sections = document.getElementById("score-sections");
   if (!sections.querySelector(".score-card")) sections.innerHTML = '<section class="score-card"></section>';
-  sections.innerHTML = displayed.topics.map((topic) => topicHtml(displayed, topic)).join("");
+  sections.innerHTML = cardRows(displayed)
+    .map((topics) =>
+      topics.length === 1
+        ? topicHtml(displayed, topics[0], cardWidth())
+        : `<div class="card-row">${topics.map((topic) => topicHtml(displayed, topic, halfCardWidth())).join("")}</div>`,
+    )
+    .join("");
   const groups = new Map();
   displayed.topics.forEach(({ id, title, group = title }) => groups.has(group) || groups.set(group, id));
   document.getElementById("variable-list").innerHTML = [...groups]
@@ -1224,10 +1273,11 @@ function markCurrentVariable() {
   const links = [...list.querySelectorAll("a")];
   const navbarHeight = parseFloat(document.documentElement.style.getPropertyValue("--navbar-full-height")) || 0;
   const readingLine = navbarHeight + list.offsetHeight + 40;
-  const passedLinks = links.filter(
-    (link) => document.querySelector(link.getAttribute("href")).getBoundingClientRect().top <= readingLine,
-  );
-  const current = passedLinks[passedLinks.length - 1] || links[0];
+  const cardTop = (link) => document.querySelector(link.getAttribute("href")).getBoundingClientRect().top;
+  const passedLinks = links.filter((link) => cardTop(link) <= readingLine);
+  // Two cards can share a row. The one that was asked for is marked, or else the first one.
+  const rowLinks = passedLinks.filter((link) => cardTop(link) === cardTop(passedLinks[passedLinks.length - 1]));
+  const current = rowLinks.find((link) => link.hash === window.location.hash) || rowLinks[0] || links[0];
   if (!current || current.hasAttribute("aria-current")) return;
   links.forEach((link) => link.removeAttribute("aria-current"));
   current.setAttribute("aria-current", "true");

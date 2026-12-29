@@ -756,11 +756,46 @@ body.nav-hidden #all-scores {
   margin-left: 12px;
 }
 
+/* The tables of two cards in a row start at the same height. */
+.card-row {
+  display: grid;
+  grid-template: auto auto / 1fr 1fr;
+  column-gap: 24px;
+}
+
+.card-row .score-card {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+}
+
+.card-row .score-card header {
+  flex-wrap: wrap;
+  align-items: flex-start;
+  align-content: space-between;
+}
+
+.card-row .score-card .score-legend {
+  flex-basis: 100%;
+  margin-left: 0;
+}
+
+.card-row .legend-bins i {
+  width: 11px;
+}
+
 /* A line holds one table, or several small ones. */
 .comparison-line {
   display: flex;
   gap: 40px;
   margin-top: 24px;
+}
+
+/* The tables of a line end at the same height, also when one title takes two lines. */
+.comparison {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
 }
 
 .comparison-line.continued {
