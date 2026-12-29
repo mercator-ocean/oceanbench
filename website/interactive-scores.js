@@ -60,6 +60,8 @@ function getPaletteColors() {
 let selectedDepths = new Set();
 // The models chosen in the options, without their track. Null shows all of them.
 let selectedModels = null;
+// The only reference to show, a key of COMPARISON_LABELS. Null shows all of them.
+let selectedComparison = null;
 let showPercentDiff = false;
 let parsedData = null;
 let challengerLabels = {};
@@ -849,6 +851,19 @@ const COMPARISON_LABELS = {
   observations: "observations",
   reanalysis: "GLORYS reanalysis",
 };
+const COMPARISON_SHORT_LABELS = { observations: "observations", reanalysis: "GLORYS" };
+
+function listText(names) {
+  return new Intl.ListFormat("en-GB").format(names);
+}
+
+function capitalized(text) {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function comparisonsText(comparisons) {
+  return listText(comparisons.map((comparison) => COMPARISON_SHORT_LABELS[comparison]));
+}
 
 const SENSORS = {
   "argo-profiler": { label: "Argo floats", icon: "M12 1.500v6M1.5 6c1.5 0 1.5-1.2 3-1.200S6 6 7.5 6s1.5-1.2 3-1.200M13.5 6c1.5 0 1.5-1.2 3-1.200s1.5 1.2 3 1.2 1.5-1.2 3-1.2M10 7.5h4v10h-4zM12 18v4M9.5 19.5 12 22l2.5-2.5" },
@@ -956,6 +971,16 @@ function resolveDisplayedScores() {
   const baseline = resolveBaselineSelection(trackChallengerNames, selectedBaseline, activeTrack);
   if (!baseline) return null;
   const names = [baseline, ...visibleRowNames(trackChallengerNames, baseline).filter((name) => name !== baseline)];
+  const seriesOf = (someNames) => listSeries(someNames.map((name) => challengers[name]), data.sections);
+  const comparisonsOf = (series) => [...new Set(series.map(({ comparison }) => comparison))];
+  const allSeries = seriesOf(names);
+  const comparisons = comparisonsOf(allSeries);
+  // No choice may hide all the scores of an added file.
+  const comparisonChoices = names
+    .filter(isYourScores)
+    .reduce((choices, name) => choices.filter((choice) => comparisonsOf(seriesOf([name])).includes(choice)), comparisons);
+  // What was chosen waits for the next region when this one has nothing to choose.
+  const shownComparison = comparisonChoices.length > 1 && comparisonChoices.find((choice) => choice === selectedComparison);
   return {
     challengers,
     baseline,
@@ -963,7 +988,11 @@ function resolveDisplayedScores() {
     availableTracks,
     trackChallengerNames,
     names,
-    topics: groupByTopic(listSeries(names.map((name) => challengers[name]), data.sections)),
+    comparisons,
+    comparisonChoices,
+    shownComparison,
+    allTopics: groupByTopic(allSeries),
+    topics: groupByTopic(allSeries.filter(({ comparison }) => !shownComparison || comparison === shownComparison)),
   };
 }
 
@@ -1311,13 +1340,24 @@ function renderVersion() {
     `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a class="external-link" href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a> <span class="bold-note"><b>Bold</b>: smallest error.</span>`;
 }
 
-// The numbers of the first screen come from the scores that are shown.
+// The variables that have no score against the only reference that is shown.
+function renderHiddenVariables({ topics, allTopics }) {
+  const hiddenTopics = allTopics.filter(({ id }) => !topics.some((topic) => topic.id === id));
+  const names = [...new Set(hiddenTopics.map(({ group, title }) => (group || title).toLowerCase()))];
+  const comparisons = new Set(hiddenTopics.flatMap(({ series }) => series.map(({ comparison }) => comparison)));
+  const verb = names.length > 1 || names[0]?.endsWith("s") ? "are" : "is";
+  document.getElementById("hidden-variables").innerHTML = names.length === 0
+    ? ""
+    : `${capitalized(listText(names))} ${verb} only scored against ${comparisonsText([...comparisons])}. <a href="#${hiddenTopics[0].id}">Show ${verb === "is" ? "it" : "them"}</a>`;
+}
+
+// The numbers of the first screen come from all scores of the region.
 function renderFacts(displayed) {
-  const days = displayed.topics.flatMap(({ series }) => series.flatMap((oneSeries) => oneSeries.days.map(Number)));
+  const days = displayed.allTopics.flatMap(({ series }) => series.flatMap((oneSeries) => oneSeries.days.map(Number)));
   const facts = [
     [listedModels(displayed).length, "models"],
     [Math.max(...days), "days ahead"],
-    [displayed.topics.length, "variables compared"],
+    [displayed.allTopics.length, "variables compared"],
   ];
   document.getElementById("score-facts").innerHTML = facts
     .map(([value, text]) => `<li><b>${value}</b> <span>${text}</span></li>`)
@@ -1452,6 +1492,10 @@ function renderRegions() {
   select.title = regionLabel(activeRegion);
 }
 
+function onlyText(comparison) {
+  return `${capitalized(comparisonsText([comparison]))} only`;
+}
+
 function renderOptions(displayed) {
   const versionTracks = getVersionTracks(getActiveVersionData(parsedData));
   const baselineName = displayName(displayed.baseline);
@@ -1468,6 +1512,15 @@ function renderOptions(displayed) {
       activeTrack,
     ),
     modelChoiceHtml(displayed),
+    displayed.comparisonChoices.length < 2 ? "" : optionSelectHtml(
+      "against",
+      "Scores against",
+      [
+        { value: "", text: capitalized(comparisonsText(displayed.comparisons)) },
+        ...displayed.comparisonChoices.map((comparison) => ({ value: comparison, text: onlyText(comparison) })),
+      ],
+      displayed.shownComparison || "",
+    ),
     optionSelectHtml(
       "display",
       "Cells show",
@@ -1498,6 +1551,7 @@ function changedOptions(displayed) {
     { key: "version", isChanged: activeVersion !== defaultVersionValue, text: `Version ${activeVersion}`, resetValue: defaultVersionValue },
     { key: "track", isChanged: activeTrack !== "high_resolution", text: TRACK_LABELS[activeTrack], resetValue: "high_resolution" },
     { key: "models", isChanged: shownModels.length < models.length, text: `${shownModels.length} of ${models.length} models`, resetValue: "all" },
+    { key: "against", isChanged: displayed.shownComparison, text: displayed.shownComparison && onlyText(displayed.shownComparison), resetValue: "" },
     { key: "baseline", isChanged: displayed.baseline !== displayed.defaultBaseline, text: `Colors compared with ${displayName(displayed.baseline)}`, resetValue: displayed.defaultBaseline },
     { key: "scale", isChanged: maxScale !== DEFAULT_SCALE, text: `Strongest color at ${maxScale}%`, resetValue: DEFAULT_SCALE },
     { key: "display", isChanged: showPercentDiff, text: "Difference in %", resetValue: "value" },
@@ -1534,6 +1588,7 @@ const OPTION_CHANGES = {
   region: (value) => { activeRegion = value; },
   track: (value) => { activeTrack = value; selectedDepths = new Set(); },
   models: (value) => { selectedModels = value === "all" ? null : new Set(value.split(",")); },
+  against: (value) => { selectedComparison = value; },
   baseline: (value) => { selectedBaseline = value; },
   scale: (value) => { setMaxScale(Number(value)); },
   display: (value) => { showPercentDiff = value === "percent"; },
@@ -1546,6 +1601,8 @@ async function changeOption(key, value) {
   await OPTION_CHANGES[key](value);
   const focusedId = document.activeElement?.id;
   renderAllTables();
+  // The address does not keep the name of a variable that is no longer shown.
+  if (isHashHidden()) window.history.replaceState(null, "", window.location.pathname + window.location.search);
   if (focusedId) document.getElementById(focusedId)?.focus();
 }
 
@@ -1572,6 +1629,7 @@ function renderAllTables() {
   document.getElementById("one-degree-note").hidden = activeTrack !== "one_degree";
   document.getElementById("your-scores-message").textContent = yourScoresDescription();
   renderDetails(displayed);
+  renderHiddenVariables(displayed);
   document.getElementById("challenger-notes").innerHTML = buildChallengerNotesHtml(displayed.names);
   measurePageEnd();
   restorePlace();
@@ -1584,7 +1642,23 @@ function comparisonFromHash() {
   return Object.hasOwn(COMPARISON_LABELS, name) ? name : null;
 }
 
+function isHashHidden() {
+  const id = comparisonFromHash() || window.location.hash.slice(1);
+  const { allTopics, shownComparison } = resolveDisplayedScores() || {};
+  if (!shownComparison || document.getElementById(id)) return false;
+  return allTopics.some((topic) =>
+    topicComparisons(topic).some(
+      (table) => table.comparison !== shownComparison && [topic.id, table.id, table.comparison].includes(id),
+    ),
+  );
+}
+
 function goToHash() {
+  // A link to scores that the options hide shows them.
+  if (isHashHidden()) {
+    selectedComparison = null;
+    renderAllTables();
+  }
   const comparison = comparisonFromHash();
   const id = window.location.hash.slice(1);
   // A link to a comparison that is not shown goes to its variable.
@@ -1669,7 +1743,7 @@ function attachScoreListeners() {
   });
 
   page.addEventListener("click", (event) => {
-    const link = event.target.closest("#variable-list a, .score-card header a[href^='#']");
+    const link = event.target.closest("#variable-list a, #hidden-variables a, .score-card header a[href^='#']");
     if (!link || event.ctrlKey || event.metaKey || event.shiftKey) return;
     event.preventDefault();
     askForVariable(link.hash);
@@ -1741,6 +1815,9 @@ function applyUrlStateFromLocation() {
   const modelsParameter = parameters.get("models");
   if (modelsParameter) OPTION_CHANGES.models(modelsParameter);
 
+  const againstParameter = parameters.get("against");
+  if (Object.hasOwn(COMPARISON_LABELS, againstParameter)) selectedComparison = againstParameter;
+
   const baselineParameter = parameters.get("baseline");
   if (baselineParameter) selectedBaseline = baselineParameter;
 
@@ -1776,6 +1853,9 @@ function writeUrlState() {
   }
   if (selectedModels) {
     parameters.set("models", [...selectedModels].join(","));
+  }
+  if (selectedComparison) {
+    parameters.set("against", selectedComparison);
   }
   if (selectedBaseline && selectedBaseline !== defaultBaselineValue) {
     parameters.set("baseline", selectedBaseline);
@@ -1898,7 +1978,11 @@ async function init() {
   attachScoreListeners();
   attachTapTooltips();
   followTheme();
-  window.addEventListener("hashchange", goToHash);
+  // Also for the back button between two addresses with other options, where Chrome has no hashchange.
+  window.addEventListener("popstate", () => {
+    goToHash();
+    writeUrlState();
+  });
   await ensureActiveVersionLoaded().catch((error) => {
     console.error(error);
     activeVersion = resolveDefaultVersion(parsedData);

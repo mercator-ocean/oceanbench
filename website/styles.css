@@ -754,7 +754,8 @@ body:has(.band) #quarto-content > main {
 #score-options select,
 #your-scores-dialog select,
 .option-buttons button,
-#changed-options button {
+#changed-options button,
+#hidden-variables a {
   max-width: 100%;
   padding: 0.25rem 0.6rem;
   border: 1px solid var(--ob-border);
@@ -805,7 +806,7 @@ body:has(.band) #quarto-content > main {
   margin: 1.1rem 0 0;
 }
 
-:is(#changed-options, #your-scores-message, #challenger-notes):empty {
+:is(#changed-options, #your-scores-message, #challenger-notes, #hidden-variables):empty {
   display: none;
 }
 
@@ -815,8 +816,22 @@ body:has(.band) #quarto-content > main {
   font-size: 0.9rem;
 }
 
-#challenger-notes {
+#challenger-notes,
+#hidden-variables {
   margin-top: 1.2rem;
+}
+
+#hidden-variables {
+  margin-bottom: 0;
+  color: var(--ob-muted);
+  font-size: 0.9rem;
+}
+
+#hidden-variables a {
+  display: inline-block;
+  margin-left: 0.4rem;
+  color: var(--ob-text);
+  text-decoration: none;
 }
 
 #score-version {

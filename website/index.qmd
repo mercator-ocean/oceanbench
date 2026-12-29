@@ -107,6 +107,7 @@ Want to evaluate your model or get involved in OceanBench? Check out the [GitHub
   <p id="your-scores-message" role="status"></p>
   <p id="score-version"></p>
   <div id="score-sections"></div>
+  <p id="hidden-variables"></p>
   <div id="challenger-notes"></div>
 </div>
 ```
