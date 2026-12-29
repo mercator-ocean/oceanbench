@@ -16,17 +16,17 @@ The scores displayed on the [Scores page](/index.qmd) can now be downloaded, for
 
 ## Export the displayed scores
 
-An **Export** row sits next to the **Region** and **Track** pickers.
+Click **Download** in the bar above the scores.
 
-![The Export row of the Scores page.](export-buttons.png)
+![The Download button of the Scores page.](export-buttons.png)
 
-Each button opens a popup for the selected version, region and track, with:
+The window opens for the selected version, region and track. Choose CSV, Parquet or Zarr to get:
 
 - a button to download the file, or to copy the Zarr store URL,
 - code snippets to open the scores in Python or download them from a shell,
 - for CSV and Parquet, a link to explore the scores in the [EDITO Data Explorer](https://datalab.dive.edito.eu/data-explorer), without installing anything.
 
-![The Zarr popup and its Python snippet.](zarr-export-popup.png)
+![The download window and its Python snippet.](zarr-export-popup.png)
 
 ## Three formats
 

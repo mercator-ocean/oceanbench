@@ -1,0 +1,69 @@
+---
+title: "Njord, the first ensemble model on OceanBench"
+description: "[Njord](https://arxiv.org/abs/2605.15470) is a machine learning model from the University of Helsinki and Linköping University. It forecasts the global ocean at 1/4° for 10 days, and its scores are now on the [Scores page](/index.qmd)."
+date: 2026-12-29
+categories: [News, Challengers]
+image: opening_kuroshio_speed_thumbnail.webp
+image-alt: "Maps of the surface current speed east of Japan in three Njord forecasts, and their spread."
+resources:
+  - "*_phone*.svg"
+  - "*_phone.webp"
+---
+
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+<figure class="figure-card">
+<picture>
+<source media="(max-width: 767px)" srcset="opening_kuroshio_speed_phone.webp">
+<img src="opening_kuroshio_speed.webp" width="1600" height="1002" alt="Maps of the surface current speed east of Japan on day 10 of a Njord forecast. Three of the 20 forecasts show the Kuroshio with different meanders. The mean of the 20 is smoother, and the spread is largest along the current.">
+</picture>
+<figcaption>Surface current speed in the Kuroshio, east of Japan, on 12 July 2024, day 10 of the forecast that starts on 3 July. Three of the 20 forecasts, their mean and their spread.</figcaption>
+</figure>
+
+## Several forecasts instead of one
+
+The other models on OceanBench give a single forecast. [Njord](/challengers/index.qmd#njord) gives 20 slightly different ones from the same start, and their spread shows how uncertain the forecast is.
+
+OceanBench scores the mean of the 20. Averaging smooths small details, which helps to lower the error. The spread itself is not scored yet.
+
+## Strong near the surface
+
+Compared with observations, Njord has the lowest error for [surface temperature](/index.qmd#temperature-observations) and [sea level](/index.qmd#sea-level-observations) on all ten days, by a small margin. On day 5, its errors are 6% and 11% lower than those of GLO12. It is also among the best three for [currents at 15 m](/index.qmd#eastward-current-observations).
+
+<figure class="figure-card">
+<h3>Temperature error by depth</h3>
+<picture class="only-light">
+<source media="(max-width: 767px)" srcset="results_phone_light.svg">
+<img src="results_light.svg" width="1000" height="560" loading="lazy" alt="Temperature error on day 5 as a difference to GLO12, for five depth ranges. Njord is 6% lower at the surface, the best of all models, 5% lower from 0 to 5 m, 6% higher from 5 to 100 m, 15% higher from 100 to 300 m, the highest of all models, and equal from 300 to 600 m.">
+</picture>
+<picture class="only-dark">
+<source media="(max-width: 767px)" srcset="results_phone_dark.svg">
+<img src="results_dark.svg" width="1000" height="560" loading="lazy" alt="Temperature error on day 5 as a difference to GLO12, for five depth ranges. Njord is 6% lower at the surface, the best of all models, 5% lower from 0 to 5 m, 6% higher from 5 to 100 m, 15% higher from 100 to 300 m, the highest of all models, and equal from 300 to 600 m.">
+</picture>
+<figcaption>Error on day 5 compared with observations, as a difference to GLO12. The other models are GLONET, HClimRep, LangYa, WenHai and XiHe.</figcaption>
+</figure>
+
+## Weaker between its levels
+
+Njord forecasts six depths. Argo floats measure at many depths in between, where OceanBench draws a straight line between two levels. Njord has no level between 92 and 222 m, where all other models have at least one. This is why Njord has the highest temperature and salinity errors of all models between 100 and 300 m.
+
+<figure class="figure-card">
+<h3>Njord between its levels</h3>
+<picture class="only-light">
+<source media="(max-width: 767px)" srcset="levels_phone_light.svg">
+<img src="levels_light.svg" width="1000" height="680" loading="lazy" alt="Temperature from the surface to 600 m measured by an Argo float, and the Njord forecast at its six levels joined by straight lines. The two are close at the levels. Between 92 and 222 m, where Njord has no level, the straight line is up to 1.3 °C too warm.">
+</picture>
+<picture class="only-dark">
+<source media="(max-width: 767px)" srcset="levels_phone_dark.svg">
+<img src="levels_dark.svg" width="1000" height="680" loading="lazy" alt="Temperature from the surface to 600 m measured by an Argo float, and the Njord forecast at its six levels joined by straight lines. The two are close at the levels. Between 92 and 222 m, where Njord has no level, the straight line is up to 1.3 °C too warm.">
+</picture>
+<figcaption>Temperature in the South Atlantic (13°S, 2°E) on 11 February 2024, day 5 of the forecast. Between 92 and 222 m, the straight line is up to 1.3 °C too warm.</figcaption>
+</figure>
+
+At 200 and 300 m, where it has a level close by, Njord does well. Compared with the [GLORYS reanalysis](/index.qmd#temperature-reanalysis) on day 5, only HClimRep and XiHe have lower temperature errors. The authors also link this weakness to the number of levels, and say future models should cover more depths.
+
+<p class="closing-note">These scores differ from those in the paper for two reasons: the authors corrected their forecasts since then, and OceanBench has changed how it computes some scores.</p>

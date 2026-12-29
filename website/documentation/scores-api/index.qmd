@@ -9,7 +9,7 @@ title: "Scores API"
 ---
 
 The scores of the [Scores page](../../index.qmd) are served as files, for every published version, region and track.
-On the page, use the **Export** row next to the **Region** and **Track** pickers to download the displayed scores, or to open them in the [EDITO Data Explorer](https://datalab.dive.edito.eu/data-explorer).
+On the page, use the **Download** button to download the displayed scores, or to open them in the [EDITO Data Explorer](https://datalab.dive.edito.eu/data-explorer).
 
 ## Endpoints
 
@@ -65,7 +65,7 @@ dataset = xarray.open_zarr("https://oceanbench.edito.eu/api/scores/<version>/glo
 glonet_scores = dataset["value"].sel(challenger="glonet", comparison="reanalysis", metric="Forecasted variables")
 ```
 
-The Export popup on the Scores page shows these snippets for the displayed version, region and track.
+The download popup of the Scores page shows these snippets for the displayed version, region and track.
 
 To open the scores in the EDITO Data Explorer, pass the CSV or Parquet URL as the `source` parameter:
 

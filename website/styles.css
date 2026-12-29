@@ -4,45 +4,66 @@
  * SPDX-License-Identifier: EUPL-1.2
  */
 
-:root {
-  --ob-accent: var(--bs-primary, #046293);
-  --ob-accent-contrast: #ffffff;
-  --ob-border: var(--bs-border-color, #dee2e6);
-  --ob-muted: var(--bs-secondary, #6c757d);
-  --ob-radius-sm: 0.35rem;
-  --ob-radius-md: 0.55rem;
-  --ob-radius-pill: 999px;
-  --ob-surface: var(--bs-tertiary-bg, #f4f6f7);
-  --ob-surface-raised: var(--bs-body-bg, #fafaf7);
-  --ob-soft-shadow: 0 0.35rem 1.2rem rgba(15, 23, 42, 0.06);
+/* Both fonts are free (SIL Open Font License) and served by this site. */
+@font-face {
+  font-family: Figtree;
+  src: url("assets/fonts/figtree.woff2") format("woff2");
+  font-weight: 400 800;
+  font-display: swap;
 }
 
-/*
- * Dark palette: blue-tinted neutrals and a single accent, the brand sky blue.
- * Mirrors the variables at the top of theme-dark.scss, which feeds the same
- * values to Bootstrap; keep the two in step. The scale is page -> panel ->
- * raised chrome, so elevation reads as a step towards the viewer, and text
- * stops at a soft white. The accent marks only what can be acted on or is
- * selected; the score tiles carry the only other colour.
- */
+@font-face {
+  font-family: Jost;
+  src: url("assets/fonts/jost.woff2") format("woff2");
+  font-weight: 400 700;
+  font-display: swap;
+}
+
+/* The colours of the logo: navy, cyan and sand. theme-light.scss and
+   theme-dark.scss give the same values to Bootstrap, keep them in step. */
+:root,
+#all-scores.is-copied {
+  --ob-accent: #046293;
+  --ob-accent-contrast: #ffffff;
+  --ob-band: linear-gradient(90deg, #14233f 0%, #1b2f57 38%, #25508c 100%);
+  --ob-baseline-row: #ede4dd;
+  --ob-border: #d5dde8;
+  --ob-cream: #ede4dd;
+  --ob-cyan: #00a2d6;
+  --ob-disc: #1b2f57;
+  --ob-header-line: #8a9bb5;
+  --ob-heading: #1b2f57;
+  --ob-heading-font: Jost, sans-serif;
+  --ob-logo-bg: #ffffff;
+  --ob-muted: #56637b;
+  --ob-page-bg: #e8eef5;
+  --ob-radius-sm: 0.35rem;
+  --ob-radius-md: 0.75rem;
+  --ob-radius-pill: 999px;
+  --ob-selected: #1b2f57;
+  --ob-selected-text: #ffffff;
+  --ob-surface: #f8fafd;
+  --ob-surface-raised: #f8fafd;
+  --ob-soft-shadow: 0 0.35rem 1.2rem rgb(20 35 63 / 0.08);
+}
+
 body.quarto-dark {
   --ob-accent: #8fd0e8;
-  --ob-accent-hover: #b4e0f0;
-  --ob-accent-contrast: #1c2128;
-  --ob-accent-soft: rgba(143, 208, 232, 0.15);
-  --ob-accent-line: rgba(143, 208, 232, 0.45);
-  --ob-border: #444c56;
-  --ob-grid-border: rgba(240, 246, 252, 0.06);
-  --ob-heading: #cdd9e5;
-  --ob-muted: #909dab;
-  --ob-page-bg: #1c2128;
-  --ob-surface: #22272e;
-  --ob-surface-raised: #2d333b;
-  --ob-soft-shadow: 0 6px 20px rgba(1, 4, 9, 0.55);
-  --ob-table-text: #cdd9e5;
-  --ob-text: #adbac7;
-  background-color: var(--ob-page-bg);
-  color: var(--ob-text);
+  --ob-accent-contrast: #101a2c;
+  --ob-baseline-row: #202f49;
+  --ob-border: #2a3a56;
+  --ob-disc: #25508c;
+  --ob-grid-border: rgb(240 246 252 / 0.06);
+  --ob-header-line: #5b6f90;
+  --ob-heading: #eaf1f8;
+  --ob-muted: #92a2ba;
+  --ob-page-bg: #101a2c;
+  --ob-selected: #dbe8f4;
+  --ob-selected-text: #14233f;
+  --ob-surface: #17233a;
+  --ob-surface-raised: #17233a;
+  --ob-soft-shadow: 0 6px 20px rgb(1 4 9 / 0.55);
+  --ob-text: #b7c4d8;
 }
 
 /* Prose links carry the accent (from the theme) and a faint underline that
@@ -117,6 +138,24 @@ div.sourceCode.cell-code pre.sourceCode {
   box-shadow: none;
 }
 
+/* Quarto loads its light code colours after its dark ones, so dark code
+   needs its own. */
+body.quarto-dark code.sourceCode span {
+  color: var(--ob-heading);
+}
+
+body.quarto-dark code.sourceCode span.st {
+  color: #abe338;
+}
+
+body.quarto-dark code.sourceCode :is(span.fu, span.im, span.kw, span.cf) {
+  color: #ffa07a;
+}
+
+nav.quarto-title-breadcrumbs .breadcrumb li:last-of-type a {
+  color: var(--ob-text);
+}
+
 .code-copy-button {
   border-radius: var(--ob-radius-sm);
   box-shadow: none;
@@ -138,30 +177,64 @@ div.sourceCode.cell-code pre.sourceCode {
 
 /* --- Quarto markdown tables (e.g. Challengers page) --- */
 
-.content table:not(.score-table) th,
-.content table:not(.score-table) td {
+.content table:not(.detail-table) th,
+.content table:not(.detail-table) td {
   border: 1px solid var(--ob-border);
 }
 
-.content table:not(.score-table) th {
+.content table:not(.detail-table) th {
   background: var(--ob-surface);
 }
 
 /* Dark tables drop the vertical grid and keep their row lines, like the
    score table; links inside them are set apart by colour alone. */
-body.quarto-dark .content table:not(.score-table) th,
-body.quarto-dark .content table:not(.score-table) td {
+body.quarto-dark .content table:not(.detail-table) th,
+body.quarto-dark .content table:not(.detail-table) td {
   border-left-color: transparent;
   border-right-color: transparent;
 }
 
-body.quarto-dark .content table:not(.score-table) th {
+body.quarto-dark .content table:not(.detail-table) th {
   background: var(--ob-surface-raised);
   color: var(--ob-heading);
 }
 
 :where(body.quarto-dark main.content) table a {
   text-decoration: none;
+}
+
+/* Long code names wrap instead of pushing the page out of the screen. */
+.content :not(pre) > code {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.content :is(p, li, h1, h2, h3, h4) {
+  overflow-wrap: break-word;
+}
+
+/* On a phone a wide table slides inside the page. */
+@media (max-width: 759px) {
+  .content :not(.challengers-table-wrap) > table:not(.detail-table) {
+    display: block;
+    overflow-x: auto;
+  }
+}
+
+/* The partner logos of the About page are drawn for a white page. */
+.content p:has(> a > img) {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.content p > a > img {
+  height: 84px;
+  border-radius: 8px;
+}
+
+body.quarto-dark .content p > a > img {
+  background: var(--ob-logo-bg);
 }
 
 body.quarto-dark .challengers-table-wrap {
@@ -176,10 +249,11 @@ body.quarto-dark .challengers-table-wrap {
   box-shadow: var(--ob-soft-shadow);
 }
 
-.challengers-table-wrap table {
+.content .challengers-table-wrap table {
   width: 100%;
+  margin: 0;
+  background: transparent;
   font-size: 0.9rem;
-  margin-bottom: 0;
 }
 
 .challengers-table-wrap th,
@@ -199,6 +273,58 @@ body.quarto-dark .challengers-table-wrap {
 .challengers-table-wrap th:last-child,
 .challengers-table-wrap td:last-child {
   white-space: nowrap;
+}
+
+/* The line of the system that a link points to. */
+.challengers-table-wrap tr:has(:target) {
+  background: color-mix(in srgb, var(--ob-cyan) 16%, transparent);
+}
+
+.challengers-table-wrap a[id] {
+  scroll-margin-top: 9rem;
+}
+
+/* On a small screen each system is a card, no column is cut. */
+@media (max-width: 991px) {
+  .content .challengers-table-wrap :is(table, tbody) {
+    display: block;
+  }
+
+  .challengers-table-wrap thead {
+    display: none;
+  }
+
+  .content .challengers-table-wrap tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    padding: 0.7rem;
+    border-bottom: 1px solid var(--ob-border);
+  }
+
+  .content .challengers-table-wrap td {
+    padding: 0.3rem 0.4rem;
+    border: 0 !important;
+    white-space: normal;
+  }
+
+  .challengers-table-wrap td::before {
+    display: block;
+    color: var(--ob-muted);
+    font-size: 0.75rem;
+  }
+
+  .content .challengers-table-wrap td:first-child {
+    grid-column: 1 / -1;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+
+  .challengers-table-wrap td:nth-child(2)::before { content: "Organisation"; }
+  .challengers-table-wrap td:nth-child(3)::before { content: "Method"; }
+  .challengers-table-wrap td:nth-child(4)::before { content: "Forecast type"; }
+  .challengers-table-wrap td:nth-child(5)::before { content: "Initial conditions"; }
+  .challengers-table-wrap td:nth-child(6)::before { content: "Resolution"; }
+  .challengers-table-wrap td:nth-child(7)::before { content: "Run by"; }
 }
 
 .challengers-table-note {
@@ -254,923 +380,1110 @@ body.quarto-dark .challengers-table-wrap {
   cursor: help;
 }
 
-/* --- Score tables --- */
+/* --- First page --- */
 
-.score-table-wrapper {
-  margin-bottom: 1.5rem;
-  max-width: 100%;
+.page-width {
+  width: min(1280px, 100% - 64px);
+  margin-inline: auto;
 }
 
-.depth-table-wrapper {
-  margin-bottom: 0;
+.icon {
+  width: 1.25em;
+  height: 1.25em;
+  flex: none;
+  vertical-align: -0.25em;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
 }
 
-
-.score-table {
-  border-collapse: collapse;
-  white-space: nowrap;
-  font-size: 0.82rem;
-  width: max-content;
+body:has(.band) #title-block-header {
+  display: none;
 }
 
-.score-table th,
-.score-table td {
-  padding: 0.15rem 0.3rem;
-  border: 1px solid var(--bs-border-color, #dee2e6);
-  text-align: center;
+body:has(.band) #quarto-content {
+  grid-template-rows: auto;
 }
 
-.score-table td {
-  transition: background-color 0.3s ease;
-  text-align: right;
-  font-variant-numeric: tabular-nums;
+body:has(.band) #quarto-content > main {
+  margin-top: 0;
+  padding-block: 0;
 }
 
-/* Keep table width stable when toggling Values / % diff mode. A clamped
-   percent like >999% is wider than 5ch and grows its own cell instead of
-   being cut off. */
-.score-table td.score-value-cell {
-  min-width: 5ch;
-  padding-left: 0.2rem;
-  padding-right: 0.2rem;
-}
-
-/* Sticky first column (model names) */
-.score-table .model-col {
-  position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--bs-body-bg, #fafaf7);
-  text-align: left;
-  font-weight: 600;
-  min-width: 5rem;
-}
-
-.score-table .model-col a {
-  color: var(--bs-primary, #046293);
-  text-decoration: underline;
-}
-
-/* Header cells on top of sticky column */
-.score-table thead .model-col {
-  z-index: 4;
-}
-
-/* Variable group headers */
-.score-table .var-header {
-  font-weight: 600;
-  line-height: 1.2;
-  padding-top: 0.25rem;
-  padding-bottom: 0.25rem;
-}
-
-.score-table .metric-label {
-  font-weight: 400;
-  font-size: 0.72rem;
-}
-
-.score-table .standard-name {
-  display: block;
-  font-weight: 400;
-  font-size: 0.58rem;
-  line-height: 1.1;
-  color: var(--bs-secondary, #6c757d);
-  width: 100%;
-  max-width: none;
-  overflow: visible;
-  text-overflow: clip;
-  white-space: normal;
-  overflow-wrap: normal;
-  word-break: normal;
-  vertical-align: bottom;
-}
-
-/* Lead day sub-headers */
-.score-table .lead-day {
-  font-weight: 400;
-  font-size: 0.72rem;
-  color: var(--bs-secondary, #6c757d);
-}
-
-/* "Lead days" label in the sticky column */
-.score-table .lead-day-label {
-  font-weight: 400;
-  font-size: 0.72rem;
-  color: var(--bs-secondary, #6c757d);
-  font-style: italic;
-}
-
-/* Sticky header row background */
-.score-table thead th {
-  background: var(--bs-body-bg, #fafaf7);
-}
-
-/* Tiny gap below thead so model names peek through when scrolling */
-.score-table thead tr:last-child th {
-  border-bottom-width: 3px;
-}
-
-/* Dark mode overrides */
-
-/* The table sits straight on the page, as it does in light mode, so an
-   empty or neutral cell is just page. There is no vertical grid: faint row
-   lines are enough to guide the eye along a row, and the tiles themselves
-   separate the columns. There is no outer frame either: where a variable has
-   no value at a depth there are no cells, and so nothing is drawn. */
-body.quarto-dark .score-table {
-  background: var(--ob-page-bg);
-}
-
-body.quarto-dark .score-table th,
-body.quarto-dark .score-table td {
-  border-color: var(--ob-grid-border);
-  border-left-color: transparent;
-  border-right-color: transparent;
-}
-
-/* The frozen column and the head scroll over the coloured cells, so they need
-   an opaque fill: the page colour. */
-body.quarto-dark .score-table .model-col,
-body.quarto-dark .score-table thead th {
-  background: var(--ob-page-bg);
-}
-
-body.quarto-dark .score-table thead th {
-  color: var(--ob-heading);
-}
-
-body.quarto-dark .score-table .lead-day,
-body.quarto-dark .score-table .lead-day-label,
-body.quarto-dark .score-table .standard-name {
-  color: var(--ob-muted);
-}
-
-body.quarto-dark .score-table .model-col a {
-  color: var(--ob-accent);
-  text-decoration: none;
-}
-
-body.quarto-dark .score-table .model-col a:hover {
-  color: var(--ob-accent-hover);
-}
-
-/* A cell with no value carries no colour of its own: it is the page, like a
-   cell with no difference. The baseline-row wash further down is allowed to
-   win over it. */
-body.quarto-dark .score-table td.no-value-cell {
-  background: var(--ob-page-bg);
-}
-
-/* The row under the pointer lifts by a hair. Only the frozen cell can carry
-   it: every other cell in the row owns its own colour. */
-body.quarto-dark .score-table tbody tr:hover .model-col {
-  background-image: linear-gradient(rgba(240, 246, 252, 0.04), rgba(240, 246, 252, 0.04));
-}
-
-/* --- Two-row sticky header (tabs + controls) --- */
-
-#score-header {
-  position: sticky;
-  top: var(--navbar-full-height, 0px);
-  z-index: 10;
-  transition: top 0.2s linear;
-  background: var(--ob-surface-raised);
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
-  box-shadow: var(--ob-soft-shadow);
-  max-width: 100%;
-  overflow: hidden;
-}
-
-body.quarto-dark #score-header {
-  background: var(--ob-surface-raised);
-}
-
-body.nav-hidden #score-header {
-  top: 0px;
-}
-
-/* --- Region selector --- */
-
-#region-selector {
+.band {
   position: relative;
   overflow: hidden;
-  margin: 1.25rem 0 0.75rem;
-  min-height: 10.5rem;
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-md);
-  background: var(--ob-surface-raised);
-  box-shadow: var(--ob-soft-shadow);
+  background: var(--ob-band);
+  color: #dbe8f4;
 }
 
-body.quarto-dark #region-selector {
-  background: var(--ob-surface);
-  border-color: var(--ob-border);
-}
-
-.region-selector-controls {
-  --selector-label-width: 5.75rem;
-  position: relative;
-  z-index: 2;
-  pointer-events: none;
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  gap: 0.55rem;
-  min-height: 10.5rem;
-  max-width: 33rem;
-  padding: 0.95rem 1.1rem;
-}
-
-.region-selector-controls > * {
-  pointer-events: none;
-}
-
-.selector-row {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: baseline;
-  gap: 0.4rem 0.75rem;
-}
-
-.selector-label {
-  flex: 0 0 var(--selector-label-width);
-  white-space: nowrap;
-  color: var(--ob-muted);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.selector-chips {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 0.35rem;
-}
-
-.selector-chip {
-  pointer-events: auto;
-  padding: 0.25rem 0.85rem;
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-pill);
-  background: var(--ob-surface);
-  color: var(--bs-body-color, #333940);
-  cursor: pointer;
-  font-size: 0.85rem;
-  font-weight: 600;
-  line-height: 1.4;
-}
-
-.selector-chip:hover:not(.active):not(.disabled) {
-  border-color: var(--ob-accent);
-  color: var(--ob-accent);
-}
-
-.selector-chip.active {
-  background: var(--ob-accent);
-  border-color: var(--ob-accent);
-  color: var(--ob-accent-contrast);
-}
-
-.selector-chip.disabled {
-  cursor: not-allowed;
-  opacity: 0.45;
-}
-
-.selector-description {
-  flex-basis: 100%;
-  margin: 0;
-  padding-left: calc(var(--selector-label-width) + 0.75rem);
-  color: var(--ob-muted);
-  font-size: 0.82rem;
-  line-height: 1.4;
-}
-
-.selector-description--track {
-  min-height: 2.3rem;
-}
-
-body.quarto-dark .selector-chip {
-  background: var(--ob-surface);
-  color: var(--ob-text);
-  border-color: var(--ob-border);
-}
-
-body.quarto-dark .selector-chip:hover:not(.active):not(.disabled) {
-  border-color: var(--ob-accent);
-  color: var(--ob-accent);
-}
-
-body.quarto-dark .selector-chip.active {
-  background: var(--ob-accent-soft);
-  border-color: var(--ob-accent-line);
-  color: var(--ob-accent);
-}
-
-/* --- Region globe --- */
-
-.region-globe {
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: 30%;
-  right: 0;
-  z-index: 1;
-  pointer-events: none;
-}
-
-.region-globe svg {
-  display: block;
-  width: 100%;
-  height: 100%;
-  cursor: grab;
-  pointer-events: auto;
-  touch-action: pan-y;
-}
-
-.region-globe svg.dragging {
-  cursor: grabbing;
-}
-
-.region-globe-status {
+.band .page-width {
   display: grid;
-  height: 100%;
-  place-items: center;
-  color: var(--ob-muted);
-  font-size: 0.8rem;
-}
-
-.region-globe-ocean {
-  fill: url("#region-globe-ocean-gradient");
-}
-
-.region-globe-ocean-stop-highlight {
-  stop-color: #eef9fc;
-}
-
-.region-globe-ocean-stop {
-  stop-color: #b7dbe8;
-}
-
-.region-globe-graticule {
-  fill: none;
-  stroke: rgba(15, 23, 42, 0.12);
-  stroke-width: 0.5;
-}
-
-.region-globe-active-region {
-  fill: rgba(0, 137, 173, 0.34);
-  stroke: none;
-}
-
-.region-globe-active-region-outline-halo {
-  fill: none;
-  stroke: rgba(255, 255, 255, 0.85);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 3;
-}
-
-.region-globe-active-region-outline {
-  fill: none;
-  stroke: var(--ob-accent);
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.2;
-}
-
-.region-globe-land {
-  fill: #f5ead9;
-  stroke: rgba(97, 79, 59, 0.34);
-  stroke-width: 0.45;
-}
-
-.region-globe-outline {
-  fill: none;
-  stroke: rgba(15, 23, 42, 0.12);
-  stroke-width: 0.8;
-}
-
-body.quarto-dark .region-globe-ocean-stop-highlight {
-  stop-color: #2c4359;
-}
-
-body.quarto-dark .region-globe-ocean-stop {
-  stop-color: #1f2e3e;
-}
-
-body.quarto-dark .region-globe-graticule {
-  stroke: rgba(226, 232, 240, 0.16);
-}
-
-body.quarto-dark .region-globe-active-region {
-  fill: rgba(143, 208, 232, 0.32);
-}
-
-body.quarto-dark .region-globe-active-region-outline-halo {
-  stroke: rgba(31, 46, 62, 0.9);
-}
-
-body.quarto-dark .region-globe-land {
-  fill: #434c57;
-  stroke: rgba(230, 237, 243, 0.2);
-}
-
-body.quarto-dark .region-globe-outline {
-  stroke: rgba(226, 232, 240, 0.14);
-}
-
-@media (max-width: 720px) {
-  #region-selector {
-    display: flex;
-    flex-direction: column;
-    min-height: 0;
-  }
-
-  .region-selector-controls {
-    order: 1;
-    position: static;
-    min-height: 0;
-    max-width: 100%;
-    pointer-events: auto;
-  }
-
-  .region-globe {
-    order: 2;
-    position: static;
-    height: 9rem;
-    pointer-events: auto;
-  }
-
-  .selector-label {
-    flex-basis: 100%;
-  }
-
-  .selector-description {
-    padding-left: 0;
-  }
-}
-
-/* --- Section tracker row --- */
-
-#score-tabs {
-  display: flex;
-  gap: 0;
-  padding: 0 0.4rem;
-  align-items: flex-end;
-}
-
-.score-tab {
-  padding: 0.45rem 1.1rem;
-  border: none;
-  border-bottom: 3px solid transparent;
-  border-radius: var(--ob-radius-sm) var(--ob-radius-sm) 0 0;
-  background: transparent;
-  color: var(--ob-muted);
-  cursor: pointer;
-  font-size: 0.875rem;
-  font-weight: 600;
-  line-height: 1.4;
-  transition: color 0.15s ease, border-color 0.15s ease;
-  white-space: nowrap;
-  min-height: 44px;
-  display: flex;
+  grid-template-columns: 196px 1fr auto;
   align-items: center;
+  gap: 40px;
+  padding: 14px 0 72px;
+}
+
+.mark {
+  width: 100%;
+  border-radius: 50%;
+}
+
+/* The name, cut out of the logo. */
+.wordmark {
+  --size: 300px;
+  display: block;
+  width: var(--size);
+  height: calc(var(--size) * 0.182);
+  margin-bottom: 12px;
+  background: url("assets/oceanbench-logo-dark-blue.png") no-repeat calc(var(--size) * -0.956) calc(var(--size) * -0.312) /
+    calc(var(--size) * 2.121);
+}
+
+.band h1 {
+  margin: 0;
+  color: #ffffff;
+  font-size: 2.2rem;
+  line-height: 1.16;
+  text-wrap: balance;
+}
+
+.band-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.band-buttons a {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 46px;
+  padding: 0 22px;
+  border: 1.5px solid #7fa6cc;
+  border-radius: var(--ob-radius-pill);
+  color: #ffffff;
+  font-weight: 650;
   text-decoration: none;
 }
 
-.score-tab:hover:not(.active) {
-  background: var(--ob-surface);
-  color: var(--bs-body-color, #333940);
+.band-buttons a:first-child {
+  border-color: var(--ob-cream);
+  background: var(--ob-cream);
+  color: #1b2f57;
 }
 
-.score-tab.active {
-  color: var(--ob-accent);
-  border-bottom-color: var(--ob-accent);
+.band-buttons a:hover {
+  border-color: #ffffff;
 }
 
-body.quarto-dark .score-tab {
-  color: var(--ob-text);
+/* The height is reserved, the numbers come with the scores. */
+#score-facts {
+  display: grid;
+  gap: 14px;
+  width: 170px;
+  min-height: 196px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
 
-body.quarto-dark .score-tab:hover:not(.active) {
-  color: var(--ob-heading);
+#score-facts li {
+  padding-left: 13px;
+  border-left: 2px solid var(--ob-cyan);
+  font-size: 0.85rem;
+  line-height: 1.3;
 }
 
-body.quarto-dark .score-tab.active {
-  color: var(--ob-heading);
-  border-bottom-color: var(--ob-accent);
+#score-facts b {
+  display: block;
+  color: #ffffff;
+  font: 600 2.1rem/1.05 var(--ob-heading-font);
 }
 
-.score-tab:focus-visible {
-  outline: 2px solid var(--ob-accent);
-  outline-offset: -2px;
-}
-
-/* --- Controls bar --- */
-
-.controls {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 0.4rem 0.75rem;
-  padding: 0.4rem 0.6rem;
-  background: var(--ob-surface-raised);
-  border-top: 1px solid var(--ob-border);
-  margin-bottom: 0;
-  align-items: center;
-  font-size: 0.75rem;
-}
-
-.controls label {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-weight: 500;
-}
-
-.controls select {
-  padding: 0.2rem 0.45rem;
-  border-radius: var(--ob-radius-sm);
-  border: 1px solid var(--ob-border);
-  background: var(--ob-surface-raised);
-  color: var(--bs-body-color, #333940);
-  font-size: 0.75rem;
-}
-
-body.quarto-dark .controls {
-  background: var(--ob-surface-raised);
-}
-
-body.quarto-dark .controls select {
-  background: var(--ob-surface-raised);
-  color: var(--ob-text);
-  border-color: var(--ob-border);
-}
-
-/* --- Depth pills (multi-select) --- */
-
-.depth-toggle {
-  display: flex;
-  gap: 0.5rem;
-  align-items: center;
-}
-
-.depth-toggle-btn {
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
-  background: var(--ob-surface);
-  color: var(--bs-body-color, #333940);
-  cursor: pointer;
-  font-size: inherit;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.depth-pills {
-  display: flex;
-}
-
-.depth-pills .depth-toggle-btn {
-  border-radius: 0;
-}
-
-.depth-pills .depth-toggle-btn:first-child {
-  border-radius: var(--ob-radius-sm) 0 0 var(--ob-radius-sm);
-}
-
-.depth-pills .depth-toggle-btn:last-child {
-  border-radius: 0 var(--ob-radius-sm) var(--ob-radius-sm) 0;
-}
-
-.depth-pills .depth-toggle-btn + .depth-toggle-btn {
-  border-left: none;
-}
-
-.depth-toggle-btn.active,
-.display-toggle-btn.active {
-  background: var(--ob-accent);
-  color: var(--ob-accent-contrast);
-  border-color: var(--ob-accent);
-}
-
-body.quarto-dark .depth-toggle-btn,
-body.quarto-dark .display-toggle-btn {
-  background: var(--ob-surface);
-  color: var(--ob-muted);
-  border-color: var(--ob-border);
-}
-
-.depth-toggle-btn:hover:not(.active),
-.display-toggle-btn:hover:not(.active) {
-  border-color: var(--ob-accent);
-  color: var(--ob-accent);
-}
-
-body.quarto-dark .depth-toggle-btn.active,
-body.quarto-dark .display-toggle-btn.active {
-  background: var(--ob-accent-soft);
-  color: var(--ob-accent);
-  border-color: var(--ob-accent-line);
-}
-
-/* --- Display toggle (values / % diff) --- */
-
-.display-toggle {
-  display: flex;
-  margin-left: auto;
-}
-
-.display-toggle-btn {
-  padding: 0.2rem 0.5rem;
-  border: 1px solid var(--ob-border);
-  background: var(--ob-surface);
-  color: var(--bs-body-color, #333940);
-  cursor: pointer;
-  font-size: inherit;
-  font-weight: 500;
-  line-height: 1.4;
-}
-
-.display-toggle-btn:first-child {
-  border-radius: var(--ob-radius-sm) 0 0 var(--ob-radius-sm);
-}
-
-.display-toggle-btn:last-child {
-  border-radius: 0 var(--ob-radius-sm) var(--ob-radius-sm) 0;
-  border-left: none;
-}
-
-/* --- Scale input --- */
-
-#scale-input {
-  width: 2.5rem;
-  padding: 0.05rem 0.15rem;
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
-  background: var(--ob-surface-raised);
-  font-size: inherit;
-  text-align: center;
-}
-
-body.quarto-dark #scale-input {
-  background: var(--ob-surface-raised);
-  color: var(--ob-text);
-  border-color: var(--ob-border);
-}
-
-/* --- Color legend --- */
-
-.color-legend {
-  display: flex;
-  align-items: center;
-  gap: 0.4rem;
-  font-size: inherit;
-}
-
-.legend-label {
-  color: var(--bs-body-color, #333940);
-  white-space: nowrap;
-  line-height: 12px;
-}
-
-.legend-bar-wrapper {
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-  margin-top: -4px;
-}
-
-.legend-bar {
-  display: flex;
-  width: clamp(120px, 26vw, 300px);
-  height: 12px;
-  border-radius: 3px;
-  border: 1px solid var(--ob-border);
-  overflow: hidden;
-}
-
-.legend-bin {
-  flex: 1;
-  border-right: 1px solid var(--ob-border);
-}
-
-.legend-bin:last-child {
-  border-right: none;
-}
-
-.legend-ticks {
-  position: relative;
-  height: 0;
-  overflow: visible;
-  margin-top: 2px;
-}
-
-.legend-tick-label {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  font-size: 0.5rem;
-  color: var(--ob-muted);
-  white-space: nowrap;
-  line-height: 1;
-}
-
-/* --- Sticky depth table thead (below controls bar) --- */
-
-/* Sticky thead only on desktop where overflow-x is visible */
-.depth-table thead {
-  position: sticky;
-  top: calc(var(--navbar-full-height, 0px) + var(--controls-height, 2rem) - 1px);
-  z-index: 3;
-  transition: top 0.2s linear;
-}
-
-body.nav-hidden .depth-table thead {
-  top: calc(var(--controls-height, 2rem) - 1px);
-}
-
-/* Pseudo-elements restore borders on sticky thead so scrolling content
-   (especially depth-separator rows with border:hidden) cannot erase them. */
-.depth-table thead th {
-  position: relative;
-}
-
-.depth-table thead th::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  bottom: 0;
-  left: -1px;
-  width: 1px;
-  background: var(--ob-border);
-}
-
-.depth-table thead th::after {
-  content: '';
+.waves {
   position: absolute;
   bottom: -1px;
   left: 0;
-  right: 0;
-  height: 1px;
-  background: var(--ob-border);
+  width: 100%;
+  height: 58px;
 }
 
-.depth-table thead th:last-child {
-  box-shadow: inset -1px 0 0 var(--ob-border);
+.about .page-width {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 20px 44px;
+  padding: 26px 0 22px;
+  font-size: 0.94rem;
+  line-height: 1.5;
 }
 
-/* --- Spacing between sub-tables (e.g. observations depth groups) --- */
-
-.score-table + .score-table,
-.score-table-wrapper + .score-table-wrapper {
-  margin-top: 3rem;
+.about h3 {
+  margin: 0 0 0.3rem;
+  font-size: 1.1rem;
 }
 
-/* --- Depth separator rows --- */
+.about p {
+  margin-bottom: 0.6rem;
+}
 
-.score-table .depth-separator-cell {
+/* --- Scores --- */
+
+#all-scores {
+  --sticky-top: var(--navbar-full-height, 56px);
+  --bar-height: 54px;
+  scroll-margin-top: var(--sticky-top);
+}
+
+body.nav-hidden #all-scores {
+  --sticky-top: 0px;
+}
+
+#all-scores small {
+  color: var(--ob-muted);
+  font-size: 0.8em;
+  font-weight: 400;
+}
+
+/* The bar stays on the screen: the region, the variables, the download and the options. */
+.score-bar {
   position: sticky;
-  left: 0;
-  z-index: 1;
-  background: var(--bs-body-bg, #fafaf7);
+  top: var(--sticky-top);
+  z-index: 4;
+  /* The bar is too wide while it looks for its layout, and a phone then lands on the wrong card. */
+  overflow-x: clip;
+  border-block: 1px solid var(--ob-border);
+  background: var(--ob-surface-raised);
+  box-shadow: 0 6px 16px -12px rgb(20 35 63 / 0.5);
+}
+
+.score-bar .page-width {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: var(--bar-height);
+}
+
+.score-bar select,
+#bar-baseline select,
+#options-menu > summary,
+#download-scores {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  height: 36px;
+  margin: 0;
+  padding: 0 12px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-pill);
+  background-color: transparent;
+  color: var(--ob-heading);
+  font-size: 0.88rem;
   font-weight: 600;
-  font-size: 0.8rem;
-  text-align: left;
-  padding: 12px 0.5rem 0.25rem 0.5rem;
-  border: none !important;
-  border-bottom: 1px solid var(--ob-border) !important;
+  list-style: none;
+  cursor: pointer;
 }
 
-.score-table .depth-separator-cell::before {
-  content: '';
+.score-bar .page-width > select,
+#bar-baseline select {
+  border-color: var(--ob-header-line);
+}
+
+#bar-baseline {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  margin-left: 2px;
+  font-size: 0.88rem;
+}
+
+#bar-baseline select {
+  max-width: 7rem;
+}
+
+#score-version + #bar-baseline {
+  margin: 14px 0 -4px;
+  font-size: 0.9rem;
+}
+
+#bar-baseline:empty {
+  display: none;
+}
+
+:is(.score-bar, #bar-baseline) option {
+  background: var(--ob-surface-raised);
+}
+
+:is(.score-bar, #bar-baseline) :is(select, summary, #download-scores):hover {
+  border-color: var(--ob-accent);
+}
+
+/* The script takes the first layout that fits. */
+[data-layout="links"] #variable-menu,
+[data-layout]:not([data-layout="links"]) #variable-list,
+:is([data-layout="icons"], [data-layout="small"]) :is(#download-scores, #options-menu > summary) span {
+  display: none;
+}
+
+:is([data-layout="icons"], [data-layout="small"]) :is(#download-scores, #options-menu > summary) {
+  padding: 0 9px;
+}
+
+[data-layout="small"] > #variable-menu {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-overflow: ellipsis;
+}
+
+#download-scores {
+  margin-left: auto;
+}
+
+#options-menu {
+  position: relative;
+  margin: 0;
+}
+
+#options-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+#variable-list {
+  display: flex;
+  flex: none;
+}
+
+#variable-list a {
+  padding: 7px;
+  border-radius: var(--ob-radius-pill);
+  color: var(--bs-body-color);
+  font-size: 0.9rem;
+  font-weight: 550;
+  line-height: 1.5;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+#variable-list a:hover {
+  color: var(--ob-accent);
+}
+
+#variable-list a[aria-current] {
+  background: var(--ob-selected);
+  color: var(--ob-selected-text);
+}
+
+#score-options {
   position: absolute;
-  top: 0;
-  left: 0;
   right: 0;
-  height: 1px;
-  background: var(--ob-border);
+  z-index: 20;
+  display: grid;
+  grid-template-columns: auto auto;
+  align-items: center;
+  gap: 0.6rem 1rem;
+  width: max-content;
+  max-height: calc(100vh - var(--sticky-top) - var(--bar-height) - 1rem);
+  margin-top: 0.6rem;
+  overflow-y: auto;
+  padding: 1rem 1.2rem;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-md);
+  background: var(--ob-surface-raised);
+  box-shadow: 0 0.4rem 1.6rem rgb(1 4 9 / 0.25);
+  font-size: 0.9rem;
 }
 
-body.quarto-dark .score-table .depth-separator-cell {
-  background: var(--ob-page-bg);
-  border-bottom-color: var(--ob-border) !important;
+#score-options select,
+#your-scores-dialog select,
+.option-buttons button,
+#changed-options button {
+  max-width: 100%;
+  padding: 0.25rem 0.6rem;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-sm);
+  background-color: var(--ob-surface-raised);
+  color: inherit;
+}
+
+#your-scores-dialog input[type="file"] {
+  max-width: 100%;
+}
+
+#model-choice {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.15rem 1rem;
+}
+
+#model-choice-label {
+  align-self: start;
+}
+
+#model-choice input {
+  accent-color: var(--ob-accent);
+}
+
+.option-buttons {
+  display: flex;
+  gap: 0.4rem;
+}
+
+.option-buttons button[aria-pressed="true"] {
+  border-color: var(--ob-accent);
+  color: var(--ob-accent);
+  font-weight: 700;
+}
+
+#changed-options {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  font-size: 0.85rem;
+}
+
+#changed-options,
+#one-degree-note,
+#your-scores-message {
+  margin: 1.1rem 0 0;
+}
+
+:is(#changed-options, #your-scores-message, #challenger-notes):empty {
+  display: none;
+}
+
+#your-scores-message,
+#one-degree-note,
+#challenger-notes {
+  font-size: 0.9rem;
+}
+
+#challenger-notes {
+  margin-top: 1.2rem;
+}
+
+#score-version {
+  min-height: 1.5rem;
+  margin: 18px 0 -8px;
+  color: var(--ob-muted);
+  font-size: 0.9rem;
+}
+
+/* The end of the page does not show before the scores. */
+#score-sections:empty {
+  min-height: 200vh;
+}
+
+#all-scores {
+  padding-bottom: 12px;
+}
+
+.score-card {
+  margin-top: 26px;
+  padding: 26px 26px 30px;
+  border-radius: 20px;
+  background: var(--ob-surface-raised);
+  box-shadow: 0 1px 2px rgb(20 35 63 / 0.06), 0 14px 34px -22px rgb(20 35 63 / 0.35);
+}
+
+.score-card,
+.comparison {
+  scroll-margin-top: calc(var(--sticky-top) + var(--bar-height) + 14px);
+}
+
+.score-card header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.score-card header > .icon {
+  width: 54px;
+  height: 54px;
+  padding: 15px;
+  border-radius: 50%;
+  background: var(--ob-disc);
+  color: #ffffff;
+}
+
+.score-card header > div:not([class]) {
+  flex: 1;
+}
+
+.score-card h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1.9rem;
+}
+
+.score-card p {
+  margin: 0;
+  color: var(--ob-muted);
+  font-size: 0.9rem;
+}
+
+.score-legend {
+  display: flex;
+  gap: 11px;
+  font-size: 0.88rem;
+  line-height: 16px;
+}
+
+.score-card header .score-legend {
+  margin-left: auto;
+}
+
+/* Each color has room for the number under its right end. */
+.legend-bins {
+  display: flex;
+  padding-bottom: 15px;
+}
+
+.legend-bins i {
+  position: relative;
+  width: calc(var(--limit-length) * 0.42rem + 0.75rem);
+  height: 16px;
+}
+
+.legend-bins i:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.legend-bins i:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+#all-scores .legend-bins small {
+  position: absolute;
+  top: 100%;
+  left: 100%;
+  font-size: 0.7rem;
+  font-style: normal;
+  transform: translateX(-50%);
+}
+
+.legend-bold {
+  margin-left: 12px;
+}
+
+/* Two small cards share their legend, and their tables start at the same height. */
+.card-row {
+  display: grid;
+  grid-template: auto auto auto / 1fr 1fr;
+  gap: 0 24px;
+  margin-top: 30px;
+}
+
+.card-row > .score-legend {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-right: 26px;
+}
+
+.card-row .score-card {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  margin-top: 8px;
+  scroll-margin-top: calc(var(--sticky-top) + var(--bar-height) + 54px);
+}
+
+.card-row .score-card header {
+  align-items: flex-start;
+}
+
+.comparisons {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 24px 40px;
+  margin-top: 20px;
+}
+
+.comparison {
+  max-width: 100%;
+}
+
+/* A table with more days than the screen can hold slides beside its models. */
+.comparison:not(:has(.phone-table)) {
+  overflow-x: auto;
+}
+
+.comparison h3 {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 1.08rem;
+  font-weight: 400;
+}
+
+.score-card .comparison-variable {
+  margin: -4px 0 6px;
+}
+
+.share-link {
+  display: flex;
+  margin-left: -6px;
+  padding: 4px;
+  border-radius: var(--ob-radius-sm);
+  font-size: 0.85rem;
+}
+
+.comparison h3 .share-link .icon {
   color: var(--ob-muted);
 }
 
-body.quarto-dark .score-table .depth-separator-cell::before {
-  background: var(--ob-border);
+@media (hover: hover) {
+  .comparison:not(:hover) .share-link:not(:focus-visible) {
+    opacity: 0;
+  }
 }
 
-/* No vertical grid in the dark table, so the drawn head borders keep only
-   their bottom edge. */
-body.quarto-dark .depth-table thead th::before {
+.comparison h3 .icon {
+  color: var(--ob-cyan);
+}
+
+.comparison h3 b {
+  font-weight: 600;
+}
+
+.content .detail-table {
+  width: 100%;
+  margin: 0;
+  border-collapse: separate;
+  border-spacing: 0;
+  table-layout: fixed;
+  font-size: 0.9rem;
+  font-variant-numeric: tabular-nums;
+}
+
+#all-scores .detail-table {
   background: transparent;
 }
 
-body.quarto-dark .depth-table thead th:last-child {
-  box-shadow: none;
+.detail-table + .detail-table {
+  margin-top: 14px !important;
 }
 
-/* Blank cells for variables not available at this depth */
-.score-table .no-var-cell {
-  border: none !important;
-  background: none !important;
+/* The space between the cells is a border that shows nothing. */
+.content .detail-table :is(th, td) {
+  height: 35px;
+  padding: 0;
+  border: 1px solid transparent;
+  background-clip: padding-box;
+  background-color: transparent;
+  color: inherit;
+  font-weight: 500;
+  line-height: 1.15;
+  text-align: center;
+  vertical-align: middle;
 }
 
-/* --- Cell hover highlight --- */
+.content .detail-table .depth-start {
+  border-left-width: 13px;
+}
 
-.score-table td.highlight-cell {
-  outline: 2px solid var(--bs-body-color, #333940);
-  outline-offset: -2px;
-  z-index: 2;
+.content .detail-table th:first-child {
+  text-align: left;
+}
+
+.content .detail-table tbody th {
+  padding-block: 3px;
+  padding-right: 6px;
+  color: var(--ob-heading);
+  font-weight: 600;
+  overflow-wrap: break-word;
+}
+
+.content .detail-table th a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.content .detail-table th a:hover {
+  text-decoration: underline;
+}
+
+.content .detail-table tr.depths th {
+  height: 28px;
+  color: var(--ob-heading);
+  font-family: var(--ob-heading-font);
+  font-size: 1rem;
+  font-weight: 600;
+}
+
+.content .detail-table .lead-days th {
   position: relative;
+  height: 34px;
+  padding-bottom: 8px;
+  color: var(--ob-heading);
+  font-weight: 650;
 }
 
-.score-table th.highlight-label {
-  background: var(--ob-accent) !important;
-  color: var(--ob-accent-contrast) !important;
+/* The line between the header and the scores, over the gaps between the cells. */
+.content .detail-table .lead-days th::after {
+  content: "";
+  position: absolute;
+  inset: auto -1px 5px;
+  height: 2px;
+  background: var(--ob-header-line);
 }
 
-.score-table th.highlight-label a {
-  color: white !important;
+.content .detail-table .no-forecast {
+  color: var(--ob-muted);
 }
 
-/* The hovered row and column labels take an accent tint rather than a slab
-   of it, so the hover never outshines the tile it points at. */
-body.quarto-dark .score-table th.highlight-label {
-  background: #303d46 !important;
-  color: var(--ob-heading) !important;
+.content .detail-table .score-value-cell b {
+  font-weight: 800;
 }
 
-body.quarto-dark .score-table th.highlight-label a {
-  color: var(--ob-accent-hover) !important;
+.content .tight-numbers .score-value-cell {
+  font-size: 0.86em;
 }
 
-/* --- Baseline row --- */
-
-.score-table tr.baseline-row th {
-  box-shadow: inset 3px 0 0 var(--ob-accent);
+.content .detail-table .baseline.score-value-cell,
+.content .detail-table .baseline .score-value-cell {
+  background-color: var(--ob-baseline-row);
 }
 
-.score-table tr.baseline-row td {
-  background: var(--bs-tertiary-bg, #f0f0f0);
+/* A copied table has no colgroup, its cells hold the widths. */
+.is-copied .detail-table {
+  color: #33415c;
+  table-layout: auto;
 }
 
-/* A wash of the accent rather than a grey slab, matched to the accent bar the
-   shared rule draws down the frozen cell. */
-body.quarto-dark .score-table tr.baseline-row td {
-  background: rgba(143, 208, 232, 0.06);
+.is-copied .score-value-cell {
+  width: 42px;
 }
 
-/* --- Section headings --- */
-
-#comparison-to-reanalysis > h2,
-#comparison-to-analysis > h2,
-#comparison-to-observations > h2 {
-  border-bottom: 1px solid var(--ob-accent) !important;
+.is-copied .depth-start {
+  width: 54px;
 }
 
-body.quarto-dark #comparison-to-reanalysis > h2,
-body.quarto-dark #comparison-to-analysis > h2,
-body.quarto-dark #comparison-to-observations > h2 {
-  border-bottom-color: var(--ob-border) !important;
+/* A mark of the page, not a part of the name in a copied table. */
+.detail-table .baseline small {
+  user-select: none;
 }
 
-#reanalysis-scores h3,
-#analysis-scores h3 {
-  margin-top: 1.5rem;
-  margin-bottom: 0.5rem;
+/* One dark and one light line, to be seen on all colors. A copied table does not carry them. */
+.score-value-cell:is(:hover, :focus-visible, [data-tip-open]) {
+  position: relative;
+  outline: 0;
 }
 
-/* First h3 in each score section needs no top margin */
-.depth-section h3 {
-  margin-top: 0;
+.score-value-cell:is(:hover, :focus-visible, [data-tip-open])::after {
+  position: absolute;
+  inset: 0;
+  box-shadow: inset 0 0 0 2px var(--ob-heading), inset 0 0 0 3px var(--ob-surface);
+  content: "";
+  pointer-events: none;
 }
 
-/* Tighten gap between header and first visible section */
-#all-scores > .level2 {
-  margin-top: 0.25rem;
+@media (max-width: 1100px) {
+  .band .page-width {
+    grid-template-columns: 150px 1fr;
+  }
+
+  #score-facts {
+    grid-column: 1 / -1;
+    grid-template-columns: repeat(3, 1fr);
+    width: auto;
+    min-height: 58px;
+  }
+
+  .score-card header {
+    flex-wrap: wrap;
+  }
+
+  .score-card header .score-legend {
+    flex-basis: 100%;
+    margin-left: 0;
+  }
+}
+
+@media (max-width: 759px) {
+  .page-width {
+    width: calc(100% - 36px);
+  }
+
+  .band .page-width {
+    grid-template-columns: 1fr;
+    gap: 16px;
+    padding: 6px 0 54px;
+  }
+
+  .mark {
+    width: 92px;
+  }
+
+  .wordmark {
+    --size: 250px;
+  }
+
+  .band h1 {
+    font-size: 1.6rem;
+  }
+
+  .band-buttons {
+    gap: 10px;
+    margin-top: 16px;
+  }
+
+  .band-buttons a {
+    height: 44px;
+    padding: 0 16px;
+    font-size: 0.94rem;
+  }
+
+  .band-buttons .icon {
+    display: none;
+  }
+
+  #score-facts {
+    gap: 12px;
+  }
+
+  #score-facts li {
+    padding-left: 9px;
+    font-size: 0.8rem;
+  }
+
+  #score-facts b {
+    font-size: 1.7rem;
+  }
+
+  .waves {
+    width: 1000px;
+    height: 44px;
+  }
+
+  /* The scores come first, the texts after them. */
+  .about {
+    order: 1;
+  }
+
+  .about .page-width {
+    grid-template-columns: 1fr;
+  }
+
+  .score-bar .page-width {
+    width: calc(100% - 20px);
+    gap: 6px;
+  }
+
+  #options-menu {
+    position: static;
+  }
+
+  #score-options {
+    right: 10px;
+    left: 10px;
+    width: auto;
+    padding: 0.8rem;
+    column-gap: 0.6rem;
+  }
+
+  #score-sections {
+    margin-inline: -12px;
+  }
+
+  .score-card {
+    margin-top: 16px;
+    padding: 20px 7px;
+    border-radius: 16px;
+  }
+
+  .score-card header,
+  .comparison h3 {
+    padding: 0 7px;
+  }
+
+  .score-card header {
+    gap: 12px;
+  }
+
+  .score-card h2 {
+    font-size: 1.6rem;
+  }
+
+  /* The colors take one line, the words stand above their ends. */
+  .score-legend {
+    flex-wrap: wrap;
+    justify-content: space-between;
+    gap: 6px 8px;
+    font-size: 0.8rem;
+  }
+
+  .legend-bins {
+    order: 1;
+    width: 100%;
+  }
+
+  .legend-bins i {
+    flex: 1;
+    width: 0;
+    height: 12px;
+  }
+
+  .legend-bold {
+    order: 1;
+    margin-left: 0;
+  }
+
+  .comparisons,
+  .comparison > .comparison-variable {
+    padding-left: 7px;
+  }
+
+  .comparison:has(.phone-table) {
+    display: block;
+  }
+
+  .comparison + .comparison {
+    margin-top: 24px;
+  }
+
+  .content .detail-table:not(.phone-table) tr > :first-child {
+    position: sticky;
+    left: 0;
+    background-color: var(--ob-surface);
+  }
+
+  .content .phone-table {
+    font-size: 0.82rem;
+  }
+
+  .phone-table thead th:first-child {
+    width: 34px;
+  }
+
+  .content .phone-table :is(th, td) {
+    height: 28px;
+    border-width: 0 1px 1px 0;
+  }
+
+  .content .phone-table thead th {
+    position: sticky;
+    top: calc(var(--sticky-top) + var(--bar-height));
+    z-index: 2;
+    height: 34px;
+    background-color: var(--ob-surface-raised);
+    box-shadow: 0 0 0 1px var(--ob-surface-raised), 1px 3px var(--ob-header-line);
+    color: var(--ob-heading);
+    font-size: 0.69rem;
+    font-weight: 650;
+    letter-spacing: -0.04em;
+    overflow-wrap: anywhere;
+  }
+
+  .content .phone-table tbody tr:not(.depths) th {
+    padding: 0;
+    box-shadow: inset -2px 0 var(--ob-header-line);
+    font-size: 0.8rem;
+    font-weight: 650;
+  }
+
+  .content .phone-table tr:not(.depths) th {
+    text-align: center;
+  }
+
+  .content .phone-table tr.depths th {
+    height: 40px;
+    padding: 0 7px 4px;
+    border: 0;
+    font-size: 1.05rem;
+    vertical-align: bottom;
+  }
+}
+
+/* --- All pages --- */
+
+/* The page of a visitor who chose the dark colors never shows the light ones. */
+html.starts-dark {
+  background: #101a2c;
+}
+
+html.starts-dark body:not(.quarto-dark) {
+  visibility: hidden;
+}
+
+.skip-link {
+  position: fixed;
+  z-index: 1100;
+  top: 8px;
+  left: 8px;
+  padding: 10px 16px;
+  border-radius: 8px;
+  background: #ffffff;
+  color: #14233f;
+}
+
+.skip-link:not(:focus) {
+  transform: translateY(-200%);
+}
+
+/* The same edges on all pages. */
+body:not(:has(.band)) #quarto-content {
+  display: block;
+  width: min(1280px, 100% - 64px);
+  margin-inline: auto;
+  padding-inline: 0;
+}
+
+@media (max-width: 759px) {
+  body:not(:has(.band)) #quarto-content {
+    width: calc(100% - 36px);
+  }
+}
+
+@media (max-width: 991px) {
+  #quarto-margin-sidebar {
+    display: none;
+  }
+}
+
+@media (min-width: 992px) {
+  body:not(:has(.band)) #quarto-content {
+    display: flex;
+    gap: 44px;
+  }
+
+  #quarto-content > :is(#quarto-sidebar, #quarto-margin-sidebar) {
+    flex: 0 0 214px;
+    padding-inline: 0;
+  }
+
+  #quarto-content > #quarto-margin-sidebar {
+    order: 1;
+  }
+
+  body:not(:has(.band)) main.content {
+    flex: 1 1 0;
+    min-width: 0;
+    max-width: 800px;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+
+  body:not(:has(.band)) main.content.column-page {
+    max-width: none;
+  }
+}
+
+@media print {
+  @page {
+    size: A4 landscape;
+    margin: 10mm;
+  }
+
+  :is(#quarto-header, .score-bar, #bar-baseline, .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
+    display: none !important;
+  }
+
+  body {
+    padding-top: 0 !important;
+    zoom: 0.72;
+    print-color-adjust: exact;
+  }
+
+  :is(.comparison, .score-card header, .challengers-table-wrap tr) {
+    break-inside: avoid;
+  }
+
+  .score-card header {
+    break-after: avoid;
+  }
 }
 
 /* --- Navbar --- */
 
-.navbar-logo {
-  height: 30px !important;
-  max-height: none !important;
-  width: auto !important;
+.navbar {
+  min-height: 56px;
+  padding: 0;
+  background: var(--ob-band);
 }
 
-.navbar {
-  padding-top: 0px !important;
-  padding-bottom: 0px !important;
-  min-height: 55px !important;
+.navbar .navbar-container {
+  width: min(1280px, 100% - 32px);
+  padding-inline: 0;
+}
+
+.navbar-logo {
+  width: auto;
+  height: 36px;
+  max-height: none;
+  border-radius: 50%;
+}
+
+/* The first page shows the whole logo under the bar. */
+body:has(.band) .navbar-brand {
+  display: none;
+}
+
+/* Quarto first reserves too much room for the menu, then the page jumps. */
+body:has(.band) {
+  padding-top: var(--navbar-full-height, 57px) !important;
 }
 
 .navbar .navbar-nav .nav-item {
   display: flex;
   align-items: center;
+}
+
+.navbar .nav-link.active {
+  color: #ffffff;
+  font-weight: 700;
+}
+
+/* Blue on blue is not visible. */
+:is(.navbar, .band) :is(a, button):focus-visible {
+  outline: 2px solid #ffffff;
+  outline-offset: 3px;
+  box-shadow: none;
+}
+
+@media (max-width: 991px) {
+  .navbar .navbar-container {
+    width: 100%;
+  }
+
+  /* The open menu is one block over the page. */
+  #quarto-header:has(.navbar-collapse:is(.show, .collapsing)) .navbar {
+    border-bottom: 2px solid var(--ob-cyan);
+    background: #14233f;
+    box-shadow: 0 14px 30px rgb(0 0 0 / 0.45);
+  }
+}
+
+@media (min-width: 992px) {
+  body:has(.band) .navbar-collapse {
+    margin-left: -0.6rem;
+  }
+
+  .navbar .nav-link.active {
+    background: linear-gradient(var(--ob-cyan) 0 0) bottom / 1.6rem 3px no-repeat;
+  }
+}
+
+/* The empty sides of the footer take no line on a phone. */
+.nav-footer > :is(.nav-footer-left, .nav-footer-right) {
+  min-height: 0;
+  margin-block: 0;
+}
+
+.nav-footer > .nav-footer-center {
+  margin-block: 0;
+}
+
+.nav-footer {
+  padding-block: 14px;
 }
 
 /* --- EDITO credit --- */
@@ -1193,18 +1506,48 @@ body.quarto-dark #comparison-to-observations > h2 {
 }
 
 .edito-banner {
-  height: 130px;
-  width: auto;
+  max-height: 130px;
+  max-width: 100%;
 }
 
 /* --- Theme switching --- */
 
-body.quarto-dark .navbar-logo {
-  content: url('https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/logo/favicon-dark-blue.png');
+.figure-card {
+  margin: 1.5rem 0 2rem;
+  padding: 1.25rem;
+  background: var(--ob-surface);
+  border-radius: 1.25rem;
+  box-shadow: var(--ob-soft-shadow);
 }
 
-body.quarto-light .navbar-logo {
-  content: url('https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/logo/favicon-light.png');
+.figure-card h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.figure-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.figure-card figcaption {
+  margin-top: 0.75rem;
+  color: var(--ob-muted);
+}
+
+.closing-note {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--ob-border);
+  color: var(--ob-muted);
+  font-size: 0.95rem;
+}
+
+@media (max-width: 767px) {
+  .figure-card {
+    padding: 0.75rem;
+  }
 }
 
 body.quarto-light .only-dark {
@@ -1213,21 +1556,6 @@ body.quarto-light .only-dark {
 
 body.quarto-dark .only-light {
   display: none !important;
-}
-
-/* --- Dark accent details --- */
-
-body.quarto-dark .score-tab:focus-visible,
-body.quarto-dark [data-tip-open] {
-  outline-color: var(--ob-accent);
-}
-
-body.quarto-dark .score-table tr.baseline-row th {
-  box-shadow: inset 3px 0 0 var(--ob-accent);
-}
-
-body.quarto-dark .challenger-note-marker {
-  color: var(--ob-accent);
 }
 
 /* --- xarray output dark mode (notebooks use different selectors) --- */
@@ -1243,276 +1571,11 @@ body.quarto-dark {
   --xr-background-color-row-odd: var(--ob-surface-raised);
 }
 
-/* --- Mobile tab responsiveness --- */
-
-@media (max-width: 600px) {
-  #score-tabs {
-    overflow-x: auto;
-    -webkit-overflow-scrolling: touch;
-    padding: 0 0.2rem;
-  }
-
-  .score-tab {
-    padding: 0.45rem 0.75rem;
-    font-size: 0.8rem;
-  }
-}
-
-/* --- Evaluation version selector --- */
-
-#version-selector {
-  display: flex;
-  align-items: center;
-  gap: 0.6rem;
-  margin: 1.25rem 0 0.25rem;
-}
-
-.version-selector-label {
-  color: var(--ob-muted);
-  font-size: 0.8rem;
-  font-weight: 700;
-  letter-spacing: 0.02em;
-  text-transform: uppercase;
-}
-
-.version-select {
-  padding: 0.3rem 0.6rem;
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
-  background: var(--ob-surface-raised);
-  color: inherit;
-  font-size: 0.85rem;
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.version-select:hover {
-  border-color: var(--ob-accent);
-}
-
-/*
- * Only the colour, never the shorthand: a `background` here outranks the
- * chevron longhands further down and would reset the arrow to a tiled,
- * full-size image sitting on top of the value.
- */
-body.quarto-dark .version-select {
-  background-color: var(--ob-surface);
-  border-color: var(--ob-border);
-}
-
-.version-changelog-link {
-  font-size: 0.8rem;
-  font-weight: 600;
-  color: var(--ob-accent);
-  text-decoration: none;
-}
-
-.version-changelog-link:hover {
-  text-decoration: underline;
-}
-
-/* --- Native select chrome (baseline and version selects) --- */
-
-/*
- * Native selects are painted by the browser, which turns them into a dark
- * block under a dark colour scheme and never matches the neighbouring
- * chips. Strip the default chrome and rebuild the chip look, chevron
- * included. A background-image cannot use currentColor, so the token value
- * is inlined and swapped again under the dark theme. These rules come last
- * so they win over the earlier background shorthands.
- */
-.version-select,
-#baseline-select {
-  display: inline-block;
-  box-sizing: border-box;
-  appearance: none;
-  -webkit-appearance: none;
-  -moz-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23333940' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-size: 12px 12px;
-  color-scheme: light;
-  cursor: pointer;
-  text-overflow: ellipsis;
-}
-
-#baseline-select {
-  height: calc(1.4em + 0.4rem + 2px);
-  padding: 0.2rem calc(0.45rem + 0.3rem + 12px) 0.2rem 0.45rem;
-  background-color: var(--ob-surface);
-  color: var(--bs-body-color, #333940);
-  background-position: right 0.45rem center;
-}
-
-.version-select {
-  height: calc(1.4em + 0.6rem + 2px);
-  padding: 0.3rem calc(0.6rem + 0.3rem + 12px) 0.3rem 0.6rem;
-  background-color: var(--ob-surface-raised);
-  background-position: right 0.6rem center;
-}
-
-body.quarto-dark .version-select,
-body.quarto-dark #baseline-select {
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23adbac7' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9.5l6 6 6-6'/%3E%3C/svg%3E");
-  color-scheme: dark;
-}
-
-body.quarto-dark #baseline-select {
-  background-color: var(--ob-surface);
-  color: var(--ob-text);
-}
-
-body.quarto-dark .version-select {
-  background-color: var(--ob-surface);
-}
-
-/* --- Narrow screens: scroll the table inside its own box --- */
-
-/* Desktop keeps the bar on one line, so the header takes its natural width */
-@media (min-width: 901px) {
-  #score-header {
-    min-width: max-content;
-  }
-}
-
-/* The sticky thead needs the page itself to scroll sideways, so it is kept on
-   wide screens only and the wrapper takes over the horizontal scrolling below. */
-@media (max-width: 900px) {
-  /*
-   * A sideways swipe rubber-bands the page while the fixed floating header
-   * stays put. Stop the page bouncing horizontally, and stop the end of the
-   * table's own sideways scroll from chaining into that bounce.
-   * iOS Safari honours overscroll-behavior from version 16.
-   */
-  html,
-  body {
-    overscroll-behavior-x: none;
-  }
-
-  .controls {
-    flex-wrap: wrap;
-  }
-
-  /* The table scrolls sideways in its own box, and never vertically: with no
-     height limit the box has nothing to scroll down, so a vertical swipe over
-     it (or over the empty space beside it) always moves the page. */
-  .score-table-wrapper {
-    overflow-x: auto;
-    overflow-y: visible;
-    overscroll-behavior-x: contain;
-    -webkit-overflow-scrolling: touch;
-    -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
-    mask-image: linear-gradient(to right, #000 calc(100% - 1.5rem), transparent);
-  }
-
-  .score-table-wrapper.at-right-end {
-    -webkit-mask-image: none;
-    mask-image: none;
-  }
-
-  .depth-table thead {
-    position: static;
-  }
-
-  /* A drawn edge on the frozen column, as a pseudo-element so it survives
-     the baseline row marker, which owns the box-shadow of those cells. */
-  .score-table .model-col::after {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    right: -1px;
-    width: 1px;
-    background: var(--ob-border);
-  }
-
-  /* With collapsed borders the frozen cell's left half-border belongs to the
-     table and scrolls away with it, leaving a hairline where the scrolled
-     cells show through. Redraw that edge on the cell, in its colour at rest. */
-  .score-table .model-col::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    bottom: 0;
-    left: -1px;
-    width: 1px;
-    background: var(--bs-border-color, #dee2e6);
-  }
-
-  body.quarto-dark .score-table .model-col::before {
-    background: var(--ob-page-bg);
-  }
-}
-
-/* --- Floating header clone (narrow screens) --- */
-
-/* A copy of the table head, held under the page header while the table itself
-   is scrolled past it. It is a scroll box of its own so the model column can
-   stay frozen while the copy follows the table sideways. */
-#floating-thead {
-  position: fixed;
-  /* The same offset as #score-header plus its height, with its transition, so
-     the copy stays glued to it while the navbar slides in and out. */
-  top: calc(var(--navbar-full-height, 0px) + var(--controls-height, 0px));
-  transition: top 0.2s linear;
-  z-index: 9;
-  display: none;
-  overflow: hidden;
-  pointer-events: none;
-  /* Opaque, and never masked: the fade belongs to the rows scrolling past
-     underneath, so a masked copy would let them show through its own text. */
-  background: var(--bs-body-bg, #fafaf7);
-}
-
-#floating-thead .score-table thead th {
-  background: var(--bs-body-bg, #fafaf7);
-}
-
-body.quarto-dark #floating-thead,
-body.quarto-dark #floating-thead .score-table thead th {
-  background: var(--ob-page-bg);
-}
-
-body.nav-hidden #floating-thead {
-  top: var(--controls-height, 0px);
-}
-
-#floating-thead.is-visible {
-  display: block;
-}
-
-/* --- Phone layout --- */
-
-@media (max-width: 600px) {
-  .controls {
-    padding: 0.35rem 0.4rem;
-    gap: 0.35rem 0.5rem;
-  }
-
-  .display-toggle {
-    margin-left: 0;
-  }
-
-  .score-table {
-    font-size: 0.72rem;
-  }
-
-  .score-table th,
-  .score-table td {
-    padding: 0.15rem 0.2rem;
-  }
-
-  /* The eleven tick labels need the full 300px bar to stay apart */
-  .legend-ticks {
-    display: none;
-  }
-}
-
 /* --- Tap-to-show tooltip (touch has no hover for title=) --- */
 
 #score-tip {
   position: absolute;
-  z-index: 40;
+  z-index: 1010;
   display: none;
   max-width: min(18rem, 80vw);
   padding: 0.35rem 0.5rem;
@@ -1533,45 +1596,6 @@ body.nav-hidden #floating-thead {
 [data-tip-open] {
   outline: 2px solid var(--ob-accent);
   outline-offset: -2px;
-}
-
-/* --- Observation source icons (in-situ buoy, satellite) --- */
-
-.source-icons {
-  display: inline-flex;
-  gap: 0.3em;
-  margin-left: 0.5em;
-  vertical-align: middle;
-}
-
-.source-icon {
-  display: inline-block;
-  width: 1.1em;
-  height: 1.1em;
-  background-color: currentColor;
-  -webkit-mask: var(--source-icon-url) center / contain no-repeat;
-  mask: var(--source-icon-url) center / contain no-repeat;
-}
-
-.source-icon.argo-profiler {
-  --source-icon-url: url("assets/argo-profiler.svg");
-}
-
-.source-icon.model-grid-globe {
-  --source-icon-url: url("assets/model-grid-globe.svg");
-}
-
-.source-icon.drifter-buoy {
-  --source-icon-url: url("assets/drifter-buoy.svg");
-}
-
-.source-icon.satellite {
-  --source-icon-url: url("assets/satellite.svg");
-}
-
-.var-header .source-icon {
-  margin-left: 0.35em;
-  vertical-align: -0.15em;
 }
 
 /* --- External links: trailing brand icon, otherwise trailing arrow --- */
@@ -1620,11 +1644,6 @@ a.external-link[href*="marine.copernicus.eu"]::after {
   --link-icon-url: url("assets/copernicus-marine.svg");
 }
 
-.score-table .standard-name[title] {
-  cursor: help;
-  text-decoration: underline dotted;
-}
-
 /* --- Export dialog --- */
 
 #export-dialog,
@@ -1646,8 +1665,12 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 
 #export-dialog h3,
 #your-scores-dialog h3 {
-  margin: 0 0 0.15rem;
+  margin: 0 2rem 0.15rem 0;
   font-size: 1.15rem;
+}
+
+#export-dialog .option-buttons {
+  margin-bottom: 0.75rem;
 }
 
 .export-dialog-context {
@@ -1658,11 +1681,14 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 
 .export-dialog-close {
   position: absolute;
-  top: 0.6rem;
-  right: 0.9rem;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
 }
 
 .export-dialog-close button {
+  width: 44px;
+  height: 44px;
   border: 0;
   background: none;
   color: var(--ob-muted);

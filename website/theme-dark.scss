@@ -6,30 +6,26 @@
 
 /*-- scss:defaults --*/
 
-/*
- * Dark palette: blue-tinted neutrals with one accent, the brand sky blue of
- * the logo. The same values are mirrored in the `body.quarto-dark` token
- * block of styles.css, which is what the hand-written components read; keep
- * the two in step.
- *
- * The neutrals step up towards the viewer: the page is the darkest large
- * area and carries the tables directly, panels (cards) sit one step above
- * it and raised chrome (the controls bar, dropdowns) one more. Text stops at a soft white
- * so nothing large blooms, and the accent is kept for what can be acted on:
- * links, the active tab and chip, focus rings and the baseline marker.
- */
-$ob-page-bg: #1c2128;
-$ob-surface: #22272e;
-$ob-surface-raised: #2d333b;
-$ob-navbar-bg: #1a2740;
-$ob-border: #444c56;
+/* The fonts are served by the site, see styles.css. */
+$web-font-path: false;
+$font-size-root: 16px;
+$font-family-sans-serif: Figtree, sans-serif;
+$headings-font-family: Jost, sans-serif;
+$headings-font-weight: 600;
+
+/* The same values are in the `body.quarto-dark` block of styles.css, keep them in step. */
+$ob-page-bg: #101a2c;
+$ob-surface: #17233a;
+$ob-surface-raised: #17233a;
+$ob-navbar-bg: #1b2f57;
+$ob-border: #2a3a56;
 $ob-grid-border: rgba(240, 246, 252, 0.06);
-$ob-text: #adbac7;
-$ob-heading: #cdd9e5;
-$ob-muted: #909dab;
+$ob-text: #b7c4d8;
+$ob-heading: #eaf1f8;
+$ob-muted: #92a2ba;
 $ob-accent: #8fd0e8;
 $ob-accent-hover: #b4e0f0;
-$ob-table-text: #cdd9e5;
+$ob-table-text: #eaf1f8;
 
 $primary: $ob-accent;
 $secondary: $ob-muted;
@@ -52,6 +48,9 @@ $input-color: $ob-text;
 $input-border-color: $ob-border;
 $input-placeholder-color: $ob-muted;
 
+$code-bg: $ob-surface-raised;
+$code-color: $ob-table-text;
+
 $dropdown-bg: $ob-surface-raised;
 $dropdown-border-color: $ob-border;
 $dropdown-link-color: $ob-text;
@@ -68,8 +67,8 @@ $table-hover-color: $ob-text;
 
 $navbar-bg: $ob-navbar-bg;
 $navbar-dark-bg: $ob-navbar-bg;
-$navbar-fg: $ob-text;
-$navbar-hl: $ob-heading;
+$navbar-fg: #dbe8f4;
+$navbar-hl: #ffffff;
 
 $footer-bg: $ob-page-bg;
 $footer-fg: $ob-muted;
@@ -78,10 +77,6 @@ $box-shadow: 0 6px 20px rgba(1, 4, 9, 0.55);
 $box-shadow-sm: 0 3px 10px rgba(1, 4, 9, 0.5);
 
 /*-- scss:rules --*/
-
-.navbar {
-  border-bottom: 1px solid #2a3d5e;
-}
 
 .nav-footer {
   border-top: 1px solid $ob-border;

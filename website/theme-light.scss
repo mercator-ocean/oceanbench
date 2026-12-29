@@ -6,7 +6,19 @@
 
 /*-- scss:defaults --*/
 
+/* The fonts are served by the site, see styles.css. */
+$web-font-path: false;
+$font-size-root: 16px;
+$font-family-sans-serif: Figtree, sans-serif;
+$headings-font-family: Jost, sans-serif;
+$headings-font-weight: 600;
+
 $primary: #046293;
 $link-color: $primary;
-$body-bg: #fafaf7;
-$body-color: #333940;
+$body-bg: #e8eef5;
+$body-color: #33415c;
+$headings-color: #1b2f57;
+$border-color: #d5dde8;
+$navbar-bg: #1b2f57;
+$navbar-fg: #dbe8f4;
+$navbar-hl: #ffffff;
