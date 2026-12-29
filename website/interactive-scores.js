@@ -848,6 +848,14 @@ function resolveTrackChallengerNames(challengerNames) {
   };
 }
 
+// Written by hand: the levels at or above 600 m of the published forecasts.
+function mixedLayerDepthNote({ names }) {
+  const shownModels = names.map(displayName);
+  return ["Njord", "GLONET", "HClimRep"].every((model) => shownModels.includes(model)) && !names.some(isYourScores)
+    ? "Models with few depth levels get a larger error here: Njord has 6 levels down to 600 m, GLONET and HClimRep 9, the others 22 or more"
+    : "This score depends on the depth levels of the model, so compare it only between models with the same levels";
+}
+
 // The variables in the order of the page, one line each. The variables of one group
 // share one entry of the bar. A variable that is not listed here gets a topic of its
 // own at the end, so that no score can disappear.
@@ -860,7 +868,7 @@ const TOPICS = [
   { id: "northward-current", group: "Currents", title: "Northward current", variables: ["meridional current"], icon: "M12 21V4M6 10l6-6 6 6M6.5 21v-6M17.5 21v-6" },
   { id: "eastward-geostrophic-current", group: "Geostrophic currents", title: "Eastward geostrophic current", source: "Computed from the sea surface height", method: "root-mean-square-deviation-rmsd-of-geostrophic-currents-compared-to-glorys-reanalysis", variables: ["zonal geostrophic current"], icon: "M12 12a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S11.5 5 14 5c4 0 7 3 7 7M12 12a7 7 0 0 1-9 6M14 20h7M18.5 17.5 21 20l-2.5 2.5" },
   { id: "northward-geostrophic-current", group: "Geostrophic currents", title: "Northward geostrophic current", source: "Computed from the sea surface height", method: "root-mean-square-deviation-rmsd-of-geostrophic-currents-compared-to-glorys-reanalysis", variables: ["meridional geostrophic current"], icon: "M10 13a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S9.5 6 12 6c3 0 5 2 5 5M10 13a7 7 0 0 1-7 7M20.5 21v-8M18 15.500l2.5-2.5 2.5 2.5" },
-  { id: "mixed-layer-depth", title: "Mixed layer depth", source: "Computed from temperature and salinity", method: "root-mean-square-deviation-rmsd-of-mixed-layer-depth-mld-compared-to-glorys-reanalysis", note: "This score depends on the depth levels of the model, so compare it only between models with the same levels", variables: ["mixed layer depth"], icon: "M2 6c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M12 9v8M9.5 14.5 12 17l2.5-2.5M3 21h18" },
+  { id: "mixed-layer-depth", title: "Mixed layer depth", source: "Computed from temperature and salinity", method: "root-mean-square-deviation-rmsd-of-mixed-layer-depth-mld-compared-to-glorys-reanalysis", note: mixedLayerDepthNote, variables: ["mixed layer depth"], icon: "M2 6c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M12 9v8M9.5 14.5 12 17l2.5-2.5M3 21h18" },
   { id: "drift", title: "Trajectories", source: "Particles carried by the forecast currents and by the GLORYS currents move apart", method: "deviation-of-lagrangian-trajectories-compared-to-glorys-reanalysis", note: "They start together on day 1, so the scores start at day 2", variables: ["lagrangian trajectory deviation"], icon: "M3 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M7.5 18.500C14 17.5 9 9.5 15 8M15 6.5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" },
 ];
 const OTHER_ICON = "M2 8c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 13c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 18c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2";
@@ -1290,7 +1298,7 @@ function topicDescriptionHtml(displayed, topic) {
   return `<p>${[
     source,
     showPercentDiff ? `${name}, difference to ${baselineName} in %. The row of ${baselineName} is in ${unit}` : `${name} in ${unit}`,
-    note,
+    typeof note === "function" ? note(displayed) : note,
     isDistance ? `<a href="${methodUrl}">Method</a>` : "",
     sibling ? `See also <a href="#${sibling.id}">${sibling.title}</a>` : "",
   ].filter(Boolean).map((sentence) => `${sentence}.`).join(" ")}</p>`;
