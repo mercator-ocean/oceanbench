@@ -9,6 +9,7 @@ OUTPUT_DIRECTORY = os.path.abspath(os.environ["QUARTO_PROJECT_OUTPUT_DIR"])
 CURRENT_DIRECTORY_LINK = "./"
 DARK_STYLE_PATTERN = re.compile(r'(?<=rel=")(?=stylesheet"[^>]* quarto-color-alternate")')
 INDEX_LINK_PATTERN = re.compile(r'((?:href=|:)")((?:(?!://)[^"#?])*/)?index\.html(?=["#?])')
+SCROLL_TO_TOP_PATTERN = re.compile(r"^ *window\.scrollTo\(0, [01]\);\n", re.MULTILINE)
 
 
 def _html_file_paths(directory: str) -> list[str]:
@@ -33,18 +34,23 @@ def _defer_dark_styles(html: str) -> str:
     return DARK_STYLE_PATTERN.sub("disabled-", html)
 
 
+# Quarto scrolls to the top in Safari to recolor the scrollbar, which undoes a link to a table.
+def _keep_scroll_position(html: str) -> str:
+    return SCROLL_TO_TOP_PATTERN.sub("", html)
+
+
 def _rewrite(file_path: str) -> None:
     with open(file_path, encoding="utf-8") as file:
         html = file.read()
     with open(file_path, "w", encoding="utf-8") as file:
-        file.write(_defer_dark_styles(_strip_index_from_links(html)))
+        file.write(_keep_scroll_position(_defer_dark_styles(_strip_index_from_links(html))))
 
 
 def main() -> None:
     html_file_paths = _html_file_paths(OUTPUT_DIRECTORY)
     for file_path in html_file_paths:
         _rewrite(file_path)
-    print(f"Shortened the links and deferred the dark style in {len(html_file_paths)} pages.")
+    print(f"Finished {len(html_file_paths)} pages.")
 
 
 if __name__ == "__main__":
