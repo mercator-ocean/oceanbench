@@ -26,6 +26,7 @@ project:
     - assets/edito.png
     - assets/mercator-ocean.png
     - external-links.js
+    - live-scores.js
     - news/posts/your-scores-on-the-website/BestModelEver.global.scores.json
 website:
   title: "OceanBench"
@@ -62,6 +63,8 @@ website:
     left:
       - href: index.qmd
         text: Scores
+      - href: live/index.qmd
+        text: <span class="live-dot" aria-hidden="true"></span>Live
       - challengers/index.qmd
       - news/index.qmd
       - about/index.qmd

@@ -94,6 +94,7 @@ CHALLENGERS = {
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
     "glonet": _GLONET,
     "glonet_1_degree": {**_GLONET, "resolution": "1°"},
+    "glonet3": {"label": "GLONET 3"},
     "wenhai": _WENHAI,
     "wenhai_1_degree": {**_WENHAI, "resolution": "1°"},
     "xihe": _XIHE,
