@@ -17,7 +17,7 @@ def _organisation_link(organisation: dict) -> str:
 
 
 def _known_challenger_row(challenger_name: str, challenger_metadata: dict) -> str:
-    system = f"[{challenger_metadata['label']}]({challenger_metadata['url']})"
+    system = f"[{challenger_metadata['label']}]({challenger_metadata['url']}){{#{challenger_name}}}"
     organisations = ", ".join(map(_organisation_link, challenger_metadata["organisations"]))
     return (
         f"| {system} | {organisations} | {challenger_metadata['method']} | "

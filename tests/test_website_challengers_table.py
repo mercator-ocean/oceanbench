@@ -39,6 +39,15 @@ def test_a_challenger_with_one_organisation_links_its_name(published_challengers
     assert "| [Mercator Ocean](https://mercator-ocean.eu) |" in glo12_rows[0]
 
 
+def test_each_challenger_has_a_link_to_its_row(published_challengers):
+    published_challengers(["glo12", "glo12_1_degree"])
+
+    glo12_rows = _table_rows("| [GLO12]")
+
+    assert "{#glo12} |" in glo12_rows[0]
+    assert "{#glo12_1_degree} |" in glo12_rows[1]
+
+
 def test_a_challenger_with_two_organisations_links_each_name(published_challengers):
     published_challengers(["njord", "njord_1_degree"])
 

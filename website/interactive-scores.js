@@ -216,12 +216,13 @@ function sourceTagHtml(name) {
   return source ? ` <span class="challenger-source-tag">${escapeAttribute(source)}</span>` : "";
 }
 
-function displayNameHtml(name) {
+function nameMarksHtml(name) {
   const note = challengerNote(name);
-  if (!note) return displayName(name) + sourceTagHtml(name);
-  return (
-    `${displayName(name)}` + noteMarkerHtml(name, note) + sourceTagHtml(name)
-  );
+  return (note ? noteMarkerHtml(name, note) : "") + sourceTagHtml(name);
+}
+
+function displayNameHtml(name) {
+  return displayName(name) + nameMarksHtml(name);
 }
 
 function displayNameText(name) {
@@ -849,6 +850,8 @@ const SENSORS = {
 };
 const MODEL_ICON = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M7.7 12a4.3 9.5 0 1 0 8.6 0a4.3 9.5 0 1 0 -8.6 0M2.5 12h19M4 7h16M4 17h16";
 
+const BASELINE_IN_BAR_MINIMUM_WIDTH = 1200;
+
 // Sizes in pixels of the tables on a laptop.
 const SMALLEST_MODEL_COLUMN_WIDTH = 104;
 const LARGEST_MODEL_COLUMN_WIDTH = 190;
@@ -1076,12 +1079,16 @@ function depthTitleHtml(topic, series) {
   return `${depthLabel(series.depth)}${sensor}`;
 }
 
+// The name of a system goes to its line on the Challengers page.
 function modelNameHtml(displayed, name) {
-  return `${displayNameHtml(name)}${name === displayed.baseline ? " <small>reference</small>" : ""}`;
+  const nameHtml = isYourScores(name)
+    ? displayNameHtml(name)
+    : `<a href="challengers/index.html#${escapeAttribute(name)}">${displayName(name)}</a>${nameMarksHtml(name)}`;
+  return `${nameHtml}${name === displayed.baseline ? " <small>baseline</small>" : ""}`;
 }
 
 function rowClass(displayed, name) {
-  return name === displayed.baseline ? "reference" : "";
+  return name === displayed.baseline ? "baseline" : "";
 }
 
 // Models in rows and lead days in columns. The depths share the names of the models.
@@ -1197,7 +1204,7 @@ function renderFacts(displayed) {
   const systems = displayed.trackChallengerNames.filter((name) => !isReferenceBaseline(name) && !isYourScores(name));
   const days = displayed.topics.flatMap(({ series }) => series.flatMap((oneSeries) => oneSeries.days.map(Number)));
   const facts = [
-    [systems.length, `forecasting systems, ${displayName(displayed.defaultBaseline)} included`],
+    [systems.length, "forecasting systems"],
     [Math.max(...days), "days ahead"],
     [displayed.topics.length, "variables compared"],
   ];
@@ -1234,6 +1241,20 @@ function optionSelectHtml(key, label, choices, currentValue) {
   return `<label for="option-${key}">${label}</label><select id="option-${key}" data-option="${key}">${choicesHtml(choices, currentValue)}</select>`;
 }
 
+function baselineSelectHtml(displayed, label) {
+  const choices = partitionReferencesLast(displayed.trackChallengerNames).map((name) => ({ value: name, text: displayNameText(name) }));
+  return optionSelectHtml("baseline", label, choices, displayed.baseline);
+}
+
+// A small screen has no room for the baseline in the bar, it goes to the options.
+function hasBaselineInBar() {
+  return pageWidth() >= BASELINE_IN_BAR_MINIMUM_WIDTH;
+}
+
+function renderBarBaseline(displayed) {
+  document.getElementById("bar-baseline").innerHTML = hasBaselineInBar() ? baselineSelectHtml(displayed, "Colors vs") : "";
+}
+
 function renderRegions() {
   const regions = getRegionIds(parsedData).map((region) => ({ value: region, text: regionLabels[region] || titleCase(region) }));
   document.getElementById("option-region").innerHTML = choicesHtml(regions, activeRegion);
@@ -1255,12 +1276,7 @@ function renderOptions(displayed) {
       })),
       activeTrack,
     ),
-    optionSelectHtml(
-      "baseline",
-      "Colors compare with",
-      partitionReferencesLast(displayed.trackChallengerNames).map((name) => ({ value: name, text: displayNameText(name) })),
-      displayed.baseline,
-    ),
+    hasBaselineInBar() ? "" : baselineSelectHtml(displayed, "Colors compared with"),
     optionSelectHtml(
       "scale",
       "Strongest color at",
@@ -1294,7 +1310,7 @@ function changedOptions(displayed) {
   const options = [
     { key: "version", isChanged: activeVersion !== defaultVersionValue, text: `Version ${activeVersion}`, resetValue: defaultVersionValue },
     { key: "track", isChanged: activeTrack !== "high_resolution", text: TRACK_LABELS[activeTrack], resetValue: "high_resolution" },
-    { key: "baseline", isChanged: displayed.baseline !== displayed.defaultBaseline, text: `Colors compare with ${displayName(displayed.baseline)}`, resetValue: displayed.defaultBaseline },
+    { key: "baseline", isChanged: displayed.baseline !== displayed.defaultBaseline, text: `Colors compared with ${displayName(displayed.baseline)}`, resetValue: displayed.defaultBaseline },
     { key: "scale", isChanged: maxScale !== DEFAULT_SCALE, text: `Strongest color at ${maxScale}%`, resetValue: DEFAULT_SCALE },
     { key: "display", isChanged: showPercentDiff, text: "Difference in %", resetValue: "value" },
     { key: LEAD_DAYS_URL_PARAMETER, isChanged: showAllLeadDays, text: "All lead days", resetValue: "key" },
@@ -1357,6 +1373,7 @@ function renderAllTables() {
   defaultBaselineValue = displayed.defaultBaseline;
   selectedBaseline = displayed.baseline;
   renderRegions();
+  renderBarBaseline(displayed);
   renderOptions(displayed);
   renderChangedOptions(displayed);
   renderFacts(displayed);

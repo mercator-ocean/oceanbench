@@ -257,6 +257,15 @@ body.quarto-dark .challengers-table-wrap {
   white-space: nowrap;
 }
 
+/* The line of the system that a link points to. */
+.challengers-table-wrap tr:has(:target) {
+  background: color-mix(in srgb, var(--ob-cyan) 16%, transparent);
+}
+
+.challengers-table-wrap a[id] {
+  scroll-margin-top: 9rem;
+}
+
 .challengers-table-note {
   margin-top: 0.6rem;
   font-size: 0.9em;
@@ -507,6 +516,7 @@ body.nav-hidden #all-scores {
 }
 
 #option-region,
+#bar-baseline select,
 #options-menu > summary,
 #download-scores {
   display: flex;
@@ -530,11 +540,28 @@ body.nav-hidden #all-scores {
   max-width: 16rem;
 }
 
-#option-region option {
+#bar-baseline {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 7px;
+  margin-left: 6px;
+  font-size: 0.88rem;
+}
+
+#bar-baseline select {
+  field-sizing: content;
+}
+
+#bar-baseline:empty {
+  display: none;
+}
+
+:is(#option-region, #bar-baseline) option {
   background: var(--ob-surface-raised);
 }
 
-:is(#option-region, #options-menu > summary, #download-scores):hover {
+:is(#option-region, #bar-baseline select, #options-menu > summary, #download-scores):hover {
   border-color: var(--ob-accent);
 }
 
@@ -792,6 +819,15 @@ body.nav-hidden #all-scores {
   overflow-wrap: break-word;
 }
 
+.content .detail-table th a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.content .detail-table th a:hover {
+  text-decoration: underline;
+}
+
 .content .detail-table tr.depths th {
   height: 28px;
   border-bottom: 2px solid var(--ob-border);
@@ -815,12 +851,12 @@ body.nav-hidden #all-scores {
   font-weight: 800;
 }
 
-.content .detail-table .reference.score-value-cell,
-.content .detail-table .reference .score-value-cell {
+.content .detail-table .baseline.score-value-cell,
+.content .detail-table .baseline .score-value-cell {
   background-color: color-mix(in srgb, var(--ob-border) 45%, transparent);
 }
 
-.detail-table .reference small {
+.detail-table .baseline small {
   display: block;
 }
 
