@@ -188,6 +188,10 @@ def open_remote_zarr(
     storage_options: dict[str, Any] | None = None,
     **open_dataset_keyword_arguments: Any,
 ) -> xarray.Dataset:
+    if "s3.waw3-1.cloudferro.com" in url:
+        if storage_options is not None:
+            open_dataset_keyword_arguments["storage_options"] = storage_options
+        return xarray.open_zarr(url, **open_dataset_keyword_arguments)
     return xarray.open_zarr(remote_zarr_store(url, storage_options), **open_dataset_keyword_arguments)
 
 
@@ -200,9 +204,7 @@ def open_remote_multizarr(
     combine = open_mfdataset_keyword_arguments.pop("combine", "by_coords")
     concat_dim = open_mfdataset_keyword_arguments.pop("concat_dim", None)
     open_mfdataset_keyword_arguments.pop("parallel", None)
-    datasets = [
-        xarray.open_zarr(remote_zarr_store(url, storage_options), **open_mfdataset_keyword_arguments) for url in urls
-    ]
+    datasets = [open_remote_zarr(url, storage_options, **open_mfdataset_keyword_arguments) for url in urls]
     if preprocess is not None:
         datasets = [preprocess(dataset) for dataset in datasets]
     if combine == "nested":
