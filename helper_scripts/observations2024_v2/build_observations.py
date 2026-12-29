@@ -12,7 +12,8 @@ flags and raw values preserved. The nine scored variables keep the names and
 dtypes read by oceanbench/core/references/observations.py; for a
 policy-failing row the scored columns are NaN.
 
-The default basis version is 2024-v4.0.0.
+--year names the store and its basis version, by default observations2024-v4 and
+2024-v4.0.0.
 
 Environment variables:
   COPERNICUSMARINE_SERVICE_USERNAME, COPERNICUSMARINE_SERVICE_PASSWORD
@@ -115,7 +116,7 @@ TS_DATASET = "cmems_obs-ins_glo_phy-temp-sal_nrt_assim_irr_202211"
 
 # DUACS L3 my missions. Days of 2024 available per mission, as listed in the
 # catalogue on 2026-08-05 by SEALEVEL_GLO_PHY_L3_MY_008_062 with the pattern
-# *_1hz_2024*:
+# *_1hz_2024*. In 2025 every mission has 365 days except h2b, 319.
 #   alg    366  SARAL/AltiKa drifting phase
 #   c2n    365  CryoSat-2 new orbit
 #   h2b    281  HY-2B, real gaps inside 2024, absent on 2024-06-15
@@ -149,8 +150,9 @@ WOA23_FILES = {
 }
 DEFAULT_WOA23_DIR = str(Path(tempfile.gettempdir()) / "woa23")
 
-DEFAULT_TARGET = "s3://oceanbench-bucket/dev/observations2024-v4"
-DEFAULT_OBS_BASIS_VERSION = "2024-v4.0.0"
+DEFAULT_YEAR = 2024
+DEFAULT_TARGET = "s3://oceanbench-bucket/dev/observations{year}-v4"
+DEFAULT_OBS_BASIS_VERSION = "{year}-v4.0.0"
 DEFAULT_MIN_SATELLITES = 5
 RECENT_DAYS = 183  # about 6 months
 
@@ -954,6 +956,7 @@ def dedup(frame: pd.DataFrame, strategy: str) -> tuple[pd.DataFrame, int]:
 # ============================================================
 
 QUALITY_CHECK_REASONS = ["reject_list", "warm_under_sea_ice", "woa23_anomaly", "repeated_sampling"]
+EVERY_PLATFORM = "*"
 
 
 def _checked_rows(frame: pd.DataFrame, obs_type: int, variable: str) -> np.ndarray:
@@ -1130,7 +1133,8 @@ def _listed_rows(frame: pd.DataFrame, date: dt.date, reject_list: pd.DataFrame, 
     return np.any(
         [np.zeros(len(frame), dtype=bool)]
         + [
-            _checked_rows(frame, int(entry.obs_type), variable) & (platforms == entry.platform_code)
+            _checked_rows(frame, int(entry.obs_type), variable)
+            & ((platforms == entry.platform_code) | (entry.platform_code == EVERY_PLATFORM))
             for entry in entries.itertuples(index=False)
         ],
         axis=0,
@@ -1148,8 +1152,9 @@ def apply_quality_checks(
     """Blank the drifter temperatures, listed values and repeated samplings that the source flags let through.
 
     Only the caught variable is blanked: a row keeps qc_keep=1 while another
-    scored variable remains. A row without a qc_reason gets the first reason of
-    QUALITY_CHECK_REASONS that caught it.
+    scored variable remains. Both components of a listed current are blanked. A
+    row without a qc_reason gets the first reason of QUALITY_CHECK_REASONS that
+    caught it.
     """
     temperature = frame[VAR_TEMP].to_numpy(dtype=np.float64)
     drifters = _checked_rows(frame, OBS_TYPE_DRIFTER_SST, VAR_TEMP)
@@ -1161,6 +1166,7 @@ def apply_quality_checks(
 
     listed_temperature = _listed_rows(frame, date, reject_list, VAR_TEMP)
     listed_salinity = _listed_rows(frame, date, reject_list, VAR_SAL)
+    listed_current = _listed_rows(frame, date, reject_list, VAR_UO)
     under_sea_ice = warm & (known_concentration >= float(policy["sea_ice_concentration_min_percent"]))
     far_from_woa23 = woa23_anomaly > float(policy["drifter_temperature_woa23_max_standard_deviations"])
 
@@ -1168,16 +1174,18 @@ def apply_quality_checks(
     repeated_temperature = repeated & _checked_rows(frame, OBS_TYPE_ARGO, VAR_TEMP)
     repeated_salinity = repeated & _checked_rows(frame, OBS_TYPE_ARGO, VAR_SAL)
 
-    listed = listed_temperature | listed_salinity
+    listed = listed_temperature | listed_salinity | listed_current
     blank_temperature = listed_temperature | under_sea_ice | far_from_woa23 | repeated_temperature
     blank_salinity = listed_salinity | repeated_salinity
-    caught = blank_temperature | blank_salinity
+    caught = blank_temperature | blank_salinity | listed_current
     first_reason = np.select([listed, under_sea_ice, far_from_woa23, caught], QUALITY_CHECK_REASONS, default="")
     previous_reason = frame["qc_reason"].to_numpy(dtype=object)
     checked = frame.assign(
         **{
             VAR_TEMP: frame[VAR_TEMP].mask(blank_temperature),
             VAR_SAL: frame[VAR_SAL].mask(blank_salinity),
+            VAR_UO: frame[VAR_UO].mask(listed_current),
+            VAR_VO: frame[VAR_VO].mask(listed_current),
             "qc_reason": np.where(caught & (previous_reason == ""), first_reason, previous_reason),
         }
     )
@@ -1189,7 +1197,7 @@ def apply_quality_checks(
             (warm & np.isfinite(known_concentration)).sum()
         ),
         "sea_ice_unavailable": int(concentration is None),
-        "reject_list": int(listed_temperature.sum() + listed_salinity.sum()),
+        "reject_list": int(listed_temperature.sum() + listed_salinity.sum() + listed_current.sum()),
         "warm_under_sea_ice": int((under_sea_ice & ~listed_temperature).sum()),
         "woa23_temperatures_checked": int(woa23_checked.sum()),
         "woa23_temperatures_without_climatology": int((woa23_checked & ~np.isfinite(woa23_anomaly)).sum()),
@@ -1540,11 +1548,14 @@ def parse_dates(args: argparse.Namespace) -> list[dt.date]:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("--year", type=int, default=DEFAULT_YEAR, help="year in the default target and basis version")
     parser.add_argument("--start", help="first date, YYYY-MM-DD")
     parser.add_argument("--end", help="last date inclusive, YYYY-MM-DD")
     parser.add_argument("--dates", nargs="+", help="explicit list of dates instead of a range")
-    parser.add_argument("--target", default=DEFAULT_TARGET, help=f"output prefix, default {DEFAULT_TARGET}")
-    parser.add_argument("--obs-basis-version", default=DEFAULT_OBS_BASIS_VERSION, dest="obs_basis_version")
+    parser.add_argument("--target", help=f"output prefix, default {DEFAULT_TARGET}")
+    parser.add_argument(
+        "--obs-basis-version", dest="obs_basis_version", help=f"basis version, default {DEFAULT_OBS_BASIS_VERSION}"
+    )
     parser.add_argument("--archive-dir", default=None, dest="archive_dir", help="keep downloaded source .nc files here")
     parser.add_argument(
         "--woa23-dir", default=DEFAULT_WOA23_DIR, dest="woa23_dir", help="WOA23 files, downloaded when missing"
@@ -1559,8 +1570,15 @@ def build_parser() -> argparse.ArgumentParser:
     return parser
 
 
-def main(argv: list[str] | None = None) -> int:
+def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     args = build_parser().parse_args(argv)
+    args.target = args.target or DEFAULT_TARGET.format(year=args.year)
+    args.obs_basis_version = args.obs_basis_version or DEFAULT_OBS_BASIS_VERSION.format(year=args.year)
+    return args
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_arguments(argv)
     logging.basicConfig(level=getattr(logging, args.log_level.upper()), format="%(asctime)s %(levelname)s %(message)s")
 
     dates = parse_dates(args)
