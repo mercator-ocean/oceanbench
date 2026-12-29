@@ -32,14 +32,13 @@ const DISPLAY_LEAD_DAYS = [
 const PALETTE = {
   blue: { end: [33, 102, 172], mid: [146, 197, 222] },
   red:  { mid: [244, 165, 130], end: [178, 24, 43] },
-  light: [255, 255, 255],
   /*
-   * The dark scale steps in lightness as well as hue: the neutral middle is the
-   * colour of the card, as white is in light mode, and each step away from it is
-   * lighter and more saturated, a blue better side and a red worse one. One light
-   * text colour stays readable (above 4.5:1) on every cell.
+   * The dark scale steps in lightness as well as hue: each step away from the
+   * middle is lighter and more saturated, a blue better side and a red worse
+   * one. One light text colour stays readable (above 4.5:1) on every cell.
    */
-  darkScale: [[52, 110, 188], [38, 76, 126], [23, 35, 58], [108, 50, 60], [178, 64, 64]],
+  darkBlue: { end: [52, 110, 188], mid: [38, 76, 126] },
+  darkRed: { mid: [108, 50, 60], end: [178, 64, 64] },
 };
 
 const DARK_CELL_TEXT = "#e6edf3";
@@ -48,9 +47,15 @@ function isDarkMode() {
   return document.body.classList.contains("quarto-dark");
 }
 
+// The middle of the scale is the colour of the card, a hexadecimal token of styles.css.
+function cardColor() {
+  const color = getComputedStyle(document.body).getPropertyValue("--ob-surface").trim();
+  return [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16));
+}
+
 function getPaletteColors() {
-  if (isDarkMode()) return PALETTE.darkScale;
-  return [PALETTE.blue.end, PALETTE.blue.mid, PALETTE.light, PALETTE.red.mid, PALETTE.red.end];
+  const [blue, red] = isDarkMode() ? [PALETTE.darkBlue, PALETTE.darkRed] : [PALETTE.blue, PALETTE.red];
+  return [blue.end, blue.mid, cardColor(), red.mid, red.end];
 }
 
 let selectedDepths = new Set();

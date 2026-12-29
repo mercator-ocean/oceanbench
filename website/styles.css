@@ -25,29 +25,35 @@
   --ob-accent: #046293;
   --ob-accent-contrast: #ffffff;
   --ob-band: linear-gradient(90deg, #14233f 0%, #1b2f57 38%, #25508c 100%);
-  --ob-border: #e2dcd5;
+  --ob-baseline-row: #ede4dd;
+  --ob-border: #d5dde8;
+  --ob-cream: #ede4dd;
   --ob-cyan: #00a2d6;
   --ob-disc: #1b2f57;
+  --ob-header-line: #8a9bb5;
   --ob-heading: #1b2f57;
   --ob-heading-font: Jost, sans-serif;
-  --ob-muted: #5d6a82;
-  --ob-page-bg: #f6f4f1;
+  --ob-logo-bg: #ffffff;
+  --ob-muted: #56637b;
+  --ob-page-bg: #e8eef5;
   --ob-radius-sm: 0.35rem;
   --ob-radius-md: 0.75rem;
   --ob-radius-pill: 999px;
   --ob-selected: #1b2f57;
   --ob-selected-text: #ffffff;
-  --ob-surface: #ffffff;
-  --ob-surface-raised: #ffffff;
+  --ob-surface: #f8fafd;
+  --ob-surface-raised: #f8fafd;
   --ob-soft-shadow: 0 0.35rem 1.2rem rgb(20 35 63 / 0.08);
 }
 
 body.quarto-dark {
   --ob-accent: #8fd0e8;
   --ob-accent-contrast: #101a2c;
+  --ob-baseline-row: #202f49;
   --ob-border: #2a3a56;
   --ob-disc: #25508c;
   --ob-grid-border: rgb(240 246 252 / 0.06);
+  --ob-header-line: #5b6f90;
   --ob-heading: #eaf1f8;
   --ob-muted: #92a2ba;
   --ob-page-bg: #101a2c;
@@ -216,7 +222,7 @@ body.quarto-dark .content table:not(.detail-table) th {
 
 /* The partner logos of the About page are drawn for a white page. */
 body.quarto-dark .content a > img {
-  background: #ffffff;
+  background: var(--ob-logo-bg);
 }
 
 body.quarto-dark .challengers-table-wrap {
@@ -407,8 +413,8 @@ body:has(.band) #quarto-content > main {
 }
 
 .band-buttons a:first-child {
-  border-color: #ede4dd;
-  background: #ede4dd;
+  border-color: var(--ob-cream);
+  background: var(--ob-cream);
   color: #1b2f57;
 }
 
@@ -853,7 +859,7 @@ body.nav-hidden #all-scores {
 
 .content .detail-table .baseline.score-value-cell,
 .content .detail-table .baseline .score-value-cell {
-  background-color: color-mix(in srgb, var(--ob-border) 45%, transparent);
+  background-color: var(--ob-baseline-row);
 }
 
 .detail-table .baseline small {
