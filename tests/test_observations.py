@@ -89,6 +89,13 @@ def test_observations_stage_path_uses_overlap_safe_version() -> None:
     )
 
 
+def test_observation_path_uses_2025_https_collection() -> None:
+    assert (
+        observations.observation_path(numpy.datetime64("2025-01-01"), 2025)
+        == "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2025/20250101.zarr"
+    )
+
+
 def test_observation_path_uses_requested_collection() -> None:
     assert (
         observations.observation_path(numpy.datetime64("2026-01-01"), "observations2026")
