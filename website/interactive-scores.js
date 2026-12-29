@@ -1174,12 +1174,14 @@ function wideTableHtml(displayed, topic, names, comparison, seriesList) {
   );
   const columns = eachDay((series, day, className) => `<col style="width:${cellWidth + (className ? DEPTH_GAP : 0)}px">`);
   const width = seriesList.reduce((sum, { days }) => sum + DEPTH_GAP + days.length * cellWidth, modelWidth);
+  // A pasted table loses the colgroup, so the first cell holds the width of the names too.
+  const nameWidth = `style="width:${modelWidth}px"`;
   // Numbers with three decimals would touch in narrow cells.
   const isTight = !showPercentDiff && seriesList[0].digits > 2 && cellWidth < 48;
   return `<table class="detail-table ${isTight ? "tight-numbers" : ""}" style="width:${width}px" aria-label="${tableLabel(topic, comparison)}">
     <colgroup><col style="width:${modelWidth}px">${columns}</colgroup>
-    <thead>${depthTitleHtml(topic, seriesList[0]) ? `<tr class="depths"><td></td>${depths.join("")}</tr>` : ""}
-    <tr class="lead-days"><th scope="col">Days ahead</th>${eachDay((series, day, className) => `<th scope="col" class="${className}">${day}</th>`)}</tr></thead>
+    <thead>${depthTitleHtml(topic, seriesList[0]) ? `<tr class="depths"><td ${nameWidth}>&nbsp;</td>${depths.join("")}</tr>` : ""}
+    <tr class="lead-days"><th scope="col" ${nameWidth}>Days ahead</th>${eachDay((series, day, className) => `<th scope="col" class="${className}">${day}</th>`)}</tr></thead>
     <tbody>${rows.join("")}</tbody></table>`;
 }
 
