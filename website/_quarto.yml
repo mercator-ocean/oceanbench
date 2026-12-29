@@ -19,6 +19,7 @@ project:
     - assets/copernicus-marine.svg
     - assets/edito.png
     - assets/mercator-ocean.png
+    - assets/shared-link.png
     - assets/oceanbench-logo-light.png
     - assets/oceanbench-logo-dark-blue.png
     - assets/fonts/figtree.woff2
@@ -31,7 +32,8 @@ website:
   description: "OceanBench is a benchmarking tool to evaluate ocean forecasting systems against reference ocean datasets and observations."
   site-url: https://oceanbench.edito.eu
   favicon: favicon-light.png
-  open-graph: true
+  open-graph:
+    image: /assets/shared-link.png
   sidebar:
     - id: documentation
       title: Technical documentation
