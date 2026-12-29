@@ -401,7 +401,7 @@ function buildExportDialogInnerHtml(exportFormat) {
     (format) =>
       `<button type="button" data-export-format="${format}" aria-pressed="${format === exportFormat}">${exportFormatLabel(format)}</button>`,
   );
-  const context = `${activeVersion} · ${regionLabels[activeRegion] || activeRegion} · ${TRACK_LABELS[activeTrack]}`;
+  const context = `${activeVersion} · ${regionLabel(activeRegion)} · ${TRACK_LABELS[activeTrack]}`;
   return `
     <form method="dialog" class="export-dialog-close"><button type="submit" aria-label="Close">&times;</button></form>
     <h3>Download the scores</h3>
@@ -787,11 +787,12 @@ function resolveBaselineSelection(challengerNames, selectedBaseline, trackKey) {
   if (trackChallengerNames.length === 0) {
     return null;
   }
-  if (selectedBaseline && trackChallengerNames.includes(selectedBaseline)) {
-    return selectedBaseline;
-  }
-  // The first model of the scores is the default baseline.
-  return trackChallengerNames.find((name) => !isReferenceBaseline(name)) || trackChallengerNames[0];
+  // The names of a model differ between the tracks. The first model of the scores is the default baseline.
+  return (
+    trackChallengerNames.find((name) => selectedBaseline && modelKey(name) === modelKey(selectedBaseline)) ||
+    trackChallengerNames.find((name) => !isReferenceBaseline(name)) ||
+    trackChallengerNames[0]
+  );
 }
 
 function resolveTrackSelection(challengerNames) {
@@ -839,8 +840,9 @@ const VARIABLES_IN_CENTIMETRES = [
 
 const CHANGELOG_URL = "https://github.com/mercator-ocean/oceanbench/blob/main/CHANGELOG.md";
 
-// The bar shows the first of these layouts that has room for it.
-const BAR_LAYOUTS = ["links baseline", "links", "menu baseline", "menu"];
+// What the bar gives up when it has no room: the variables as links, then the words of
+// the two buttons, and the baseline last.
+const BAR_LAYOUTS = ["links", "menu", "icons"];
 
 // What the forecasts are compared with, in the order of the page.
 const COMPARISON_LABELS = {
@@ -1276,18 +1278,27 @@ function renderVariables(displayed) {
   );
 }
 
+// On a phone the baseline goes under the version.
 function fitBar() {
   const bar = document.querySelector(".score-bar .page-width");
+  const baseline = document.getElementById("bar-baseline");
+  const label = baseline.querySelector("label");
+  document.getElementById("variable-menu").after(baseline);
+  label.textContent = "Colors vs";
   for (const layout of BAR_LAYOUTS) {
     bar.dataset.layout = layout;
     if (bar.scrollWidth <= bar.clientWidth) return;
   }
+  bar.dataset.layout = "small";
+  document.getElementById("score-version").after(baseline);
+  label.textContent = "Colors compared with";
 }
 
 function renderVersion() {
   const anchor = parsedData.changelog_anchors[activeVersion];
+  const region = activeRegion === defaultRegionValue ? "Forecasts" : `${regionLabel(activeRegion)}, forecasts`;
   document.getElementById("score-version").innerHTML =
-    `Forecasts of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a>`;
+    `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a>`;
 }
 
 // The numbers of the first screen come from the scores that are shown.
@@ -1331,14 +1342,13 @@ function choicesHtml(choices, currentValue) {
     .join("");
 }
 
-function optionSelectHtml(key, label, choices, currentValue, place = "option") {
-  return `<label for="${place}-${key}">${label}</label><select id="${place}-${key}" data-option="${key}">${choicesHtml(choices, currentValue)}</select>`;
+function optionSelectHtml(key, label, choices, currentValue) {
+  return `<label for="option-${key}">${label}</label><select id="option-${key}" data-option="${key}">${choicesHtml(choices, currentValue)}</select>`;
 }
 
-// The baseline is in the bar and in the options. The style shows one of them.
-function baselineSelectHtml(displayed, label, place) {
+function renderBaselineChoice(displayed) {
   const choices = partitionReferencesLast(displayed.trackChallengerNames).map((name) => ({ value: name, text: displayNameText(name) }));
-  return optionSelectHtml("baseline", label, choices, displayed.baseline, place);
+  document.getElementById("bar-baseline").innerHTML = optionSelectHtml("baseline", "", choices, displayed.baseline);
 }
 
 function listedModels(displayed) {
@@ -1360,9 +1370,19 @@ function checkedModels() {
   return boxes.every((box) => box.checked) ? "all" : boxes.filter((box) => box.checked).map((box) => box.value).join(",");
 }
 
+function regionLabel(region) {
+  return regionLabels[region] || titleCase(region);
+}
+
+// The bar has room for one word, so a longer name is shown by its short id.
 function renderRegions() {
-  const regions = getRegionIds(parsedData).map((region) => ({ value: region, text: regionLabels[region] || titleCase(region) }));
-  document.getElementById("option-region").innerHTML = choicesHtml(regions, activeRegion);
+  const regions = getRegionIds(parsedData).map((region) => ({
+    value: region,
+    text: regionLabel(region).includes(" ") ? region.toUpperCase() : regionLabel(region),
+  }));
+  const select = document.getElementById("option-region");
+  select.innerHTML = choicesHtml(regions, activeRegion);
+  select.title = regionLabel(activeRegion);
 }
 
 function renderOptions(displayed) {
@@ -1381,7 +1401,6 @@ function renderOptions(displayed) {
       activeTrack,
     ),
     modelChoiceHtml(displayed),
-    baselineSelectHtml(displayed, "Colors compared with"),
     optionSelectHtml(
       "display",
       "Cells show",
@@ -1476,7 +1495,7 @@ function renderAllTables() {
   defaultBaselineValue = displayed.defaultBaseline;
   selectedBaseline = displayed.baseline;
   renderRegions();
-  document.getElementById("bar-baseline").innerHTML = baselineSelectHtml(displayed, "Colors vs", "bar-option");
+  renderBaselineChoice(displayed);
   renderVariables(displayed);
   renderOptions(displayed);
   renderChangedOptions(displayed);
@@ -1618,7 +1637,6 @@ function attachScoreListeners() {
     renderedWidth = pageWidth();
     renderAllTables();
   });
-  document.fonts.ready.then(fitBar);
 }
 
 function applyUrlStateFromLocation() {
@@ -1816,6 +1834,7 @@ async function init() {
   });
   applyActiveVersion();
   renderAllTables();
+  document.fonts.ready.then(fitBar);
   if (window.location.hash) goToHash();
   await loadYourScoresFromLocation();
 }

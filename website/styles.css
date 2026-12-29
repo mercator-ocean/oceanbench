@@ -569,6 +569,7 @@ body.nav-hidden #all-scores {
 }
 
 .score-bar select,
+#bar-baseline select,
 #options-menu > summary,
 #download-scores {
   display: flex;
@@ -588,8 +589,9 @@ body.nav-hidden #all-scores {
   cursor: pointer;
 }
 
-.score-bar .page-width > select {
-  field-sizing: content;
+.score-bar .page-width > select,
+#bar-baseline select {
+  border-color: var(--ob-header-line);
 }
 
 #bar-baseline {
@@ -597,34 +599,46 @@ body.nav-hidden #all-scores {
   flex: none;
   align-items: center;
   gap: 7px;
-  margin-left: 6px;
+  margin-left: 2px;
   font-size: 0.88rem;
 }
 
 #bar-baseline select {
-  max-width: 8rem;
-  field-sizing: content;
+  max-width: 7rem;
+}
+
+#score-version + #bar-baseline {
+  margin: 14px 0 -4px;
+  font-size: 0.9rem;
 }
 
 #bar-baseline:empty {
   display: none;
 }
 
-.score-bar option {
+:is(.score-bar, #bar-baseline) option {
   background: var(--ob-surface-raised);
 }
 
-.score-bar :is(select, summary, #download-scores):hover {
+:is(.score-bar, #bar-baseline) :is(select, summary, #download-scores):hover {
   border-color: var(--ob-accent);
 }
 
-/* The script takes the first layout that fits: the variables as links or as a menu,
-   the baseline in the bar or in the options. */
-[data-layout^="menu"] #variable-list,
-[data-layout^="links"] #variable-menu,
-[data-layout]:not([data-layout$="baseline"]) #bar-baseline,
-[data-layout$="baseline"] :is(#option-baseline, [for="option-baseline"]) {
+/* The script takes the first layout that fits. */
+[data-layout="links"] #variable-menu,
+[data-layout]:not([data-layout="links"]) #variable-list,
+:is([data-layout="icons"], [data-layout="small"]) :is(#download-scores, #options-menu > summary) span {
   display: none;
+}
+
+:is([data-layout="icons"], [data-layout="small"]) :is(#download-scores, #options-menu > summary) {
+  padding: 0 9px;
+}
+
+[data-layout="small"] > #variable-menu {
+  flex: 0 1 auto;
+  min-width: 0;
+  text-overflow: ellipsis;
 }
 
 #download-scores {
@@ -643,11 +657,10 @@ body.nav-hidden #all-scores {
 #variable-list {
   display: flex;
   flex: none;
-  gap: 2px;
 }
 
 #variable-list a {
-  padding: 7px 11px;
+  padding: 7px;
   border-radius: var(--ob-radius-pill);
   color: var(--bs-body-color);
   font-size: 0.9rem;
@@ -1129,8 +1142,7 @@ body.nav-hidden #all-scores {
     font-size: 0.94rem;
   }
 
-  .band-buttons .icon,
-  :is(#download-scores, #options-menu > summary) span {
+  .band-buttons .icon {
     display: none;
   }
 
@@ -1164,17 +1176,6 @@ body.nav-hidden #all-scores {
   .score-bar .page-width {
     width: calc(100% - 20px);
     gap: 6px;
-  }
-
-  [data-layout="menu"] > select {
-    flex: 0 1 auto;
-    min-width: 0;
-    text-overflow: ellipsis;
-  }
-
-  #options-menu > summary,
-  #download-scores {
-    padding: 0 9px;
   }
 
   #options-menu {
@@ -1382,7 +1383,7 @@ body:not(:has(.band)) #quarto-content {
     margin: 10mm;
   }
 
-  :is(#quarto-header, .score-bar, .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
+  :is(#quarto-header, .score-bar, #bar-baseline, .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
     display: none !important;
   }
 
@@ -1664,7 +1665,7 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 
 #export-dialog h3,
 #your-scores-dialog h3 {
-  margin: 0 0 0.15rem;
+  margin: 0 2rem 0.15rem 0;
   font-size: 1.15rem;
 }
 
@@ -1680,11 +1681,14 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 
 .export-dialog-close {
   position: absolute;
-  top: 0.6rem;
-  right: 0.9rem;
+  top: 0.5rem;
+  right: 0.5rem;
+  z-index: 1;
 }
 
 .export-dialog-close button {
+  width: 44px;
+  height: 44px;
   border: 0;
   background: none;
   color: var(--ob-muted);

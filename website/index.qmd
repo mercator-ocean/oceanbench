@@ -84,7 +84,7 @@ Want to evaluate your model or get involved in OceanBench? Check out the [GitHub
 
 ```{=html}
 <div class="score-bar">
-  <div class="page-width" data-layout="links baseline">
+  <div class="page-width" data-layout="links">
     <select id="option-region" data-option="region" aria-label="Region"></select>
     <select id="variable-menu" aria-label="Variable"></select>
     <span id="bar-baseline"></span>
