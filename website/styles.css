@@ -582,6 +582,7 @@ body.first-page #quarto-content > main {
   color: var(--ob-heading);
   font-size: 0.88rem;
   font-weight: 600;
+  text-overflow: ellipsis;
   list-style: none;
   cursor: pointer;
 }
@@ -613,7 +614,6 @@ body.first-page #quarto-content > main {
   background-position: right 7px center;
   width: 10.5rem;
   font-size: inherit;
-  text-overflow: ellipsis;
 }
 
 /* Each color has room for the number under its right end, or else some numbers go.
@@ -1429,6 +1429,19 @@ body:not(.first-page) #quarto-content {
 @media (max-width: 379px) {
   #bar-baseline label span {
     display: block;
+  }
+
+  .score-bar #bar-baseline select {
+    width: 6.2rem;
+  }
+
+  .legend-bins {
+    margin-right: 6px;
+  }
+
+  /* Room for a number like 137.5. */
+  .content .detail-table td {
+    letter-spacing: -0.06em;
   }
 }
 

@@ -1730,10 +1730,11 @@ function goToHash() {
     target.style.scrollMarginTop = `${placeInCard + cardMargin}px`;
   }
   // Until the page is loaded, the browser goes to the link itself, and Safari undoes an earlier jump.
-  if (document.readyState === "complete") target.scrollIntoView();
+  const isLoaded = document.readyState === "complete";
+  if (isLoaded) target.scrollIntoView();
   if (!card.matches(".score-card")) return;
   askedCardId = card.id;
-  markCurrentVariable();
+  if (isLoaded) markCurrentVariable();
   outlineAskedCards(card);
 }
 
