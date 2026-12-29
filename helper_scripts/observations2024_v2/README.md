@@ -50,10 +50,14 @@ After deduplication, `apply_quality_checks` blanks the wrong values that the
 source flags let through, as described on the Evaluation methods page linked
 above. Its thresholds are in `POLICY`.
 
-[`reject_list.csv`](reject_list.csv) lists the faulty instruments. Each row
-gives the platform code, the instrument (`obs_type` 1 is an Argo float, 2 a
-surface drifter), the variable, the first and last rejected day, the reason and
-the source that shows the fault.
+[`reject_list.csv`](reject_list.csv) lists the faulty instruments of all years.
+Each row gives the platform code, the instrument (`obs_type` 1 is an Argo float,
+2 the temperature of a surface drifter, 3 its current), the variable, the first
+and last rejected day, the reason and the source that shows the fault. A current
+is listed by its eastward component, and both components are blanked. The
+platform code `*` stands for every platform: it is used for the eight days of
+2025 on which the source files of the currents are almost empty, all day or from
+09:00, and most of the values left are not measurements.
 
 Surface drifter temperatures are compared with the surface temperature of the
 [World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas).
@@ -83,7 +87,9 @@ checks have known limits:
 
 Each day store carries the basis version in the root attribute
 `obs_basis_version`, and the reader refuses any day store that does not declare
-the expected one. The default basis version is `2024-v4.0.0`.
+the expected one. `--year` names the store and its basis version, by default
+`observations2024-v4` and `2024-v4.0.0`. The policy and the checks are the same
+for every year.
 
 ## Running it
 
@@ -95,6 +101,7 @@ source bucket is read anonymously.
 
 ```sh
 python build_observations.py --start 2024-01-01 --end 2025-01-04 --workers 8
+python build_observations.py --year 2025 --start 2025-01-01 --end 2026-01-10 --workers 8
 ```
 
 Each day writes to a temporary prefix and is renamed on success, alongside a

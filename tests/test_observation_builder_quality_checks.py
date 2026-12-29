@@ -27,6 +27,7 @@ builder = _builder()
 
 DRIFTER = builder.OBS_TYPE_DRIFTER_SST
 PROFILE = builder.OBS_TYPE_ARGO
+CURRENT = builder.OBS_TYPE_DRIFTER_CURRENT
 DAY = datetime.date(2024, 9, 6)
 EMPTY_REJECT_LIST = pandas.DataFrame(
     {
@@ -53,8 +54,8 @@ def _frame(rows: list[dict]) -> pandas.DataFrame:
             "qc_keep": numpy.array([row.get("qc_keep", 1) for row in rows], dtype=numpy.int8),
             "qc_reason": ["" if row.get("qc_keep", 1) == 1 else "position_qc" for row in rows],
             builder.VAR_ZOS: numpy.full(count, numpy.nan),
-            builder.VAR_UO: numpy.full(count, numpy.nan),
-            builder.VAR_VO: numpy.full(count, numpy.nan),
+            builder.VAR_UO: [row.get("eastward", numpy.nan) for row in rows],
+            builder.VAR_VO: [row.get("northward", numpy.nan) for row in rows],
             "time_ns": numpy.full(count, numpy.datetime64(f"{DAY}T12:00", "ns")),
             builder.VAR_DEPTH: numpy.full(count, 0.5),
             builder.VAR_LAT: [row.get("latitude", 10.0 + 0.01 * index) for index, row in enumerate(rows)],
@@ -219,6 +220,49 @@ def test_reject_list_blanks_the_listed_salinity_and_keeps_the_temperature():
     assert checked["qc_keep"].tolist() == [1, 1]
     assert checked["qc_reason"].tolist() == ["reject_list", "reject_list"]
     assert counts["reject_list"] == 2
+
+
+def _current_reject_list(platform: str) -> pandas.DataFrame:
+    return pandas.DataFrame(
+        {
+            "platform_code": [platform],
+            "obs_type": [CURRENT],
+            "variable": [builder.VAR_UO],
+            "first_day": [DAY],
+            "last_day": [DAY],
+            "reason": ["straight line in time across a data gap"],
+        }
+    )
+
+
+CURRENT_ROWS = [
+    {"obs_type": CURRENT, "platform": "1801685", "eastward": 3.6, "northward": 0.1},
+    {"obs_type": CURRENT, "platform": "other", "eastward": 0.2, "northward": 0.1},
+    {"obs_type": CURRENT, "platform": "other", "eastward": 0.2, "northward": 0.1, "qc_keep": 0},
+    {"obs_type": DRIFTER, "platform": "1801685", "temperature": 12.0},
+]
+
+
+def test_reject_list_blanks_both_components_of_a_listed_current_only():
+    checked, counts = _check(CURRENT_ROWS, _current_reject_list("1801685"))
+    assert checked["qc_reason"].tolist() == ["reject_list", "", "position_qc", ""]
+    assert checked["qc_keep"].tolist() == [0, 1, 0, 1]
+    assert checked[builder.VAR_UO].isna().tolist() == [True, False, False, True]
+    assert checked[builder.VAR_VO].isna().tolist() == [True, False, False, True]
+    assert checked[builder.VAR_TEMP].tolist()[3] == 12.0
+    assert counts["reject_list"] == 1
+
+
+def test_reject_list_can_name_every_platform_of_a_day():
+    checked, counts = _check(CURRENT_ROWS, _current_reject_list(builder.EVERY_PLATFORM))
+    assert checked["qc_reason"].tolist() == ["reject_list", "reject_list", "position_qc", ""]
+    assert checked["qc_keep"].tolist() == [0, 0, 0, 1]
+    assert checked[builder.VAR_TEMP].tolist()[3] == 12.0
+    assert counts["reject_list"] == 2
+    day_after = DAY + datetime.timedelta(days=1)
+    unchanged, counts = _check(CURRENT_ROWS, _current_reject_list(builder.EVERY_PLATFORM), date=day_after)
+    assert unchanged["qc_keep"].tolist() == [1, 1, 0, 1]
+    assert counts["reject_list"] == 0
 
 
 def test_rows_failing_the_source_flags_are_not_checked_again():
@@ -413,12 +457,25 @@ def test_woa23_lookup_interpolates_in_time_and_falls_back_to_the_other_deviation
     numpy.testing.assert_allclose(deviation, [0.4, 0.4, 0.9])
 
 
+def test_year_names_the_target_and_the_basis_version():
+    default_arguments = builder.parse_arguments([])
+    assert default_arguments.target == "s3://oceanbench-bucket/dev/observations2024-v4"
+    assert default_arguments.obs_basis_version == "2024-v4.0.0"
+    arguments = builder.parse_arguments(["--year", "2025", "--target", "store"])
+    assert arguments.target == "store"
+    assert arguments.obs_basis_version == "2025-v4.0.0"
+
+
 def test_repository_reject_list_is_well_formed():
     reject_list = builder._read_reject_list()
     assert len(reject_list) > 0
-    assert reject_list["platform_code"].str.fullmatch(r"\w+").all()
-    assert reject_list["variable"].isin([builder.VAR_TEMP, builder.VAR_SAL]).all()
-    assert reject_list["obs_type"].isin([PROFILE, DRIFTER]).all()
+    assert reject_list["platform_code"].str.fullmatch(r"\w+|\*").all()
+    assert reject_list["variable"].isin([builder.VAR_TEMP, builder.VAR_SAL, builder.VAR_UO]).all()
+    assert reject_list["obs_type"].isin([PROFILE, DRIFTER, CURRENT]).all()
+    assert ((reject_list["obs_type"] == CURRENT) == (reject_list["variable"] == builder.VAR_UO)).all()
     assert (reject_list["first_day"] <= reject_list["last_day"]).all()
     assert (reject_list["reason"].str.len() > 20).all()
-    assert not reject_list.duplicated(["platform_code", "variable"]).any()
+    by_start = reject_list.sort_values(["platform_code", "variable", "first_day"])
+    previous_last_day = by_start.groupby(["platform_code", "variable"])["last_day"].shift()
+    has_previous = previous_last_day.notna()
+    assert (by_start["first_day"][has_previous] > previous_last_day[has_previous]).all()
