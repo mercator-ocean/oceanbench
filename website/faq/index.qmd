@@ -36,7 +36,7 @@ They capture key aspects of forecast quality, not the complete picture.
 ### 5. How is a system evaluated?
 
 OceanBench runs a Python file that opens the challenger dataset (the forecasts of the system) as an `xarray.Dataset`, then runs every evaluation method on it.
-The scores are printed and written to a scores file, whose content fills the score table.
+The scores are printed and written to a scores file, whose content fills the tables of the Scores page.
 
 ### 6. What forecasts must a challenger provide?
 
@@ -45,7 +45,7 @@ Resolutions of 1/12°, 1/4° and 1° are supported.
 
 ### 7. Which regions are covered?
 
-The global ocean by default, and official regions such as IBI (`--region ibi`).
+The global ocean by default, and official regions such as Iberia Biscay Ireland (`--region ibi`).
 Custom regions are defined with a bounding box in a JSON file (`--region-file`).
 
 ### 8. What is the 1 degree track?
@@ -64,7 +64,7 @@ They can be exported as CSV, Parquet or Zarr with the Download button of that pa
 ### 10. Which references are used?
 
 - [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) (2024)
-- [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024) (2024)
+- [GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024) (2024). These scores are computed, but not shown on the Scores page
 - Argo profiles and surface drifters ([temperature and salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [currents](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and along-track altimetry ([satellite](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062))
 
 ### 11. Which metrics are computed?
@@ -97,7 +97,7 @@ Each answers a different question:
 
 - Observations: is the forecast close to what was measured?
 - Reanalysis: does it reproduce the best available reconstruction of the ocean state?
-- Analysis: does it match near-real time analysis?
+- Analysis: does it match near-real time analysis? These scores are not shown on the Scores page.
 
 Process-oriented diagnostics (mixed layer depth, geostrophic currents, Lagrangian trajectories) check that the physics is consistent, beyond fitting fields.
 

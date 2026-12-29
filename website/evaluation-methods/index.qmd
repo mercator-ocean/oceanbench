@@ -6,13 +6,13 @@ SPDX-License-Identifier: EUPL-1.2
 
 ---
 title: "Definitions of evaluation methods"
+toc: true
 ---
 
-Several methods are used to evaluate forecasting systems in OceanBench. Each of them is applied to a dataset grouping 52 weekly forecasts covering one year.
+Several methods are used to evaluate forecasting systems in OceanBench. Each of them is applied to a dataset grouping 52 weekly forecasts covering one year. The scores are deterministic. They cover the forecast variables and physically consistent variables derived from them.
 
-The following figure provides an overview of the evaluation methodology, illustrating the multifaceted evaluation strategy that captures different aspects of model performance. This includes (i) observation-based intercomparison, (ii) reference-model benchmarking, and (iii) process-oriented diagnostics derived from physically meaningful variables. Together, these components provide a holistic view of each model's ability to reproduce observed ocean dynamics, maintain internal physical consistency, and generalize beyond the training regime.
+They capture different aspects of model performance: (i) observation-based intercomparison, (ii) reference-model benchmarking, and (iii) process-oriented diagnostics derived from physically meaningful variables. Together, these components provide a holistic view of each model's ability to reproduce observed ocean dynamics, maintain internal physical consistency, and generalize beyond the training regime.
 
-![](oceanbench-evaluation-overview.png)
 
 ## Reference datasets
 
@@ -85,6 +85,8 @@ The particles are seeded by sampling ocean grid points without replacement using
 The particles are released on the first forecast day, and lead day N is the mean separation on forecast day N, so the scores start at lead day 2.
 
 ## Comparison to analysis {#evaluation-methods-analysis}
+
+OceanBench computes these scores. They are not shown on the [Scores page](/index.qmd).
 
 ### Root Mean Square Deviation (RMSD) of variables compared to GLO12 analysis
 
