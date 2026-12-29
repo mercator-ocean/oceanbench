@@ -14,7 +14,8 @@ from oceanbench.core.rmsd import (
     MISSING_FRACTION_COLUMN,
     DEPTH_LABELS,
     _ocean_mask_on_challenger_grid,
-    _rmsd,
+    _mean_over_starts,
+    _rmsd_by_start,
     _snap_reference_spatial_coordinates_to_challenger,
     rmsd,
 )
@@ -62,6 +63,12 @@ def _all_wet_mask(dataset: xarray.Dataset) -> xarray.DataArray:
             Dimension.LONGITUDE.key(): longitudes,
         },
     )
+
+
+def _rmsd(
+    challenger_dataset: xarray.Dataset, reference_dataset: xarray.Dataset, ocean_mask: xarray.DataArray
+) -> xarray.Dataset:
+    return _mean_over_starts(_rmsd_by_start(challenger_dataset, reference_dataset, ocean_mask))
 
 
 def test_rmsd_uses_area_weights_without_land_in_denominator() -> None:
@@ -541,6 +548,37 @@ def test_rmsd_reports_as_missing_only_the_ocean_cells_where_the_reference_has_a_
         table.loc[MIXED_LAYER_DEPTH_LABEL, MISSING_FRACTION_COLUMN],
         numpy.cos(numpy.deg2rad(30.0)) / (numpy.cos(numpy.deg2rad(30.0)) + numpy.cos(numpy.deg2rad(60.0))),
     )
+
+
+def test_rmsd_reads_each_start_date_and_variable_once_and_one_after_the_other() -> None:
+    variables = [Variable.SEA_WATER_POTENTIAL_TEMPERATURE, Variable.SEA_WATER_SALINITY]
+    variable_keys = [variable.key() for variable in variables]
+    one_start_dataset = _temperature_dataset([1.0, 2.0, 3.0], deep_value=1.0)
+    start_dates = numpy.array(["2024-01-03", "2024-01-10", "2024-01-17"], dtype="datetime64[ns]")
+    eager_dataset = xarray.concat([one_start_dataset] * len(start_dates), dim=Dimension.FIRST_DAY_DATETIME.key())
+    eager_dataset = eager_dataset.assign_coords({Dimension.FIRST_DAY_DATETIME.key(): start_dates})
+    eager_dataset = eager_dataset.assign({key: eager_dataset[variable_keys[0]] for key in variable_keys})
+    read_blocks = []
+
+    def read_block(block: numpy.ndarray, variable_key: str, block_info: dict) -> numpy.ndarray:
+        read_blocks.append((block_info[0]["chunk-location"][0], variable_key))
+        return block
+
+    challenger_dataset = eager_dataset.chunk({Dimension.FIRST_DAY_DATETIME.key(): 1})
+    challenger_dataset = challenger_dataset.map(
+        lambda array: array.copy(
+            data=array.data.map_blocks(read_block, variable_key=array.name, dtype=float, meta=numpy.empty(0))
+        )
+    )
+
+    rmsd(
+        challenger_dataset=challenger_dataset,
+        reference_dataset=xarray.zeros_like(eager_dataset),
+        variables=variables,
+        ocean_mask=_surface_mask(dry_latitudes=[]),
+    )
+
+    assert read_blocks == [(start, variable_key) for start in range(3) for variable_key in variable_keys]
 
 
 def test_each_metric_has_one_return_type_and_a_variant_that_keeps_the_start_scores():

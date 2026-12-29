@@ -18,6 +18,14 @@ A challenger added or a challenger's forecasts refreshed does not bump the versi
 recorded as a dated bullet under a **Challengers** heading in the current version's section,
 and the affected reports are re-published (never silently overwritten).
 
+## Unreleased
+
+**Scores:** comparable with 0.8.0.
+
+### Changed
+
+- Evaluations are faster: `oceanbench evaluate` computes several scores at once, each in its own process, as many as the memory allows. It can therefore run the challenger file several times ([#417](https://github.com/mercator-ocean/oceanbench/pull/417)).
+
 ## 0.8.0 - 2026-12-29
 
 **Scores:** Class IV temperature and salinity, and mixed layer depth, change for every challenger (see Fixed). Do not compare these scores with those of earlier versions. All other scores are comparable with 0.6.0 and 0.7.0.
