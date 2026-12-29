@@ -1032,7 +1032,7 @@ function smallestCellWidth(displayed, topic) {
 }
 
 // Cuts the tables in lines so that every number has room. A table with too many
-// depths goes on in the next line, and small tables share a line.
+// depths goes on in the next line, below its name, and small tables share a line.
 function tableLines(displayed, topic) {
   const cellWidth = smallestCellWidth(displayed, topic);
   const modelWidth = modelColumnWidth(displayed);
@@ -1041,15 +1041,16 @@ function tableLines(displayed, topic) {
   let freeWidth = 0;
   topicComparisons(topic).forEach(({ seriesList, ...comparison }) => {
     const mostDepths = Math.floor((cardWidth() - modelWidth) / Math.max(...seriesList.map(depthWidth)));
-    splitEvenly(seriesList, Math.max(1, mostDepths)).forEach((depths, index) => {
+    const parts = splitEvenly(seriesList, Math.max(1, mostDepths));
+    parts.forEach((depths, index) => {
       const width = depths.reduce((sum, series) => sum + depthWidth(series), modelWidth);
       const table = { ...comparison, seriesList: depths, isFirst: index === 0, modelWidth, width };
-      if (width > freeWidth) {
+      if (width > freeWidth || parts.length > 1) {
         lines.push([]);
         freeWidth = cardWidth();
       }
       lines[lines.length - 1].push(table);
-      freeWidth -= width + TABLE_GAP;
+      freeWidth = parts.length > 1 ? 0 : freeWidth - width - TABLE_GAP;
     });
   });
   return lines;
@@ -1121,7 +1122,7 @@ function phoneTableHtml(displayed, topic, names, { seriesList }) {
     <thead><tr><th scope="col">Days ahead</th>${headings.join("")}</tr></thead>${depths.join("")}</table>`;
 }
 
-function comparisonHtml(displayed, topic, table, isTitled) {
+function comparisonHtml(displayed, topic, table) {
   const { id, comparison, seriesList, isFirst, modelWidth } = table;
   const names = displayed.names.filter((name) =>
     seriesList.some((series) => series.days.some((day) => seriesValue(displayed, series, name, day) !== null)),
@@ -1132,7 +1133,7 @@ function comparisonHtml(displayed, topic, table, isTitled) {
   const size = modelWidth
     ? ` style="flex: ${dayCount} 1 ${fixedWidth}px"`
     : "";
-  return `<div class="comparison"${isFirst ? ` id="${id}"` : ""}${size}>${isTitled ? comparisonTitleHtml(topic, comparison, seriesList) : ""}${tableHtml(displayed, topic, names, table)}</div>`;
+  return `<div class="comparison"${isFirst ? ` id="${id}"` : ""}${size}>${isFirst ? comparisonTitleHtml(topic, comparison, seriesList) : ""}${tableHtml(displayed, topic, names, table)}</div>`;
 }
 
 function topicTablesHtml(displayed, topic) {
@@ -1140,11 +1141,10 @@ function topicTablesHtml(displayed, topic) {
     ? topicComparisons(topic).map((comparison) => [{ ...comparison, isFirst: true }])
     : tableLines(displayed, topic);
   return lines
-    .map((tables, index) => {
-      // The name is not repeated when a table only goes on below itself.
-      const isContinued = !tables[0].isFirst && lines[index - 1].length === 1;
-      return `<div class="comparison-line${isContinued ? " continued" : ""}">${tables.map((table) => comparisonHtml(displayed, topic, table, !isContinued)).join("")}</div>`;
-    })
+    .map(
+      (tables) =>
+        `<div class="comparison-line${tables[0].isFirst ? "" : " continued"}">${tables.map((table) => comparisonHtml(displayed, topic, table)).join("")}</div>`,
+    )
     .join("");
 }
 
