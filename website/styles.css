@@ -272,17 +272,6 @@ body.quarto-dark .challengers-table-wrap {
   scroll-margin-top: 9rem;
 }
 
-.challengers-table-note {
-  margin-top: 0.6rem;
-  font-size: 0.9em;
-  color: var(--ob-muted);
-}
-
-.challengers-table-note .challenger-note-entry {
-  display: block;
-}
-
-/*
 /* On a small screen each system is a card, no column is cut. */
 @media (max-width: 991px) {
   .content .challengers-table-wrap :is(table, tbody) {
@@ -326,6 +315,17 @@ body.quarto-dark .challengers-table-wrap {
   .challengers-table-wrap td:nth-child(7)::before { content: "Run by"; }
 }
 
+.challengers-table-note {
+  margin-top: 0.6rem;
+  font-size: 0.9em;
+  color: var(--ob-muted);
+}
+
+.challengers-table-note .challenger-note-entry {
+  display: block;
+}
+
+/*
  * Not a <sup>: the browser's superscript sizing shrank the asterisk to
  * about three pixels of ink, which the fonts Linux and Android fall back
  * to render as a horizontal smudge that reads as a dash. Keep it on the
@@ -389,6 +389,10 @@ body.quarto-dark .challengers-table-wrap {
 
 body:has(.band) #title-block-header {
   display: none;
+}
+
+body:has(.band) #quarto-content {
+  grid-template-rows: auto;
 }
 
 body:has(.band) #quarto-content > main {
@@ -465,10 +469,12 @@ body:has(.band) #quarto-content > main {
   border-color: #ffffff;
 }
 
+/* The height is reserved, the numbers come with the scores. */
 #score-facts {
   display: grid;
   gap: 14px;
-  max-width: 200px;
+  width: 170px;
+  min-height: 196px;
   margin: 0;
   padding: 0;
   list-style: none;
@@ -495,8 +501,7 @@ body:has(.band) #quarto-content > main {
   height: 58px;
 }
 
-.about .page-width,
-.score-notes .page-width {
+.about .page-width {
   display: grid;
   grid-template-columns: repeat(3, 1fr);
   gap: 20px 44px;
@@ -505,28 +510,13 @@ body:has(.band) #quarto-content > main {
   line-height: 1.5;
 }
 
-.score-notes .page-width {
-  grid-template-columns: 1.1fr 1.1fr 1fr 0.8fr;
-  gap: 24px 40px;
-  padding: 40px 0 48px;
-  font-size: 0.9rem;
-}
-
-.about h3,
-.score-notes h3 {
+.about h3 {
   margin: 0 0 0.3rem;
   font-size: 1.1rem;
 }
 
-.about p,
-.score-notes p {
+.about p {
   margin-bottom: 0.6rem;
-}
-
-.score-notes img {
-  display: block;
-  height: 42px;
-  margin-bottom: 0.4rem;
 }
 
 /* --- Scores --- */
@@ -564,8 +554,7 @@ body.nav-hidden #all-scores {
   height: var(--bar-height);
 }
 
-#option-region,
-#bar-baseline select,
+.score-bar select,
 #options-menu > summary,
 #download-scores {
   display: flex;
@@ -585,8 +574,8 @@ body.nav-hidden #all-scores {
   cursor: pointer;
 }
 
-#option-region {
-  max-width: 16rem;
+.score-bar .page-width > select {
+  field-sizing: content;
 }
 
 #bar-baseline {
@@ -607,12 +596,25 @@ body.nav-hidden #all-scores {
   display: none;
 }
 
-:is(#option-region, #bar-baseline) option {
+.score-bar option {
   background: var(--ob-surface-raised);
 }
 
-:is(#option-region, #bar-baseline select, #options-menu > summary, #download-scores):hover {
+.score-bar :is(select, summary, #download-scores):hover {
   border-color: var(--ob-accent);
+}
+
+/* The script takes the first layout that fits: the variables as links or as a menu,
+   the baseline in the bar or in the options. */
+[data-layout^="menu"] #variable-list,
+[data-layout^="links"] #variable-menu,
+[data-layout]:not([data-layout$="baseline"]) #bar-baseline,
+[data-layout$="baseline"] :is(#option-baseline, [for="option-baseline"]) {
+  display: none;
+}
+
+#download-scores {
+  margin-left: auto;
 }
 
 #options-menu {
@@ -626,10 +628,8 @@ body.nav-hidden #all-scores {
 
 #variable-list {
   display: flex;
-  flex: 1;
+  flex: none;
   gap: 2px;
-  overflow-x: auto;
-  scrollbar-width: none;
 }
 
 #variable-list a {
@@ -688,6 +688,20 @@ body.nav-hidden #all-scores {
   max-width: 100%;
 }
 
+#model-choice {
+  display: grid;
+  grid-template-columns: auto auto;
+  gap: 0.15rem 1rem;
+}
+
+#model-choice-label {
+  align-self: start;
+}
+
+#model-choice input {
+  accent-color: var(--ob-accent);
+}
+
 .option-buttons {
   display: flex;
   gap: 0.4rem;
@@ -724,6 +738,22 @@ body.nav-hidden #all-scores {
 
 #challenger-notes {
   margin-top: 1.2rem;
+}
+
+#score-version {
+  min-height: 1.5rem;
+  margin: 18px 0 -8px;
+  color: var(--ob-muted);
+  font-size: 0.9rem;
+}
+
+/* The end of the page does not show before the scores. */
+#score-sections:empty {
+  min-height: 200vh;
+}
+
+#all-scores {
+  padding-bottom: 12px;
 }
 
 .score-card {
@@ -771,87 +801,127 @@ body.nav-hidden #all-scores {
   font-size: 0.9rem;
 }
 
-#all-scores .standard-name {
-  cursor: help;
-}
-
-.score-card .score-legend {
+.score-legend {
   display: flex;
-  align-items: center;
   gap: 11px;
-  margin-left: auto;
-  color: inherit;
   font-size: 0.88rem;
+  line-height: 16px;
 }
 
+.score-card header .score-legend {
+  margin-left: auto;
+}
+
+/* Each color has room for the number under its right end. */
 .legend-bins {
   display: flex;
-  overflow: hidden;
-  border-radius: 6px;
+  padding-bottom: 15px;
 }
 
 .legend-bins i {
-  width: 16px;
+  position: relative;
+  width: calc(var(--limit-length) * 0.42rem + 0.75rem);
   height: 16px;
+}
+
+.legend-bins i:first-child {
+  border-radius: 6px 0 0 6px;
+}
+
+.legend-bins i:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+#all-scores .legend-bins small {
+  position: absolute;
+  top: 100%;
+  left: 100%;
+  font-size: 0.7rem;
+  font-style: normal;
+  transform: translateX(-50%);
 }
 
 .legend-bold {
   margin-left: 12px;
 }
 
-/* The tables of two cards in a row start at the same height. */
+/* Two small cards share their legend, and their tables start at the same height. */
 .card-row {
   display: grid;
-  grid-template: auto auto / 1fr 1fr;
-  column-gap: 24px;
+  grid-template: auto auto auto / 1fr 1fr;
+  gap: 0 24px;
+  margin-top: 30px;
+}
+
+.card-row > .score-legend {
+  grid-column: 1 / -1;
+  justify-content: flex-end;
+  padding-right: 26px;
 }
 
 .card-row .score-card {
   display: grid;
   grid-row: span 2;
   grid-template-rows: subgrid;
+  margin-top: 8px;
+  scroll-margin-top: calc(var(--sticky-top) + var(--bar-height) + 54px);
 }
 
 .card-row .score-card header {
+  align-items: flex-start;
+}
+
+.comparisons {
+  display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  align-content: space-between;
+  gap: 24px 40px;
+  margin-top: 20px;
 }
 
-.card-row .score-card .score-legend {
-  flex-basis: 100%;
-  margin-left: 0;
-}
-
-.card-row .legend-bins i {
-  width: 11px;
-}
-
-/* A line holds one table, or several small ones. */
-.comparison-line {
-  display: flex;
-  gap: 40px;
-  margin-top: 24px;
-}
-
-/* The tables of a line end at the same height, also when one title takes two lines. */
 .comparison {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  max-width: 100%;
 }
 
-.comparison-line.continued {
-  margin-top: 16px;
+/* A table with more days than the screen can hold slides beside its models. */
+.comparison:not(:has(.phone-table)) {
+  overflow-x: auto;
 }
 
 .comparison h3 {
   display: flex;
   align-items: center;
-  gap: 9px;
-  margin: 0 0 8px;
-  font-size: 1.25rem;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 1.08rem;
   font-weight: 400;
+}
+
+.score-card .comparison-unit {
+  margin: -4px 0 6px;
+}
+
+.score-card .no-forecast-note {
+  margin-top: 6px;
+  font-size: 0.8rem;
+}
+
+.share-link {
+  display: flex;
+  margin-left: -6px;
+  padding: 4px;
+  border-radius: var(--ob-radius-sm);
+  font-size: 0.85rem;
+}
+
+.comparison h3 .share-link .icon {
+  color: var(--ob-muted);
+}
+
+@media (hover: hover) {
+  .comparison:not(:hover) .share-link:not(:focus-visible) {
+    opacity: 0;
+  }
 }
 
 .comparison h3 .icon {
@@ -862,15 +932,11 @@ body.nav-hidden #all-scores {
   font-weight: 600;
 }
 
-.comparison h3 small {
-  display: block;
-}
-
 .content .detail-table {
   width: 100%;
   margin: 0;
   border-collapse: separate;
-  border-spacing: 2px;
+  border-spacing: 0;
   table-layout: fixed;
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
@@ -880,16 +946,26 @@ body.nav-hidden #all-scores {
   background: transparent;
 }
 
+.detail-table + .detail-table {
+  margin-top: 14px !important;
+}
+
+/* The space between the cells is a border that shows nothing. */
 .content .detail-table :is(th, td) {
-  height: 33px;
+  height: 35px;
   padding: 0;
-  border: 0;
+  border: 1px solid transparent;
+  background-clip: padding-box;
   background-color: transparent;
   color: inherit;
   font-weight: 500;
   line-height: 1.15;
   text-align: center;
   vertical-align: middle;
+}
+
+.content .detail-table .depth-start {
+  border-left-width: 13px;
 }
 
 .content .detail-table th:first-child {
@@ -946,17 +1022,24 @@ body.nav-hidden #all-scores {
   font-weight: 800;
 }
 
+.content .tight-numbers .score-value-cell {
+  font-size: 0.86em;
+}
+
 .content .detail-table .baseline.score-value-cell,
 .content .detail-table .baseline .score-value-cell {
   background-color: var(--ob-baseline-row);
 }
 
+/* A mark of the page, not a part of the name in a copied table. */
 .detail-table .baseline small {
-  display: block;
+  user-select: none;
 }
 
-.detail-table tbody tr:hover > .score-value-cell {
-  box-shadow: inset 0 2px var(--ob-heading), inset 0 -2px var(--ob-heading);
+/* One dark and one light line, to be seen on all colors. */
+.score-value-cell:is(:hover, :focus-visible, [data-tip-open]) {
+  outline: 0;
+  box-shadow: inset 0 0 0 2px var(--ob-heading), inset 0 0 0 3px var(--ob-surface);
 }
 
 @media (max-width: 1100px) {
@@ -967,20 +1050,17 @@ body.nav-hidden #all-scores {
   #score-facts {
     grid-column: 1 / -1;
     grid-template-columns: repeat(3, 1fr);
-    max-width: none;
+    width: auto;
+    min-height: 58px;
   }
 
   .score-card header {
     flex-wrap: wrap;
   }
 
-  .score-card .score-legend {
+  .score-card header .score-legend {
     flex-basis: 100%;
     margin-left: 0;
-  }
-
-  .score-notes .page-width {
-    grid-template-columns: 1fr 1fr;
   }
 }
 
@@ -1042,13 +1122,11 @@ body.nav-hidden #all-scores {
   }
 
   /* The scores come first, the texts after them. */
-  .about,
-  .score-notes {
+  .about {
     order: 1;
   }
 
-  .about .page-width,
-  .score-notes .page-width {
+  .about .page-width {
     grid-template-columns: 1fr;
   }
 
@@ -1057,8 +1135,10 @@ body.nav-hidden #all-scores {
     gap: 6px;
   }
 
-  #option-region {
-    max-width: 7rem;
+  [data-layout="menu"] > select {
+    flex: 0 1 auto;
+    min-width: 0;
+    text-overflow: ellipsis;
   }
 
   #options-menu > summary,
@@ -1101,31 +1181,40 @@ body.nav-hidden #all-scores {
     font-size: 1.6rem;
   }
 
-  .score-card .score-legend {
+  /* The colors take one line, the words stand above their ends. */
+  .score-legend {
     flex-wrap: wrap;
+    justify-content: space-between;
     gap: 6px 8px;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
+  }
+
+  .legend-bins {
+    order: 1;
+    width: 100%;
   }
 
   .legend-bins i {
-    width: 8px;
+    flex: 1;
+    height: 12px;
   }
 
   .legend-bold {
+    order: 1;
     margin-left: 0;
   }
 
-  .comparison-line {
+  .comparisons,
+  .comparison > :is(.comparison-unit, .no-forecast-note) {
+    padding-left: 7px;
+  }
+
+  .comparison:has(.phone-table) {
     display: block;
   }
 
   .comparison + .comparison {
     margin-top: 24px;
-  }
-
-  /* A table with more days than the screen can hold slides beside its models. */
-  .comparison:not(:has(.phone-table)) {
-    overflow-x: auto;
   }
 
   .content .detail-table:not(.phone-table) tr > :first-child {
@@ -1134,21 +1223,17 @@ body.nav-hidden #all-scores {
     background-color: var(--ob-surface);
   }
 
-  .comparison h3 {
-    font-size: 1.15rem;
-  }
-
   .content .phone-table {
-    border-spacing: 1px;
     font-size: 0.82rem;
   }
 
   .phone-table thead th:first-child {
-    width: 30px;
+    width: 34px;
   }
 
   .content .phone-table :is(th, td) {
-    height: 27px;
+    height: 28px;
+    border-width: 0 1px 1px 0;
   }
 
   .content .phone-table thead th {
@@ -1159,7 +1244,7 @@ body.nav-hidden #all-scores {
     background-color: var(--ob-surface-raised);
     box-shadow: 0 0 0 1px var(--ob-surface-raised), 1px 3px var(--ob-header-line);
     color: var(--ob-heading);
-    font-size: 0.6rem;
+    font-size: 0.69rem;
     font-weight: 650;
     letter-spacing: -0.04em;
     overflow-wrap: anywhere;
@@ -1194,7 +1279,7 @@ body.nav-hidden #all-scores {
 }
 
 .navbar .navbar-container {
-  width: min(1280px, 100% - 64px);
+  width: min(1280px, 100% - 32px);
   padding-inline: 0;
 }
 
@@ -1340,7 +1425,7 @@ body.quarto-dark {
 
 #score-tip {
   position: absolute;
-  z-index: 40;
+  z-index: 1010;
   display: none;
   max-width: min(18rem, 80vw);
   padding: 0.35rem 0.5rem;

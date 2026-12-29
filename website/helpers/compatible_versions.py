@@ -8,7 +8,15 @@ from functools import reduce
 from helpers.s3_discovery import version_sort_key
 
 RELEASE_SCORES_PATTERN = re.compile(r"^## (\d+\.\d+\.\d+) - \S+\s+\*\*Scores:\*\* (.*)$", re.MULTILINE)
+RELEASE_TITLE_PATTERN = re.compile(r"^## (\d+\.\d+\.\d+) - (\S+)$", re.MULTILINE)
 UNCHANGED_SCORES_PREFIX = "unchanged"
+
+
+def changelog_anchors(changelog: str) -> dict[str, str]:
+    """The anchor that GitHub gives to the section of each released version."""
+    return {
+        version: f"{version.replace('.', '')}---{date}" for version, date in RELEASE_TITLE_PATTERN.findall(changelog)
+    }
 
 
 def _released_versions(changelog: str) -> list[tuple[str, bool]]:

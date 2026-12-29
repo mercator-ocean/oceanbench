@@ -35,7 +35,7 @@ SPDX-License-Identifier: EUPL-1.2
       <h1>A benchmark that compares ocean forecasts with observations and reanalysis</h1>
       <div class="band-buttons">
         <a href="#all-scores">See the scores <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg></a>
-        <a href="https://github.com/mercator-ocean/oceanbench/">Evaluate your model <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
+        <a href="documentation/get-started/index.html">Evaluate your model <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       </div>
     </div>
     <ul id="score-facts"></ul>
@@ -57,21 +57,23 @@ SPDX-License-Identifier: EUPL-1.2
 ::: {}
 ### What the forecasts are compared with
 
-OceanBench is a benchmarking tool to evaluate ocean forecasting systems against the 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) as well as in-situ ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [satellite](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) observations.
+OceanBench is a benchmarking tool to evaluate ocean forecasting models against the 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030) as well as in-situ ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [satellite](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) observations (Class IV validation).
 :::
 
 ::: {}
-### What is measured
+### What the scores say
 
-Evaluating ocean forecasts is complex, as users have varying priorities: some focus on accurate predictions of currents, others on sea level or salinity. OceanBench therefore provides a comprehensive set of metrics. They capture key aspects of forecast quality rather than the complete picture.
+A score is the [typical error (RMSD)](evaluation-methods/index.qmd) of the forecasts of temperature, salinity, sea level, currents, or of what is derived from them. Smaller is better.
+
+The scores show key aspects of forecast quality, not the complete picture. Users have different needs: some look at currents, others at sea level or salinity.
 :::
 
 ::: {}
 ### Who ran the forecasts
 
-Most challenger forecasts are produced by running each system at [Mercator Ocean International](https://www.mercator-ocean.eu/). The [Challengers](challengers/index.qmd) page shows who ran each forecast.
+Most forecasts are produced by running each model at [Mercator Ocean International](https://www.mercator-ocean.eu/), which implements OceanBench. The [Challengers](challengers/index.qmd) page shows who ran each forecast.
 
-Want to evaluate your system or get involved in OceanBench? Check out the [GitHub project](https://github.com/mercator-ocean/oceanbench/)!
+Want to evaluate your model or get involved in OceanBench? Check out the [GitHub project](https://github.com/mercator-ocean/oceanbench/)!
 :::
 
 ::::
@@ -82,8 +84,9 @@ Want to evaluate your system or get involved in OceanBench? Check out the [GitHu
 
 ```{=html}
 <div class="score-bar">
-  <div class="page-width">
+  <div class="page-width" data-layout="links baseline">
     <select id="option-region" data-option="region" aria-label="Region"></select>
+    <select id="variable-menu" aria-label="Variable"></select>
     <span id="bar-baseline"></span>
     <nav id="variable-list" aria-label="Variables"></nav>
     <button type="button" id="download-scores" aria-label="Download" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span>Download</span></button>
@@ -97,6 +100,7 @@ Want to evaluate your system or get involved in OceanBench? Check out the [GitHu
   <div id="changed-options"></div>
   <p id="one-degree-note" hidden>The interpolation method and the reference datasets of the 1 degree track are <a href="documentation/one-degree-track/index.html">documented here</a>.</p>
   <p id="your-scores-message" role="status"></p>
+  <p id="score-version"></p>
   <div id="score-sections"></div>
   <div id="challenger-notes"></div>
 </div>
@@ -104,41 +108,6 @@ Want to evaluate your system or get involved in OceanBench? Check out the [GitHu
 
 :::
 
-::: {.score-notes .column-screen}
-
-:::: {.page-width}
-
-::: {}
-### Observations {#about-the-observations}
-
-Absolute RMSD scores against 2024 Argo profiles and surface drifters ([temperature, salinity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [velocity](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048)) and [along-track altimetry](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062) (sea level anomaly) observations (Class IV validation). See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-observations).
-:::
-
-::: {}
-### GLORYS reanalysis
-
-Absolute RMSD scores against the 2024 [GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030). These are the deterministic scores for the forecasted variables and physically consistent diagnostic variables. See the [evaluation method](evaluation-methods/index.qmd#evaluation-methods-reanalysis).
-:::
-
-::: {}
-### Colors
-
-The colors denote % difference to the selected baseline. You can choose another baseline above the tables.
-
-### 1 degree track
-
-The interpolation method used for challengers, the corresponding reference datasets, and the exact implementation paths are documented [here](documentation/one-degree-track/index.qmd).
-:::
-
-::: {}
-### Implemented by
-
-<a href="https://www.mercator-ocean.eu/"><img src="assets/mercator-ocean.png" alt=""/>Mercator Ocean International</a>
-:::
-
-::::
-
-:::
 
 ```{=html}
 <script src="your-scores.js"></script>

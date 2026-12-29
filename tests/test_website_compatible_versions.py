@@ -8,7 +8,7 @@ from pathlib import Path
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_DIRECTORY / "website"))
 
-from helpers.compatible_versions import compatible_versions  # noqa: E402
+from helpers.compatible_versions import changelog_anchors, compatible_versions  # noqa: E402
 
 CHANGELOG = """
 ## Unreleased
@@ -47,6 +47,10 @@ def test_a_release_that_changes_the_scores_has_no_published_scores_until_they_ar
 
 def test_releases_after_a_change_of_scores_are_not_compatible_with_older_published_scores():
     assert compatible_versions(CHANGELOG, ["0.5.0", "0.5.1"]) == {}
+
+
+def test_each_release_has_the_anchor_of_its_section_on_github():
+    assert changelog_anchors(CHANGELOG)["0.6.0"] == "060---2026-10-05"
 
 
 def test_the_unreleased_changes_are_not_a_version():

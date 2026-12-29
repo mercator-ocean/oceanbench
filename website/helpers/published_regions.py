@@ -11,7 +11,7 @@ PUBLISHED_REGIONS = {
         "bounds": None,
     },
     "ibi": {
-        "label": "IBI",
+        "label": "Iberia Biscay Ireland",
         "description": "Iberia-Biscay-Ireland regional domain",
         "bounds": {
             "minimum_latitude": 26.17,

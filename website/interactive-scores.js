@@ -14,7 +14,6 @@ function buildBinEdges(maximumPercent) {
   return [-Infinity, ...negative, 0, ...positive, Infinity];
 }
 
-const SCALE_SNAPS = [5, 10, 20, 40, 80, 100, 200, 500, 1000];
 const DEFAULT_SCALE = 80;
 let maxScale = DEFAULT_SCALE;
 let colorScaleEdges = buildBinEdges(maxScale);
@@ -31,14 +30,14 @@ const DISPLAY_LEAD_DAYS = [
 
 const PALETTE = {
   blue: { end: [33, 102, 172], mid: [146, 197, 222] },
-  red:  { mid: [244, 165, 130], end: [178, 24, 43] },
+  red:  { mid: [236, 150, 122], end: [146, 18, 34] },
   /*
    * The dark scale steps in lightness as well as hue: each step away from the
    * middle is lighter and more saturated, a blue better side and a red worse
    * one. One light text colour stays readable (above 4.5:1) on every cell.
    */
-  darkBlue: { end: [52, 110, 188], mid: [38, 76, 126] },
-  darkRed: { mid: [108, 50, 60], end: [178, 64, 64] },
+  darkBlue: { end: [52, 110, 188], mid: [42, 92, 158] },
+  darkRed: { mid: [142, 56, 64], end: [178, 62, 62] },
 };
 
 const DARK_CELL_TEXT = "#e6edf3";
@@ -59,6 +58,8 @@ function getPaletteColors() {
 }
 
 let selectedDepths = new Set();
+// The models chosen in the options, without their track. Null shows all of them.
+let selectedModels = null;
 let showPercentDiff = false;
 let parsedData = null;
 let challengerLabels = {};
@@ -97,8 +98,13 @@ function textColorForBackground(rgb) {
    * light text around it.
    */
   if (isDarkMode()) return DARK_CELL_TEXT;
-  const luminance = 0.299 * rgb[0] + 0.587 * rgb[1] + 0.114 * rgb[2];
-  return luminance > 140 ? "black" : "white";
+  const [red, green, blue] = rgb.map((channel) => {
+    const part = channel / 255;
+    return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
+  });
+  const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
+  // Black and white have the same contrast (WCAG) at this luminance.
+  return luminance > 0.179 ? "black" : "white";
 }
 
 function getBinIndex(percentDiff) {
@@ -119,26 +125,22 @@ function getBinColor(binIndex) {
   return interpolateColor(palette[segment], palette[segment + 1], localRatio);
 }
 
-function getCellStyle(referenceValue, comparedValue) {
-  const percentDiff = referenceValue === 0 ? 0 : ((comparedValue - referenceValue) / Math.abs(referenceValue)) * 100;
-  const binIndex = getBinIndex(percentDiff);
-  const color = getBinColor(binIndex);
+// In percent of the baseline. Null when the baseline is zero.
+function percentDifference(referenceValue, comparedValue) {
+  if (comparedValue === referenceValue) return 0;
+  return referenceValue === 0 ? null : ((comparedValue - referenceValue) / Math.abs(referenceValue)) * 100;
+}
+
+function percentText(percent) {
+  if (percent === null) return "N/A";
+  if (Math.abs(percent) > 999) return percent > 0 ? ">999%" : "<-999%";
+  const rounded = Math.round(percent) || 0;
+  return `${rounded > 0 ? "+" : ""}${rounded}%`;
+}
+
+function getCellStyle(percent) {
+  const color = getBinColor(getBinIndex(percent ?? 0));
   return `background-color:rgb(${color[0]}, ${color[1]}, ${color[2]}); color: ${textColorForBackground(color)}`;
-}
-
-function formatPercentDiff(referenceValue, comparedValue) {
-  if (referenceValue === 0) return comparedValue === 0 ? "0%" : "N/A";
-  const percent = ((comparedValue - referenceValue) / Math.abs(referenceValue)) * 100;
-  const sign = percent > 0 ? "+" : "";
-  return `${sign}${Math.round(percent)}%`;
-}
-
-function formatPercentDiffForCell(referenceValue, comparedValue) {
-  if (referenceValue === 0) return comparedValue === 0 ? "0%" : "N/A";
-  const percent = ((comparedValue - referenceValue) / Math.abs(referenceValue)) * 100;
-  if (percent > 999) return ">999%";
-  if (percent < -999) return "&lt;-999%";
-  return `${Math.round(percent)}%`;
 }
 
 function getValue(scoreData, depth, variable, leadDay) {
@@ -166,14 +168,6 @@ function getLeadDays(scoreData, depth, variable) {
 function getUnit(scoreData, depth, variable) {
   try {
     return scoreData.depths[depth].variables[variable].unit || "";
-  } catch {
-    return "";
-  }
-}
-
-function getStandardName(scoreData, depth, variable) {
-  try {
-    return scoreData.depths[depth].variables[variable].standard_name || "";
   } catch {
     return "";
   }
@@ -259,9 +253,18 @@ function partitionReferencesLast(names) {
   return [...models, ...references];
 }
 
+// The name of a model without its track: a choice of models holds on both tracks.
+function modelKey(name) {
+  return name.replace(/_1_degree$/, "");
+}
+
+function isSelectedModel(name) {
+  return selectedModels === null || isYourScores(name) || selectedModels.has(modelKey(name));
+}
+
 function visibleRowNames(trackChallengerNames, baseline) {
   return trackChallengerNames.filter(
-    (name) => name === baseline || !isReferenceBaseline(name),
+    (name) => name === baseline || (!isReferenceBaseline(name) && isSelectedModel(name)),
   );
 }
 
@@ -288,24 +291,15 @@ function titleCase(text) {
   return text.replace(/(^|\s)\w/g, (character) => character.toUpperCase());
 }
 
-let standardNameDefinitions = null;
-
-function standardNameDefinition(standardName) {
-  standardNameDefinitions ??= JSON.parse(
-    document.getElementById("cf-standard-name-definitions")?.textContent || "{}",
-  );
-  return standardNameDefinitions[standardName] || "";
-}
-
 // Two digits more than the cell, to tell apart scores that look equal.
-function cellTooltip({ variable, unit, factor, digits }, day, value, referenceValue, isBaseline, baselineName) {
-  const shownValue = (value * factor).toFixed(digits + 2);
-  let tooltip = `${titleCase(variable)}, lead day ${day}\nValue: ${shownValue} ${unit}`;
-  if (!isBaseline && referenceValue !== null) {
-    tooltip += `\nvs ${displayName(baselineName)}: ${formatPercentDiff(referenceValue, value)}`;
-  }
-  return tooltip;
+function cellTooltip({ depth, unit, factor, digits }, name, day, value, referenceValue, baselineName) {
+  const place = [displayName(name), depth && depthLabel(depth), `day ${day}`].filter(Boolean).join(", ");
+  const error = `${place}\nError: ${(value * factor).toFixed(digits + 2)} ${unit}`;
+  if (name === baselineName || referenceValue === null) return error;
+  const difference = percentText(percentDifference(referenceValue, value));
+  return `${error}\n${difference} compared with ${displayName(baselineName)}`;
 }
+
 
 
 const DATA_EXPLORER_URL = "https://datalab.dive.edito.eu/data-explorer";
@@ -819,16 +813,17 @@ function resolveTrackChallengerNames(challengerNames) {
 // The variables in the order of the page, one line each. The variables of one group
 // share one entry of the bar. A variable that is not listed here gets a topic of its
 // own at the end, so that no score can disappear.
+// "method" is the title on the methods page that describes the score.
 const TOPICS = [
   { id: "temperature", title: "Temperature", variables: ["temperature"], icon: "M14.5 14.6V5a2.5 2.5 0 0 0-5 0v9.6a4.4 4.4 0 1 0 5 0zM12 9v9" },
   { id: "salinity", title: "Salinity", variables: ["salinity"], icon: "M12 3s6.5 6.4 6.5 11a6.5 6.5 0 0 1-13 0C5.5 9.4 12 3 12 3zM9.5 14h.01M12 17h.01M14 13h.01" },
   { id: "sea-level", title: "Sea level", variables: ["sea surface height", "sea level anomaly"], icon: "M2 18c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M12 12V3M9 6l3-3 3 3M9.5 9.5 12 12l2.5-2.5" },
   { id: "eastward-current", group: "Currents", title: "Eastward current", variables: ["zonal current"], icon: "M3 12h17M14 6l6 6-6 6M3 6.500h6M3 17.500h6" },
   { id: "northward-current", group: "Currents", title: "Northward current", variables: ["meridional current"], icon: "M12 21V4M6 10l6-6 6 6M6.5 21v-6M17.5 21v-6" },
-  { id: "eastward-geostrophic-current", group: "Geostrophic currents", title: "Eastward geostrophic current", source: "Computed from the sea surface height", variables: ["zonal geostrophic current"], icon: "M12 12a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S11.5 5 14 5c4 0 7 3 7 7M12 12a7 7 0 0 1-9 6M14 20h7M18.5 17.5 21 20l-2.5 2.5" },
-  { id: "northward-geostrophic-current", group: "Geostrophic currents", title: "Northward geostrophic current", source: "Computed from the sea surface height", variables: ["meridional geostrophic current"], icon: "M10 13a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S9.5 6 12 6c3 0 5 2 5 5M10 13a7 7 0 0 1-7 7M20.5 21v-8M18 15.500l2.5-2.5 2.5 2.5" },
-  { id: "mixed-layer-depth", title: "Mixed layer depth", source: "Computed from temperature and salinity", variables: ["mixed layer depth"], icon: "M2 6c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M12 9v8M9.5 14.5 12 17l2.5-2.5M3 21h18" },
-  { id: "drift", title: "Trajectories", method: { title: "Deviation of Lagrangian trajectories", id: "deviation-of-lagrangian-trajectories-compared-to-glorys-reanalysis" }, variables: ["lagrangian trajectory deviation"], icon: "M3 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M7.5 18.500C14 17.5 9 9.5 15 8M15 6.5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" },
+  { id: "eastward-geostrophic-current", group: "Geostrophic currents", title: "Eastward geostrophic current", source: "Computed from the sea surface height", method: "root-mean-square-deviation-rmsd-of-geostrophic-currents-compared-to-glorys-reanalysis", variables: ["zonal geostrophic current"], icon: "M12 12a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S11.5 5 14 5c4 0 7 3 7 7M12 12a7 7 0 0 1-9 6M14 20h7M18.5 17.5 21 20l-2.5 2.5" },
+  { id: "northward-geostrophic-current", group: "Geostrophic currents", title: "Northward geostrophic current", source: "Computed from the sea surface height", method: "root-mean-square-deviation-rmsd-of-geostrophic-currents-compared-to-glorys-reanalysis", variables: ["meridional geostrophic current"], icon: "M10 13a2 2 0 1 1 2 2c-3 0-5-1.5-5-4.500S9.5 6 12 6c3 0 5 2 5 5M10 13a7 7 0 0 1-7 7M20.5 21v-8M18 15.500l2.5-2.5 2.5 2.5" },
+  { id: "mixed-layer-depth", title: "Mixed layer depth", source: "Computed from temperature and salinity", method: "root-mean-square-deviation-rmsd-of-mixed-layer-depth-mld-compared-to-glorys-reanalysis", note: "This score depends on the depth levels of the model, so compare it only between models with the same levels", variables: ["mixed layer depth"], icon: "M2 6c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M12 9v8M9.5 14.5 12 17l2.5-2.5M3 21h18" },
+  { id: "drift", title: "Trajectories", source: "Particles carried by the forecast currents and by the GLORYS currents move apart", method: "deviation-of-lagrangian-trajectories-compared-to-glorys-reanalysis", note: "They start together on day 1, so the scores start at day 2", variables: ["lagrangian trajectory deviation"], icon: "M3 19a2 2 0 1 0 4 0a2 2 0 1 0 -4 0M7.5 18.500C14 17.5 9 9.5 15 8M15 6.5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0" },
 ];
 const OTHER_ICON = "M2 8c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 13c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2M2 18c2.5 0 2.5-2 5-2s2.5 2 5 2 2.5-2 5-2 2.5 2 5 2";
 
@@ -842,6 +837,11 @@ const VARIABLES_IN_CENTIMETRES = [
   "meridional geostrophic current",
 ];
 
+const CHANGELOG_URL = "https://github.com/mercator-ocean/oceanbench/blob/main/CHANGELOG.md";
+
+// The bar shows the first of these layouts that has room for it.
+const BAR_LAYOUTS = ["links baseline", "links", "menu baseline", "menu"];
+
 // What the forecasts are compared with, in the order of the page.
 const COMPARISON_LABELS = {
   observations: "observations",
@@ -853,22 +853,24 @@ const SENSORS = {
   "drifter-buoy": { label: "drifters", icon: "M9 5a3 3 0 1 0 6 0a3 3 0 1 0 -6 0M1.5 6c1.5 0 1.5-1.2 3-1.200S6 6 7.5 6M16.5 6c1.5 0 1.5-1.2 3-1.200S21 6 22.5 6M12 8v5M9.5 13h5v9h-5zM9.5 16h5M9.5 19h5" },
   satellite: { label: "satellite altimetry", icon: "m13.5 6.5-3.1-3.100a1.2 1.2 0 0 0-1.8 0L6.4 5.600a1.2 1.2 0 0 0 0 1.800l3.1 3.100M16.5 7.5 19 5M17.5 10.500l3.1 3.100a1.2 1.2 0 0 1 0 1.800l-2.3 2.200a1.2 1.2 0 0 1-1.7 0l-3.1-3.100M9 21a6 6 0 0 0-6-6M9.4 10.600a1.2 1.2 0 0 0 0 1.800l2.2 2.200a1.2 1.2 0 0 0 1.8 0l4.2-4.200a1.2 1.2 0 0 0 0-1.800l-2.2-2.200a1.2 1.2 0 0 0-1.8 0z" },
 };
+const LINK_ICON = "M10 14a4 4 0 0 0 6 .5l3-3a4 4 0 0 0-5.700-5.700l-1.5 1.5M14 10a4 4 0 0 0-6-.5l-3 3a4 4 0 0 0 5.700 5.700l1.5-1.5";
 const MODEL_ICON = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M7.7 12a4.3 9.5 0 1 0 8.6 0a4.3 9.5 0 1 0 -8.6 0M2.5 12h19M4 7h16M4 17h16";
 
-const BASELINE_IN_BAR_MINIMUM_WIDTH = 1230;
+// The number of digits that shows the differences between models in this unit.
+const UNIT_DIGITS = { "°C": 2, PSU: 3, cm: 1, "cm/s": 1, m: 1, km: 1 };
 
-// Sizes in pixels of the tables on a laptop.
+// Sizes in pixels of the tables.
 const SMALLEST_MODEL_COLUMN_WIDTH = 104;
 const LARGEST_MODEL_COLUMN_WIDTH = 190;
 const DEPTH_GAP = 12;
 const TABLE_GAP = 40;
 const SMALLEST_CELL_WIDTH = 39;
-// A table does not stretch over empty space, so that a score has about the same size in all tables.
 const LARGEST_CELL_WIDTH = 56;
 const CARD_GAP = 24;
-const SMALLEST_HALF_CARD_WIDTH = 480;
 const CHARACTER_WIDTH = 9;
-const SMALLEST_PHONE_COLUMN_WIDTH = 36;
+const SMALLEST_PHONE_CELL_WIDTH = 35;
+const PHONE_CHARACTER_WIDTH = 8;
+const SMALLEST_PHONE_COLUMN_WIDTH = 45;
 
 function depthLabel(depth) {
   return depth === FLAT_DEPTH_KEY ? "" : depth.replace("-", " to ").replace(/(\d)m$/, "$1 m");
@@ -909,7 +911,6 @@ function listSeries(models, sections) {
             depth,
             variable,
             ...shownUnit(variable, getUnit(score, depth, variable)),
-            standardName: getStandardName(score, depth, variable),
             sensor: findSensor(sectionConfig, depth, variable),
             days: getLeadDays(score, depth, variable),
           };
@@ -920,9 +921,9 @@ function listSeries(models, sections) {
 }
 
 function shownUnit(variable, unit) {
-  return VARIABLES_IN_CENTIMETRES.includes(variable) && unit.startsWith("m")
-    ? { unit: `c${unit}`, factor: 100, digits: 1 }
-    : { unit, factor: 1, digits: unit === "km" ? 1 : 2 };
+  const isInCentimetres = VARIABLES_IN_CENTIMETRES.includes(variable) && unit.startsWith("m");
+  const shown = isInCentimetres ? `c${unit}` : unit;
+  return { unit: shown, factor: isInCentimetres ? 100 : 1, digits: UNIT_DIGITS[shown] ?? 2 };
 }
 
 function groupByTopic(seriesList) {
@@ -967,34 +968,33 @@ function seriesValue(displayed, series, name, day) {
   return getValue(displayed.challengers[name][series.metricKey], series.depth, series.variable, day);
 }
 
-function isSmallest(displayed, series, name, day) {
-  const values = displayed.names
-    .map((other) => seriesValue(displayed, series, other, day))
-    .filter((value) => value !== null);
-  return seriesValue(displayed, series, name, day) === Math.min(...values);
+// The text of a cell and its number, rounded in the same way: scores that look equal are equal.
+function shownScore(displayed, series, name, day) {
+  const value = seriesValue(displayed, series, name, day);
+  if (value === null) return { text: "-", number: Infinity };
+  const reference = seriesValue(displayed, series, displayed.baseline, day);
+  const text = (value * series.factor).toFixed(series.digits);
+  if (!showPercentDiff || reference === null) return { text, number: Number(text) };
+  if (name === displayed.baseline) return { text, number: 0 };
+  const percent = percentDifference(reference, value);
+  return { text: percentText(percent), number: percent === null ? Infinity : Math.round(percent) };
 }
 
-function scoreText(displayed, series, name, day) {
-  const value = seriesValue(displayed, series, name, day);
-  if (value === null) return "-";
-  const reference = seriesValue(displayed, series, displayed.baseline, day);
-  return showPercentDiff && name !== displayed.baseline && reference !== null
-    ? formatPercentDiffForCell(reference, value)
-    : (value * series.factor).toFixed(series.digits);
+function smallestShownNumber(displayed, series, day) {
+  return Math.min(...displayed.names.map((name) => shownScore(displayed, series, name, day).number));
 }
 
 function scoreCellHtml(displayed, series, name, day, className) {
   const value = seriesValue(displayed, series, name, day);
-  if (value === null) {
-    return `<td class="score-value-cell no-forecast ${className}" title="No forecast at day ${day}">-</td>`;
-  }
-  const isBaseline = name === displayed.baseline;
+  if (value === null) return `<td class="score-value-cell no-forecast ${className}" title="No forecast for day ${day}">-</td>`;
   const reference = seriesValue(displayed, series, displayed.baseline, day);
-  const isCompared = !isBaseline && reference !== null;
-  const style = isCompared ? ` style="${getCellStyle(reference, value)}"` : "";
-  const text = scoreText(displayed, series, name, day);
-  const tooltip = cellTooltip(series, day, value, reference, isBaseline, displayed.baseline);
-  return `<td class="score-value-cell ${className}"${style} title="${escapeAttribute(tooltip)}">${isSmallest(displayed, series, name, day) ? `<b>${text}</b>` : text}</td>`;
+  const { text, number } = shownScore(displayed, series, name, day);
+  const isColored = name !== displayed.baseline && reference !== null && !(showPercentDiff && number === 0);
+  const style = isColored ? ` style="${getCellStyle(percentDifference(reference, value))}"` : "";
+  const tooltip = cellTooltip(series, name, day, value, reference, displayed.baseline);
+  const textHtml = escapeAttribute(text);
+  const isSmallest = number === smallestShownNumber(displayed, series, day);
+  return `<td class="score-value-cell ${className}"${style} title="${escapeAttribute(tooltip)}">${isSmallest ? `<b>${textHtml}</b>` : textHtml}</td>`;
 }
 
 function splitEvenly(items, maximumSize) {
@@ -1030,47 +1030,50 @@ function hasModelsInColumns(displayed) {
   return isPhonePage() && cardWidth() / (displayed.names.length + 1) >= SMALLEST_PHONE_COLUMN_WIDTH;
 }
 
-function modelColumnWidth(displayed) {
+// The width of the columns, the same in all tables of the page. The widest number
+// always has room, and the depths of a long table fill the card.
+function tableGrid(displayed) {
+  const allSeries = displayed.topics.flatMap(({ series }) => series);
   const longestName = Math.max(...displayed.names.map((name) => displayNameText(name).length));
-  const largestWidth = Math.min(LARGEST_MODEL_COLUMN_WIDTH, cardWidth() / 3);
-  return Math.min(largestWidth, Math.max(SMALLEST_MODEL_COLUMN_WIDTH, longestName * CHARACTER_WIDTH));
-}
-
-// The least room that a number needs.
-function smallestCellWidth(displayed, topic) {
-  const textLengths = topic.series.flatMap((series) =>
-    displayed.names.flatMap((name) => series.days.map((day) => scoreText(displayed, series, name, day).length)),
+  const largestModelWidth = Math.min(LARGEST_MODEL_COLUMN_WIDTH, cardWidth() / 3);
+  const modelWidth = Math.floor(
+    Math.min(largestModelWidth, Math.max(SMALLEST_MODEL_COLUMN_WIDTH, longestName * CHARACTER_WIDTH)),
   );
-  return Math.max(SMALLEST_CELL_WIDTH, Math.max(...textLengths) * CHARACTER_WIDTH);
+
+  const [smallestWidth, characterWidth] = isPhonePage()
+    ? [SMALLEST_PHONE_CELL_WIDTH, PHONE_CHARACTER_WIDTH]
+    : [SMALLEST_CELL_WIDTH, CHARACTER_WIDTH];
+  const textWidths = allSeries.flatMap((series) =>
+    displayed.names.flatMap((name) =>
+      series.days.map((day) => shownScore(displayed, series, name, day).text.replace(".", "").length * characterWidth + 4),
+    ),
+  );
+  const smallestCell = Math.max(smallestWidth, ...textWidths);
+
+  const dayCount = Math.max(...allSeries.map(({ days }) => days.length));
+  const roomWidth = cardWidth() - modelWidth;
+  const depthCount = Math.max(1, Math.floor(roomWidth / (DEPTH_GAP + dayCount * smallestCell)));
+  const largestCell = Math.min(LARGEST_CELL_WIDTH, Math.floor((roomWidth / depthCount - DEPTH_GAP) / dayCount));
+  const cellWidth = Math.max(smallestCell, largestCell);
+  return { modelWidth, cellWidth, depthWidth: DEPTH_GAP + dayCount * cellWidth };
 }
 
-function tableWidth(seriesList, modelWidth, cellWidth) {
-  return seriesList.reduce((sum, { days }) => sum + DEPTH_GAP + days.length * cellWidth, modelWidth);
-}
-
-// Cuts the tables in lines so that every number has room. A table with too many
-// depths goes on in the next line, and small tables share a line.
-function tableLines(displayed, topic, roomWidth) {
-  const cellWidth = smallestCellWidth(displayed, topic);
-  const modelWidth = modelColumnWidth(displayed);
-  const lines = [];
-  let freeWidth = 0;
-  topicComparisons(topic).forEach(({ seriesList, ...comparison }) => {
-    const widestDepth = Math.max(...seriesList.map((series) => tableWidth([series], 0, cellWidth)));
-    const mostDepths = Math.floor((roomWidth - modelWidth) / widestDepth);
-    splitEvenly(seriesList, Math.max(1, mostDepths)).forEach((depths, index) => {
-      const width = tableWidth(depths, modelWidth, cellWidth);
-      const largestWidth = tableWidth(depths, modelWidth, Math.max(cellWidth, LARGEST_CELL_WIDTH));
-      const table = { ...comparison, seriesList: depths, isFirst: index === 0, modelWidth, width, largestWidth };
-      if (width > freeWidth) {
-        lines.push([]);
-        freeWidth = roomWidth;
-      }
-      lines[lines.length - 1].push(table);
-      freeWidth -= width + TABLE_GAP;
-    });
+// Cuts the depths of each comparison in tables that fit in the card, one below the
+// other on the same columns. A comparison stands beside the previous one when this
+// does not make it longer.
+function placeComparisons({ modelWidth, depthWidth }, topic, roomWidth) {
+  const mostDepths = (usedWidth) => Math.floor((roomWidth - usedWidth - modelWidth) / depthWidth);
+  let usedWidth = 0;
+  return topicComparisons(topic).map((comparison) => {
+    const lineCount = (depthsInLine) => Math.ceil(comparison.seriesList.length / depthsInLine);
+    const alone = Math.max(1, mostDepths(0));
+    const beside = usedWidth > 0 ? mostDepths(usedWidth + TABLE_GAP) : 0;
+    const isBeside = beside > 0 && lineCount(beside) <= lineCount(alone);
+    const tables = splitEvenly(comparison.seriesList, isBeside ? beside : alone);
+    const width = modelWidth + tables[0].length * depthWidth;
+    usedWidth = isBeside ? usedWidth + TABLE_GAP + width : width;
+    return { ...comparison, tables, width, isBeside };
   });
-  return lines;
 }
 
 function cardPadding() {
@@ -1089,9 +1092,9 @@ function halfCardWidth() {
 }
 
 // A variable with one small table does not need the whole page.
-function fitsHalfCard(displayed, topic) {
-  const lines = tableLines(displayed, topic, halfCardWidth());
-  return halfCardWidth() >= SMALLEST_HALF_CARD_WIDTH && lines.length === 1 && lines[0].length === 1;
+function fitsHalfCard({ grid }, topic) {
+  const comparisons = topicComparisons(topic);
+  return comparisons.length === 1 && grid.modelWidth + comparisons[0].seriesList.length * grid.depthWidth <= halfCardWidth();
 }
 
 // Two small cards share a row. The variables of one group stay together.
@@ -1113,15 +1116,26 @@ function cardRows(displayed) {
   return rows;
 }
 
-function comparisonTitleHtml(topic, { comparison, seriesList, isFirst }) {
+function comparisonName({ comparison, seriesList }) {
   const sensors = [...new Set(seriesList.map(({ sensor }) => sensor).filter(Boolean))];
-  const title = sensors.length > 0 ? sensors.map((sensor) => sensor.label).join(" and ") : `the ${COMPARISON_LABELS[comparison]}`;
-  const icons = sensors.length > 0 ? sensors.map((sensor) => sensor.icon) : [MODEL_ICON];
-  const variable = topic.variables.length > 1 ? ` <small>${seriesList[0].variable}</small>` : "";
-  return `<h3>${icons.map(iconHtml).join("")}<span>Compared with <b>${title}</b>${isFirst ? "" : ", deeper levels"}${variable}</span></h3>`;
+  return sensors.length > 0 ? sensors.map(({ label }) => label).join(" and ") : COMPARISON_LABELS[comparison];
 }
 
+// The title names the variable again when the title of the card is far above.
+function comparisonTitleHtml(topic, comparison) {
+  const [{ variable, unit }] = comparison.seriesList;
+  const sensorIcons = [...new Set(comparison.seriesList.map(({ sensor }) => sensor?.icon).filter(Boolean))];
+  const icons = sensorIcons.length > 0 ? sensorIcons : [MODEL_ICON];
+  const isBelow = !comparison.isBeside && comparison.id !== topicComparisons(topic)[0].id;
+  const name = topic.variables.length > 1 ? titleCase(variable) : topic.title;
+  return `<h3>${icons.map(iconHtml).join("")}<span>Compared with <b>${comparisonName(comparison)}</b></span>
+    <a class="share-link" href="#${comparison.id}" aria-label="Copy the link to this table" title="Copy the link to this table">${iconHtml(LINK_ICON)}</a></h3>
+    ${isBelow ? `<p class="comparison-unit">${name}, ${showPercentDiff ? "difference in %" : unit}</p>` : ""}`;
+}
+
+// A variable with one depth has nothing to tell apart.
 function depthTitleHtml(topic, series) {
+  if (new Set(topic.series.map(({ depth }) => depth)).size === 1) return "";
   const sensors = new Set(topic.series.map(({ sensor }) => sensor).filter(Boolean));
   const sensor = series.sensor && sensors.size > 1 ? ` <small>${series.sensor.label}</small>` : "";
   return `${depthLabel(series.depth)}${sensor}`;
@@ -1139,30 +1153,43 @@ function rowClass(displayed, name) {
   return name === displayed.baseline ? "baseline" : "";
 }
 
-// Models in rows and lead days in columns. The depths share the names of the models.
-function wideTableHtml(displayed, topic, names, { seriesList, modelWidth, width, largestWidth }) {
+function tableLabel(topic, comparison) {
+  return `${topic.title}, compared with ${comparisonName(comparison)}, in ${comparison.seriesList[0].unit}`;
+}
+
+// Models in rows and lead days in columns. The depths share the names of the models,
+// and the first day of each depth leaves a space on its left.
+function wideTableHtml(displayed, topic, names, comparison, seriesList) {
+  const { modelWidth, cellWidth } = displayed.grid;
   const eachDay = (cellHtml) =>
     seriesList
-      .map((series) => `<td class="gap"></td>${series.days.map((day) => cellHtml(series, day)).join("")}`)
+      .map((series) => series.days.map((day, index) => cellHtml(series, day, index === 0 ? "depth-start" : "")).join(""))
       .join("");
-  const depths = seriesList
-    .map((series) => `<td class="gap"></td><th scope="colgroup" colspan="${series.days.length}">${depthTitleHtml(topic, series)}</th>`)
-    .join("");
+  const depths = seriesList.map(
+    (series) => `<th scope="colgroup" colspan="${series.days.length}" class="depth-start">${depthTitleHtml(topic, series)}</th>`,
+  );
   const rows = names.map(
     (name) =>
-      `<tr class="${rowClass(displayed, name)}"><th scope="row">${modelNameHtml(displayed, name)}</th>${eachDay((series, day) => scoreCellHtml(displayed, series, name, day, ""))}</tr>`,
+      `<tr class="${rowClass(displayed, name)}"><th scope="row">${modelNameHtml(displayed, name)}</th>${eachDay((series, day, className) => scoreCellHtml(displayed, series, name, day, className))}</tr>`,
   );
-  return `<table class="detail-table" style="min-width:${width}px; max-width:${largestWidth}px">
-    <colgroup><col style="width:${modelWidth}px">${seriesList.map(({ days }) => `<col style="width:${DEPTH_GAP}px"><col span="${days.length}">`).join("")}</colgroup>
-    <thead>${seriesList.some((series) => depthTitleHtml(topic, series)) ? `<tr class="depths"><td></td>${depths}</tr>` : ""}
-    <tr class="lead-days"><th scope="col">Days ahead</th>${eachDay((series, day) => `<th scope="col">${day}</th>`)}</tr></thead>
+  const columns = eachDay((series, day, className) => `<col style="width:${cellWidth + (className ? DEPTH_GAP : 0)}px">`);
+  const width = seriesList.reduce((sum, { days }) => sum + DEPTH_GAP + days.length * cellWidth, modelWidth);
+  // Numbers with three decimals would touch in narrow cells.
+  const isTight = !showPercentDiff && seriesList[0].digits > 2 && cellWidth < 48;
+  return `<table class="detail-table ${isTight ? "tight-numbers" : ""}" style="width:${width}px" aria-label="${tableLabel(topic, comparison)}">
+    <colgroup><col style="width:${modelWidth}px">${columns}</colgroup>
+    <thead>${depthTitleHtml(topic, seriesList[0]) ? `<tr class="depths"><td></td>${depths.join("")}</tr>` : ""}
+    <tr class="lead-days"><th scope="col">Days ahead</th>${eachDay((series, day, className) => `<th scope="col" class="${className}">${day}</th>`)}</tr></thead>
     <tbody>${rows.join("")}</tbody></table>`;
 }
 
 // Models in columns and lead days in rows, for a phone.
-function phoneTableHtml(displayed, topic, names, { seriesList }) {
+function phoneTableHtml(displayed, topic, names, comparison) {
+  const { seriesList } = comparison;
+  // A long name such as HClimRep can break between its two parts.
+  const nameHtml = (name) => displayName(name).replace(/([a-z])([A-Z])/g, "$1<wbr>$2") + nameMarksHtml(name);
   const headings = names.map(
-    (name) => `<th scope="col" class="${rowClass(displayed, name)}">${displayNameHtml(name)}</th>`,
+    (name) => `<th scope="col" class="${rowClass(displayed, name)}">${nameHtml(name)}</th>`,
   );
   const depths = seriesList.map((series) => {
     const title = depthTitleHtml(topic, series);
@@ -1172,94 +1199,104 @@ function phoneTableHtml(displayed, topic, names, { seriesList }) {
     );
     return `<tbody>${title ? `<tr class="depths"><th scope="rowgroup" colspan="${names.length + 1}">${title}</th></tr>` : ""}${rows.join("")}</tbody>`;
   });
-  return `<table class="detail-table phone-table">
+  return `<table class="detail-table phone-table" aria-label="${tableLabel(topic, comparison)}">
     <thead><tr><th scope="col">Days ahead</th>${headings.join("")}</tr></thead>${depths.join("")}</table>`;
 }
 
-function comparisonHtml(displayed, topic, table, isTitled) {
-  const { id, seriesList, isFirst, modelWidth } = table;
+function comparisonHtml(displayed, topic, comparison) {
+  const { id, seriesList, tables, width } = comparison;
   const names = displayed.names.filter((name) =>
     seriesList.some((series) => series.days.some((day) => seriesValue(displayed, series, name, day) !== null)),
   );
-  const tableHtml = modelWidth ? wideTableHtml : phoneTableHtml;
-  const dayCount = seriesList.reduce((count, { days }) => count + days.length, 0);
-  const fixedWidth = modelWidth + seriesList.length * DEPTH_GAP;
-  const size = modelWidth
-    ? ` style="flex: ${dayCount} 1 ${fixedWidth}px"`
-    : "";
-  return `<div class="comparison"${isFirst ? ` id="${id}"` : ""}${size}>${isTitled ? comparisonTitleHtml(topic, table) : ""}${tableHtml(displayed, topic, names, table)}</div>`;
+  const tablesHtml = tables
+    ? tables.map((depths) => wideTableHtml(displayed, topic, names, comparison, depths)).join("")
+    : phoneTableHtml(displayed, topic, names, comparison);
+  return `<div class="comparison" id="${id}"${width ? ` style="width:${width}px"` : ""}>${comparisonTitleHtml(topic, comparison)}${tablesHtml}</div>`;
 }
 
-function topicTablesHtml(displayed, topic, roomWidth) {
-  const lines = hasModelsInColumns(displayed)
-    ? topicComparisons(topic).map((comparison) => [{ ...comparison, isFirst: true }])
-    : tableLines(displayed, topic, roomWidth);
-  return lines
-    .map((tables, index) => {
-      // The name is not repeated when a table only goes on below itself.
-      const isContinued = !tables[0].isFirst && lines[index - 1].length === 1;
-      return `<div class="comparison-line${isContinued ? " continued" : ""}">${tables.map((table) => comparisonHtml(displayed, topic, table, !isContinued)).join("")}</div>`;
-    })
-    .join("");
-}
-
+// The numbers stand at the limits between two colors.
 function legendHtml(displayed) {
-  const bins = colorScaleEdges.slice(0, -1).map((lowerEdge, index) => {
-    const upperEdge = colorScaleEdges[index + 1];
-    const range = !isFinite(lowerEdge)
-      ? `more than ${-upperEdge}% smaller`
-      : !isFinite(upperEdge)
-        ? `more than ${lowerEdge}% larger`
-        : `${Math.min(Math.abs(lowerEdge), Math.abs(upperEdge))} to ${Math.max(Math.abs(lowerEdge), Math.abs(upperEdge))}% ${upperEdge <= 0 ? "smaller" : "larger"}`;
-    return `<i style="background:rgb(${getBinColor(index).join()})" title="${range}"></i>`;
+  const limits = colorScaleEdges.slice(1, -1).map((edge) => `${Number(Math.abs(edge).toPrecision(3))}`);
+  const bins = colorScaleEdges.slice(1).map((edge, index) => {
+    const isOuter = index === 0 || index === limits.length - 1;
+    const limit = index < limits.length ? `<small>${limits[index]}${isOuter ? "%" : ""}</small>` : "";
+    return `<i style="background:rgb(${getBinColor(index).join()})">${limit}</i>`;
   });
-  return `<p class="score-legend"><span>Smaller error than ${displayName(displayed.baseline)}</span><span class="legend-bins">${bins.join("")}</span><span>Larger error</span><span class="legend-bold"><b>Bold</b> smallest error</span></p>`;
+  const longestLimit = Math.max(...limits.map((limit) => limit.length));
+  return `<div class="score-legend"><span>Smaller error than ${displayName(displayed.baseline)}</span><span class="legend-bins" style="--limit-length:${longestLimit}">${bins.join("")}</span><span>Larger error</span><span class="legend-bold"><b>Bold</b> smallest error</span></div>`;
 }
 
-function topicDescriptionHtml({ method, series, source, variables }) {
-  const [{ metricKey, unit, standardName }] = series;
-  if (metricKey.startsWith("lagrangian")) {
-    const reference = metricKey.split("_").pop().toUpperCase();
-    return `<p>Distance in ${unit} between particles carried by the forecast currents and by the ${reference} currents. <a href="evaluation-methods/index.html#${method.id}">${method.title}</a></p>`;
-  }
-  if (!metricKey.startsWith("rmsd")) return `<p>${titleCase(variables[0])}, in ${unit}</p>`;
-  const tooltip = [
-    "Root mean square deviation, the typical size of the error.",
-    standardName && standardName !== "unknown" ? `CF name: ${standardName}. ${standardNameDefinition(standardName)}` : "",
-  ].filter(Boolean).join("\n");
-  return `<p>${source ? `${source}. ` : ""}<span class="standard-name" title="${escapeAttribute(tooltip)}">Error in ${unit} (RMSD)</span></p>`;
+function topicDescriptionHtml(displayed, topic) {
+  const { group, method, note, series, source } = topic;
+  const [{ metricKey, unit }] = series;
+  const isDistance = metricKey.startsWith("lagrangian");
+  const baselineName = displayName(displayed.baseline);
+  const methodUrl = `evaluation-methods/index.html#${method || "evaluation-methods-observations"}`;
+  const sibling = group && displayed.topics.find((other) => other.group === group && other !== topic);
+  const name = isDistance ? "Distance" : `Error (<a href="${methodUrl}">RMSD</a>)`;
+  return `<p>${[
+    source,
+    showPercentDiff ? `${name}, difference to ${baselineName} in %. The row of ${baselineName} is in ${unit}` : `${name} in ${unit}`,
+    note,
+    isDistance ? `<a href="${methodUrl}">Method</a>` : "",
+    sibling ? `See also <a href="#${sibling.id}">${sibling.title}</a>` : "",
+  ].filter(Boolean).map((sentence) => `${sentence}.`).join(" ")}</p>`;
 }
 
-function topicHtml(displayed, topic, roomWidth) {
+function topicHtml(displayed, topic, roomWidth, isAlone) {
+  const comparisons = hasModelsInColumns(displayed) ? topicComparisons(topic) : placeComparisons(displayed.grid, topic, roomWidth);
   return `<section id="${topic.id}" class="score-card">
-    <header>${iconHtml(topic.icon || OTHER_ICON)}<div><h2>${topic.title}</h2>${topicDescriptionHtml(topic)}</div>${legendHtml(displayed)}</header>
-    ${topicTablesHtml(displayed, topic, roomWidth)}</section>`;
+    <header>${iconHtml(topic.icon || OTHER_ICON)}<div><h2>${topic.title}</h2>${topicDescriptionHtml(displayed, topic)}</div>${isAlone ? legendHtml(displayed) : ""}</header>
+    <div class="comparisons">${comparisons.map((comparison) => comparisonHtml(displayed, topic, comparison)).join("")}</div></section>`;
 }
 
 function renderDetails(displayed) {
   const sections = document.getElementById("score-sections");
   if (!sections.querySelector(".score-card")) sections.innerHTML = '<section class="score-card"></section>';
+  displayed.grid = tableGrid(displayed);
   sections.innerHTML = cardRows(displayed)
     .map((topics) =>
       topics.length === 1
-        ? topicHtml(displayed, topics[0], cardWidth())
-        : `<div class="card-row">${topics.map((topic) => topicHtml(displayed, topic, halfCardWidth())).join("")}</div>`,
+        ? topicHtml(displayed, topics[0], cardWidth(), true)
+        : `<div class="card-row">${legendHtml(displayed)}${topics.map((topic) => topicHtml(displayed, topic, halfCardWidth(), false)).join("")}</div>`,
     )
     .join("");
+  sections.querySelector(".no-forecast")?.closest(".comparison")
+    .insertAdjacentHTML("beforeend", '<p class="no-forecast-note">- means no forecast for this day.</p>');
+  // One stop of the keyboard for each table, the arrows move inside.
+  sections.querySelectorAll("table").forEach((table) => { table.querySelector(".score-value-cell").tabIndex = 0; });
+}
+
+function renderVariables(displayed) {
   const groups = new Map();
   displayed.topics.forEach(({ id, title, group = title }) => groups.has(group) || groups.set(group, id));
   document.getElementById("variable-list").innerHTML = [...groups]
     .map(([group, id]) => `<a href="#${id}">${group}</a>`)
     .join("");
-  markCurrentVariable();
+  document.getElementById("variable-menu").innerHTML = choicesHtml(
+    [...groups].map(([group, id]) => ({ value: `#${id}`, text: group })),
+  );
+}
+
+function fitBar() {
+  const bar = document.querySelector(".score-bar .page-width");
+  for (const layout of BAR_LAYOUTS) {
+    bar.dataset.layout = layout;
+    if (bar.scrollWidth <= bar.clientWidth) return;
+  }
+}
+
+function renderVersion() {
+  const anchor = parsedData.changelog_anchors[activeVersion];
+  document.getElementById("score-version").innerHTML =
+    `Forecasts of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a>`;
 }
 
 // The numbers of the first screen come from the scores that are shown.
 function renderFacts(displayed) {
-  const systems = displayed.trackChallengerNames.filter((name) => !isReferenceBaseline(name) && !isYourScores(name));
   const days = displayed.topics.flatMap(({ series }) => series.flatMap((oneSeries) => oneSeries.days.map(Number)));
   const facts = [
-    [systems.length, "forecasting systems"],
+    [listedModels(displayed).length, "models"],
     [Math.max(...days), "days ahead"],
     [displayed.topics.length, "variables compared"],
   ];
@@ -1269,10 +1306,9 @@ function renderFacts(displayed) {
 }
 
 function markCurrentVariable() {
-  const list = document.getElementById("variable-list");
-  const links = [...list.querySelectorAll("a")];
+  const links = [...document.querySelectorAll("#variable-list a")];
   const navbarHeight = parseFloat(document.documentElement.style.getPropertyValue("--navbar-full-height")) || 0;
-  const readingLine = navbarHeight + list.offsetHeight + 40;
+  const readingLine = navbarHeight + document.querySelector(".score-bar").offsetHeight + 40;
   const cardTop = (link) => document.querySelector(link.getAttribute("href")).getBoundingClientRect().top;
   const passedLinks = links.filter((link) => cardTop(link) <= readingLine);
   // Two cards can share a row. The one that was asked for is marked, or else the first one.
@@ -1281,7 +1317,7 @@ function markCurrentVariable() {
   if (!current || current.hasAttribute("aria-current")) return;
   links.forEach((link) => link.removeAttribute("aria-current"));
   current.setAttribute("aria-current", "true");
-  list.scrollLeft = current.offsetLeft - list.offsetLeft - (list.clientWidth - current.offsetWidth) / 2;
+  document.getElementById("variable-menu").value = current.hash;
 }
 
 function choicesHtml(choices, currentValue) {
@@ -1293,22 +1329,33 @@ function choicesHtml(choices, currentValue) {
     .join("");
 }
 
-function optionSelectHtml(key, label, choices, currentValue) {
-  return `<label for="option-${key}">${label}</label><select id="option-${key}" data-option="${key}">${choicesHtml(choices, currentValue)}</select>`;
+function optionSelectHtml(key, label, choices, currentValue, place = "option") {
+  return `<label for="${place}-${key}">${label}</label><select id="${place}-${key}" data-option="${key}">${choicesHtml(choices, currentValue)}</select>`;
 }
 
-function baselineSelectHtml(displayed, label) {
+// The baseline is in the bar and in the options. The style shows one of them.
+function baselineSelectHtml(displayed, label, place) {
   const choices = partitionReferencesLast(displayed.trackChallengerNames).map((name) => ({ value: name, text: displayNameText(name) }));
-  return optionSelectHtml("baseline", label, choices, displayed.baseline);
+  return optionSelectHtml("baseline", label, choices, displayed.baseline, place);
 }
 
-// A small screen has no room for the baseline in the bar, it goes to the options.
-function hasBaselineInBar() {
-  return pageWidth() >= BASELINE_IN_BAR_MINIMUM_WIDTH;
+function listedModels(displayed) {
+  return displayed.trackChallengerNames.filter((name) => !isReferenceBaseline(name) && !isYourScores(name));
 }
 
-function renderBarBaseline(displayed) {
-  document.getElementById("bar-baseline").innerHTML = hasBaselineInBar() ? baselineSelectHtml(displayed, "Colors vs") : "";
+function modelChoiceHtml(displayed) {
+  const choices = listedModels(displayed).map((name) => {
+    const isBaseline = name === displayed.baseline;
+    const state = `${isBaseline || isSelectedModel(name) ? " checked" : ""}${isBaseline ? ' disabled title="The baseline is always shown"' : ""}`;
+    return `<label><input type="checkbox" id="model-${modelKey(name)}" value="${modelKey(name)}"${state}> ${displayName(name)}</label>`;
+  });
+  return `<span id="model-choice-label">Models shown</span><div id="model-choice" role="group" aria-labelledby="model-choice-label">${choices.join("")}</div>`;
+}
+
+// All models checked is the same as no choice.
+function checkedModels() {
+  const boxes = [...document.querySelectorAll("#model-choice input")];
+  return boxes.every((box) => box.checked) ? "all" : boxes.filter((box) => box.checked).map((box) => box.value).join(",");
 }
 
 function renderRegions() {
@@ -1319,7 +1366,6 @@ function renderRegions() {
 function renderOptions(displayed) {
   const versionTracks = getVersionTracks(getActiveVersionData(parsedData));
   const baselineName = displayName(displayed.baseline);
-  const scales = [...new Set([...SCALE_SNAPS, maxScale])].sort((first, second) => first - second);
   const isFull = yourScoresEntries.length >= YOUR_SCORES_MAXIMUM_COUNT;
   document.getElementById("score-options").innerHTML = [
     optionSelectHtml(
@@ -1332,13 +1378,8 @@ function renderOptions(displayed) {
       })),
       activeTrack,
     ),
-    hasBaselineInBar() ? "" : baselineSelectHtml(displayed, "Colors compared with"),
-    optionSelectHtml(
-      "scale",
-      "Strongest color at",
-      scales.map((scale) => ({ value: scale, text: `${scale}%` })),
-      maxScale,
-    ),
+    modelChoiceHtml(displayed),
+    baselineSelectHtml(displayed, "Colors compared with"),
     optionSelectHtml(
       "display",
       "Cells show",
@@ -1353,7 +1394,7 @@ function renderOptions(displayed) {
     ),
     optionSelectHtml(
       "version",
-      'Version <a href="https://github.com/mercator-ocean/oceanbench/blob/main/CHANGELOG.md" target="_blank" rel="noopener">changelog</a>',
+      "Version",
       getVersions(parsedData).map((version) => ({ value: version, text: version })),
       activeVersion,
     ),
@@ -1363,9 +1404,12 @@ function renderOptions(displayed) {
 
 // Each option that is not at its default value, with the value that resets it.
 function changedOptions(displayed) {
+  const models = listedModels(displayed);
+  const shownModels = models.filter((name) => displayed.names.includes(name));
   const options = [
     { key: "version", isChanged: activeVersion !== defaultVersionValue, text: `Version ${activeVersion}`, resetValue: defaultVersionValue },
     { key: "track", isChanged: activeTrack !== "high_resolution", text: TRACK_LABELS[activeTrack], resetValue: "high_resolution" },
+    { key: "models", isChanged: shownModels.length < models.length, text: `${shownModels.length} of ${models.length} models`, resetValue: "all" },
     { key: "baseline", isChanged: displayed.baseline !== displayed.defaultBaseline, text: `Colors compared with ${displayName(displayed.baseline)}`, resetValue: displayed.defaultBaseline },
     { key: "scale", isChanged: maxScale !== DEFAULT_SCALE, text: `Strongest color at ${maxScale}%`, resetValue: DEFAULT_SCALE },
     { key: "display", isChanged: showPercentDiff, text: "Difference in %", resetValue: "value" },
@@ -1401,6 +1445,7 @@ const OPTION_CHANGES = {
   version: changeVersion,
   region: (value) => { activeRegion = value; },
   track: (value) => { activeTrack = value; selectedDepths = new Set(); },
+  models: (value) => { selectedModels = value === "all" ? null : new Set(value.split(",")); },
   baseline: (value) => { selectedBaseline = value; },
   scale: (value) => { setMaxScale(Number(value)); },
   display: (value) => { showPercentDiff = value === "percent"; },
@@ -1429,11 +1474,15 @@ function renderAllTables() {
   defaultBaselineValue = displayed.defaultBaseline;
   selectedBaseline = displayed.baseline;
   renderRegions();
-  renderBarBaseline(displayed);
+  document.getElementById("bar-baseline").innerHTML = baselineSelectHtml(displayed, "Colors vs", "bar-option");
+  renderVariables(displayed);
   renderOptions(displayed);
   renderChangedOptions(displayed);
   renderFacts(displayed);
+  renderVersion();
   renderDetails(displayed);
+  fitBar();
+  markCurrentVariable();
   document.getElementById("one-degree-note").hidden = activeTrack !== "one_degree";
   document.getElementById("challenger-notes").innerHTML = buildChallengerNotesHtml(displayed.names);
   document.getElementById("your-scores-message").textContent = yourScoresDescription();
@@ -1452,7 +1501,45 @@ function goToHash() {
   const target = comparison
     ? document.querySelector(`#score-sections [id$="-${comparison}"]`)
     : document.getElementById(id) || document.getElementById(id.replace(/-\w+$/, ""));
-  if (target?.closest("#all-scores")) target.scrollIntoView();
+  if (!target?.closest("#all-scores")) return;
+  // The title of the card stays in view when there is room for it.
+  const card = target.closest(".score-card") || target;
+  const roomHeight = window.innerHeight - parseFloat(getComputedStyle(card).scrollMarginTop);
+  const isFirstLine = target.offsetTop === card.querySelector(".comparison")?.offsetTop;
+  (isFirstLine || card.offsetHeight <= roomHeight ? card : target).scrollIntoView();
+}
+
+// The cell reached by an arrow of the keyboard. All rows of a table have the same length.
+function neighbourCell(cell, key) {
+  const cells = [...cell.closest("table").querySelectorAll(".score-value-cell")];
+  const rowLength = cell.parentElement.querySelectorAll(".score-value-cell").length;
+  const steps = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -rowLength, ArrowDown: rowLength };
+  return cells[cells.indexOf(cell) + steps[key]];
+}
+
+function attachCellKeyboard(page) {
+  page.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") closeTapTooltip();
+    if (!event.target.classList.contains("score-value-cell")) return;
+    const cell = neighbourCell(event.target, event.key);
+    if (!cell) return;
+    event.preventDefault();
+    event.target.tabIndex = -1;
+    cell.tabIndex = 0;
+    cell.focus();
+  });
+  page.addEventListener("focusin", (event) => {
+    if (event.target.matches(".score-value-cell:focus-visible")) openTapTooltip(event.target);
+  });
+  page.addEventListener("focusout", closeTapTooltip);
+}
+
+async function copyLink(link) {
+  window.history.replaceState(null, "", link.hash);
+  await navigator.clipboard.writeText(link.href);
+  closeTapTooltip();
+  openTapTooltip(link, "Link copied");
+  setTimeout(() => { if (link.hasAttribute("data-tip-open")) closeTapTooltip(); }, 2000);
 }
 
 function attachScoreListeners() {
@@ -1465,11 +1552,21 @@ function attachScoreListeners() {
 
   page.addEventListener("change", (event) => {
     if (event.target.dataset.option) changeOption(event.target.dataset.option, event.target.value);
+    if (event.target.closest("#model-choice")) changeOption("models", checkedModels());
+    if (event.target.id === "variable-menu") {
+      window.location.hash = event.target.value;
+      goToHash();
+    }
   });
 
   page.addEventListener("click", (event) => {
-    const element = event.target.closest("#download-scores, [data-reset-option], #add-scores");
+    const element = event.target.closest("#download-scores, [data-reset-option], #add-scores, .share-link");
     if (!element) return;
+    // Without the right to copy, the link works as a normal link.
+    if (element.matches(".share-link") && navigator.clipboard) {
+      event.preventDefault();
+      copyLink(element).catch(() => { goToHash(); });
+    }
     if (element.closest("#score-options")) closeOptions();
     if (element.id === "download-scores") openExportDialog(EXPORT_FORMATS[0]);
     if (element.dataset.resetOption) changeOption(element.dataset.resetOption, element.value);
@@ -1487,6 +1584,8 @@ function attachScoreListeners() {
     if (event.key === "Escape") closeOptions();
   });
 
+  attachCellKeyboard(page);
+
   let isMarkScheduled = false;
   window.addEventListener("scroll", () => {
     if (isMarkScheduled) return;
@@ -1503,6 +1602,7 @@ function attachScoreListeners() {
     renderedWidth = pageWidth();
     renderAllTables();
   });
+  document.fonts.ready.then(fitBar);
 }
 
 function applyUrlStateFromLocation() {
@@ -1518,6 +1618,9 @@ function applyUrlStateFromLocation() {
 
   const trackParameter = parameters.get("track");
   if (trackParameter) activeTrack = trackParameter;
+
+  const modelsParameter = parameters.get("models");
+  if (modelsParameter) OPTION_CHANGES.models(modelsParameter);
 
   const baselineParameter = parameters.get("baseline");
   if (baselineParameter) selectedBaseline = baselineParameter;
@@ -1552,6 +1655,9 @@ function writeUrlState() {
   if (activeTrack && activeTrack !== "high_resolution") {
     parameters.set("track", activeTrack);
   }
+  if (selectedModels) {
+    parameters.set("models", [...selectedModels].join(","));
+  }
   if (selectedBaseline && selectedBaseline !== defaultBaselineValue) {
     parameters.set("baseline", selectedBaseline);
   }
@@ -1585,6 +1691,7 @@ function ensureTipElement() {
   if (!tip) {
     tip = document.createElement("div");
     tip.id = "score-tip";
+    tip.role = "status";
     document.body.appendChild(tip);
   }
   return tip;
@@ -1597,8 +1704,7 @@ function closeTapTooltip() {
   if (tip) tip.classList.remove("is-open");
 }
 
-function openTapTooltip(element) {
-  const text = element.getAttribute("title");
+function openTapTooltip(element, text = element.title) {
   if (!text) return;
   const tip = ensureTipElement();
   tip.textContent = text;
@@ -1643,7 +1749,7 @@ function attachTapTooltipClicks() {
   tapTooltipClicksAttached = true;
   document.addEventListener("click", (event) => {
     const target = event.target.closest(
-      ".detail-table .score-value-cell, .legend-bins i, .challenger-note-marker, .your-scores-marker, #all-scores .standard-name",
+      ".detail-table .score-value-cell, .challenger-note-marker, .your-scores-marker",
     );
     if (!target) {
       closeTapTooltip();
