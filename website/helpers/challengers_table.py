@@ -53,5 +53,7 @@ def challengers_table() -> str:
             for challenger_name in region_challengers
         }
     )
-    rows = "\n".join(_row(list(names)) for _, names in groupby(sorted(challenger_names, key=_system_name), _system_name))
+    rows = "\n".join(
+        _row(list(names)) for _, names in groupby(sorted(challenger_names, key=_system_name), _system_name)
+    )
     return f'<div class="challengers-table-wrap">\n\n{HEADER}{rows}\n\n</div>\n'

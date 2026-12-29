@@ -585,11 +585,11 @@ body:has(.band) #quarto-content > main {
   cursor: pointer;
 }
 
-.score-bar .page-width > select {
+.score-bar .page-width select {
   border-color: var(--ob-header-line);
 }
 
-/* The line of the colors reads as one sentence. Its menu is as high as the line, for the fingers. */
+/* The line of the colors reads as one sentence. */
 .score-bar #bar-baseline {
   gap: 10px;
   height: var(--legend-height);
@@ -607,10 +607,9 @@ body:has(.band) #quarto-content > main {
 }
 
 .score-bar #bar-baseline select {
-  height: var(--legend-height);
-  padding: 0 20px 0 0;
-  border: 0;
-  background-position: right center;
+  height: 28px;
+  padding: 0 24px 0 10px;
+  background-position: right 7px center;
   font-size: inherit;
   field-sizing: content;
 }
@@ -1047,7 +1046,11 @@ body:has(.band) #quarto-content > main {
 }
 
 .content .tight-numbers .score-value-cell {
-  font-size: 0.86em;
+  font-size: min(0.86em, 3.6vw);
+}
+
+.content .tight-numbers .long-number {
+  font-size: 0.72em;
 }
 
 .content .detail-table .baseline.score-value-cell,
@@ -1403,6 +1406,8 @@ body:not(:has(.band)) #quarto-content {
 
   .score-bar #bar-baseline select {
     appearance: none;
+    padding: 0;
+    border: 0;
     background: none;
   }
 

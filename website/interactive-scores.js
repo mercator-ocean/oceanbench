@@ -872,7 +872,8 @@ const CARD_GAP = 24;
 const CHARACTER_WIDTH = 9;
 const SMALLEST_PHONE_CELL_WIDTH = 35;
 const PHONE_CHARACTER_WIDTH = 8;
-const SMALLEST_PHONE_COLUMN_WIDTH = 45;
+const LONGEST_NORMAL_NUMBER = 4;
+const SMALLEST_PHONE_COLUMN_WIDTH = 44;
 
 function depthLabel(depth) {
   return depth === FLAT_DEPTH_KEY ? "" : depth.replace("-", " to ").replace(/(\d)m$/, "$1 m");
@@ -997,7 +998,8 @@ function scoreCellHtml(displayed, series, name, day, className) {
   const tooltip = cellTooltip(series, name, day, value, reference, displayed.baseline);
   const textHtml = escapeAttribute(text);
   const isSmallest = number === smallestShownNumber(displayed, series, day);
-  return `<td class="score-value-cell ${className}"${style} title="${escapeAttribute(tooltip)}">${isSmallest ? `<b>${textHtml}</b>` : textHtml}</td>`;
+  const lengthClass = text.replace(".", "").length > LONGEST_NORMAL_NUMBER ? "long-number" : "";
+  return `<td class="score-value-cell ${lengthClass} ${className}"${style} title="${escapeAttribute(tooltip)}">${isSmallest ? `<b>${textHtml}</b>` : textHtml}</td>`;
 }
 
 function splitEvenly(items, maximumSize) {
@@ -1048,7 +1050,11 @@ function tableGrid(displayed) {
     : [SMALLEST_CELL_WIDTH, CHARACTER_WIDTH];
   const textWidths = allSeries.flatMap((series) =>
     displayed.names.flatMap((name) =>
-      series.days.map((day) => shownScore(displayed, series, name, day).text.replace(".", "").length * characterWidth + 4),
+      series.days.map((day) => {
+        const { length } = shownScore(displayed, series, name, day).text.replace(".", "");
+        // A longer number such as +107% is written smaller on a phone.
+        return (isPhonePage() ? Math.min(length, LONGEST_NORMAL_NUMBER) : length) * characterWidth + 4;
+      }),
     ),
   );
   const smallestCell = Math.max(smallestWidth, ...textWidths);
@@ -1079,10 +1085,13 @@ function placeComparisons({ modelWidth, depthWidth }, topic, roomWidth) {
   });
 }
 
+// The space on both sides of the tables, from the card and from the box around its tables.
 function cardPadding() {
-  const card = document.querySelector(".score-card");
-  const { paddingLeft, paddingRight } = card ? getComputedStyle(card) : {};
-  return (parseFloat(paddingLeft) || 0) + (parseFloat(paddingRight) || 0);
+  return [".score-card", ".score-card .comparisons"].reduce((sum, selector) => {
+    const element = document.querySelector(selector);
+    const { paddingLeft, paddingRight } = element ? getComputedStyle(element) : {};
+    return sum + (parseFloat(paddingLeft) || 0) + (parseFloat(paddingRight) || 0);
+  }, 0);
 }
 
 // The room for the tables in a card, without its padding.
@@ -1176,8 +1185,8 @@ function wideTableHtml(displayed, topic, names, comparison, seriesList) {
   const width = seriesList.reduce((sum, { days }) => sum + DEPTH_GAP + days.length * cellWidth, modelWidth);
   // A pasted table loses the colgroup, so the first cell holds the width of the names too.
   const nameWidth = `style="width:${modelWidth}px"`;
-  // Numbers with three decimals would touch in narrow cells.
-  const isTight = !showPercentDiff && seriesList[0].digits > 2 && cellWidth < 48;
+  // Numbers with three decimals, or a % on a phone, would touch in narrow cells.
+  const isTight = cellWidth < 48 && (showPercentDiff ? isPhonePage() : seriesList[0].digits > 2);
   return `<table class="detail-table ${isTight ? "tight-numbers" : ""}" style="width:${width}px" aria-label="${tableLabel(topic, comparison)}">
     <colgroup><col style="width:${modelWidth}px">${columns}</colgroup>
     <thead>${depthTitleHtml(topic, seriesList[0]) ? `<tr class="depths"><td ${nameWidth}>&nbsp;</td>${depths.join("")}</tr>` : ""}
@@ -1254,7 +1263,9 @@ function topicHtml(displayed, topic, roomWidth) {
 
 function renderDetails(displayed) {
   const sections = document.getElementById("score-sections");
-  if (!sections.querySelector(".score-card")) sections.innerHTML = '<section class="score-card"></section>';
+  if (!sections.querySelector(".score-card")) {
+    sections.innerHTML = '<section class="score-card"><div class="comparisons"></div></section>';
+  }
   displayed.grid = tableGrid(displayed);
   sections.innerHTML = cardRows(displayed)
     .map((topics) =>
