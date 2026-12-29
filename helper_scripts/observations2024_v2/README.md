@@ -116,6 +116,7 @@ rows of the observations:
 python build_climatology.py --start 2024-01-01 --end 2025-01-04 --output-directory <directory>
 ```
 
-It writes one `<YYYYMMDD>.zarr` per day, to be copied to
+It needs a Copernicus Marine login and skips the days already written. It
+writes one `<YYYYMMDD>.zarr` per day, to be copied to
 `public/climatology-at-observations2024-v4/`. An evaluation without these
 files gives the same scores and no Taylor diagram.

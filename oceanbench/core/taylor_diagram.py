@@ -55,12 +55,6 @@ def _statistics(sums_by_start: numpy.ndarray) -> dict | None:
 
 
 def with_taylor_statistics(rows: list[dict], class4_sums: pandas.DataFrame) -> list[dict]:
-    """
-    Add to each Class IV row of a scores file its position in a Taylor diagram, and the uncertainty of this position.
-
-    The anomalies of the model and of the observations are pooled over all start dates. The uncertainty is the
-    covariance of the position when blocks of consecutive start dates are drawn again with replacement.
-    """
     statistics = {
         (variable, depth_bin, lead_day + 1): _statistics(sums[ANOMALY_SUM_COLUMNS].to_numpy(dtype=float))
         for (variable, depth_bin, lead_day), sums in class4_sums.sort_values("first_day", kind="stable").groupby(

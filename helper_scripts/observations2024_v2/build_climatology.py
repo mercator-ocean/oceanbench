@@ -2,15 +2,6 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-"""Build the monthly GLORYS climatology at the observations, one zarr per day in the row order of the observations.
-
-Contributor housekeeping, run again each time the observation store changes:
-
-    python build_climatology.py --start 2024-01-01 --end 2025-01-04 --output-directory <directory>
-
-It only writes to the output directory and skips the days already there. It needs a Copernicus Marine login.
-"""
-
 import argparse
 from pathlib import Path
 
@@ -63,7 +54,6 @@ def _middle(months: pandas.PeriodIndex) -> pandas.DatetimeIndex:
 def climatology_at_observations(
     climatology_variable: xarray.DataArray, observations: pandas.DataFrame
 ) -> numpy.ndarray:
-    """Interpolate monthly fields to the observations: linear in time between mid-months, then as a Class IV model."""
     times = pandas.DatetimeIndex(observations[Dimension.TIME.key()])
     months = times.to_period("M")
     months_before = months - (times < _middle(months)).astype(int)
@@ -120,7 +110,7 @@ def _write(day_climatology: xarray.Dataset, output_path: Path) -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser = argparse.ArgumentParser(description="Build the monthly GLORYS climatology at the observations.")
     parser.add_argument("--start", required=True, help="first observation day, YYYY-MM-DD")
     parser.add_argument("--end", required=True, help="last observation day, YYYY-MM-DD, included")
     parser.add_argument("--output-directory", required=True, type=Path)
