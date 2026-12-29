@@ -48,6 +48,7 @@ def test_selected_observations_dataset_preserves_overlapping_forecast_windows(tm
         "observation_path",
         lambda day: str(tmp_path / f"{pandas.Timestamp(day):%Y%m%d}.zarr"),
     )
+    monkeypatch.setattr(observations, "climatology_path", lambda _day: str(tmp_path / "climatology.zarr"))
     first_day_datetimes = numpy.array(["2024-01-03", "2024-01-10"], dtype="datetime64[ns]")
 
     selected = observations._selected_observations_dataset(
