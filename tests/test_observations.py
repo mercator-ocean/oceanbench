@@ -192,6 +192,14 @@ def _write_observation_day_store(
     day_store.to_zarr(store_path, mode="w")
 
 
+@pytest.mark.parametrize(
+    ("evaluation_year", "expected_basis_version"),
+    [(2024, "2024-v4.0.0"), (2025, "2024-v2.1.0")],
+)
+def test_expected_observation_basis_version_is_selected_per_evaluation_year(evaluation_year, expected_basis_version):
+    assert observations._expected_observation_basis_version(evaluation_year) == expected_basis_version
+
+
 def test_expected_observation_basis_version_opens_and_drops_extra_columns(tmp_path, monkeypatch) -> None:
     store_path = tmp_path / "20240103.zarr"
     _write_observation_day_store(store_path, observations.EXPECTED_OBSERVATIONS_BASIS_VERSION)
