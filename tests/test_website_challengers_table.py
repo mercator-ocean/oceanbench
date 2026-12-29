@@ -39,13 +39,15 @@ def test_a_challenger_with_one_organisation_links_its_name(published_challengers
     assert "| [Mercator Ocean](https://mercator-ocean.eu) |" in glo12_rows[0]
 
 
-def test_each_challenger_has_a_link_to_its_row(published_challengers):
-    published_challengers(["glo12", "glo12_1_degree"])
+def test_the_resolutions_of_a_system_share_its_row(published_challengers):
+    published_challengers(["glo12", "glo12_1_degree", "glo12_persistence", "glo12_persistence_1_degree"])
 
-    glo12_rows = _table_rows("| [GLO12]")
+    glo12_rows = _table_rows("| [GLO12")
 
-    assert "{#glo12} |" in glo12_rows[0]
-    assert "{#glo12_1_degree} |" in glo12_rows[1]
+    assert len(glo12_rows) == 2
+    assert "{#glo12}[]{#glo12_1_degree} |" in glo12_rows[0]
+    assert "| 1/12° and 1° |" in glo12_rows[0]
+    assert "{#glo12_persistence}[]{#glo12_persistence_1_degree} |" in glo12_rows[1]
 
 
 def test_a_challenger_with_two_organisations_links_each_name(published_challengers):
@@ -53,9 +55,8 @@ def test_a_challenger_with_two_organisations_links_each_name(published_challenge
 
     njord_rows = _table_rows("| [Njord]")
 
-    assert len(njord_rows) == 2
-    for njord_row in njord_rows:
-        assert (
-            "| [University of Helsinki](https://www.helsinki.fi/en), [Linköping University](https://liu.se/en) |"
-            in njord_row
-        )
+    assert len(njord_rows) == 1
+    assert (
+        "| [University of Helsinki](https://www.helsinki.fi/en), [Linköping University](https://liu.se/en) |"
+        in njord_rows[0]
+    )

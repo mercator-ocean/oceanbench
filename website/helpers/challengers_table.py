@@ -2,6 +2,8 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+from itertools import groupby
+
 from helpers.challenger_metadata import CHALLENGERS, challenger_forecasts_run_by
 from helpers.s3_discovery import DOWNLOADED_SCORES_DIRECTORY, default_version, discover_downloaded_scores_files
 
@@ -10,27 +12,35 @@ HEADER = (
     "|--------|--------------|--------|---------------|--------------------|------------|--------|\n"
 )
 UNKNOWN_CHALLENGER_ROW = "| {challenger_name} |  |  |  |  |  |  |"
+ONE_DEGREE_SUFFIX = "_1_degree"
 
 
 def _organisation_link(organisation: dict) -> str:
     return f"[{organisation['name']}]({organisation['url']})"
 
 
-def _known_challenger_row(challenger_name: str, challenger_metadata: dict) -> str:
-    system = f"[{challenger_metadata['label']}]({challenger_metadata['url']}){{#{challenger_name}}}"
+def _known_challenger_row(challenger_names: list[str]) -> str:
+    challenger_metadata = CHALLENGERS[challenger_names[0]]
+    other_anchors = "".join(f"[]{{#{challenger_name}}}" for challenger_name in challenger_names[1:])
+    system = f"[{challenger_metadata['label']}]({challenger_metadata['url']}){{#{challenger_names[0]}}}{other_anchors}"
     organisations = ", ".join(map(_organisation_link, challenger_metadata["organisations"]))
+    resolutions = " and ".join(CHALLENGERS[challenger_name]["resolution"] for challenger_name in challenger_names)
     return (
         f"| {system} | {organisations} | {challenger_metadata['method']} | "
         f"{challenger_metadata['forecast_type']} | {challenger_metadata['initial_conditions']} | "
-        f"{challenger_metadata['resolution']} | {challenger_forecasts_run_by(challenger_name)} |"
+        f"{resolutions} | {challenger_forecasts_run_by(challenger_names[0])} |"
     )
 
 
-def _row(challenger_name: str) -> str:
-    challenger_metadata = CHALLENGERS.get(challenger_name)
-    if challenger_metadata:
-        return _known_challenger_row(challenger_name, challenger_metadata)
-    return UNKNOWN_CHALLENGER_ROW.format(challenger_name=challenger_name)
+def _row(challenger_names: list[str]) -> str:
+    """The row of a system, with the names of its scores at each resolution."""
+    if challenger_names[0] in CHALLENGERS:
+        return _known_challenger_row(challenger_names)
+    return UNKNOWN_CHALLENGER_ROW.format(challenger_name=challenger_names[0])
+
+
+def _system_name(challenger_name: str) -> str:
+    return challenger_name.removesuffix(ONE_DEGREE_SUFFIX) if challenger_name in CHALLENGERS else challenger_name
 
 
 def challengers_table() -> str:
@@ -43,5 +53,5 @@ def challengers_table() -> str:
             for challenger_name in region_challengers
         }
     )
-    rows = "\n".join(map(_row, challenger_names))
+    rows = "\n".join(_row(list(names)) for _, names in groupby(sorted(challenger_names, key=_system_name), _system_name))
     return f'<div class="challengers-table-wrap">\n\n{HEADER}{rows}\n\n</div>\n'

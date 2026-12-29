@@ -283,6 +283,49 @@ body.quarto-dark .challengers-table-wrap {
 }
 
 /*
+/* On a small screen each system is a card, no column is cut. */
+@media (max-width: 991px) {
+  .content .challengers-table-wrap :is(table, tbody) {
+    display: block;
+  }
+
+  .challengers-table-wrap thead {
+    display: none;
+  }
+
+  .content .challengers-table-wrap tr {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+    padding: 0.7rem;
+    border-bottom: 1px solid var(--ob-border);
+  }
+
+  .content .challengers-table-wrap td {
+    padding: 0.3rem 0.4rem;
+    border: 0 !important;
+    white-space: normal;
+  }
+
+  .challengers-table-wrap td::before {
+    display: block;
+    color: var(--ob-muted);
+    font-size: 0.75rem;
+  }
+
+  .content .challengers-table-wrap td:first-child {
+    grid-column: 1 / -1;
+    font-size: 1.05rem;
+    font-weight: 600;
+  }
+
+  .challengers-table-wrap td:nth-child(2)::before { content: "Organisation"; }
+  .challengers-table-wrap td:nth-child(3)::before { content: "Method"; }
+  .challengers-table-wrap td:nth-child(4)::before { content: "Forecast type"; }
+  .challengers-table-wrap td:nth-child(5)::before { content: "Initial conditions"; }
+  .challengers-table-wrap td:nth-child(6)::before { content: "Resolution"; }
+  .challengers-table-wrap td:nth-child(7)::before { content: "Run by"; }
+}
+
  * Not a <sup>: the browser's superscript sizing shrank the asterisk to
  * about three pixels of ink, which the fonts Linux and Android fall back
  * to render as a horizontal smudge that reads as a dash. Keep it on the
