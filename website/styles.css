@@ -1234,6 +1234,44 @@ body:has(.band) {
 
 /* --- Theme switching --- */
 
+.figure-card {
+  margin: 1.5rem 0 2rem;
+  padding: 1.25rem;
+  background: var(--ob-surface);
+  border-radius: 1.25rem;
+  box-shadow: var(--ob-soft-shadow);
+}
+
+.figure-card h3 {
+  margin: 0 0 0.75rem;
+  font-size: 1.2rem;
+}
+
+.figure-card img {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.figure-card figcaption {
+  margin-top: 0.75rem;
+  color: var(--ob-muted);
+}
+
+.closing-note {
+  margin-top: 2.5rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--ob-border);
+  color: var(--ob-muted);
+  font-size: 0.95rem;
+}
+
+@media (max-width: 767px) {
+  .figure-card {
+    padding: 0.75rem;
+  }
+}
+
 body.quarto-light .only-dark {
   display: none !important;
 }
