@@ -1155,7 +1155,12 @@ function modelNameHtml(displayed, name) {
   const nameHtml = isYourScores(name)
     ? displayNameHtml(name)
     : `<a href="challengers/index.html#${escapeAttribute(name)}">${displayName(name)}</a>${nameMarksHtml(name)}`;
-  return `${nameHtml}${name === displayed.baseline ? " <small>baseline</small>" : ""}`;
+  return nameHtml + baselineWordHtml(displayed, name);
+}
+
+// The baseline has no color, like the middle of the scale. This word tells which one it is.
+function baselineWordHtml(displayed, name) {
+  return name === displayed.baseline ? " <small>baseline</small>" : "";
 }
 
 function rowClass(displayed, name) {
@@ -1200,7 +1205,7 @@ function phoneTableHtml(displayed, topic, names, comparison) {
   // A long name such as HClimRep can break between its two parts.
   const nameHtml = (name) => displayName(name).replace(/([a-z])([A-Z])/g, "$1<wbr>$2") + nameMarksHtml(name);
   const headings = names.map(
-    (name) => `<th scope="col" class="${rowClass(displayed, name)}">${nameHtml(name)}</th>`,
+    (name) => `<th scope="col" class="${rowClass(displayed, name)}">${nameHtml(name)}${baselineWordHtml(displayed, name)}</th>`,
   );
   const depths = seriesList.map((series) => {
     const title = depthTitleHtml(topic, series);

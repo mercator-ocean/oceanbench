@@ -26,7 +26,6 @@
   --ob-accent: #046293;
   --ob-accent-contrast: #ffffff;
   --ob-band: linear-gradient(90deg, #14233f 0%, #1b2f57 38%, #25508c 100%);
-  --ob-baseline-row: #ede4dd;
   --ob-border: #d5dde8;
   --ob-cream: #ede4dd;
   --ob-cyan: #00a2d6;
@@ -50,7 +49,6 @@
 body.quarto-dark {
   --ob-accent: #8fd0e8;
   --ob-accent-contrast: #101a2c;
-  --ob-baseline-row: #202f49;
   --ob-border: #2a3a56;
   --ob-disc: #25508c;
   --ob-grid-border: rgb(240 246 252 / 0.06);
@@ -1053,11 +1051,6 @@ body:has(.band) #quarto-content > main {
   font-size: 0.72em;
 }
 
-.content .detail-table .baseline.score-value-cell,
-.content .detail-table .baseline .score-value-cell {
-  background-color: var(--ob-baseline-row);
-}
-
 /* A copied table has no colgroup, its cells hold the widths. */
 .is-copied .detail-table {
   color: #33415c;
@@ -1280,6 +1273,11 @@ body:has(.band) #quarto-content > main {
     font-weight: 650;
     letter-spacing: -0.04em;
     overflow-wrap: anywhere;
+  }
+
+  .phone-table thead .baseline small {
+    display: block;
+    white-space: nowrap;
   }
 
   .content .phone-table tbody tr:not(.depths) th {
