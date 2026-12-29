@@ -855,12 +855,12 @@ const SENSORS = {
 };
 const MODEL_ICON = "M2.5 12a9.5 9.5 0 1 0 19 0a9.5 9.5 0 1 0 -19 0M7.7 12a4.3 9.5 0 1 0 8.6 0a4.3 9.5 0 1 0 -8.6 0M2.5 12h19M4 7h16M4 17h16";
 
-const BASELINE_IN_BAR_MINIMUM_WIDTH = 1200;
+const BASELINE_IN_BAR_MINIMUM_WIDTH = 1230;
 
 // Sizes in pixels of the tables on a laptop.
 const SMALLEST_MODEL_COLUMN_WIDTH = 104;
 const LARGEST_MODEL_COLUMN_WIDTH = 190;
-const DEPTH_GAP = 13;
+const DEPTH_GAP = 12;
 const TABLE_GAP = 40;
 const SMALLEST_CELL_WIDTH = 39;
 const CHARACTER_WIDTH = 9;

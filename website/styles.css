@@ -556,6 +556,7 @@ body.nav-hidden #all-scores {
 }
 
 #bar-baseline select {
+  max-width: 8rem;
   field-sizing: content;
 }
 
@@ -791,7 +792,7 @@ body.nav-hidden #all-scores {
   width: 100%;
   margin: 0;
   border-collapse: separate;
-  border-spacing: 0 2px;
+  border-spacing: 2px;
   table-layout: fixed;
   font-size: 0.9rem;
   font-variant-numeric: tabular-nums;
@@ -836,7 +837,6 @@ body.nav-hidden #all-scores {
 
 .content .detail-table tr.depths th {
   height: 28px;
-  border-bottom: 2px solid var(--ob-border);
   color: var(--ob-heading);
   font-family: var(--ob-heading-font);
   font-size: 1rem;
@@ -844,9 +844,20 @@ body.nav-hidden #all-scores {
 }
 
 .content .detail-table .lead-days th {
-  height: 26px;
-  color: var(--ob-muted);
-  font-size: 0.82rem;
+  position: relative;
+  height: 34px;
+  padding-bottom: 8px;
+  color: var(--ob-heading);
+  font-weight: 650;
+}
+
+/* The line between the header and the scores, over the gaps between the cells. */
+.content .detail-table .lead-days th::after {
+  content: "";
+  position: absolute;
+  inset: auto -1px 5px;
+  height: 2px;
+  background: var(--ob-header-line);
 }
 
 .content .detail-table .no-forecast {
@@ -1050,7 +1061,7 @@ body.nav-hidden #all-scores {
   }
 
   .content .phone-table {
-    border-spacing: 0 1px;
+    border-spacing: 1px;
     font-size: 0.82rem;
   }
 
@@ -1068,6 +1079,7 @@ body.nav-hidden #all-scores {
     z-index: 2;
     height: 34px;
     background-color: var(--ob-surface-raised);
+    box-shadow: 0 0 0 1px var(--ob-surface-raised), 1px 3px var(--ob-header-line);
     color: var(--ob-heading);
     font-size: 0.6rem;
     font-weight: 650;
@@ -1077,9 +1089,9 @@ body.nav-hidden #all-scores {
 
   .content .phone-table tbody tr:not(.depths) th {
     padding: 0;
-    color: var(--ob-muted);
-    font-size: 0.75rem;
-    font-weight: 500;
+    box-shadow: inset -2px 0 var(--ob-header-line);
+    font-size: 0.8rem;
+    font-weight: 650;
   }
 
   .content .phone-table tr:not(.depths) th {
