@@ -1303,11 +1303,12 @@ function fitBar() {
   }
 }
 
+// The link has its class here: external-links.js would add its icon after the card under the bar is placed.
 function renderVersion() {
   const anchor = parsedData.changelog_anchors[activeVersion];
   const region = activeRegion === defaultRegionValue ? "Forecasts" : `${regionLabel(activeRegion)}, forecasts`;
   document.getElementById("score-version").innerHTML =
-    `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a> <span class="bold-note"><b>Bold</b>: smallest error.</span>`;
+    `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a class="external-link" href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a> <span class="bold-note"><b>Bold</b>: smallest error.</span>`;
 }
 
 // The numbers of the first screen come from the scores that are shown.
@@ -1351,7 +1352,11 @@ function markCurrentVariable() {
   if (!card) return;
   if (card.id !== askedCardId) askedCardId = null;
   const isBarAtTop = document.querySelector(".score-bar").getBoundingClientRect().top <= 0;
-  placeUnderBar = isBarAtTop ? { id: card.id, top: card.getBoundingClientRect().top } : null;
+  const top = card.getBoundingClientRect().top;
+  // The browser rounds each scroll. The first place is kept, so that the rounding does not add up.
+  const isSamePlace = placeUnderBar?.id === card.id && Math.abs(top - placeUnderBar.top) < 1;
+  if (!isBarAtTop) placeUnderBar = null;
+  else if (!isSamePlace) placeUnderBar = { id: card.id, top };
   const current = variableLink(card);
   if (current.hasAttribute("aria-current")) return;
   document.querySelector("#variable-list [aria-current]")?.removeAttribute("aria-current");
