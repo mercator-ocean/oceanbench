@@ -94,6 +94,9 @@ def _evaluate_all(
     runtime_configuration: RuntimeConfiguration,
     region: RegionLike,
 ) -> list[EvaluationResult]:
+    if len(challengers) == 1:
+        # In a worker process, the evaluation could not start the processes that compute its scores.
+        return [_evaluate_one(challengers[0], output_bucket, output_prefix, runtime_configuration, region)]
     # Evaluations are heavy and can leave substantial state behind in a
     # worker process. Recycle the worker after each challenger to avoid
     # cross-challenger memory growth during `oceanbench evaluate a.py b.py ...`.
