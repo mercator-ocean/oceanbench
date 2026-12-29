@@ -841,7 +841,7 @@ const VARIABLES_IN_CENTIMETRES = [
 const CHANGELOG_URL = "https://github.com/mercator-ocean/oceanbench/blob/main/CHANGELOG.md";
 
 // What the bar gives up when it has no room: the variables as links, then the words of
-// the two buttons, and the baseline last.
+// the two buttons.
 const BAR_LAYOUTS = ["links", "menu", "icons"];
 
 // What the forecasts are compared with, in the order of the page.
@@ -1217,7 +1217,7 @@ function comparisonHtml(displayed, topic, comparison) {
 }
 
 // The numbers stand at the limits between two colors.
-function legendHtml(displayed) {
+function legendBinsHtml() {
   const limits = colorScaleEdges.slice(1, -1).map((edge) => `${Number(Math.abs(edge).toPrecision(3))}`);
   const bins = colorScaleEdges.slice(1).map((edge, index) => {
     const isOuter = index === 0 || index === limits.length - 1;
@@ -1225,7 +1225,7 @@ function legendHtml(displayed) {
     return `<i style="background:rgb(${getBinColor(index).join()})">${limit}</i>`;
   });
   const longestLimit = Math.max(...limits.map((limit) => limit.length));
-  return `<div class="score-legend"><span>Smaller error than ${displayName(displayed.baseline)}</span><span class="legend-bins" style="--limit-length:${longestLimit}">${bins.join("")}</span><span>Larger error</span><span class="legend-bold"><b>Bold</b> smallest error</span></div>`;
+  return `<span class="legend-bins" style="--limit-length:${longestLimit}">${bins.join("")}</span>`;
 }
 
 function topicDescriptionHtml(displayed, topic) {
@@ -1245,10 +1245,10 @@ function topicDescriptionHtml(displayed, topic) {
   ].filter(Boolean).map((sentence) => `${sentence}.`).join(" ")}</p>`;
 }
 
-function topicHtml(displayed, topic, roomWidth, isAlone) {
+function topicHtml(displayed, topic, roomWidth) {
   const comparisons = hasModelsInColumns(displayed) ? topicComparisons(topic) : placeComparisons(displayed.grid, topic, roomWidth);
   return `<section id="${topic.id}" class="score-card">
-    <header>${iconHtml(topic.icon || OTHER_ICON)}<div><h2>${topic.title}</h2>${topicDescriptionHtml(displayed, topic)}</div>${isAlone ? legendHtml(displayed) : ""}</header>
+    <header>${iconHtml(topic.icon || OTHER_ICON)}<div><h2>${topic.title}</h2>${topicDescriptionHtml(displayed, topic)}</div></header>
     <div class="comparisons">${comparisons.map((comparison) => comparisonHtml(displayed, topic, comparison)).join("")}</div></section>`;
 }
 
@@ -1259,8 +1259,8 @@ function renderDetails(displayed) {
   sections.innerHTML = cardRows(displayed)
     .map((topics) =>
       topics.length === 1
-        ? topicHtml(displayed, topics[0], cardWidth(), true)
-        : `<div class="card-row">${legendHtml(displayed)}${topics.map((topic) => topicHtml(displayed, topic, halfCardWidth(), false)).join("")}</div>`,
+        ? topicHtml(displayed, topics[0], cardWidth())
+        : `<div class="card-row">${topics.map((topic) => topicHtml(displayed, topic, halfCardWidth())).join("")}</div>`,
     )
     .join("");
   // One stop of the keyboard for each table, the arrows move inside.
@@ -1278,27 +1278,19 @@ function renderVariables(displayed) {
   );
 }
 
-// On a phone the baseline goes under the version.
 function fitBar() {
   const bar = document.querySelector(".score-bar .page-width");
-  const baseline = document.getElementById("bar-baseline");
-  const label = baseline.querySelector("label");
-  document.getElementById("variable-menu").after(baseline);
-  label.textContent = "Colors vs";
   for (const layout of BAR_LAYOUTS) {
     bar.dataset.layout = layout;
     if (bar.scrollWidth <= bar.clientWidth) return;
   }
-  bar.dataset.layout = "small";
-  document.getElementById("score-version").after(baseline);
-  label.textContent = "Colors compared with";
 }
 
 function renderVersion() {
   const anchor = parsedData.changelog_anchors[activeVersion];
   const region = activeRegion === defaultRegionValue ? "Forecasts" : `${regionLabel(activeRegion)}, forecasts`;
   document.getElementById("score-version").innerHTML =
-    `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a>`;
+    `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a> <span class="bold-note"><b>Bold</b>: smallest error.</span>`;
 }
 
 // The numbers of the first screen come from the scores that are shown.
@@ -1316,12 +1308,11 @@ function renderFacts(displayed) {
 
 function markCurrentVariable() {
   const links = [...document.querySelectorAll("#variable-list a")];
-  const navbarHeight = parseFloat(document.documentElement.style.getPropertyValue("--navbar-full-height")) || 0;
   // The last cards cannot reach the top of the window: at the end of the page, the lowest visible row counts.
   const isAtEnd = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 2;
   const readingLine = isAtEnd
     ? window.innerHeight * 0.6
-    : navbarHeight + document.querySelector(".score-bar").offsetHeight + 60;
+    : document.querySelector(".score-bar").offsetHeight + 60;
   const cardTop = (link) => document.querySelector(link.getAttribute("href")).getBoundingClientRect().top;
   const passedLinks = links.filter((link) => cardTop(link) <= readingLine);
   // Two cards can share a row. The one that was asked for is marked, or else the first one.
@@ -1346,9 +1337,13 @@ function optionSelectHtml(key, label, choices, currentValue) {
   return `<label for="option-${key}">${label}</label><select id="option-${key}" data-option="${key}">${choicesHtml(choices, currentValue)}</select>`;
 }
 
-function renderBaselineChoice(displayed) {
+// The baseline and the colors it controls, in one line for the whole page. A phone shows the short words.
+function renderLegend(displayed) {
   const choices = partitionReferencesLast(displayed.trackChallengerNames).map((name) => ({ value: name, text: displayNameText(name) }));
-  document.getElementById("bar-baseline").innerHTML = optionSelectHtml("baseline", "", choices, displayed.baseline);
+  document.getElementById("bar-baseline").innerHTML =
+    `<span>${optionSelectHtml("baseline", "<span>Colors</span> vs", choices, displayed.baseline)}</span>
+    <span>smaller <span>error</span></span>${legendBinsHtml()}<span>larger <span>error</span></span>
+    <span class="legend-bold"><b>Bold</b>: smallest error</span>`;
 }
 
 function listedModels(displayed) {
@@ -1495,7 +1490,7 @@ function renderAllTables() {
   defaultBaselineValue = displayed.defaultBaseline;
   selectedBaseline = displayed.baseline;
   renderRegions();
-  renderBaselineChoice(displayed);
+  renderLegend(displayed);
   renderVariables(displayed);
   renderOptions(displayed);
   renderChangedOptions(displayed);
@@ -1798,19 +1793,6 @@ function attachTapTooltipClicks() {
   });
 }
 
-function followNavbar() {
-  const header = document.getElementById("quarto-header");
-  if (!header) return;
-  const navbar = header.querySelector(".navbar") || header;
-  const syncNavbar = () => {
-    document.documentElement.style.setProperty("--navbar-full-height", `${navbar.offsetHeight}px`);
-    document.body.classList.toggle("nav-hidden", header.classList.contains("headroom--unpinned"));
-  };
-  syncNavbar();
-  new MutationObserver(syncNavbar).observe(header, { attributes: true, attributeFilter: ["class"] });
-  window.addEventListener("resize", syncNavbar);
-}
-
 function followTheme() {
   let wasDark = isDarkMode();
   new MutationObserver(() => {
@@ -1823,7 +1805,6 @@ function followTheme() {
 async function init() {
   if (!document.getElementById("scores-data")) return;
   applyUrlStateFromLocation();
-  followNavbar();
   attachScoreListeners();
   attachTapTooltips();
   followTheme();

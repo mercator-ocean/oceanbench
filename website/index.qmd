@@ -27,6 +27,11 @@ SPDX-License-Identifier: EUPL-1.2
 ::: {.column-screen}
 
 ```{=html}
+<script>
+  // On this page the site bar scrolls away with the page, so the bar of the scores has one place.
+  document.getElementById("quarto-header").className = "";
+  delete window.Headroom;
+</script>
 <header class="band">
   <div class="page-width">
     <img class="mark" src="favicon-light.png" alt="" />
@@ -87,7 +92,6 @@ Want to evaluate your model or get involved in OceanBench? Check out the [GitHub
   <div class="page-width" data-layout="links">
     <select id="option-region" data-option="region" aria-label="Region"></select>
     <select id="variable-menu" aria-label="Variable"></select>
-    <span id="bar-baseline"></span>
     <nav id="variable-list" aria-label="Variables"></nav>
     <button type="button" id="download-scores" aria-label="Download" aria-haspopup="dialog"><svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span>Download</span></button>
     <details id="options-menu">
@@ -95,6 +99,7 @@ Want to evaluate your model or get involved in OceanBench? Check out the [GitHub
       <div id="score-options"></div>
     </details>
   </div>
+  <div id="bar-baseline" class="page-width"></div>
 </div>
 <div class="page-width">
   <div id="changed-options"></div>

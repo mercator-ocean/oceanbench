@@ -534,13 +534,10 @@ body:has(.band) #quarto-content > main {
 /* --- Scores --- */
 
 #all-scores {
-  --sticky-top: var(--navbar-full-height, 56px);
   --bar-height: 54px;
-  scroll-margin-top: var(--sticky-top);
-}
-
-body.nav-hidden #all-scores {
-  --sticky-top: 0px;
+  --legend-height: 36px;
+  /* The two lines and their borders. */
+  --sticky-height: calc(var(--bar-height) + var(--legend-height) + 2px);
 }
 
 #all-scores small {
@@ -549,10 +546,10 @@ body.nav-hidden #all-scores {
   font-weight: 400;
 }
 
-/* The bar stays on the screen: the region, the variables, the download and the options. */
+/* The bar stays on the screen: the region, the variables, the download and the options, then the baseline and its colors. */
 .score-bar {
   position: sticky;
-  top: var(--sticky-top);
+  top: 0;
   z-index: 4;
   /* The bar is too wide while it looks for its layout, and a phone then lands on the wrong card. */
   overflow-x: clip;
@@ -569,7 +566,6 @@ body.nav-hidden #all-scores {
 }
 
 .score-bar select,
-#bar-baseline select,
 #options-menu > summary,
 #download-scores {
   display: flex;
@@ -589,53 +585,110 @@ body.nav-hidden #all-scores {
   cursor: pointer;
 }
 
-.score-bar .page-width > select,
-#bar-baseline select {
+.score-bar .page-width > select {
   border-color: var(--ob-header-line);
 }
 
-#bar-baseline {
+/* The line of the colors reads as one sentence. Its menu is as high as the line, for the fingers. */
+.score-bar #bar-baseline {
+  gap: 10px;
+  height: var(--legend-height);
+  color: var(--ob-muted);
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+
+#bar-baseline > span:first-child {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 7px;
-  margin-left: 2px;
-  font-size: 0.88rem;
+  gap: 5px;
+  margin-right: 14px;
 }
 
-#bar-baseline select {
-  max-width: 7rem;
+.score-bar #bar-baseline select {
+  height: var(--legend-height);
+  padding: 0 20px 0 0;
+  border: 0;
+  background-position: right center;
+  font-size: inherit;
+  field-sizing: content;
 }
 
-#score-version + #bar-baseline {
-  margin: 14px 0 -4px;
-  font-size: 0.9rem;
+/* Each color has room for the number under its right end, or else some numbers go.
+   The font size grows with the longest number, so 1em below is the room of a number. */
+.legend-bins {
+  container-type: inline-size;
+  display: flex;
+  flex: 0 1 calc(12 * (var(--limit-length) * 0.42rem + 0.75rem));
+  padding-bottom: 12px;
+  font-size: calc(var(--limit-length) * 1px + 0.8px);
 }
 
-#bar-baseline:empty {
+.legend-bins i {
+  position: relative;
+  flex: 1;
+  height: 10px;
+}
+
+@container (max-width: 85em) {
+  .legend-bins i:not(:nth-child(3n), :nth-child(10n + 1)) small {
+    display: none;
+  }
+}
+
+@container (max-width: 45em) {
+  .legend-bins i:nth-child(6n + 3) small {
+    display: none;
+  }
+}
+
+.legend-bins i:first-child {
+  border-radius: 5px 0 0 5px;
+}
+
+.legend-bins i:last-child {
+  border-radius: 0 5px 5px 0;
+}
+
+#all-scores .legend-bins small {
+  position: absolute;
+  top: 100%;
+  left: 100%;
+  font-size: 0.66rem;
+  font-style: normal;
+  line-height: 13px;
+  transform: translateX(-50%);
+}
+
+.legend-bold {
+  margin-left: 24px;
+}
+
+.bold-note {
   display: none;
 }
 
-:is(.score-bar, #bar-baseline) option {
+.score-bar option {
   background: var(--ob-surface-raised);
 }
 
-:is(.score-bar, #bar-baseline) :is(select, summary, #download-scores):hover {
+.score-bar :is(select, summary, #download-scores):hover {
   border-color: var(--ob-accent);
 }
 
 /* The script takes the first layout that fits. */
 [data-layout="links"] #variable-menu,
 [data-layout]:not([data-layout="links"]) #variable-list,
-:is([data-layout="icons"], [data-layout="small"]) :is(#download-scores, #options-menu > summary) span {
+[data-layout="icons"] :is(#download-scores, #options-menu > summary) span {
   display: none;
 }
 
-:is([data-layout="icons"], [data-layout="small"]) :is(#download-scores, #options-menu > summary) {
+[data-layout="icons"] :is(#download-scores, #options-menu > summary) {
   padding: 0 9px;
 }
 
-[data-layout="small"] > #variable-menu {
+[data-layout="icons"] > #variable-menu {
   flex: 0 1 auto;
   min-width: 0;
   text-overflow: ellipsis;
@@ -688,7 +741,7 @@ body.nav-hidden #all-scores {
   align-items: center;
   gap: 0.6rem 1rem;
   width: max-content;
-  max-height: calc(100vh - var(--sticky-top) - var(--bar-height) - 1rem);
+  max-height: calc(100vh - var(--bar-height) - 1rem);
   margin-top: 0.6rem;
   overflow-y: auto;
   padding: 1rem 1.2rem;
@@ -793,7 +846,7 @@ body.nav-hidden #all-scores {
 
 .score-card,
 .comparison {
-  scroll-margin-top: calc(var(--sticky-top) + var(--bar-height) + 14px);
+  scroll-margin-top: calc(var(--sticky-height) + 14px);
 }
 
 .score-card header {
@@ -828,70 +881,19 @@ body.nav-hidden #all-scores {
   font-size: 0.9rem;
 }
 
-.score-legend {
-  display: flex;
-  gap: 11px;
-  font-size: 0.88rem;
-  line-height: 16px;
-}
-
-.score-card header .score-legend {
-  margin-left: auto;
-}
-
-/* Each color has room for the number under its right end. */
-.legend-bins {
-  display: flex;
-  padding-bottom: 15px;
-}
-
-.legend-bins i {
-  position: relative;
-  width: calc(var(--limit-length) * 0.42rem + 0.75rem);
-  height: 16px;
-}
-
-.legend-bins i:first-child {
-  border-radius: 6px 0 0 6px;
-}
-
-.legend-bins i:last-child {
-  border-radius: 0 6px 6px 0;
-}
-
-#all-scores .legend-bins small {
-  position: absolute;
-  top: 100%;
-  left: 100%;
-  font-size: 0.7rem;
-  font-style: normal;
-  transform: translateX(-50%);
-}
-
-.legend-bold {
-  margin-left: 12px;
-}
-
-/* Two small cards share their legend, and their tables start at the same height. */
+/* The tables of two small cards start at the same height. */
 .card-row {
   display: grid;
-  grid-template: auto auto auto / 1fr 1fr;
+  grid-template: auto auto / 1fr 1fr;
   gap: 0 24px;
-  margin-top: 30px;
-}
-
-.card-row > .score-legend {
-  grid-column: 1 / -1;
-  justify-content: flex-end;
-  padding-right: 26px;
+  margin-top: 26px;
 }
 
 .card-row .score-card {
   display: grid;
   grid-row: span 2;
   grid-template-rows: subgrid;
-  margin-top: 8px;
-  scroll-margin-top: calc(var(--sticky-top) + var(--bar-height) + 54px);
+  margin-top: 0;
 }
 
 .card-row .score-card header {
@@ -1097,15 +1099,6 @@ body.nav-hidden #all-scores {
     width: auto;
     min-height: 58px;
   }
-
-  .score-card header {
-    flex-wrap: wrap;
-  }
-
-  .score-card header .score-legend {
-    flex-basis: 100%;
-    margin-left: 0;
-  }
 }
 
 @media (max-width: 759px) {
@@ -1213,28 +1206,31 @@ body.nav-hidden #all-scores {
     font-size: 1.6rem;
   }
 
-  /* The colors take one line, the words stand above their ends. */
-  .score-legend {
-    flex-wrap: wrap;
-    justify-content: space-between;
-    gap: 6px 8px;
-    font-size: 0.8rem;
+  /* The colors take the room that is left. */
+  .score-bar #bar-baseline {
+    gap: 6px;
+    font-size: 0.78rem;
+  }
+
+  #bar-baseline > span:first-child {
+    margin-right: 4px;
+  }
+
+  .score-bar #bar-baseline select {
+    max-width: 7rem;
+    text-overflow: ellipsis;
   }
 
   .legend-bins {
-    order: 1;
-    width: 100%;
-  }
-
-  .legend-bins i {
     flex: 1;
-    width: 0;
-    height: 12px;
   }
 
-  .legend-bold {
-    order: 1;
-    margin-left: 0;
+  :is(#bar-baseline > span > span, .legend-bold) {
+    display: none;
+  }
+
+  .bold-note {
+    display: inline;
   }
 
   .comparisons,
@@ -1271,7 +1267,7 @@ body.nav-hidden #all-scores {
 
   .content .phone-table thead th {
     position: sticky;
-    top: calc(var(--sticky-top) + var(--bar-height));
+    top: calc(var(--sticky-height) - 1px);
     z-index: 2;
     height: 34px;
     background-color: var(--ob-surface-raised);
@@ -1377,13 +1373,19 @@ body:not(:has(.band)) #quarto-content {
   }
 }
 
+@media (max-width: 379px) {
+  #bar-baseline label span {
+    display: none;
+  }
+}
+
 @media print {
   @page {
     size: A4 landscape;
     margin: 10mm;
   }
 
-  :is(#quarto-header, .score-bar, #bar-baseline, .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
+  :is(#quarto-header, .score-bar > [data-layout], .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
     display: none !important;
   }
 
@@ -1391,6 +1393,17 @@ body:not(:has(.band)) #quarto-content {
     padding-top: 0 !important;
     zoom: 0.72;
     print-color-adjust: exact;
+  }
+
+  .score-bar {
+    position: static;
+    border: 0;
+    box-shadow: none;
+  }
+
+  .score-bar #bar-baseline select {
+    appearance: none;
+    background: none;
   }
 
   :is(.comparison, .score-card header, .challengers-table-wrap tr) {
@@ -1427,9 +1440,15 @@ body:has(.band) .navbar-brand {
   display: none;
 }
 
-/* Quarto first reserves too much room for the menu, then the page jumps. */
+/* On the first page the site bar scrolls away, and its open menu covers the page. */
 body:has(.band) {
-  padding-top: var(--navbar-full-height, 57px) !important;
+  padding-top: 56px !important;
+}
+
+body:has(.band) #quarto-header {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 1030;
 }
 
 .navbar .navbar-nav .nav-item {
@@ -1452,6 +1471,11 @@ body:has(.band) {
 @media (max-width: 991px) {
   .navbar .navbar-container {
     width: 100%;
+  }
+
+  /* Without the logo, the buttons keep their place when the menu opens. */
+  body:has(.band) .navbar-container {
+    padding-block: 12px;
   }
 
   /* The open menu is one block over the page. */
