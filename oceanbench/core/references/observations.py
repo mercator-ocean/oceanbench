@@ -35,7 +35,7 @@ OBSERVATIONS_STAGE_VERSION = "v8"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
 EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v4.0.0"
 _CLIMATOLOGY_AT_OBSERVATIONS_URL = (
-    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/climatology-at-observations2024-v4"
+    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/julien-test-taylor-next/climatology-at-observations2024-v4"
 )
 OBSERVED_VARIABLES = [
     Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID,

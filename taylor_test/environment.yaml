@@ -1,0 +1,13 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+name: process-env
+channels:
+  - conda-forge
+dependencies:
+  - python==3.13.2
+  - pip
+  - poetry=2.0.*
+  - gcc
+  - git
