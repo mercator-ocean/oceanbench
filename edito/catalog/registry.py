@@ -3,12 +3,12 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from enum import Enum
 
 BUCKET_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket"
-CHALLENGER_FIRST_DAY = date(2024, 1, 3)
-CHALLENGER_LAST_DAY = date(2025, 1, 3)
+CHALLENGER_FIRST_START = date(2024, 1, 3)
+CHALLENGER_LAST_START = date(2024, 12, 25)
 REFERENCE_FIRST_DAY = date(2024, 1, 2)
 REFERENCE_LAST_DAY = date(2024, 12, 31)
 BENCHMARK_FIRST_DAY = date(2024, 1, 1)
@@ -64,13 +64,16 @@ def _challenger(
     title: str,
     path_pattern: str,
     one_degree_variant: OneDegreeVariant = OneDegreeVariant.AVAILABLE,
-    sample_first_day: str = "20240103",
+    first_start: date = CHALLENGER_FIRST_START,
+    last_start: date = CHALLENGER_LAST_START,
+    lead_days_count: int = 10,
+    sample_first_day: str | None = None,
 ) -> CatalogEntry:
     return CatalogEntry(
         identifier=f"challenger-{identifier.replace('_', '-')}",
         collection=Collection.CHALLENGERS,
         title=title,
-        description=f"{title} weekly forecasts of 10 lead days, one store per first forecast day.",
+        description=f"{title} of {lead_days_count} lead days, one store per weekly start date.",
         library_functions=(
             f"oceanbench.datasets.challenger.{identifier}",
             *(
@@ -79,8 +82,10 @@ def _challenger(
                 else ()
             ),
         ),
-        source=BucketStores(path_pattern.format(first_day=sample_first_day), path_pattern),
-        temporal_extent=TemporalExtent(CHALLENGER_FIRST_DAY, CHALLENGER_LAST_DAY),
+        source=BucketStores(
+            path_pattern.format(first_day=sample_first_day or first_start.strftime("%Y%m%d")), path_pattern
+        ),
+        temporal_extent=TemporalExtent(first_start, last_start + timedelta(days=lead_days_count - 1)),
     )
 
 
@@ -127,11 +132,21 @@ CATALOG_ENTRIES = (
         "dev/additionnal-data/GLO12/glo12_rg_1d-m_fcst_R{first_day}.zarr",
         sample_first_day="20240104",
     ),
-    _challenger("glo36v1", "GLO36 v1 forecasts", "public/glo36v1/{first_day}.zarr", OneDegreeVariant.UNAVAILABLE),
+    _challenger(
+        "glo36v1",
+        "GLO36 v1 forecasts",
+        "public/glo36v1/{first_day}.zarr",
+        OneDegreeVariant.UNAVAILABLE,
+        first_start=date(2023, 1, 4),
+        last_start=date(2023, 12, 27),
+        lead_days_count=7,
+    ),
     _challenger("glonet", "GLONET forecasts", "public/ml-forecast-outputs/glonet/{first_day}.zarr"),
     _challenger("xihe", "XiHe forecasts", "public/ml-forecast-outputs/xihe/{first_day}.zarr"),
     _challenger("wenhai", "WenHai forecasts", "public/ml-forecast-outputs/wenhai/v2/{first_day}.zarr"),
-    _challenger("langya", "LangYa forecasts", "public/ml-forecast-outputs/langya/v2/{first_day}.zarr"),
+    _challenger(
+        "langya", "LangYa forecasts", "public/ml-forecast-outputs/langya/v2/{first_day}.zarr", lead_days_count=7
+    ),
     _challenger("hclimrep", "HClimRep forecasts", "public/ml-forecast-outputs/hclimrep/v2/{first_day}.zarr"),
     _challenger("njord", "Njord forecasts", "public/ml-forecast-outputs/njord/v1/{first_day}.zarr"),
     _challenger(
