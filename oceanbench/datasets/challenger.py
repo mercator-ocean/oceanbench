@@ -751,3 +751,42 @@ def njord_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.
     """
 
     return challenger_datasets.njord_1_degree(first_day_datetimes)
+
+
+def glonet3(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+    """
+    Open the GLONET 3 challenger dataset.
+
+    Parameters
+    ----------
+    first_day_datetimes : list[datetime], optional
+        Forecast start dates to open, all benchmark start dates by default.
+
+    Returns
+    -------
+    Dataset
+        The Dataset containing GLONET 3 forecasts.
+
+    Examples
+    --------
+    >>> glonet3() # doctest: +ELLIPSIS
+    <xarray.Dataset> Size: 171GB
+    Dimensions:             (first_day_datetime: 52, lead_day_index: 10, depth: 21,
+                             latitude: 672, longitude: 1440)
+    Coordinates:
+      * depth               (depth) float32 84B 0.494 9.57 15.81 ... 643.6 763.3
+      * latitude            (latitude) float64 5kB -78.0 -77.75 -77.5 ... 89.5 89.75
+      * longitude           (longitude) float64 12kB -180.0 -179.8 ... 179.5 179.8
+      * lead_day_index      (lead_day_index) int64 80B 0 1 2 3 4 5 6 7 8 9
+      * first_day_datetime  ...
+    Data variables:
+        so                  (first_day_datetime, lead_day_index, depth, latitude, longitude) float32 42GB dask.array<chunksize=(1, 1, 1, 672, 1440), meta=np.ndarray>
+        thetao              (first_day_datetime, lead_day_index, depth, latitude, longitude) float32 42GB dask.array<chunksize=(1, 1, 1, 672, 1440), meta=np.ndarray>
+        uo                  (first_day_datetime, lead_day_index, depth, latitude, longitude) float32 42GB dask.array<chunksize=(1, 1, 1, 672, 1440), meta=np.ndarray>
+        vo                  (first_day_datetime, lead_day_index, depth, latitude, longitude) float32 42GB dask.array<chunksize=(1, 1, 1, 672, 1440), meta=np.ndarray>
+        zos                 (first_day_datetime, lead_day_index, latitude, longitude) float32 2GB dask.array<chunksize=(1, 1, 672, 1440), meta=np.ndarray>
+    Attributes:
+        ...
+    """
+
+    return challenger_datasets.glonet3(first_day_datetimes)

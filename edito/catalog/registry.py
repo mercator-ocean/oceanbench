@@ -135,6 +135,12 @@ CATALOG_ENTRIES = (
     _challenger("hclimrep", "HClimRep forecasts", "public/ml-forecast-outputs/hclimrep/v2/{first_day}.zarr"),
     _challenger("njord", "Njord forecasts", "public/ml-forecast-outputs/njord/v1/{first_day}.zarr"),
     _challenger(
+        "glonet3",
+        "GLONET 3 forecasts",
+        "public/ml-forecast-outputs/glonet3/v1/{first_day}.zarr",
+        OneDegreeVariant.UNAVAILABLE,
+    ),
+    _challenger(
         "glo12_persistence",
         "GLO12 persistence forecasts",
         "public/baseline-forecasts/persistence/{first_day}.zarr",
