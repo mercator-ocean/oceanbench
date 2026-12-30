@@ -124,13 +124,13 @@ const marker = (category, x, y) => category === "baseline"
   ? `<path class="marker" d="M${x} ${y - 7.5}l7 12.5h-14Z"/>`
   : `<circle class="marker" cx="${x}" cy="${y}" r="6.5"/>`;
 
-// A name is written where it hides no other text and no marker.
+// A name is written where it is whole and hides no other text and no marker.
 function names(points) {
   const taken = [...points.map(({ pixel }) => pixel), ...gridLabelPixels].map(([x, y]) => [x - 8, y - 8, x + 8, y + 8]);
   return points.map(({ name, label, pixel: [x, y] }) => {
     const width = label.length * 7.4;
     const free = [[x + 12, y], [x - 12 - width, y], [x - width / 2, y - 18], [x - width / 2, y + 18]].find(([start, middle]) =>
-      taken.every(([x1, y1, x2, y2]) => start > x2 || start + width < x1 || middle - 8 > y2 || middle + 8 < y1)
+      start >= 0 && start + width <= size && taken.every(([x1, y1, x2, y2]) => start > x2 || start + width < x1 || middle - 8 > y2 || middle + 8 < y1)
     );
     if (!free) return "";
     taken.push([free[0], free[1] - 8, free[0] + width, free[1] + 8]);
