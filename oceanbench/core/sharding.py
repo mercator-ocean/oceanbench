@@ -477,7 +477,7 @@ def _merged_class4_swot_sums(shards: list[_Shard]) -> pandas.DataFrame | None:
         return None
     if any(shard.class4_swot_sums is None for shard in shards):
         raise ValueError("Some shards hold no SWOT Class IV sums while others do: they cannot be merged")
-    sums = pandas.concat([shard.class4_swot_sums for shard in shards], ignore_index=True)
+    sums = pandas.concat([shard.class4_swot_sums.sums for shard in shards], ignore_index=True)
     if sums.duplicated(["variable", "first_day", "depth_bin", "lead_day"]).any():
         raise ValueError("Two shards hold the SWOT Class IV sums of the same start date")
     return sums
