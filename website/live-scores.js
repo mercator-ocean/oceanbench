@@ -163,7 +163,10 @@
 
   const ageText = (age) => (age > 0 ? `${plural(age, "day")} ago` : "today");
 
-  const numberText = (value, unit) => value.toFixed(unit.startsWith("cm") ? 1 : 3);
+  // The decimals of the score table.
+  const UNIT_DIGITS = { "°C": 2, PSU: 3, cm: 1, "cm/s": 1 };
+
+  const numberText = (value, unit) => value.toFixed(UNIT_DIGITS[unit] ?? 2);
 
   const scoreText = (value, unit) => `${numberText(value, unit)} ${unit}`;
 
