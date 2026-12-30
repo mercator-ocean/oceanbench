@@ -19,44 +19,45 @@ const DEEP_MAPS = { "5-100m": 92, "100-300m": 222, "300-600m": 318 };
 
 // The layers have the names of the score table. `name` is the name in the data files, `mapName` the one in the map files.
 // Every model has a map for `mapLayer`, at `mapDepth`. The layers of `deepMaps` have one too.
+// `unit` and `digits` are those of the score table, and `factor` brings the values of the files, in meters or m/s, to this unit.
 // `gap` and `field` are the ends of the colour scales of a difference and of a forecast.
 // `measuredBy` says which observations the map shows, with the marks of the legend. A variable with a pair of names is computed from both components.
 // It is not in the score table, so only the forecasts show it. With `hasOwnZero` each model has its own zero.
 export const VARIABLES = {
   "sea-level": {
-    label: "Sea level", unit: "m",
+    label: "Sea level", unit: "cm", factor: 100, digits: 1,
     name: "sea_surface_height_above_geoid", mapName: "sea_surface_height_above_geoid", mapLayer: "surface",
     layers: { surface: "Measured by satellites" }, hasOwnZero: true,
     gap: 0.2, field: [-1.5, 1.5], fieldColors: "height", measuredBy: [["track", "Satellite"]],
   },
   temperature: {
-    label: "Temperature", unit: "°C",
+    label: "Temperature", unit: "°C", digits: 2,
     name: "sea_water_potential_temperature", mapName: "sea_water_potential_temperature", mapLayer: "surface", mapDepth: "surface", deepMaps: DEEP_MAPS,
     // The first metre is a layer of its own for temperature only.
     layers: { surface: "The first metre, measured by drifters and floats", ...FLOAT_LAYERS, "0-5m": "1 to 5 m, without the first metre, measured by floats and a few drifters" },
     gap: 2, field: [-2, 32], fieldColors: "warmth", measuredBy: [DRIFTER, FLOAT],
   },
   salinity: {
-    label: "Salinity", unit: "psu",
+    label: "Salinity", unit: "PSU", digits: 3,
     name: "sea_water_salinity", mapName: "sea_water_salinity", mapLayer: "0-5m", mapDepth: "surface", deepMaps: DEEP_MAPS,
     layers: FLOAT_LAYERS,
     gap: 0.5, field: [31, 38], fieldColors: "salt", measuredBy: [FLOAT],
   },
   "current-speed": {
-    label: "Current speed", unit: "m/s",
+    label: "Current speed", unit: "cm/s", factor: 100, digits: 1,
     name: ["eastward_sea_water_velocity", "northward_sea_water_velocity"],
     mapName: ["eastward_sea_water_velocity_15m", "northward_sea_water_velocity_15m"], mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
     gap: 0.5, field: [0, 1.5], fieldColors: "salt", measuredBy: [DRIFTER],
   },
   "eastward-current": {
-    label: "Eastward current", unit: "m/s",
+    label: "Eastward current", unit: "cm/s", factor: 100, digits: 1,
     name: "eastward_sea_water_velocity", mapName: "eastward_sea_water_velocity_15m", mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
     gap: 0.5, field: [-1, 1], fieldColors: "signed", measuredBy: [DRIFTER],
   },
   "northward-current": {
-    label: "Northward current", unit: "m/s",
+    label: "Northward current", unit: "cm/s", factor: 100, digits: 1,
     name: "northward_sea_water_velocity", mapName: "northward_sea_water_velocity_15m", mapLayer: "15m", mapDepth: "15m",
     layers: DRIFTER_LAYERS,
     gap: 0.5, field: [-1, 1], fieldColors: "signed", measuredBy: [DRIFTER],

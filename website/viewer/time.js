@@ -4,9 +4,9 @@
 
 // The bar below the map with the forecast day and the curve of the year, where one forecast or a period is chosen.
 
-import { linePath, tickDigits, ticks } from "./charts.js";
+import { linePath, tickText, ticks } from "./charts.js";
 import { needsMaps, timeChanges } from "./state.js";
-import { aheadText, dateText, dayText, periodText, placeText } from "./texts.js";
+import { aheadText, dateText, dayText, digitsText, periodText, placeText } from "./texts.js";
 
 const PLAY_MILLISECONDS = 900;
 export const LEAD_DAYS = 10;
@@ -72,8 +72,8 @@ function chosenMarks([first, last], x, step, bottom) {
 
 const uprightLine = (name, place, bottom) => `<line class="${name}" x1="${place}" x2="${place}" y1="0" y2="${bottom + 2}"/>`;
 
-/** The errors of the year with their scale, the week under the pointer and, where weeks can be chosen, the chosen ones. */
-export function curveOf({ series, starts, chosen = null, pointed = null, width }) {
+/** The errors of the year with their scale, whose numbers are times `factor`, the week under the pointer and, where weeks can be chosen, the chosen ones. */
+export function curveOf({ series, starts, factor, chosen = null, pointed = null, width }) {
   const range = rangeOf(series);
   const [lowest, highest] = range || [0, 1];
   const levels = ticks(lowest, highest).filter((level) => level >= lowest && level <= highest);
@@ -84,7 +84,7 @@ export function curveOf({ series, starts, chosen = null, pointed = null, width }
   const months = starts.map((start, week) => (isQuarter(start, week) ? `<text x="${x(week) - step / 2}" y="${HEIGHT - 3}">${monthText(start)}</text>` : ""));
   const ends = [levels[0], levels.at(-1)].filter((level, index) => index || y(level) - y(levels.at(-1)) >= LINE_HEIGHT);
   const lines = range && levels.length ? ends.map((level) => `<line class="grid" x1="${BOX.left}" x2="${right}" y1="${y(level)}" y2="${y(level)}"/>
-    <text x="${BOX.left - 5}" y="${Math.max(9, y(level) + 4)}" text-anchor="end">${level.toFixed(tickDigits(levels))}</text>`) : [];
+    <text x="${BOX.left - 5}" y="${Math.max(9, y(level) + 4)}" text-anchor="end">${tickText(level, levels, factor)}</text>`) : [];
   const isBand = chosen && chosen[0] !== chosen[1];
   return `<svg height="${HEIGHT}" aria-hidden="true">${lines.join("")}${months.join("")}
     ${isBand ? `<rect class="weeks" x="${x(chosen[0]) - step / 2}" width="${(chosen[1] - chosen[0] + 1) * step}" y="0" height="${bottom + 2}"/>` : ""}
@@ -136,7 +136,7 @@ export function createTime({ bar, menu }, starts, onChoose) {
     label.hidden = pointed === null || Boolean(press?.isDrag && press.isTouch);
     if (label.hidden) return;
     const errors = seriesKey === weeksKeyOf(shown) ? series.filter(({ errors: ofWeeks }) => Number.isFinite(ofWeeks[pointed])) : [];
-    const values = errors.map(({ mark, errors: ofWeeks }) => `<span><i class="mark ${mark}"></i>${ofWeeks[pointed].toFixed(2)}</span>`);
+    const values = errors.map(({ mark, errors: ofWeeks }) => `<span><i class="mark ${mark}"></i>${digitsText(ofWeeks[pointed], shown.variable)}</span>`);
     label.innerHTML = [`<b>${dayText(starts[pointed], 1)}</b>`, ...values, values.length ? shown.variable.unit : ""].join(" ");
     label.style.setProperty("--place", (BOX.left + (pointed + 0.5) * stepOf(starts, width)) / width);
   };
@@ -147,7 +147,7 @@ export function createTime({ bar, menu }, starts, onChoose) {
     isAsked = true;
     queueMicrotask(() => {
       isAsked = false;
-      chart.innerHTML = curveOf({ series, starts, chosen: chosen(), pointed, width });
+      chart.innerHTML = curveOf({ series, starts, factor: shown.variable.factor, chosen: chosen(), pointed, width });
       dayChart.innerHTML = dayCurveOf(ofDays, dayChart.clientWidth);
       chart.classList.toggle("old", seriesKey !== weeksKeyOf(shown));
       dayChart.classList.toggle("old", daysKey !== daysKeyOf(shown));

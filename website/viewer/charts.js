@@ -6,8 +6,11 @@
 export const linePath = (values, x, y) => values.reduce((drawn, value, index) => (Number.isFinite(value)
   ? `${drawn}${Number.isFinite(values[index - 1]) ? "L" : "M"}${x(index).toFixed(1)},${y(value).toFixed(1)}h0` : drawn), "");
 
-/** The digits that the levels of an axis need. */
-export const tickDigits = ([first, second]) => Math.max(0, -Math.floor(Math.log10(second - first) + 1e-9));
+/** The text of one of the levels of an axis, with the digits they need. A `factor` brings them to the unit shown. */
+export function tickText(level, [first, second], factor = 1) {
+  const digits = Math.max(0, -Math.floor(Math.log10((second - first) * factor) + 1e-9));
+  return (level * factor).toFixed(digits);
+}
 
 /** Round numbers that cover the values, at most `count` steps apart. */
 export function ticks(minimum, maximum, count = 4) {

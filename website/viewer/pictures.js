@@ -100,11 +100,11 @@ function measurementsIn(context, names) {
 
 const CLOSE_BUTTON = '<button type="button" class="close" aria-label="Close">×</button>';
 // The detail of a square: its numbers, the curve of its weeks, and the way to the forecasts there.
-export function squareDetail({ state, catalog: { start_dates: starts } }, sums, names, number, numbers) {
+export function squareDetail({ state, variable: { factor }, catalog: { start_dates: starts } }, sums, names, number, numbers) {
   const [west, south] = cellBox(number);
   const series = weekErrors(sumsIn(sums, starts.length, [number]), names).map((errors, index) => ({ mark: names[index] === state.a ? "a" : "b", errors }));
   const forecasts = canShow({ ...state, view: "forecasts" }) ? `<button type="button" value="${west + CELL_DEGREES / 2},${south + CELL_DEGREES / 2}">See the forecasts here</button>` : "";
-  return `${CLOSE_BUTTON}${numbers}<div class="chart">${curveOf({ series, starts, width: SQUARE_CURVE_WIDTH })}</div>${forecasts}`;
+  return `${CLOSE_BUTTON}${numbers}<div class="chart">${curveOf({ series, starts, factor, width: SQUARE_CURVE_WIDTH })}</div>${forecasts}`;
 }
 
 // What was made from an object is kept with it, so that a day seen before is there at once.
@@ -235,7 +235,7 @@ async function cellErrorsView(context) {
         measurements, ({ errors }, index) => scale.colorOf(errors[name][index]))
       : { name: shortLabel(label, name), message: stoppedText(context, [name]) })),
     legend: {
-      title: errorMenu(kind, variable), scale,
+      title: errorMenu(kind, variable), scale, factor: variable.factor,
       isBeyond: [values.some((value) => value < scale.minimum), values.some((value) => value > scale.maximum)],
       get marks() { return fewMarks(measurements, sea); },
     },
@@ -326,7 +326,7 @@ async function mapsView(context) {
   return {
     pictures: [a, b].map((name) => pictureOf(shortLabel(label, name), fields[name], (isErrors ? errorColor : forecastColor)(name), missingText(name))),
     legend: {
-      title: isErrors ? `<span>too low</span><span><b>Error</b> (${variable.unit})</span><span>too high</span>` : `<span><b>${mapText(context)}</b> (${variable.unit})</span>`, scale,
+      title: isErrors ? `<span>too low</span><span><b>Error</b> (${variable.unit})</span><span>too high</span>` : `<span><b>${mapText(context)}</b> (${variable.unit})</span>`, scale, factor: variable.factor,
       isBeyond: fitted?.isBeyond || [1, -1].map((sign) => compared.some((name) => errorsOf(name).some((error) => sign * error < -variable.gap))),
       marks: [...(wantsObservations ? kindsOf(context) : []), ...(isErrors ? [] : [["patch", "No forecast", EMPTY_COLORS[theme]]])],
     },
@@ -341,7 +341,7 @@ async function mapsView(context) {
       // All numbers come from the observation when there is one. Sea level has no common zero with it, so its numbers come from the map.
       const isObserved = index >= 0 && !isSeaLevel;
       const forecast = isScored(variable) ? forecastAt : (observed, error) => observed + error;
-      const values = [a, b].map((name, side) => (isObserved && matchups.errors[name] ? forecast(matchups.observation[index], errors[side]) : onMap[side] ?? NaN));
+      const values = [a, b].map((name, side) => (isObserved && matchups.errors[name] ? forecast(matchups.observation[index], errors[side], variable) : onMap[side] ?? NaN));
       const rows = (isErrors ? compared : [a, b]).map((name) => [name, name === a ? 0 : 1]).map(([name, side]) => [name === a ? "a" : "b", label(name), [
         isErrors && isSeaLevel ? "" : numberText(values[side], variable),
         Number.isNaN(errors[side]) || !isScored(variable) ? "" : biasText(errors[side], variable),

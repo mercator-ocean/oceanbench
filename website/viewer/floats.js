@@ -5,7 +5,7 @@
 // Argo floats measure a whole water column at one place. On the map a dive is one point, a click opens its profile.
 // A dive is one platform at one time.
 
-import { ticks } from "./charts.js";
+import { tickText, ticks } from "./charts.js";
 import { loadMatchups } from "./data.js";
 import { instrumentText, numberText, timeText } from "./texts.js";
 import { VARIABLES } from "./variables.js";
@@ -79,12 +79,11 @@ function drawing(depths, marks) {
   const known = depths.flatMap(({ values }) => values).filter(Number.isFinite);
   const levels = ticks(Math.min(...known), Math.max(...known) + 1e-3);
   const [lowest, highest] = [levels[0], levels.at(-1)];
-  const digits = Math.max(0, -Math.floor(Math.log10(levels[1] - levels[0]) + 1e-9));
   const x = (value) => BOX.left + ((value - lowest) / (highest - lowest)) * (WIDTH - BOX.left - BOX.right);
   const path = (side) => depths.filter(({ values }) => Number.isFinite(values[side]))
     .map(({ depth, values }, index) => `${index ? "L" : "M"}${x(values[side]).toFixed(1)},${depthPosition(depth, depths).toFixed(1)}`).join("");
   return `<svg viewBox="0 0 ${WIDTH} ${HEIGHT}" aria-hidden="true">
-    ${levels.map((level) => `<line class="grid" x1="${x(level)}" x2="${x(level)}" y1="${BOX.top}" y2="${HEIGHT - BOX.bottom}"/><text x="${x(level)}" y="14" text-anchor="middle">${level.toFixed(digits)}</text>`).join("")}
+    ${levels.map((level) => `<line class="grid" x1="${x(level)}" x2="${x(level)}" y1="${BOX.top}" y2="${HEIGHT - BOX.bottom}"/><text x="${x(level)}" y="14" text-anchor="middle">${tickText(level, levels)}</text>`).join("")}
     ${ticks(0, endOf(depths)).slice(0, -1).map((depth) => [depth, depthPosition(depth, depths)]).map(([depth, y]) => `<line class="grid" x1="${BOX.left}" x2="${WIDTH - BOX.right}" y1="${y}" y2="${y}"/><text x="${BOX.left - 6}" y="${y + 4}" text-anchor="end">${depth || "0 m"}</text>`).join("")}
     ${marks.map((mark, side) => `<path class="${mark}" d="${path(side)}"/>`).join("")}<line class="cursor" x1="${BOX.left}" x2="${WIDTH - BOX.right}"/></svg>`;
 }

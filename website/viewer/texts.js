@@ -27,20 +27,21 @@ export function periodText({ catalog: { start_dates: starts }, period: [first, l
   return `${dateText(starts[first], 0, isOneYear ? { ...SHORT, year: undefined } : SHORT)} to ${dateText(starts[last], 0, SHORT)}`;
 }
 
-// The decimals of the published score tables.
-const DIGITS = 2;
+/** A value of the files in the unit of its variable, with the decimals of the score table. */
+export const digitsText = (value, { factor = 1, digits }) => (value * factor).toFixed(digits);
 
-export const numberText = (value, { unit }) => (Number.isFinite(value) ? `${value.toFixed(DIGITS)}\u00a0${unit}` : "no value");
+export const numberText = (value, variable) => (Number.isFinite(value) ? `${digitsText(value, variable)}\u00a0${variable.unit}` : "no value");
 
-export function biasText(value, { unit }) {
-  const size = Math.abs(value).toFixed(DIGITS);
-  return `${size} ${unit}${Number(size) ? ` too ${value > 0 ? "high" : "low"}` : ""}`;
+export function biasText(value, variable) {
+  const size = digitsText(Math.abs(value), variable);
+  return `${size} ${variable.unit}${Number(size) ? ` too ${value > 0 ? "high" : "low"}` : ""}`;
 }
 
-const rounded = (value) => Number(value.toFixed(DIGITS));
-
 /** The forecast at an observation. The rounded numbers shown agree to the last digit. */
-export const forecastAt = (observed, error) => rounded(rounded(observed) + rounded(error));
+export function forecastAt(observed, error, variable) {
+  const [shownObserved, shownError] = [observed, error].map((value) => Number(digitsText(value, variable)));
+  return (shownObserved + shownError) / (variable.factor ?? 1);
+}
 
 /** What made an observation. A few observations of the files have no source. */
 export function instrumentText(instrument, platform) {
@@ -78,7 +79,7 @@ export function depthsText({ state: { a, b, layer: chosen }, variable }, scoresO
   const largest = Math.max(...layers.flatMap((layer) => [errorOf(a, layer), errorOf(b, layer)]).filter(Number.isFinite));
   const partOf = (name, side, layer) => {
     const error = errorOf(name, layer);
-    return Number.isFinite(error) ? `<i class="${side}" style="width:${((100 * error) / largest).toFixed(1)}%"></i><span>${error.toFixed(DIGITS)}</span>` : "<i></i><span></span>";
+    return Number.isFinite(error) ? `<i class="${side}" style="width:${((100 * error) / largest).toFixed(1)}%"></i><span>${digitsText(error, variable)}</span>` : "<i></i><span></span>";
   };
   const rows = layers.map((layer, index) => `<button type="button" value="${layer}" aria-pressed="${layer === chosen}" title="${variable.layers[layer]}" style="--deep:${index}">
     <b>${layerText(layer)}</b>${scoresOf[layer]?.models.length === 0 ? "<small>Nothing measured</small>" : partOf(a, "a", layer) + partOf(b, "b", layer)}</button>`);
@@ -171,14 +172,11 @@ export function answerText(context, scores) {
   if (both.length < 2) return "";
   const names = both.map(({ name }) => context.label(name));
   const counted = closerText(given, names).replace(/^Each/, "each");
-  const [one, other] = given.errors.map((error) => error.toFixed(DIGITS));
+  const [one, other] = given.errors.map((error) => digitsText(error, context.variable));
   if (one === other) return `<b>About the same error</b>, ${counted}`;
   const best = names[Number(given.errors[1] < given.errors[0])];
   return `<b>${best} has the smaller error</b>, ${counted.replace(`${best} `, "")}`;
 }
-
-// Two models can differ in the third decimal only.
-const PROOF_DIGITS = 3;
 
 /** What is behind the errors of the two models: in how many weeks each is closer, and what was measured. */
 export function proofText(context, scores) {
@@ -186,12 +184,12 @@ export function proofText(context, scores) {
   const { state, variable, area, label } = context;
   const { both, ...given } = bothOf(context, scores);
   const hasWeeks = scores.weeks > 1 && both.length > 1;
-  const numberOf = (value) => value.toFixed(PROOF_DIGITS);
   const largest = Math.max(...given.errors);
   const barOf = ({ name, error }) => `<span class="bar ${name === state.a ? "a" : "b"}" style="--error:${((100 * error) / largest).toFixed(1)}%"></span>`;
   const linked = ({ name, error }) => {
+    const number = digitsText(error, variable);
     const address = cellAddress(context, name, error);
-    return address ? `<a href="${address.replaceAll("&", "&amp;")}" title="In the score table">${numberOf(error)}</a>` : numberOf(error);
+    return address ? `<a href="${address.replaceAll("&", "&amp;")}" title="In the score table">${number}</a>` : number;
   };
   const rows = both.map((model) => `<tr><th>${label(model.name)}</th><td>${barOf(model)}</td><td>${linked(model)}</td><td>${hasWeeks ? `${model.weeks} of ${countOf(scores.measured, "week")}` : ""}</td></tr>`);
   const note = hasWeeks ? weeksNote(given) : "";

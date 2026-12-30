@@ -223,13 +223,13 @@ def _lightness(pixel: int) -> float:
 
 
 def test_the_proof_says_in_how_many_weeks_each_model_is_closer_and_what_was_measured(run_in_node):
-    models = [{"name": "one", "error": 1.0, "weeks": 30}, {"name": "two", "error": 1.2, "weeks": 20}]
+    models = [{"name": "one", "error": 0.1, "weeks": 30}, {"name": "two", "error": 0.12, "weeks": 20}]
     year, unlike, single, nothing = run_in_node(
         "texts.js",
         "given.map((scores) => api.proofText({ label: (name) => name, period: [0, 51], area: { label: 'Whole ocean' },"
         " catalog: { layers: {}, start_dates: Array.from({ length: 52 }, () => '2024-01-03') },"
         " state: { a: 'two', b: 'one', lead: '3', layer: '15m', start: '2024-01-03' },"
-        " variable: { unit: 'm/s', label: 'Current', layers: { '15m': '15m' }, mapLayer: '15m',"
+        " variable: { unit: 'cm/s', factor: 100, digits: 1, label: 'Current', layers: { '15m': '15m' }, mapLayer: '15m',"
         " measuredBy: [['circle', 'Drifter'], ['diamond', 'Argo float']] } }, scores))",
         [
             {"models": models, "observations": 1234, "weeks": 52, "measured": 50},
@@ -248,7 +248,7 @@ def test_the_proof_says_in_how_many_weeks_each_model_is_closer_and_what_was_meas
     assert year.index("two") < year.index("one"), "the models keep the order of the maps"
     assert "1,234 observations by drifters and Argo floats" in year and "day 3" in year and "--error:83.3%" in year
     assert "A few weeks with large errors weigh more in the average" in unlike
-    assert "weeks" not in single and "1.200" in single
+    assert "weeks" not in single and "12.0" in single and "(RMSE), cm/s" in single
     assert nothing == ""
 
 
@@ -371,7 +371,7 @@ def test_the_line_under_a_model_says_how_far_off(run_in_node):
             "names": ["one", "two", "three", "glo12_analysis"],
             "context": {
                 "state": {"lead": 9},
-                "variable": {"unit": "m"},
+                "variable": {"unit": "cm", "factor": 100, "digits": 1},
                 "models": ["one", "two"],
                 "methods": {"one": "ML-based", "two": "Physics-based", "three": "ML-based"},
             },
@@ -380,7 +380,7 @@ def test_the_line_under_a_model_says_how_far_off(run_in_node):
     )
 
     assert [line.replace("\u00a0", " ") for line in lines] == [
-        "<b>1.02 m</b> error",
+        "<b>101.8 cm</b> error",
         "nothing measured here",
         "no forecast for day 9",
         "not a forecast",
@@ -397,7 +397,8 @@ def test_the_answer_is_the_better_model_and_the_weeks_closer(run_in_node):
 
     answers = run_in_node(
         "texts.js",
-        "given.map((scores) => api.answerText({ label: (name) => name, state: { a: 'one', b: 'two' } }, scores))",
+        "given.map((scores) => api.answerText({ label: (name) => name, state: { a: 'one', b: 'two' },"
+        " variable: { digits: 2 } }, scores))",
         [
             scores((0.7912, 45), (0.92, 7)),
             scores((0.79, 20), (0.92, 30)),
@@ -750,6 +751,7 @@ def test_the_card_of_a_square_has_its_numbers_and_the_errors_of_its_year(run_in_
         " return api.squareDetail(given, sums, ['glonet', 'glo12'], 1300, 'NUMBERS'); })()",
         {
             "state": {"a": "glonet", "b": "glo12", "variable": "temperature", "layer": "surface", "view": "errors"},
+            "variable": {},
             "catalog": {
                 "start_dates": ["2024-01-03", "2024-01-10"],
                 "areas": {"global": {"label": "Whole ocean", "boxes": [[-180, -90, 180, 90]]}},
@@ -1276,6 +1278,50 @@ def test_the_legend_of_two_models_has_one_ramp_with_a_word_in_the_middle(run_in_
 
     assert legend.count("about equal") == 1 and "GLONET closer" in legend and "None" in legend
     assert not re.search(r">-?[01](\.0)?<", legend), "no numbers on the ramp"
+
+
+def test_the_numbers_have_the_units_and_the_decimals_of_the_score_table(run_in_node):
+    texts = run_in_node(
+        "texts.js",
+        "await import('./variables.js').then(({ VARIABLES }) => given.map(([name, value]) =>"
+        " [api.numberText(value, VARIABLES[name]), api.biasText(value, VARIABLES[name])]))",
+        [["sea-level", 0.0461], ["temperature", 0.456], ["salinity", -0.2989], ["eastward-current", -0.1234]],
+    )
+
+    assert [[text.replace("\u00a0", " ") for text in pair] for pair in texts] == [
+        ["4.6 cm", "4.6 cm too high"],
+        ["0.46 °C", "0.46 °C too high"],
+        ["-0.299 PSU", "0.299 PSU too low"],
+        ["-12.3 cm/s", "12.3 cm/s too low"],
+    ]
+
+
+def test_the_forecast_agrees_with_the_numbers_shown_beside_it(run_in_node):
+    observed, error = 0.1234, 0.0464
+    forecast = run_in_node(
+        "texts.js",
+        "api.numberText(api.forecastAt(...given, { factor: 100, digits: 1 }), { unit: 'cm/s', factor: 100, digits: 1 })",
+        [observed, error],
+    )
+
+    assert forecast.replace("\u00a0", " ") == "16.9 cm/s", "the sum of 12.3 and 4.6"
+
+
+def test_the_axes_have_the_unit_of_the_numbers(run_in_node):
+    curve = run_in_node(
+        "time.js",
+        "api.curveOf({ starts: ['2024-01-03', '2024-01-10'], width: 242, factor: 100,"
+        " series: [{ mark: 'a', errors: given }] })",
+        [0.043, 0.262],
+    )
+    legend = run_in_node(
+        "legend.js",
+        "api.legendOf({ title: '', scale: { minimum: -0.2, maximum: 0.2, endColors: [] }, factor: 100, marks: [] })",
+        None,
+    )
+
+    assert re.findall(r'text-anchor="end">([^<]+)<', curve) == ["10", "20"]
+    assert re.findall(r'%">([^<]+)<', legend) == ["-20", "-10", "0", "10", "20"]
 
 
 def test_the_layers_have_the_names_of_the_score_table(run_in_node):
