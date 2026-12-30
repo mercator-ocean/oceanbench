@@ -2109,7 +2109,10 @@ function addViewerLinks() {
     .then((links) => links.loadScoreAddresses())
     .then((address) => {
       viewerAddress = address;
+      const askedId = askedCardId;
       renderAllTables();
+      const askedCard = askedId && document.getElementById(askedId);
+      if (askedCard) outlineAskedCards(askedCard);
       document.querySelector(".asked-cell")?.scrollIntoView({ block: "center", inline: "nearest" });
     })
     .catch((error) => console.error(error));
