@@ -11,9 +11,11 @@ import { aheadText, dateText, dayText, digitsText, periodText, placeText } from 
 const PLAY_MILLISECONDS = 900;
 export const LEAD_DAYS = 10;
 const HEIGHT = 62;
-const BOX = { left: 32, right: 10, top: 5, bottom: 15 };
+const BOX = { left: 36, right: 10, top: 5, bottom: 15 };
 const LINE_HEIGHT = 13;
 const HANDLE = 5;
+// Between the numbers and the first handle.
+const GAP = 4;
 const KNOB = 6;
 const DAYS_BOX = { height: 20, side: 8, top: 2 };
 // A pointer this near to a marker or to an end of the period takes it. A press that moves less than a drag is a click.
@@ -84,7 +86,7 @@ export function curveOf({ series, starts, factor, chosen = null, pointed = null,
   const months = starts.map((start, week) => (isQuarter(start, week) ? `<text x="${x(week) - step / 2}" y="${HEIGHT - 3}">${monthText(start)}</text>` : ""));
   const ends = [levels[0], levels.at(-1)].filter((level, index) => index || y(level) - y(levels.at(-1)) >= LINE_HEIGHT);
   const lines = range && levels.length ? ends.map((level) => `<line class="grid" x1="${BOX.left}" x2="${right}" y1="${y(level)}" y2="${y(level)}"/>
-    <text x="${BOX.left - 5}" y="${Math.max(9, y(level) + 4)}" text-anchor="end">${tickText(level, levels, factor)}</text>`) : [];
+    <text x="${BOX.left - HANDLE - GAP}" y="${Math.max(9, y(level) + 4)}" text-anchor="end">${tickText(level, levels, factor)}</text>`) : [];
   const isBand = chosen && chosen[0] !== chosen[1];
   return `<svg height="${HEIGHT}" aria-hidden="true">${lines.join("")}${months.join("")}
     ${isBand ? `<rect class="weeks" x="${x(chosen[0]) - step / 2}" width="${(chosen[1] - chosen[0] + 1) * step}" y="0" height="${bottom + 2}"/>` : ""}
