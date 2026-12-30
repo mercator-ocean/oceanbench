@@ -2020,6 +2020,8 @@ function ensureTipElement() {
     tip = document.createElement("div");
     tip.id = "score-tip";
     tip.role = "status";
+    // A press on the link must not move the focus: that closes the note before the click.
+    tip.addEventListener("mousedown", (event) => event.preventDefault());
     document.body.appendChild(tip);
   }
   return tip;
