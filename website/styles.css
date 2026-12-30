@@ -40,11 +40,15 @@
   --ob-radius-sm: 0.35rem;
   --ob-radius-md: 0.75rem;
   --ob-radius-pill: 999px;
-  --ob-selected: #1b2f57;
-  --ob-selected-text: #ffffff;
   --ob-surface: #f8fafd;
   --ob-surface-raised: #f8fafd;
   --ob-soft-shadow: 0 0.35rem 1.2rem rgb(20 35 63 / 0.08);
+}
+
+/* The controls have no outline: a tint of the text color, and a stronger blue for what is chosen. */
+body {
+  --ob-tint: color-mix(in srgb, var(--ob-heading) 6%, transparent);
+  --ob-tint-chosen: color-mix(in srgb, var(--ob-cyan) 28%, transparent);
 }
 
 body.quarto-dark {
@@ -58,8 +62,6 @@ body.quarto-dark {
   --ob-heading: #eaf1f8;
   --ob-muted: #92a2ba;
   --ob-page-bg: #101a2c;
-  --ob-selected: #dbe8f4;
-  --ob-selected-text: #14233f;
   --ob-surface: #17233a;
   --ob-surface-raised: #17233a;
   --ob-soft-shadow: 0 6px 20px rgb(1 4 9 / 0.55);
@@ -540,10 +542,9 @@ body.first-page #quarto-content > main {
 /* --- Scores --- */
 
 #all-scores {
-  --bar-height: 54px;
-  --legend-height: 36px;
-  /* The two lines and their borders. */
-  --sticky-height: calc(var(--bar-height) + var(--legend-height) + 2px);
+  --bar-height: 50px;
+  --legend-height: 40px;
+  --sticky-height: calc(var(--bar-height) + var(--legend-height));
 }
 
 #all-scores small {
@@ -557,9 +558,6 @@ body.first-page #quarto-content > main {
   position: sticky;
   top: 0;
   z-index: 4;
-  /* The bar is too wide while it looks for its layout, and a phone then lands on the wrong card. */
-  overflow-x: clip;
-  border-block: 1px solid var(--ob-border);
   background: var(--ob-surface-raised);
   box-shadow: 0 6px 16px -12px rgb(20 35 63 / 0.5);
 }
@@ -578,22 +576,27 @@ body.first-page #quarto-content > main {
   flex: none;
   align-items: center;
   gap: 7px;
-  height: 36px;
+  height: 34px;
   margin: 0;
-  padding: 0 12px;
-  border: 1px solid var(--ob-border);
+  padding: 0 10px;
+  border: 0;
   border-radius: var(--ob-radius-pill);
   background-color: transparent;
   color: var(--ob-heading);
   font-size: 0.88rem;
-  font-weight: 600;
+  font-weight: 550;
   text-overflow: ellipsis;
   list-style: none;
   cursor: pointer;
 }
 
-.score-bar .page-width select {
-  border-color: var(--ob-header-line);
+/* The words at both ends stand on the edges of the page, their hover tint goes past it. */
+#option-region {
+  margin-left: -14px;
+}
+
+#options-menu > summary {
+  margin-right: -10px;
 }
 
 /* The line of the colors reads as one sentence. */
@@ -609,16 +612,14 @@ body.first-page #quarto-content > main {
   display: flex;
   flex: none;
   align-items: center;
-  gap: 5px;
   margin-right: 14px;
 }
 
+/* As wide as its name, with room for the usual names, so that the colors stay at their place. */
 .score-bar #bar-baseline select {
-  height: 28px;
-  padding: 0 24px 0 10px;
-  background-position: right 7px center;
-  width: 10.5rem;
-  font-size: inherit;
+  min-width: 6.6rem;
+  max-width: 10.5rem;
+  field-sizing: content;
 }
 
 /* Each color has room for the number under its right end, or else some numbers go.
@@ -675,29 +676,22 @@ body.first-page #quarto-content > main {
   display: none;
 }
 
-.score-bar option {
+.score-bar option,
+#your-scores-dialog option {
   background: var(--ob-surface-raised);
 }
 
-.score-bar :is(select, summary, #download-scores):hover {
-  border-color: var(--ob-accent);
+.score-bar :is(select, summary, #download-scores):hover,
+#options-menu[open] > summary {
+  background-color: var(--ob-tint);
 }
 
-/* The script takes the first layout that fits. */
-[data-layout="links"] #variable-menu,
-[data-layout]:not([data-layout="links"]) #variable-list,
-[data-layout="icons"] :is(#download-scores, #options-menu > summary) span {
+.has-icons :is(#download-scores, #options-menu > summary) span {
   display: none;
 }
 
-[data-layout="icons"] :is(#download-scores, #options-menu > summary) {
+.has-icons :is(#download-scores, #options-menu > summary) {
   padding: 0 9px;
-}
-
-[data-layout="icons"] > #variable-menu {
-  flex: 0 1 auto;
-  min-width: 0;
-  text-overflow: ellipsis;
 }
 
 #download-scores {
@@ -713,29 +707,69 @@ body.first-page #quarto-content > main {
   display: none;
 }
 
+/* One soft tray with all variables. When it has no room it slides, and its ends fade. */
 #variable-list {
+  position: relative;
+  isolation: isolate;
   display: flex;
-  flex: none;
+  min-width: 0;
+  height: 34px;
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: none;
+  padding: 0 3px;
+  border-radius: var(--ob-radius-pill);
+  background: var(--ob-tint);
+}
+
+.is-sliding #variable-list {
+  padding: 0 20px 0 12px;
+  mask: linear-gradient(to right, transparent, #000 12px calc(100% - 20px), transparent);
 }
 
 #variable-list a {
-  padding: 7px;
-  border-radius: var(--ob-radius-pill);
-  color: var(--bs-body-color);
-  font-size: 0.9rem;
+  position: relative;
+  flex: none;
+  padding: 0 14px;
+  color: var(--ob-heading);
+  font-size: 0.88rem;
   font-weight: 550;
-  line-height: 1.5;
+  line-height: 34px;
   text-decoration: none;
-  white-space: nowrap;
 }
 
-#variable-list a:hover {
-  color: var(--ob-accent);
+/* The shape of the current name, and of the one under the mouse. */
+#variable-list a::before {
+  content: "";
+  position: absolute;
+  inset: 3px 0;
+  z-index: -1;
+  border-radius: var(--ob-radius-pill);
 }
 
-#variable-list a[aria-current] {
-  background: var(--ob-selected);
-  color: var(--ob-selected-text);
+@media (hover: hover) {
+  #variable-list a:hover::before {
+    background: var(--ob-tint);
+  }
+}
+
+#variable-list a[aria-current]::before {
+  background: var(--ob-tint-chosen);
+}
+
+#variable-list a:focus-visible {
+  outline: 0;
+}
+
+#variable-list a:focus-visible::before {
+  outline: 2px solid var(--ob-accent);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  #variable-list {
+    scroll-behavior: smooth;
+  }
 }
 
 #score-options {
@@ -769,10 +803,10 @@ body.first-page #quarto-content > main {
 #hidden-variables a {
   max-width: 100%;
   overflow-wrap: anywhere;
-  padding: 0.25rem 0.6rem;
-  border: 1px solid var(--ob-border);
-  border-radius: var(--ob-radius-sm);
-  background-color: var(--ob-surface-raised);
+  padding: 0.3rem 0.8rem;
+  border: 0;
+  border-radius: var(--ob-radius-pill);
+  background-color: var(--ob-tint);
   color: inherit;
 }
 
@@ -800,9 +834,7 @@ body.first-page #quarto-content > main {
 }
 
 .option-buttons button[aria-pressed="true"] {
-  border-color: var(--ob-accent);
-  color: var(--ob-accent);
-  font-weight: 700;
+  background-color: var(--ob-tint-chosen);
 }
 
 #changed-options {
@@ -1258,6 +1290,11 @@ body.first-page #quarto-content > main {
     gap: 6px;
   }
 
+  /* A longer region name leaves room for the variables. */
+  #option-region {
+    max-width: 6.5rem;
+  }
+
   #options-menu {
     position: static;
   }
@@ -1304,7 +1341,7 @@ body.first-page #quarto-content > main {
   }
 
   .score-bar #bar-baseline select {
-    width: 7rem;
+    max-width: 7rem;
   }
 
   .legend-bins {
@@ -1437,7 +1474,8 @@ body:not(.first-page) #quarto-content {
   }
 
   .score-bar #bar-baseline select {
-    width: 6.2rem;
+    min-width: 0;
+    max-width: 6.2rem;
   }
 
   .legend-bins {
@@ -1474,7 +1512,7 @@ body:not(.first-page) #quarto-content {
     page: scores;
   }
 
-  :is(#quarto-header, .score-bar > [data-layout], .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
+  :is(#quarto-header, .score-bar > :not(#bar-baseline), .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
     display: none !important;
   }
 
@@ -1486,7 +1524,6 @@ body:not(.first-page) #quarto-content {
 
   .score-bar {
     position: static;
-    border: 0;
     box-shadow: none;
   }
 
@@ -1504,8 +1541,7 @@ body:not(.first-page) #quarto-content {
 
   .score-bar #bar-baseline select {
     appearance: none;
-    padding: 0;
-    border: 0;
+    padding: 0 0 0 5px;
     background: none;
   }
 

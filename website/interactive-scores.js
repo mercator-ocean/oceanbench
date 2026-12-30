@@ -885,10 +885,6 @@ const VARIABLES_IN_CENTIMETRES = [
 
 const CHANGELOG_URL = "https://github.com/mercator-ocean/oceanbench/blob/main/CHANGELOG.md";
 
-// What the bar gives up when it has no room: the variables as links, then the words of
-// the two buttons.
-const BAR_LAYOUTS = ["links", "menu", "icons"];
-
 // What the forecasts are compared with, in the order of the page.
 const COMPARISON_LABELS = {
   observations: "observations",
@@ -1334,16 +1330,15 @@ function renderVariables(displayed) {
   document.getElementById("variable-list").innerHTML = [...groups]
     .map(([group, id]) => `<a href="#${id}">${group}</a>`)
     .join("");
-  document.getElementById("variable-menu").innerHTML = choicesHtml(
-    [...groups].map(([group, id]) => ({ value: `#${id}`, text: group })),
-  );
 }
 
+// The two buttons give up their words before the variables have to slide.
 function fitBar() {
-  const bar = document.querySelector(".score-bar .page-width");
-  for (const layout of BAR_LAYOUTS) {
-    bar.dataset.layout = layout;
-    if (bar.scrollWidth <= bar.clientWidth) return;
+  const bar = document.querySelector(".score-bar");
+  const list = document.getElementById("variable-list");
+  bar.classList.remove("has-icons", "is-sliding");
+  for (const name of ["has-icons", "is-sliding"]) {
+    if (list.scrollWidth > list.clientWidth) bar.classList.add(name);
   }
 }
 
@@ -1402,6 +1397,21 @@ function variableLink(card) {
   return [...document.querySelectorAll("#variable-list a")].find((link) => link.textContent === card.dataset.group);
 }
 
+// When there is no room for all names, this one comes to the middle.
+function slideTo(link) {
+  const list = link.parentElement;
+  list.scrollLeft = link.offsetLeft - Math.max(12, (list.clientWidth - link.offsetWidth) / 2);
+}
+
+// The blue shape slides from the last name to this one.
+function showCurrentCell(previous, current) {
+  slideTo(current);
+  if (!previous || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  const left = previous.offsetLeft - current.offsetLeft;
+  const right = current.offsetWidth - previous.offsetWidth - left;
+  current.animate([{ left: `${left}px`, right: `${right}px` }], { duration: 200, easing: "ease-out", pseudoElement: "::before" });
+}
+
 function markCurrentVariable() {
   const card = cardUnderBar();
   if (!card) return;
@@ -1414,9 +1424,10 @@ function markCurrentVariable() {
   else if (!isSamePlace) placeUnderBar = { id: card.id, top };
   const current = variableLink(card);
   if (current.hasAttribute("aria-current")) return;
-  document.querySelector("#variable-list [aria-current]")?.removeAttribute("aria-current");
+  const previous = document.querySelector("#variable-list [aria-current]");
+  previous?.removeAttribute("aria-current");
   current.setAttribute("aria-current", "true");
-  document.getElementById("variable-menu").value = current.hash;
+  showCurrentCell(previous, current);
 }
 
 // The outline answers the click, also when the page does not have to move.
@@ -1764,6 +1775,7 @@ function attachCellKeyboard(page) {
   });
   page.addEventListener("focusin", (event) => {
     if (event.target.matches(".score-value-cell:focus-visible")) openTapTooltip(event.target);
+    if (event.target.matches("#variable-list a:focus-visible")) slideTo(event.target);
   });
   page.addEventListener("focusout", closeTapTooltip);
 }
@@ -1809,7 +1821,6 @@ function attachScoreListeners() {
   page.addEventListener("change", (event) => {
     if (event.target.dataset.option) changeOption(event.target.dataset.option, event.target.value);
     if (event.target.closest("#model-choice")) changeOption("models", checkedModels());
-    if (event.target.id === "variable-menu") askForVariable(event.target.value);
   });
 
   page.addEventListener("click", (event) => {
