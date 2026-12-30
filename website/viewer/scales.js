@@ -33,7 +33,7 @@ export const LAND_COLORS = { light: "#b7bab7", dark: "#434a52" };
 /** The cells of a map without a forecast, most of them at the coast. */
 export const EMPTY_COLORS = { light: "#737b81", dark: "#7d8690" };
 /** The sea without anything on it, the --map of style.css. */
-export const SEA_COLORS = { light: "#f7f9fb", dark: "#12171d" };
+export const SEA_COLORS = { light: "#f7f9fb", dark: "#101a2c" };
 /** The sea without measurements beside the sizes of the errors, where a size of 0 looks like the sea above. */
 export const UNMEASURED_COLORS = { light: "#dce1e5", dark: "#2a3037" };
 const FEW_DOTS = "#7b838a";

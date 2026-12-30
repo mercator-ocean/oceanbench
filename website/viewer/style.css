@@ -8,6 +8,7 @@
 body:has(#ocean-viewer) :is(#title-block-header, .quarto-title-block, #quarto-margin-sidebar, .nav-footer) { display: none; }
 /* The height of the top bar, which a script of the site measures later: without it the maps change their size while they load. */
 body.nav-fixed:has(#ocean-viewer) { height: 100dvh; padding-top: 56px; }
+@media (min-width: 992px) { body.nav-fixed:has(#ocean-viewer) { padding-top: 58px; } }
 /* The icon font of the site is large: it waits for the first map. */
 body:has(#ocean-viewer):not(:has(#scale > *)) .bi::before { content: ""; width: 1em; font-family: inherit !important; }
 body:has(#ocean-viewer) :is(#quarto-content, main.content, #quarto-document-content) { display: block; width: 100%; height: 100%; max-width: none; margin: 0; padding: 0; }
@@ -26,17 +27,15 @@ body #ocean-viewer { margin: 0; padding: 0; }
   height: 100%;
   font-size: 0.94rem;
 }
-body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --series-other: #6d7884; --map: #12171d; }
-/* Small texts are darker than on the other pages. */
-body:not(.quarto-dark) #ocean-viewer { --ob-muted: #4a5259; }
+body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --series-other: #6d7884; --map: #101a2c; }
 #ocean-viewer .a { --series: var(--series-a); }
 #ocean-viewer .b { --series: var(--series-b); }
 
 #ocean-viewer p { margin: 0; }
 #ocean-viewer [hidden] { display: none; }
 #ocean-viewer :is(a, button, input, summary, .map, .chart):focus-visible, #ocean-viewer label:has(select:focus-visible), #swipe:focus-visible span { outline: 3px solid var(--ob-accent); outline-offset: 1px; }
-#ocean-viewer button { min-height: 34px; padding: 0 0.7rem; border: 1px solid var(--ob-border); border-radius: var(--ob-radius-sm); background: var(--ob-surface-raised); color: inherit; font: inherit; cursor: pointer; }
-#ocean-viewer button:hover { border-color: var(--ob-accent); }
+#ocean-viewer button { min-height: 34px; padding: 0 0.9rem; border: 0; border-radius: var(--ob-radius-pill); background: var(--ob-tint); color: var(--ob-heading); font: inherit; cursor: pointer; }
+#ocean-viewer button:hover { background: var(--ob-tint-chosen); }
 #ocean-viewer .mark { display: inline-block; width: 0.7rem; height: 0.7rem; padding: 0; border-radius: 50%; background: none; }
 #ocean-viewer .mark:is(.a, .b, .other) { background: var(--series); }
 #ocean-viewer .mark.dot { border: 2px solid currentcolor; }
@@ -55,7 +54,7 @@ body:not(.quarto-dark) #ocean-viewer { --ob-muted: #4a5259; }
 .picture canvas { position: absolute; top: 0; left: 0; transform-origin: 0 0; will-change: transform; }
 .picture div[hidden] { display: none; }
 #stage > :is(.box, #scale) { align-self: start; position: relative; z-index: 11; min-width: 0; }
-.box { min-height: 40px; padding: 8px 14px; border: 0; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+.box { min-height: 40px; padding: 8px 14px; border: 0; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: var(--ob-heading); box-shadow: var(--float); }
 #map-title, .switch legend { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
 
 /* A choice is a text over a menu of the browser, so its box is as wide as the chosen words. */
@@ -64,9 +63,9 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 :is(summary.choice, label.choice b, button.choice)::after { content: "▾"; margin-left: 6px; font-size: 0.8em; opacity: 0.75; }
 #ocean-viewer .menu { margin: 0; }
 #ocean-viewer .menu summary { margin: 0; color: inherit; font-weight: 700; list-style: none; cursor: pointer; }
-.menu > nav { position: absolute; z-index: 30; top: calc(100% + 8px); max-height: 72dvh; overflow: auto; padding: 4px; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
-#ocean-viewer .menu nav > * { display: block; width: 100%; min-height: 32px; padding: 4px 0.7rem; border: 0; border-radius: 4px; background: none; font-weight: 400; text-align: left; }
-#ocean-viewer .menu nav > :hover { background: color-mix(in srgb, var(--ob-accent) 14%, transparent); }
+.menu > nav { position: absolute; z-index: 30; top: calc(100% + 8px); max-height: 72dvh; overflow: auto; padding: 4px; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); box-shadow: var(--float); }
+#ocean-viewer .menu nav > * { display: block; width: 100%; min-height: 32px; padding: 4px 0.7rem; border: 0; border-radius: var(--ob-radius-sm); background: none; font-weight: 400; text-align: left; }
+#ocean-viewer .menu nav > :hover { background: var(--ob-tint); }
 #ocean-viewer .menu nav [aria-pressed="true"] { font-weight: 700; }
 #place { grid-area: 1 / 1; display: flex; flex-wrap: wrap; align-items: center; gap: 0 18px; }
 #stage > :is(#place:has([open]), #scale:has([open]), #more[open]) { z-index: 22; }
@@ -82,7 +81,8 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 #ocean-viewer #area { min-height: 0; padding: 0; border: 0; background: none; font-weight: 700; }
 #area[aria-expanded="true"]::after { content: "▴"; }
 /* It lies on the maps, so that nothing moves when it comes. */
-#stage > #use-view { grid-area: 3 / 1 / auto / -1; place-self: start; border: 1px solid var(--ob-accent); color: var(--ob-accent); font-weight: 600; }
+#stage > #use-view { grid-area: 3 / 1 / auto / -1; place-self: start; background: var(--ob-surface-raised); color: var(--ob-accent); font-weight: 600; }
+#stage > #use-view:hover { text-decoration: underline; }
 /* Only the choices that do something in the view are there. */
 #stage[data-view="errors"] #more label:has([name="observations"]) { display: none !important; }
 #more { grid-area: 1 / 4; padding: 0; }
@@ -92,11 +92,11 @@ label > select { position: absolute; inset: 0; width: 100%; height: 100%; opacit
 .switch { display: flex; flex-wrap: wrap; min-width: 0; margin: 0; padding: 4px; }
 .switch label { flex: auto; }
 .switch input { position: absolute; opacity: 0; inset: 0; }
-.switch span { display: block; padding: 5px 11px; border-radius: 4px; text-align: center; }
-/* What can be clicked has a frame, an arrow or a filled part, and another colour under the pointer. */
-.switch label:hover :not(:checked, :disabled) + span, #ocean-viewer :is(summary, button.choice, #whole):hover { background: color-mix(in srgb, var(--ob-accent) 18%, transparent); }
+.switch span { display: block; padding: 5px 13px; border-radius: var(--ob-radius-pill); text-align: center; }
+/* What can be clicked has a tint or an arrow, and another colour under the pointer. */
+.switch label:hover :not(:checked, :disabled) + span, #ocean-viewer :is(summary, button.choice, #whole):hover { background: var(--ob-tint); }
 label.choice:hover b { text-decoration: underline; }
-.switch :checked + span { background: var(--bs-body-color); color: var(--ob-surface-raised); }
+.switch :checked + span { background: var(--ob-tint-chosen); }
 .switch :focus-visible + span { outline: 3px solid var(--ob-accent); }
 .switch :disabled + span { opacity: 0.45; }
 #views { grid-area: 1 / 3; }
@@ -104,13 +104,13 @@ label.choice:hover b { text-decoration: underline; }
 #stage:not([data-view]) > * { visibility: hidden; }
 
 /* The two models, beside the line. They go below the other boxes when they would touch them. */
-#ocean-viewer .model { position: absolute; z-index: 10; top: 16px; left: 0; width: max-content; max-width: 45%; padding: 7px 14px; border-radius: 6px; background: #1f6fd0; color: #fff; line-height: 1.3; box-shadow: var(--float); }
+#ocean-viewer .model { position: absolute; z-index: 10; top: 16px; left: 0; width: max-content; max-width: 45%; padding: 7px 14px; border-radius: var(--ob-radius-md); background: #1f6fd0; color: #fff; line-height: 1.3; box-shadow: var(--float); }
 #ocean-viewer .model.b { background: #c9500f; }
 #ocean-viewer .model.low { grid-row: 2; top: 0; }
 .model.a { text-align: right; }
 .model .choice { display: block; }
 .model b { display: block; font-size: 1.05rem; }
-#ocean-viewer .model button { min-height: 0; padding: 0; border: 0; background: none; font-size: 0.82rem; text-align: inherit; }
+#ocean-viewer .model button { min-height: 0; padding: 0; border: 0; background: none; color: inherit; font-size: 0.82rem; text-align: inherit; }
 #ocean-viewer .model button:hover { text-decoration: underline; }
 #ocean-viewer .model button:empty { display: none; }
 .model button::after { content: "▾"; margin-left: 5px; }
@@ -146,7 +146,7 @@ label.choice:hover b { text-decoration: underline; }
 #scale .title b { line-height: 1; }
 /* A finger needs more than the height of the line, which stays as it is. */
 #scale .menu { position: relative; margin: -8px -6px; }
-#scale .menu summary { padding: 8px 6px; border-radius: 4px; }
+#scale .menu summary { padding: 8px 6px; border-radius: var(--ob-radius-sm); }
 #scale nav { top: auto; bottom: 100%; width: max-content; font-size: 1rem; }
 #scale nav button::before { content: "✓"; display: inline-block; width: 1.4em; }
 #scale nav [aria-pressed="false"]::before { content: ""; }
@@ -182,11 +182,11 @@ label.choice:hover b { text-decoration: underline; }
 #stage.moving .tip.detail { opacity: 0.5; }
 @keyframes waiting { 0% { translate: -100%; } 100% { translate: 340%; } }
 
-.map .empty > span:not(:empty) { padding: 6px 12px; border-radius: 6px; background: var(--ob-surface-raised); box-shadow: var(--float); }
+.map .empty > span:not(:empty) { padding: 6px 12px; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); box-shadow: var(--float); }
 .map .empty { position: absolute; z-index: 4; top: 0; bottom: 0; display: grid; place-items: center; padding: 0 24px; overflow: hidden; font-size: 1rem; font-weight: 600; text-align: center; pointer-events: none; }
 
 #stage .tip { position: absolute; z-index: 15; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
-#stage .tip > div { position: absolute; width: max-content; max-width: 19rem; padding: 6px 10px; border-radius: 6px; background: #1f2529; color: #fff; font-size: 0.82rem; box-shadow: var(--float); }
+#stage .tip > div { position: absolute; width: max-content; max-width: 19rem; padding: 6px 10px; border-radius: var(--ob-radius-md); background: #1f2529; color: #fff; font-size: 0.82rem; box-shadow: var(--float); }
 body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 #stage .tip.marked > i, #stage .tip > .twin { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #1f2529; }
 /* The observation that is read or open has a ring on both maps. */
@@ -205,7 +205,7 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .profile { width: 270px; }
 #ocean-viewer .detail button[value] { display: block; margin-top: 8px; }
 #ocean-viewer .detail .close { float: right; min-width: 32px; min-height: 32px; margin: -4px -6px 0 0; padding: 0; border: 0; font-size: 1.2rem; }
-.profile .switch { margin: 8px 0 4px; border: 0; border-radius: 6px; background: color-mix(in srgb, var(--ob-muted) 16%, transparent); }
+.profile .switch { margin: 8px 0 4px; border: 0; border-radius: var(--ob-radius-pill); background: var(--ob-tint); }
 #stage .profile .depth { height: 1.5em; opacity: 1; font-weight: 600; }
 .profile .plot { height: 270px; touch-action: none; }
 .profile svg { display: block; width: 100%; height: 100%; font-size: 11px; }
@@ -235,24 +235,24 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
 .stops .on { color: var(--bs-body-color); font-weight: 700; }
 .dates { position: relative; align-self: stretch; display: grid; grid-template-rows: 1fr 1fr; justify-items: start; }
 #ocean-viewer .dates > button { min-height: 0; padding: 0; font-size: 0.9rem; }
-#ocean-viewer #date { font-weight: 600; }
+#ocean-viewer #date { border-radius: var(--ob-radius-sm); font-weight: 600; }
 #ocean-viewer #date:disabled { opacity: 1; color: inherit; cursor: default; }
 #ocean-viewer #date:disabled::after { content: none; }
-#ocean-viewer #whole { padding: 1px 9px; border: 1px solid var(--ob-border); font-size: 0.82rem; }
+#ocean-viewer .dates > #whole { padding: 1px 9px; background: var(--ob-tint); font-size: 0.82rem; }
 #weeks { position: absolute; z-index: 21; bottom: calc(100% + 12px); left: -14px; min-width: 11rem; padding: 6px; }
 #ocean-viewer #weeks button { display: block; width: 100%; min-height: 36px; padding: 0 12px 0 30px; text-align: left; }
-#ocean-viewer #weeks button:hover { background: var(--ob-surface); }
+#ocean-viewer #weeks button:hover { background: var(--ob-tint); }
 #ocean-viewer #weeks [aria-pressed="true"] { font-weight: 700; }
 #weeks [aria-pressed="true"]::before { content: "\2713"; position: absolute; left: 16px; }
 .year { position: relative; min-width: 0; }
 .year .chart { height: 62px; cursor: pointer; touch-action: none; }
 .year .handle { fill: var(--ob-accent); stroke: none; }
 /* It stands above the week under the pointer, and never leaves the bar at its ends. */
-.year .label { position: absolute; z-index: 21; bottom: calc(100% + 6px); left: calc(var(--place) * 100%); transform: translateX(calc(var(--place) * -100%)); padding: 2px 8px; border-radius: 4px; background: var(--ob-surface-raised); box-shadow: var(--float); font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
+.year .label { position: absolute; z-index: 21; bottom: calc(100% + 6px); left: calc(var(--place) * 100%); transform: translateX(calc(var(--place) * -100%)); padding: 2px 8px; border-radius: var(--ob-radius-sm); background: var(--ob-surface-raised); box-shadow: var(--float); font-size: 0.82rem; font-variant-numeric: tabular-nums; white-space: nowrap; pointer-events: none; }
 .label .mark { margin: 0 4px 0 6px; vertical-align: -1px; }
 
 /* The proof behind the error of a model, under its name, for a pointer on it and after a click */
-#ocean-viewer .proof { display: none; position: absolute; top: 100%; left: 0; width: 20rem; max-width: calc(100cqw - 40px); padding: 10px 14px; border-radius: 6px; background: var(--ob-surface-raised); color: var(--bs-body-color); font-size: 0.82rem; text-align: left; box-shadow: var(--float); }
+#ocean-viewer .proof { display: none; position: absolute; top: 100%; left: 0; width: 20rem; max-width: calc(100cqw - 40px); padding: 10px 14px; border-radius: var(--ob-radius-md); background: var(--ob-surface-raised); color: var(--bs-body-color); font-size: 0.82rem; text-align: left; box-shadow: var(--float); }
 .model.a .proof { right: 0; left: auto; }
 .model.open { z-index: 20 !important; }
 .model.open .proof:not(:empty) { display: block !important; }
