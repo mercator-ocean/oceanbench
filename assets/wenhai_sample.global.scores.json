@@ -7804,6 +7804,126 @@
       "unit": "km",
       "lead_day": 10,
       "value": 56.643387
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 1,
+      "value": 0.05217636498195931,
+      "observations": 847744,
+      "missing": 0
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 2,
+      "value": 0.05231011537345115,
+      "observations": 847744,
+      "missing": 0
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 3,
+      "value": 0.0526533023752865,
+      "observations": 847744,
+      "missing": 0
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 4,
+      "value": 0.05616789340268271,
+      "observations": 847744,
+      "missing": 0
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 5,
+      "value": 0.05642800816979393,
+      "observations": 847744,
+      "missing": 0
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 6,
+      "value": 0.060473994852740895,
+      "observations": 847744,
+      "missing": 0
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 7,
+      "value": 0.0631567853936298,
+      "observations": 847744,
+      "missing": 0
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 8,
+      "value": 0.0641044054379558,
+      "observations": 847744,
+      "missing": 0
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 9,
+      "value": 0.06641765872213677,
+      "observations": 847744,
+      "missing": 0
+    },
+    {
+      "metric": "rmsd_of_variables",
+      "reference": "observations",
+      "variable": "high resolution sea level anomaly (swot)",
+      "standard_name": "sea_surface_height_above_geoid",
+      "depth": "surface",
+      "unit": "m",
+      "lead_day": 10,
+      "value": 0.06757468725512204,
+      "observations": 847744,
+      "missing": 0
     }
   ]
 }
