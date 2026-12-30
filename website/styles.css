@@ -870,13 +870,6 @@ body.first-page #quarto-content > main {
   min-height: 200vh;
 }
 
-/* The title of the last card can reach the bar. The script measures the end of the page. */
-#all-scores {
-  --card-gap: 14px;
-  padding-bottom: max(12px, 100vh - var(--sticky-height) - var(--card-gap) - var(--end-height, 100vh));
-  padding-bottom: max(12px, 100lvh - var(--sticky-height) - var(--card-gap) - var(--end-height, 100lvh));
-}
-
 .score-card {
   margin-top: 26px;
   padding: 26px 26px 30px;
@@ -887,7 +880,7 @@ body.first-page #quarto-content > main {
 
 .score-card,
 .comparison {
-  scroll-margin-top: calc(var(--sticky-height) + var(--card-gap));
+  scroll-margin-top: calc(var(--sticky-height) + 14px);
 }
 
 /* The card of the variable that was clicked. */
@@ -1482,10 +1475,6 @@ body:not(.first-page) #quarto-content {
 
   main {
     display: block !important;
-  }
-
-  #all-scores {
-    padding-bottom: 0;
   }
 
   .score-bar #bar-baseline select {

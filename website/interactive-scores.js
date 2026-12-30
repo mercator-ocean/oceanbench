@@ -1361,23 +1361,40 @@ function renderHiddenVariables({ topics, allTopics }) {
     : `${capitalized(listText(names))} ${verb} only scored against ${comparisonsText([...comparisons])}. <a href="#${hiddenTopics[0].id}">Show ${verb === "is" ? "it" : "them"}</a>`;
 }
 
-// The card of the last click or link. Its variable stays marked while its row is under the bar.
+// The card of the last click or link.
 let askedCardId = null;
 
-// The card under the bar and its place in the window, after the last scroll.
-let placeUnderBar = null;
+// The current card and its place in the window, after the last scroll.
+let currentPlace = null;
 
-function readingLine() {
+function lineBelowBar() {
   return document.querySelector(".score-bar").offsetHeight + 60;
 }
 
-// Two cards can share a row. The one that was asked for counts, or else the first one.
-function cardUnderBar() {
+// The last row above this line is the one that is read. The last rows of the page cannot reach the bar:
+// over the last screen of the page, the line moves from the bar to the bottom of the window.
+function readingLine() {
+  const longestScroll = document.documentElement.scrollHeight - window.innerHeight;
+  const lastScreen = Math.min(longestScroll, window.innerHeight);
+  const partLeft = (longestScroll - window.scrollY) / lastScreen;
+  return Math.max(lineBelowBar(), window.innerHeight * (1 - partLeft));
+}
+
+// The whole card is in the window, or it fills half of it.
+function isInView(card) {
+  const { top, bottom, height } = card.getBoundingClientRect();
+  return Math.min(bottom, window.innerHeight) - Math.max(top, 0) >= Math.min(height, window.innerHeight / 2);
+}
+
+// The card that was asked for, while it is in view or in the row that is read. Or else the first card of this row.
+function currentCard() {
+  const askedCard = askedCardId && document.getElementById(askedCardId);
+  if (askedCard && isInView(askedCard)) return askedCard;
   const rows = [...document.getElementById("score-sections").children];
   const passedRows = rows.filter((row) => row.getBoundingClientRect().top <= readingLine());
   const row = passedRows[passedRows.length - 1] || rows[0];
   if (!row || row.matches(".score-card")) return row;
-  return [...row.children].find((card) => card.id === askedCardId) || row.firstElementChild;
+  return row.contains(askedCard) ? askedCard : row.firstElementChild;
 }
 
 function variableLink(card) {
@@ -1422,15 +1439,15 @@ function showCurrentCell(previous, current) {
 }
 
 function markCurrentVariable() {
-  const card = cardUnderBar();
+  const card = currentCard();
   if (!card) return;
   if (card.id !== askedCardId) askedCardId = null;
   const isBarAtTop = document.querySelector(".score-bar").getBoundingClientRect().top <= 0;
   const top = card.getBoundingClientRect().top;
   // The browser rounds each scroll. The first place is kept, so that the rounding does not add up.
-  const isSamePlace = placeUnderBar?.id === card.id && Math.abs(top - placeUnderBar.top) < 1;
-  if (!isBarAtTop) placeUnderBar = null;
-  else if (!isSamePlace) placeUnderBar = { id: card.id, top };
+  const isSamePlace = currentPlace?.id === card.id && Math.abs(top - currentPlace.top) < 1;
+  if (!isBarAtTop) currentPlace = null;
+  else if (!isSamePlace) currentPlace = { id: card.id, top };
   const current = variableLink(card);
   if (current.hasAttribute("aria-current")) return;
   const previous = document.querySelector("#variable-list [aria-current]");
@@ -1451,24 +1468,13 @@ function outlineAskedCards(card) {
   });
 }
 
-// The styles add the space that the last row needs to reach the bar.
-function measurePageEnd() {
-  const page = document.getElementById("all-scores");
-  const lastRow = document.getElementById("score-sections").lastElementChild;
-  if (!lastRow) return;
-  const lastRowTop = lastRow.getBoundingClientRect().top + window.scrollY;
-  const space = parseFloat(getComputedStyle(page).paddingBottom);
-  const endHeight = document.documentElement.scrollHeight - space - lastRowTop;
-  page.style.setProperty("--end-height", `${Math.floor(endHeight)}px`);
-}
-
-// New tables can have other heights. The card under the bar keeps its place.
+// New tables can have other heights. The current card keeps its place.
 function restorePlace() {
-  const card = placeUnderBar && document.getElementById(placeUnderBar.id);
+  const card = currentPlace && document.getElementById(currentPlace.id);
   if (!card) return;
   const { top, height } = card.getBoundingClientRect();
-  const isStillInCard = placeUnderBar.top + height > readingLine();
-  window.scrollBy(0, top - (isStillInCard ? placeUnderBar.top : parseFloat(getComputedStyle(card).scrollMarginTop)));
+  const isStillInCard = currentPlace.top + height > lineBelowBar();
+  window.scrollBy(0, top - (isStillInCard ? currentPlace.top : parseFloat(getComputedStyle(card).scrollMarginTop)));
 }
 
 function choicesHtml(choices, currentValue) {
@@ -1666,7 +1672,6 @@ function renderAllTables() {
   renderDetails(displayed);
   renderHiddenVariables(displayed);
   document.getElementById("challenger-notes").innerHTML = buildChallengerNotesHtml(displayed.names);
-  measurePageEnd();
   restorePlace();
   markCurrentVariable();
   writeUrlState();
@@ -1883,9 +1888,6 @@ function attachScoreListeners() {
       placeOptions();
     });
   }, { passive: true });
-
-  const pageEnd = new ResizeObserver(measurePageEnd);
-  document.querySelectorAll("#score-sections, #challenger-notes, footer").forEach((part) => pageEnd.observe(part));
 
   let renderedWidth = pageWidth();
   window.addEventListener("resize", () => {
