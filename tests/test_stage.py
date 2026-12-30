@@ -27,7 +27,6 @@ from oceanbench.core.scores import GRIDDED_METRIC_FUNCTION_NAMES, LAGRANGIAN_MET
 CHALLENGER_CODE = """
 import numpy
 import pandas
-import pandas
 import xarray
 
 from oceanbench.core.dataset_utils import Dimension
