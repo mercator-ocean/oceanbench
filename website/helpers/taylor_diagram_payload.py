@@ -3,18 +3,21 @@
 # SPDX-License-Identifier: EUPL-1.2
 
 import json
-from pathlib import Path
 
+import requests
 from helpers.challenger_metadata import challenger_category, challenger_label
 from helpers.metric_definitions import SECTIONS
 from helpers.s3_discovery import (
     DOWNLOADED_SCORES_DIRECTORY,
     discover_downloaded_scores_files,
-    downloaded_scores_file_path,
 )
 from helpers.scores_export import ONE_DEGREE_SUFFIX
 
 _REGION = "global"
+# Only for the test site: the published scores do not have the sums of the diagram yet.
+_SCORES_WITH_TAYLOR = (
+    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/julien-test-taylor-next/evaluation-reports"
+)
 
 
 def _depths_by_variable() -> dict[str, list[str]]:
@@ -33,8 +36,9 @@ def _four_digits(value: float | list[float] | None) -> float | list[float] | Non
 
 
 def _positions(version: str, challenger_name: str) -> dict[str, dict]:
-    scores_file_path = downloaded_scores_file_path(DOWNLOADED_SCORES_DIRECTORY, version, challenger_name, _REGION)
-    rows = json.loads(Path(scores_file_path).read_text(encoding="utf-8"))["rows"]
+    response = requests.get(f"{_SCORES_WITH_TAYLOR}/{version}/{challenger_name}.{_REGION}.scores.json", timeout=60)
+    response.raise_for_status()
+    rows = response.json()["rows"]
     return {
         f"{row['variable']}|{row['depth'].capitalize()}|{row['lead_day']}": {
             name: _four_digits(value) for name, value in row["taylor"].items()
