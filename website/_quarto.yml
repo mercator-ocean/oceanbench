@@ -25,6 +25,7 @@ project:
     - assets/fonts/figtree.woff2
     - assets/fonts/jost.woff2
     - external-links.js
+    - live-scores.js
     - site-controls.js
     - viewer/*.js
     - viewer/vendor/*.js
@@ -66,6 +67,8 @@ website:
     left:
       - href: index.qmd
         text: Scores
+      - href: live/index.qmd
+        text: <span class="live-dot" aria-hidden="true"></span>Live
       - taylor-diagram/index.qmd
       - href: viewer/index.qmd
         text: Viewer

@@ -1962,6 +1962,330 @@ a.external-link[href*="marine.copernicus.eu"]::after {
   color: var(--bs-danger, #b02a37);
 }
 
+/* --- Live --- */
+
+.live-dot {
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 7px;
+  border-radius: 50%;
+  background: #e5484d;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .live-dot {
+    animation: live-pulse 2s ease-out infinite;
+  }
+}
+
+@keyframes live-pulse {
+  from {
+    box-shadow: 0 0 0 0 rgb(229 72 77 / 0.6);
+  }
+  70%, to {
+    box-shadow: 0 0 0 7px rgb(229 72 77 / 0);
+  }
+}
+
+#live-scores [data-challenger] {
+  color: var(--challenger);
+}
+
+#live-scores .live-behind,
+#live-scores .live-behind [data-challenger] {
+  color: var(--ob-muted);
+}
+
+.live-behind.live-line,
+.live-behind .live-track {
+  opacity: 0.4;
+}
+
+.live-last-scored {
+  color: var(--ob-heading);
+  font-weight: 600;
+}
+
+.live-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px 20px;
+}
+
+.live-choice {
+  display: flex;
+  max-width: 100%;
+  overflow-x: auto;
+  scrollbar-width: none;
+  padding: 3px;
+  border-radius: var(--ob-radius-pill);
+  background: var(--ob-tint);
+}
+
+/* A variable with one depth has nothing to choose. */
+.live-choice:not(:has(label + label)) {
+  display: none;
+}
+
+.live-choice label {
+  position: relative;
+  flex: none;
+  padding: 0 14px;
+  border-radius: var(--ob-radius-pill);
+  color: var(--ob-heading);
+  font-size: 0.88rem;
+  font-weight: 550;
+  line-height: 28px;
+  cursor: pointer;
+}
+
+@media (hover: hover) {
+  .live-choice label:hover {
+    background: var(--ob-tint);
+  }
+}
+
+.live-choice label:has(:checked) {
+  background: var(--ob-tint-chosen);
+}
+
+.live-choice label:has(:focus-visible) {
+  outline: 2px solid var(--ob-accent);
+  outline-offset: -2px;
+}
+
+.live-card {
+  margin-top: 18px;
+  padding: 20px 26px;
+  border-radius: 20px;
+  background: var(--ob-surface-raised);
+  box-shadow: 0 1px 2px rgb(20 35 63 / 0.06), 0 14px 34px -22px rgb(20 35 63 / 0.35);
+}
+
+.live-card h2 {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: 1.2rem;
+}
+
+.live-note {
+  margin-bottom: 8px;
+  color: var(--ob-muted);
+  font-size: 0.88rem;
+}
+
+.live-averages {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 26px 40px;
+}
+
+.live-row {
+  display: grid;
+  grid-template-columns: 6.25rem minmax(0, 1fr) 5rem;
+  align-items: center;
+  gap: 12px;
+  width: calc(100% + 20px);
+  margin: 0 -10px;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: var(--ob-radius-sm);
+  background: none;
+  color: var(--ob-heading);
+  font-variant-numeric: tabular-nums;
+  font-weight: 550;
+  text-align: left;
+  white-space: nowrap;
+}
+
+.live-row:is(:hover, [aria-pressed="true"]) {
+  background: var(--ob-tint);
+}
+
+:is(.live-row, .live-dates):focus-visible {
+  outline: 2px solid var(--ob-accent);
+}
+
+.live-row > :last-child {
+  text-align: right;
+}
+
+.live-row > .live-absent {
+  grid-column: 2 / -1;
+  color: var(--ob-muted);
+  font-weight: 400;
+  text-align: left;
+}
+
+.live-bar {
+  display: block;
+  height: 14px;
+  border-radius: 0 4px 4px 0;
+  background: currentColor;
+}
+
+.live-chart {
+  position: relative;
+}
+
+.live-chart svg {
+  display: block;
+  fill: currentColor;
+  font-size: 0.8rem;
+  touch-action: pan-y;
+  user-select: none;
+}
+
+.live-axes {
+  color: var(--ob-muted);
+}
+
+.live-axes line {
+  stroke: currentColor;
+  opacity: 0.25;
+}
+
+.live-lead-days .live-axes tspan {
+  fill: var(--ob-heading);
+  font-weight: 700;
+}
+
+.live-axes .live-waiting {
+  opacity: 0.08;
+}
+
+.live-cursor line {
+  stroke: var(--ob-accent);
+  stroke-width: 1.5;
+}
+
+.live-line path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2;
+  stroke-linecap: round;
+}
+
+.live-line .live-target {
+  stroke: transparent;
+  stroke-width: 14;
+}
+
+.live-provisional {
+  fill: var(--ob-surface-raised);
+  stroke: currentColor;
+  stroke-width: 1.5;
+}
+
+.live-name {
+  color: var(--ob-heading);
+}
+
+.live-line,
+.live-name {
+  cursor: pointer;
+}
+
+.live-tooltip {
+  position: absolute;
+  top: 0;
+  padding: 8px 12px;
+  border: 1px solid var(--ob-border);
+  border-radius: var(--ob-radius-md);
+  background: var(--ob-surface-raised);
+  box-shadow: var(--ob-soft-shadow);
+  font-size: 0.85rem;
+  white-space: nowrap;
+  pointer-events: none;
+}
+
+.live-tooltip :is(strong, div) {
+  color: var(--ob-heading);
+}
+
+.live-tooltip div {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+/* The slider lies on the axis of the chart, wider by one thumb so that each of its stops is under its day. */
+.live-lead-days svg {
+  cursor: ew-resize;
+}
+
+.live-lead-days input {
+  position: absolute;
+  bottom: 18px;
+  left: var(--slider-left);
+  width: calc(100% - var(--slider-left) - var(--slider-right));
+  height: 20px;
+  margin: 0;
+  accent-color: var(--ob-accent);
+  cursor: ew-resize;
+}
+
+#live-scores details {
+  margin-top: 26px;
+}
+
+#live-scores details label {
+  margin: 12px 0;
+  color: var(--ob-heading);
+  font-size: 0.88rem;
+  font-weight: 600;
+}
+
+#live-scores select {
+  height: 36px;
+  margin-left: 8px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: var(--ob-radius-pill);
+  background-color: var(--ob-tint);
+  color: var(--ob-heading);
+  font-weight: 550;
+}
+
+#live-scores option {
+  background: var(--ob-surface-raised);
+}
+
+.live-values {
+  overflow-x: auto;
+}
+
+.live-values .detail-table {
+  min-width: 42rem;
+  background: none;
+}
+
+/* The names stay when the days slide. */
+.live-values .detail-table :is(th:first-child, .depths span) {
+  position: sticky;
+  left: 0;
+  background: var(--ob-page-bg);
+}
+
+.live-values .detail-table th:first-child {
+  z-index: 1;
+  width: 7rem;
+}
+
+@media (max-width: 991px) {
+  .live-averages {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 759px) {
+  .live-card {
+    padding: 14px 12px;
+  }
+}
+
 /* --- Taylor diagram --- */
 
 :root:has(.taylor-card) {
@@ -2235,6 +2559,10 @@ a.external-link[href*="marine.copernicus.eu"]::after {
   --challenger: #cc79a7;
 }
 
+[data-challenger="glonet3"] {
+  --challenger: #8b1a4a;
+}
+
 [data-challenger="hclimrep"] {
   --challenger: #e69f00;
 }
@@ -2257,6 +2585,10 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 
 .quarto-dark [data-challenger="langya"] {
   --challenger: #d583b1;
+}
+
+.quarto-dark [data-challenger="glonet3"] {
+  --challenger: #ffd1dc;
 }
 
 .quarto-dark [data-challenger="hclimrep"] {
