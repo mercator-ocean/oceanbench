@@ -440,15 +440,13 @@ body.first-page #quarto-content > main {
   border-radius: 50%;
 }
 
-/* The name, cut out of the logo. */
+/* The name, as in the logo. */
 .wordmark {
-  --size: 300px;
   display: block;
-  width: var(--size);
-  height: calc(var(--size) * 0.182);
+  width: 300px;
+  aspect-ratio: 1671 / 304;
   margin-bottom: 12px;
-  background: url("assets/oceanbench-logo-dark-blue.png") no-repeat calc(var(--size) * -0.956) calc(var(--size) * -0.312) /
-    calc(var(--size) * 2.121);
+  background: url("assets/oceanbench-wordmark.svg") no-repeat 0 0 / 100% 100%;
 }
 
 .band h1 {
@@ -1191,7 +1189,7 @@ body.first-page #quarto-content > main {
   }
 
   .wordmark {
-    --size: 250px;
+    width: 250px;
   }
 
   .band h1 {

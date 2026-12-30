@@ -21,7 +21,7 @@ project:
     - assets/mercator-ocean.png
     - assets/shared-link.png
     - assets/oceanbench-logo-light.png
-    - assets/oceanbench-logo-dark-blue.png
+    - assets/oceanbench-wordmark.svg
     - assets/fonts/figtree.woff2
     - assets/fonts/jost.woff2
     - external-links.js
