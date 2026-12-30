@@ -229,8 +229,8 @@ def test_the_proof_says_in_how_many_weeks_each_model_is_closer_and_what_was_meas
         "given.map((scores) => api.proofText({ label: (name) => name, period: [0, 51], area: { label: 'Whole ocean' },"
         " catalog: { layers: {}, start_dates: Array.from({ length: 52 }, () => '2024-01-03') },"
         " state: { a: 'two', b: 'one', lead: '3', layer: '15m', start: '2024-01-03' },"
-        " variable: { unit: 'cm/s', factor: 100, digits: 1, label: 'Current', layers: { '15m': '15m' }, mapLayer: '15m',"
-        " measuredBy: [['circle', 'Drifter'], ['diamond', 'Argo float']] } }, scores))",
+        " variable: { unit: 'cm/s', factor: 100, digits: 1, label: 'Current', layers: { '15m': '15m' },"
+        " mapLayer: '15m', measuredBy: [['circle', 'Drifter'], ['diamond', 'Argo float']] } }, scores))",
         [
             {"models": models, "observations": 1234, "weeks": 52, "measured": 50},
             {
@@ -1300,7 +1300,8 @@ def test_the_forecast_agrees_with_the_numbers_shown_beside_it(run_in_node):
     observed, error = 0.1234, 0.0464
     forecast = run_in_node(
         "texts.js",
-        "api.numberText(api.forecastAt(...given, { factor: 100, digits: 1 }), { unit: 'cm/s', factor: 100, digits: 1 })",
+        "[{ unit: 'cm/s', factor: 100, digits: 1 }].map((variable) =>"
+        " api.numberText(api.forecastAt(...given, variable), variable))[0]",
         [observed, error],
     )
 
