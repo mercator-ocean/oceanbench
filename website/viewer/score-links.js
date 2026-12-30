@@ -41,13 +41,27 @@ export const withPublishedErrors = (context, scores) => scores && {
   ...scores, models: scores.models.map((model) => ({ ...model, error: publishedScore(context, model.name, model.error)?.error ?? model.error })),
 };
 
+const DAYS_ALWAYS_IN_THE_TABLE = [1, 3, 5, 7, 10];
+
+// The options of the score table as the visitor left them, without those that would hide the cell. Null when the visitor comes from elsewhere.
+function optionsLeft(cameFrom, model, { layer, lead }) {
+  const { pathname, searchParams: options } = cameFrom ? new URL(cameFrom) : {};
+  if (!/^\/(index\.html)?$/.test(pathname)) return null;
+  const shows = (name, value) => (options.get(name) ?? value).toLowerCase().split(",").includes(value);
+  const hidden = ["version", "region", "track"].concat(shows("models", model) ? [] : "models", shows("depths", layer) ? [] : "depths");
+  hidden.forEach((name) => options.delete(name));
+  if (!DAYS_ALWAYS_IN_THE_TABLE.includes(Number(lead))) options.set("lead_days", "all");
+  return options;
+}
+
 /** Address of the cell of the score table that holds this error of `model`. Empty when no cell holds it. */
-export function cellAddress(context, model, error) {
+export function cellAddress(context, model, error, cameFrom = globalThis.document?.referrer) {
   if (!publishedScore(context, model, error)) return "";
   const { state, variable } = context;
   const other = model === state.a ? state.b : state.a;
   const baseline = model.endsWith("_persistence") ? model : other;
-  const asked = new URLSearchParams({ lead_days: "all", baseline, cell: [model, state.layer, variable.name, state.lead].join() });
+  const asked = optionsLeft(cameFrom, model, state) ?? new URLSearchParams({ lead_days: "all", baseline });
+  asked.set("cell", [model, state.layer, variable.name, state.lead].join());
   return `${SCORE_TABLE}?${asked}#${SECTION}`;
 }
 

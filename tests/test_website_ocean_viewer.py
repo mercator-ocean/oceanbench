@@ -1430,6 +1430,43 @@ def test_only_a_published_error_leads_to_the_score_table(run_in_node):
     assert addresses[1:] == ["", "", ""]
 
 
+def test_the_score_table_opens_as_the_visitor_left_it(run_in_node):
+    site = "https://oceanbench.org"
+    came_from = [
+        f"{site}/?baseline=wenhai&display=percent&cell=other#sea-level",
+        f"{site}/index.html?lead_days=all&models=glo12,glonet&depths=surface,15m",
+        f"{site}/?region=ibi&version=0.6.0&models=glo12&depths=600m",
+        f"{site}/live/?baseline=wenhai",
+        "",
+    ]
+    published = {"lead_days": [1, 2], "published": {"glonet": [{"error": 0.05}, {"error": 0.07}]}}
+    addresses = run_in_node(
+        "score-links.js",
+        """given.cameFrom.flatMap((cameFrom) => [1, 2].map((lead) => api.cellAddress({
+            state: { area: "whole-ocean", layer: "surface", lead, a: "glonet", b: "glo12" },
+            variable: { name: given.name }, catalog: given.catalog, period: [0, given.catalog.start_dates.length - 1],
+        }, "glonet", given.catalog.layers[given.name].surface.published.glonet[lead - 1].error, cameFrom)))""",
+        {
+            "cameFrom": came_from,
+            "name": SEA_LEVEL,
+            "catalog": {**CATALOG, "layers": {SEA_LEVEL: {"surface": published}}},
+        },
+    )
+    options = [dict(parse_qsl(address.split("#")[0].split("?")[1])) for address in addresses]
+    first_day, second_day = options[::2], options[1::2]
+    unasked = {"lead_days": "all", "baseline": "glo12"}
+
+    assert [option.pop("cell") for option in options] == [f"glonet,surface,{SEA_LEVEL},{lead}" for lead in [1, 2]] * 5
+    assert first_day == [
+        {"baseline": "wenhai", "display": "percent"},
+        {"lead_days": "all", "models": "glo12,glonet", "depths": "surface,15m"},
+        {},
+        unasked,
+        unasked,
+    ]
+    assert second_day == [{**option, "lead_days": "all"} for option in first_day], "the table hides day 2"
+
+
 def test_the_year_of_the_whole_ocean_shows_the_error_of_the_catalog(run_in_node):
     shown = run_in_node(
         "score-links.js",
