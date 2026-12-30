@@ -843,9 +843,9 @@ def nextgen_y23_r7(first_day_datetimes: list[datetime] | None = None) -> xarray.
     return challenger_datasets.nextgen_y23_r7(first_day_datetimes)
 
 
-def nextgen_y23_r9(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def nextgen_y23_r10(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
     """
-    Open the Y23 challenger dataset, r9 (test branch only), 10 lead days per start.
+    Open the Y23 challenger dataset, r10 (test branch only), 10 lead days per start.
 
     Parameters
     ----------
@@ -858,4 +858,4 @@ def nextgen_y23_r9(first_day_datetimes: list[datetime] | None = None) -> xarray.
         The Dataset containing the Y23 forecasts.
     """
 
-    return challenger_datasets.nextgen_y23_r9(first_day_datetimes)
+    return challenger_datasets.nextgen_y23_r10(first_day_datetimes)
