@@ -1424,6 +1424,15 @@ body:not(.first-page) #quarto-content {
   body:not(.first-page) main.content.column-page {
     max-width: none;
   }
+
+  /* A page without a menu at its side is in the middle. */
+  body.fullcontent:not(.first-page) main.content {
+    margin-inline: auto;
+  }
+
+  main .quarto-listing-container-default {
+    margin-right: 0;
+  }
 }
 
 @media (max-width: 379px) {
