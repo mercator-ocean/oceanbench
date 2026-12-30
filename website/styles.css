@@ -1621,6 +1621,28 @@ body.first-page #quarto-header {
   .navbar .nav-link.active {
     background: linear-gradient(var(--ob-cyan) 0 0) bottom / 1.6rem 3px no-repeat;
   }
+
+  .navbar .nav-link {
+    white-space: nowrap;
+  }
+}
+
+/* All pages stay on one line in a smaller window. The logo still leads to the first page. */
+@media (min-width: 992px) and (max-width: 1339px) {
+  .navbar .navbar-title {
+    display: none;
+  }
+}
+
+@media (min-width: 992px) and (max-width: 1199px) {
+  .navbar .navbar-nav .nav-link {
+    padding-inline: 0.35rem;
+    font-size: 0.9rem;
+  }
+
+  .navbar .nav-item.compact {
+    display: none;
+  }
 }
 
 /* The empty sides of the footer take no line on a phone. */
