@@ -2014,6 +2014,7 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 }
 
 .live-choice {
+  position: relative;
   display: flex;
   max-width: 100%;
   overflow-x: auto;
@@ -2063,7 +2064,7 @@ a.external-link[href*="marine.copernicus.eu"]::after {
   box-shadow: 0 1px 2px rgb(20 35 63 / 0.06), 0 14px 34px -22px rgb(20 35 63 / 0.35);
 }
 
-.live-card h2 {
+main .live-card h2 {
   margin: 0;
   padding: 0;
   border: 0;
@@ -2229,6 +2230,10 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 
 #live-scores details {
   margin-top: 26px;
+}
+
+main details > summary {
+  color: var(--ob-muted);
 }
 
 #live-scores details label {

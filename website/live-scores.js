@@ -510,9 +510,10 @@
 
     function showChips(name, values, textOf, wanted) {
       const chosen = existingOr(values, wanted);
-      part(`[data-choice=${name}]`).innerHTML = values
-        .map((value) => chipMarkup(name, value, textOf(value), value === chosen))
-        .join("");
+      const choice = part(`[data-choice=${name}]`);
+      choice.innerHTML = values.map((value) => chipMarkup(name, value, textOf(value), value === chosen)).join("");
+      const { offsetLeft, offsetWidth } = choice.querySelector(":checked").parentElement;
+      choice.scrollLeft = offsetLeft + offsetWidth / 2 - choice.clientWidth / 2;
     }
 
     function showDepths(wanted) {
