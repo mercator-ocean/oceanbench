@@ -1427,10 +1427,13 @@ function showCurrentCell(previous, current) {
   const right = current.offsetWidth - parseFloat(shape.width) - left;
   const path = { left: [`${left}px`, "0px"], right: [`${right}px`, "0px"] };
   const slide = current.animate(path, { duration: 200, easing: "ease-out", pseudoElement: "::before" });
+  let lastPlace = start;
   const move = () => {
-    if (move !== moveTray) return;
+    // A finger on the tray wins.
+    if (move !== moveTray || list.scrollLeft !== lastPlace) return;
     const { progress } = slide.effect.getComputedTiming();
     list.scrollLeft = start + (end - start) * (progress ?? 1);
+    lastPlace = list.scrollLeft;
     if (progress === null) moveTray = null;
     else requestAnimationFrame(move);
   };
