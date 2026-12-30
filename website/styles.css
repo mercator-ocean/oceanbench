@@ -154,6 +154,10 @@ body.quarto-dark code.sourceCode :is(span.fu, span.im, span.kw, span.cf) {
   color: #ffa07a;
 }
 
+.breadcrumb {
+  background: none;
+}
+
 nav.quarto-title-breadcrumbs .breadcrumb li:last-of-type a {
   color: var(--ob-text);
 }
