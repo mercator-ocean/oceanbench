@@ -10,6 +10,7 @@ import xarray
 
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.ocean_mask import OCEAN_MASK_STANDARD_DEPTHS
+from oceanbench.core.references.observations import climatology_variable_key
 from tests import synthetic_class4
 
 FIRST_DAYS = numpy.array(["2023-01-04", "2023-01-11", "2023-01-18", "2023-01-25"], dtype="datetime64[ns]")
@@ -100,6 +101,10 @@ def start_observations(first_day: numpy.datetime64, observation_count: int = 300
             Variable.SEA_WATER_SALINITY.key(): (
                 observation_dimension,
                 35.0 + generator.normal(0.0, 0.1, observation_count),
+            ),
+            climatology_variable_key(Variable.SEA_WATER_POTENTIAL_TEMPERATURE.key()): (
+                observation_dimension,
+                15.0 + generator.normal(0.0, 0.5, observation_count),
             ),
         }
     )

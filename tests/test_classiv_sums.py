@@ -107,7 +107,8 @@ def test_the_sums_of_some_start_dates_give_the_table_of_all_of_them() -> None:
 
 def test_a_bin_without_challenger_values_has_no_rmsd() -> None:
     sums = pandas.DataFrame(
-        [["sea_water_salinity", pandas.Timestamp("2023-01-04"), "0-5m", 0, 0.0, 0, 3, 3]], columns=CLASS4_SUM_COLUMNS
+        [["sea_water_salinity", pandas.Timestamp("2023-01-04"), "0-5m", 0, 0.0, 0, 3, 3, *[numpy.nan] * 6]],
+        columns=CLASS4_SUM_COLUMNS,
     )
 
     table = class4_table_from_sums(sums, 2)

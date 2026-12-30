@@ -38,4 +38,6 @@ The challenger dataset dimensions and variables must be named according to the [
 
 The challenger dataset should be opened as an [xarray.Dataset](https://xarray.pydata.org/en/v2023.11.0/generated/xarray.Dataset.html), with explicit [dask chunks](https://docs.dask.org/en/stable/array-chunks.html) for best performances.
 
+The evaluation can run the challenger file several times, once in each of its processes.
+
 Finally, OceanBench supports challenger datasets with 1/12°, 1/4° or 1° resolution.

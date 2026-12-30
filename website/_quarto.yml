@@ -64,6 +64,7 @@ website:
     left:
       - href: index.qmd
         text: Scores
+      - taylor-diagram/index.qmd
       - challengers/index.qmd
       - news/index.qmd
       - about/index.qmd
