@@ -431,18 +431,16 @@
     `<div class="live-choice" role="radiogroup" aria-label="${capitalized(name)}" data-choice="${name}"></div>`;
 
   const PAGE_MARKUP = `
-    <p class="live-last-scored"><span class="live-dot" aria-hidden="true"></span><span></span></p>
+    <p class="live-last-scored"></p>
     <div class="live-choices">${choiceMarkup("variable")}${choiceMarkup("depth")}</div>
     <div class="live-card live-averages">
       <section>
         <h2>Average error, <span class="live-chosen-day"></span></h2>
         <p class="live-note live-averaged"></p>
         <div class="live-rows"></div>
-        <p class="live-note">Select a model to bring it forward.</p>
       </section>
       <section>
         <h2>Error by days ahead</h2>
-        <p class="live-note">Drag to choose the days ahead.</p>
         <div class="live-chart live-lead-days">
           <div class="live-plot"></div>
           <input type="range" name="days" min="1" max="${LEAD_DAYS.length}" aria-label="Days ahead">
@@ -602,7 +600,7 @@
       .map((date) => `<option value="${date}">${fullDayText(dayNumber(date))}, ${starts.get(date).status}</option>`)
       .join("");
     forecast.value = existingOr(forecastDates, address.get("forecast"));
-    part(".live-last-scored span:last-child").textContent = lastScoredText(
+    part(".live-last-scored").textContent = lastScoredText(
       data,
       Math.max(dayNumber(data.today), Math.floor(Date.now() / 86400000))
     );

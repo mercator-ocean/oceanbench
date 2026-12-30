@@ -2166,6 +2166,10 @@ main .live-card h2 {
   position: relative;
 }
 
+.live-card h2 + .live-chart {
+  margin-top: 12px;
+}
+
 .live-chart svg {
   display: block;
   fill: currentColor;
