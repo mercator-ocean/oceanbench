@@ -44,7 +44,6 @@ SPDX-License-Identifier: EUPL-1.2
         <a href="documentation/get-started/index.html">Evaluate your model <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
       </div>
     </div>
-    <ul id="score-facts"></ul>
   </div>
   <svg class="waves" viewBox="0 0 1400 60" preserveAspectRatio="none" aria-hidden="true">
     <path fill="#2c6aa8" d="M-60 16q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0q50-22 100 0t100 0V60H-60z"/>

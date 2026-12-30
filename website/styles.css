@@ -429,7 +429,7 @@ body.first-page #quarto-content > main {
 
 .band .page-width {
   display: grid;
-  grid-template-columns: 196px 1fr auto;
+  grid-template-columns: 196px 1fr;
   align-items: center;
   gap: 40px;
   padding: 14px 0 72px;
@@ -487,30 +487,6 @@ body.first-page #quarto-content > main {
 
 .band-buttons a:hover {
   border-color: #ffffff;
-}
-
-/* The height is reserved, the numbers come with the scores. */
-#score-facts {
-  display: grid;
-  gap: 14px;
-  width: 170px;
-  min-height: 196px;
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-#score-facts li {
-  padding-left: 13px;
-  border-left: 2px solid var(--ob-cyan);
-  font-size: 0.85rem;
-  line-height: 1.3;
-}
-
-#score-facts b {
-  display: block;
-  color: #ffffff;
-  font: 600 2.1rem/1.05 var(--ob-heading-font);
 }
 
 .waves {
@@ -764,12 +740,6 @@ body.first-page #quarto-content > main {
 #variable-list a:focus-visible::before {
   outline: 2px solid var(--ob-accent);
   outline-offset: -2px;
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  #variable-list {
-    scroll-behavior: smooth;
-  }
 }
 
 #score-options {
@@ -1210,13 +1180,6 @@ body.first-page #quarto-content > main {
   .band .page-width {
     grid-template-columns: 150px 1fr;
   }
-
-  #score-facts {
-    grid-column: 1 / -1;
-    grid-template-columns: repeat(3, 1fr);
-    width: auto;
-    min-height: 58px;
-  }
 }
 
 @media (max-width: 759px) {
@@ -1255,20 +1218,6 @@ body.first-page #quarto-content > main {
 
   .band-buttons .icon {
     display: none;
-  }
-
-  #score-facts {
-    gap: 12px;
-    min-height: 61px;
-  }
-
-  #score-facts li {
-    padding-left: 9px;
-    font-size: 0.8rem;
-  }
-
-  #score-facts b {
-    font-size: 1.7rem;
   }
 
   .waves {

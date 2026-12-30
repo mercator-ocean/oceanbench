@@ -1361,19 +1361,6 @@ function renderHiddenVariables({ topics, allTopics }) {
     : `${capitalized(listText(names))} ${verb} only scored against ${comparisonsText([...comparisons])}. <a href="#${hiddenTopics[0].id}">Show ${verb === "is" ? "it" : "them"}</a>`;
 }
 
-// The numbers of the first screen come from all scores of the region.
-function renderFacts(displayed) {
-  const days = displayed.allTopics.flatMap(({ series }) => series.flatMap((oneSeries) => oneSeries.days.map(Number)));
-  const facts = [
-    [listedModels(displayed).length, "models"],
-    [Math.max(...days), "days ahead"],
-    [displayed.allTopics.length, "variables compared"],
-  ];
-  document.getElementById("score-facts").innerHTML = facts
-    .map(([value, text]) => `<li><b>${value}</b> <span>${text}</span></li>`)
-    .join("");
-}
-
 // The card of the last click or link. Its variable stays marked while its row is under the bar.
 let askedCardId = null;
 
@@ -1397,19 +1384,41 @@ function variableLink(card) {
   return [...document.querySelectorAll("#variable-list a")].find((link) => link.textContent === card.dataset.group);
 }
 
-// When there is no room for all names, this one comes to the middle.
-function slideTo(link) {
+// When there is no room for all names, the tray slides to this place, where the name is in the middle.
+function trayPlace(link) {
   const list = link.parentElement;
-  list.scrollLeft = link.offsetLeft - Math.max(12, (list.clientWidth - link.offsetWidth) / 2);
+  const middle = link.offsetLeft - Math.max(12, (list.clientWidth - link.offsetWidth) / 2);
+  return Math.min(Math.max(0, middle), list.scrollWidth - list.clientWidth);
 }
 
-// The blue shape slides from the last name to this one.
+let moveTray = null;
+
+// The blue shape slides to this name from the place where it is, also when it is still on its way.
+// The tray follows the same clock, so that the eye sees one movement.
 function showCurrentCell(previous, current) {
-  slideTo(current);
-  if (!previous || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-  const left = previous.offsetLeft - current.offsetLeft;
-  const right = current.offsetWidth - previous.offsetWidth - left;
-  current.animate([{ left: `${left}px`, right: `${right}px` }], { duration: 200, easing: "ease-out", pseudoElement: "::before" });
+  const list = current.parentElement;
+  moveTray?.();
+  moveTray = null;
+  const start = list.scrollLeft;
+  const end = trayPlace(current);
+  if (!previous || window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+    list.scrollLeft = end;
+    return;
+  }
+  const shape = getComputedStyle(previous, "::before");
+  const left = previous.offsetLeft + parseFloat(shape.left) - current.offsetLeft;
+  const right = current.offsetWidth - parseFloat(shape.width) - left;
+  const path = { left: [`${left}px`, "0px"], right: [`${right}px`, "0px"] };
+  const slide = current.animate(path, { duration: 200, easing: "ease-out", pseudoElement: "::before" });
+  const move = () => {
+    if (move !== moveTray) return;
+    const { progress } = slide.effect.getComputedTiming();
+    list.scrollLeft = start + (end - start) * (progress ?? 1);
+    if (progress === null) moveTray = null;
+    else requestAnimationFrame(move);
+  };
+  moveTray = move;
+  move();
 }
 
 function markCurrentVariable() {
@@ -1650,7 +1659,6 @@ function renderAllTables() {
   renderVariables(displayed);
   renderOptions(displayed);
   renderChangedOptions(displayed);
-  renderFacts(displayed);
   renderVersion();
   fitBar();
   document.getElementById("one-degree-note").hidden = activeTrack !== "one_degree";
@@ -1775,7 +1783,7 @@ function attachCellKeyboard(page) {
   });
   page.addEventListener("focusin", (event) => {
     if (event.target.matches(".score-value-cell:focus-visible")) openTapTooltip(event.target);
-    if (event.target.matches("#variable-list a:focus-visible")) slideTo(event.target);
+    if (event.target.matches("#variable-list a:focus-visible")) event.target.parentElement.scrollLeft = trayPlace(event.target);
   });
   page.addEventListener("focusout", closeTapTooltip);
 }
