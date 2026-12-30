@@ -20,6 +20,9 @@ let colorScaleEdges = buildBinEdges(maxScale);
 const LEAD_DAYS_URL_PARAMETER = "lead_days";
 const ALL_LEAD_DAYS_VALUE = "all";
 let showAllLeadDays = false;
+const CELL_URL_PARAMETER = "cell";
+let askedCell = "";
+let viewerAddress = () => "";
 const DISPLAY_LEAD_DAYS = [
   { preferred: "1", fallback: "2" },
   { preferred: "3" },
@@ -1054,6 +1057,17 @@ function smallestShownNumber(displayed, series, day) {
   return Math.min(...displayed.names.map((name) => shownScore(displayed, series, name, day).number));
 }
 
+// The place of a score in the viewer. Empty when the viewer does not have this score.
+function viewerPlace(displayed, series, model, leadDay, value) {
+  if (series.metricKey !== "rmsd_variables_observations" || activeVersion !== defaultVersionValue) return {};
+  const { standard_name: standardName } = displayed.challengers[model][series.metricKey].depths[series.depth].variables[series.variable];
+  const { baseline } = displayed;
+  return {
+    address: viewerAddress({ region: activeRegion, model, baseline, standardName, depth: series.depth, leadDay, value }),
+    isAsked: [model, series.depth.toLowerCase(), standardName, leadDay].join() === askedCell,
+  };
+}
+
 function scoreCellHtml(displayed, series, name, day, className) {
   const value = seriesValue(displayed, series, name, day);
   if (value === null) return `<td class="score-value-cell no-forecast ${className}" title="No forecast for day ${day}">-</td>`;
@@ -1066,7 +1080,9 @@ function scoreCellHtml(displayed, series, name, day, className) {
   const textHtml = escapeAttribute(text);
   const isSmallest = number === smallestShownNumber(displayed, series, day);
   const lengthClass = text.replace(".", "").length > LONGEST_NORMAL_NUMBER ? "long-number" : "";
-  return `<td class="score-value-cell ${lengthClass} ${className}"${style} title="${escapeAttribute(tooltip)}">${isSmallest ? `<b>${textHtml}</b>` : textHtml}</td>`;
+  const { address, isAsked } = viewerPlace(displayed, series, name, day, value);
+  const scoreHtml = isSmallest ? `<b>${textHtml}</b>` : textHtml;
+  return `<td class="score-value-cell ${lengthClass} ${className} ${isAsked ? "asked-cell" : ""}"${style} title="${escapeAttribute(tooltip)}">${address ? `<a class="viewer-link" tabindex="-1" href="${escapeAttribute(address)}">${scoreHtml}</a>` : scoreHtml}</td>`;
 }
 
 function splitEvenly(items, maximumSize) {
@@ -1782,6 +1798,7 @@ function attachCellKeyboard(page) {
   page.addEventListener("keydown", (event) => {
     if (event.key === "Escape") closeTapTooltip();
     if (!event.target.classList.contains("score-value-cell")) return;
+    if (event.key === "Enter") event.target.querySelector(".viewer-link")?.click();
     const cell = neighbourCell(event.target, event.key);
     if (!cell) return;
     event.preventDefault();
@@ -1932,6 +1949,7 @@ function applyUrlStateFromLocation() {
   }
 
   showAllLeadDays = parameters.get(LEAD_DAYS_URL_PARAMETER) === ALL_LEAD_DAYS_VALUE;
+  askedCell = parameters.get(CELL_URL_PARAMETER) || "";
 
   const scaleParameter = parameters.get("scale");
   if (scaleParameter) {
@@ -1972,6 +1990,9 @@ function writeUrlState() {
   if (showAllLeadDays) {
     parameters.set(LEAD_DAYS_URL_PARAMETER, ALL_LEAD_DAYS_VALUE);
   }
+  if (askedCell) {
+    parameters.set(CELL_URL_PARAMETER, askedCell);
+  }
   if (maxScale !== DEFAULT_SCALE) {
     parameters.set("scale", `${maxScale}`);
   }
@@ -2009,6 +2030,8 @@ function openTapTooltip(element, text = element.title) {
   if (!text) return;
   const tip = ensureTipElement();
   tip.textContent = text;
+  const link = element.querySelector(".viewer-link");
+  if (link) tip.insertAdjacentHTML("beforeend", `<a href="${escapeAttribute(link.href)}">See it on the map</a>`);
   tip.classList.add("is-open");
   element.setAttribute("data-tip-open", "");
 
@@ -2056,9 +2079,8 @@ function attachTapTooltipClicks() {
       closeTapTooltip();
       return;
     }
-    if (target.classList.contains("challenger-note-marker") || target.classList.contains("your-scores-marker")) {
-      event.preventDefault();
-    }
+    // A finger has no hover: the first tap shows the explanation, with the link in it.
+    event.preventDefault();
     const wasOpen = target.hasAttribute("data-tip-open");
     closeTapTooltip();
     if (!wasOpen) openTapTooltip(target);
@@ -2072,6 +2094,17 @@ function followTheme() {
     wasDark = isDarkMode();
     renderAllTables();
   }).observe(document.body, { attributes: true, attributeFilter: ["class"] });
+}
+
+function addViewerLinks() {
+  import("./viewer/score-links.js")
+    .then((links) => links.loadScoreAddresses())
+    .then((address) => {
+      viewerAddress = address;
+      renderAllTables();
+      document.querySelector(".asked-cell")?.scrollIntoView({ block: "center", inline: "nearest" });
+    })
+    .catch((error) => console.error(error));
 }
 
 async function init() {
@@ -2095,6 +2128,7 @@ async function init() {
   renderAllTables();
   document.fonts.ready.then(fitBar);
   if (window.location.hash) goToHash();
+  addViewerLinks();
   await loadYourScoresFromLocation();
 }
 

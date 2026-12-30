@@ -25,6 +25,7 @@ and the affected reports are re-published (never silently overwritten).
 ### Added
 
 - A [Taylor diagram](https://oceanbench.lab.dive.edito.eu/taylor-diagram/) of the comparison to observations, with its uncertainty. The rows of the comparison to observations in `*.scores.json` have a new optional field `taylor`: correlation, standard deviation ratio and uncertainty.
+- The website has a map viewer of the forecasts and of their errors against observations in 2024. The scores against observations of the page link to it.
 
 ### Changed
 

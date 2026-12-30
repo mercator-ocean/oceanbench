@@ -50,6 +50,7 @@ _LANGYA = {
     "forecast_type": "Deterministic",
     "initial_conditions": "GLO12/IFS",
     "resolution": "1/12°",
+    "last_level": 541.1,
 }
 
 _GLO12_PERSISTENCE = {
@@ -73,6 +74,7 @@ _HCLIMREP = {
     "forecast_type": "Deterministic",
     "initial_conditions": "GLO12/ERA5",
     "resolution": "1/4°",
+    "last_level": 541.1,
 }
 
 _NJORD = {
@@ -87,6 +89,7 @@ _NJORD = {
     "forecast_type": "Ensemble mean (20 members)",
     "initial_conditions": "GLO12/IFS ENS mean",
     "resolution": "1/4°",
+    "last_level": 541.1,
 }
 
 CHALLENGERS = {

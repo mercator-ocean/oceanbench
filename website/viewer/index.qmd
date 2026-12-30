@@ -1,0 +1,73 @@
+---
+title: "Viewer"
+pagetitle: "Ocean viewer"
+description: "Compare two ocean forecasts with each other and with the observations, for one week or a longer period."
+page-layout: custom
+toc: false
+aliases: [/viewer.html]
+css: [vendor/openlayers.css, style.css]
+include-in-header:
+  text: |
+    <!-- Asked for at once, not file after file, so that a slow line has a first map early. The numbers are those of the opening view. -->
+    <link rel="modulepreload" href="page.js"><link rel="modulepreload" href="data.js"><link rel="modulepreload" href="read.js"><link rel="modulepreload" href="scales.js"><link rel="modulepreload" href="maps.js"><link rel="modulepreload" href="drawing.js"><link rel="modulepreload" href="swipe.js"><link rel="modulepreload" href="land.js"><link rel="modulepreload" href="pictures.js"><link rel="modulepreload" href="vendor/openlayers.js">
+    <link rel="modulepreload" href="legend.js"><link rel="modulepreload" href="state.js"><link rel="modulepreload" href="statistics.js"><link rel="modulepreload" href="texts.js"><link rel="modulepreload" href="time.js"><link rel="modulepreload" href="variables.js"><link rel="modulepreload" href="floats.js"><link rel="modulepreload" href="charts.js">
+    <script type="module" async>import { loadCatalog, loadSums } from "./data.js"; const models = ["glonet", "glo12"]; const files = [loadCatalog()];
+    if (!location.hash) files.push(loadSums("sea_water_potential_temperature", "surface", 10, { squared: models, error: models })); files.forEach((file) => file.catch(() => {}));</script>
+    <script type="module" src="page.js"></script>
+---
+
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+{{< include _models.html >}}
+
+```{=html}
+<main id="ocean-viewer">
+  <form id="stage" autocomplete="off" aria-label="Map">
+    <h1 id="map-title">Ocean viewer</h1>
+    <div id="maps">
+      <div class="map" tabindex="0" role="application" aria-label="Map"></div>
+      <div class="map" tabindex="-1" role="application" aria-label="Second map" hidden></div>
+      <div class="tip detail" hidden><i></i><i class="twin"></i><div aria-live="polite"></div></div>
+      <div class="tip" hidden><i></i><i class="twin"></i><div aria-live="polite"></div></div>
+    </div>
+    <div id="swipe" tabindex="0" role="slider" aria-valuemin="0" aria-valuemax="100" hidden><span></span></div>
+    <div id="place" class="box">
+      <label class="choice"><b></b><select name="what" aria-label="Variable"></select></label>
+      <details class="menu" id="depth"><summary class="choice" aria-label="Depth"></summary><nav aria-label="Depth"></nav></details>
+      <button type="button" class="choice" id="area" aria-expanded="false" title="Choose an area"></button>
+    </div>
+    <button type="button" class="box" id="use-view" hidden>Show the errors of this area only</button>
+    <div class="model a"><label class="choice"><b></b><select name="a" aria-label="Model A"></select><small></small></label><button type="button" aria-expanded="false"></button><div class="proof"></div></div>
+    <div class="model b"><label class="choice"><b></b><select name="b" aria-label="Model B"></select><small></small></label><button type="button" aria-expanded="false"></button><div class="proof"></div></div>
+    <fieldset class="switch box" id="views"><legend>View</legend>
+      <label><input type="radio" name="view" value="forecasts"><span>Forecasts</span></label>
+      <label><input type="radio" name="view" value="errors"><span>Errors</span></label>
+      <label><input type="radio" name="view" value="closer"><span>Who is closer</span></label>
+    </fieldset>
+    <details class="menu box" id="more"><summary aria-label="More">⋯</summary><nav>
+      <label><input type="radio" name="maps" value="side"> Two maps</label>
+      <label><input type="radio" name="maps" value="swipe"> Swipe</label>
+      <label><input type="checkbox" name="observations"> Observations</label>
+      <button type="button" popovertarget="help">Help</button>
+    </nav></details>
+    <div id="choosing" class="box" role="group" aria-label="Choose an area" hidden><button type="button" value="whole-ocean">Whole ocean</button><button type="button" value="draw">Draw your own</button></div>
+    <div id="drawing" class="box" role="group" aria-label="Draw an area" hidden><p></p><button type="button" value="close">Done</button><button type="button" value="undo">Undo</button><button type="button" value="cancel">Cancel</button></div>
+    <div id="answer" class="box"></div>
+    <div id="scale" class="box"></div>
+    <div id="status" class="box" role="status"><span></span><button type="button" hidden>Try again</button></div>
+    <section id="time" class="box" aria-label="Time">
+      <button type="button" id="play" aria-label="Play"><svg viewBox="0 0 16 16" aria-hidden="true"><path/></svg></button>
+      <div id="day"><b></b><small></small></div>
+      <div class="days"><div class="chart"></div><input type="range" name="lead" min="1" max="10" step="1" aria-label="Forecast day"><div class="stops" aria-hidden="true"></div></div>
+      <div class="dates"><button type="button" id="date" class="choice" aria-expanded="false" aria-controls="weeks"></button><button type="button" id="whole">Whole year</button>
+        <div id="weeks" class="box" role="group" aria-label="Period" hidden></div></div>
+      <div class="year"><div class="chart" tabindex="0" role="slider" aria-label="Start date"></div><div class="label" hidden></div></div>
+    </section>
+  </form>
+  <div id="help" popover></div>
+</main>
+```
