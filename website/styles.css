@@ -221,19 +221,24 @@ body.quarto-dark .content table:not(.detail-table) th {
   }
 }
 
-/* The partner logos of the About page are drawn for a white page. */
 .content p:has(> a > img) {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
 }
 
-.content p > a > img {
+.content img[src$="Open-in-EDITO.svg"] {
+  height: 40px;
+}
+
+/* The partner logos of the About page are drawn for a white page. */
+.partner-logos img {
   height: 84px;
   border-radius: 8px;
 }
 
-body.quarto-dark .content p > a > img {
+body.quarto-dark .partner-logos img {
   background: var(--ob-logo-bg);
 }
 
