@@ -12,7 +12,7 @@ import requests
 from helpers.challenger_metadata import challenger_label
 from helpers.s3_discovery import S3_BASE_URL
 
-_LIVE_PREFIX = os.environ.get("OCEANBENCH_LIVE_PREFIX", "dev/benchmark/live").strip("/")
+_LIVE_PREFIX = os.environ.get("OCEANBENCH_LIVE_PREFIX", "dev/benchmark/julien-test-live/live").strip("/")
 _OCTO_BUCKET_URL = "https://s3.waw3-1.cloudferro.com/moiai-octo-bucket"
 _LABELS = {"glonet3": "GLONET 3"}
 _MODELS = ("glonet", "glonet3", "wenhai", "xihe", "langya")
