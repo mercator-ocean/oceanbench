@@ -34,7 +34,10 @@ LOCAL_STAGE_OBSERVATIONS_KEY = "observations"
 _OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY = 1
 OBSERVATIONS_STAGE_VERSION = "v7"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
-EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v4.0.0"
+EXPECTED_OBSERVATIONS_BASIS_VERSIONS = {
+    2024: "2024-v4.0.0",
+    2025: "2024-v2.1.0",
+}
 
 
 class ObservationDataUnavailableError(ValueError):
@@ -112,12 +115,13 @@ def observation_path(day_datetime: numpy.datetime64, evaluation_year: int | None
     return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v4/{day_string}.zarr"
 
 
-def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dataset:
+def _require_observation_basis_version(day_observations_dataset: Dataset, evaluation_year: int = 2024) -> Dataset:
     found_basis_version = day_observations_dataset.attrs.get(OBSERVATIONS_BASIS_VERSION_ATTRIBUTE)
-    if found_basis_version != EXPECTED_OBSERVATIONS_BASIS_VERSION:
+    expected_basis_version = EXPECTED_OBSERVATIONS_BASIS_VERSIONS[evaluation_year]
+    if found_basis_version != expected_basis_version:
         raise ObservationBasisVersionError(
             "Observation day store was built on an unexpected basis version. "
-            f"Expected {OBSERVATIONS_BASIS_VERSION_ATTRIBUTE}={EXPECTED_OBSERVATIONS_BASIS_VERSION!r}, "
+            f"Expected {OBSERVATIONS_BASIS_VERSION_ATTRIBUTE}={expected_basis_version!r}, "
             f"found {found_basis_version!r}."
         )
     return day_observations_dataset
@@ -153,9 +157,9 @@ def _select_consumed_observation_variables(day_observations_dataset: Dataset) ->
     return day_observations_dataset[consumed_variable_keys]
 
 
-def _prepare_day_observations_dataset(day_observations_dataset: Dataset) -> Dataset:
+def _prepare_day_observations_dataset(day_observations_dataset: Dataset, evaluation_year: int = 2024) -> Dataset:
     return _select_consumed_observation_variables(
-        _require_observation_basis_version(day_observations_dataset),
+        _require_observation_basis_version(day_observations_dataset, evaluation_year),
     )
 
 
@@ -270,7 +274,7 @@ def _selected_observations_dataset(
         parallel=False,
         concat_dim=source_observation_dimension_key,
         combine="nested",
-        preprocess=_prepare_day_observations_dataset,
+        preprocess=lambda dataset: _prepare_day_observations_dataset(dataset, evaluation_year or 2024),
     )
     observations_dataset = require_remote_dataset_dimensions(
         observations_dataset,
