@@ -30,4 +30,6 @@ OceanBench exposes the [input datasets](/documentation/api/datasets/input/index.
 
     see more at: [ifs_nowcasts()](/documentation/api/datasets/input/index.qmd#oceanbench.datasets.input.ifs_nowcasts).
 
-The units and time conventions of all three datasets are described in [units and time conventions of the input data](/documentation/input-data-conventions/index.qmd).
+The units and time conventions of these three datasets are described in [units and time conventions of the input data](/documentation/input-data-conventions/index.qmd).
+
+These datasets are for the models that start from GLO12. The end-to-end models, which start from observations, have [their own inputs](/documentation/input-observations/index.qmd), all given by [`end_to_end_inputs()`](/documentation/api/datasets/input/index.qmd#oceanbench.datasets.input.end_to_end_inputs).

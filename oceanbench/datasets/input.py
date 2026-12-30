@@ -9,8 +9,12 @@ This module exposes the input datasets for OceanBench challengers to produce for
 to evaluate in the benchmark.
 """
 
+from collections.abc import Collection
+from datetime import datetime
+
+import pandas
 import xarray
-from oceanbench.core import input_datasets
+from oceanbench.core import input_datasets, input_observations
 
 
 def glo12_nowcasts() -> xarray.Dataset:
@@ -124,3 +128,64 @@ def ifs_nowcasts() -> xarray.Dataset:
     """
 
     return input_datasets.ifs_nowcasts()
+
+
+def end_to_end_inputs(
+    start_datetime: datetime,
+    names: Collection[str] | None = None,
+    history_days: int = 21,
+    columns: Collection[str] | None = None,
+    latest_arrival: datetime | None = None,
+    archive: str = input_observations.INPUT_ARCHIVE_URL,
+) -> dict[str, pandas.DataFrame | xarray.Dataset]:
+    """
+    Open everything that an end-to-end model may use for a forecast.
+
+    An observation or a daily map is given when it was measured before `start_datetime` and had arrived at
+    `latest_arrival`. When several versions had arrived, the last one is given.
+
+    Parameters
+    ----------
+    start_datetime : datetime
+        The start of the forecast, in UTC. The official starts are the 52 Wednesdays of 2024 at 00:00 UTC.
+    names : Collection[str], optional
+        The inputs to open, among the names below. All by default.
+    history_days : int, optional
+        The number of days of observations and daily maps before `start_datetime`, at least 1.
+    columns : Collection[str], optional
+        The columns of the tables to read. All by default. `obs_time`, `available_from`, `availability_label` and
+        `source` are always returned.
+    latest_arrival : datetime, optional
+        The latest arrival time of an observation or a daily map, in UTC. Leave it empty for the official starts: the
+        limit of the week is used. Another start needs its own limit, and has no `sea_ice` and no `weather`.
+    archive : str, optional
+        The folder or the https address of the input archive.
+
+    Returns
+    -------
+    dict[str, DataFrame | Dataset]
+        The tables, with one row per measured level or point, times in UTC and the flags of the data centre. Bad rows
+        are not removed:
+
+        - `argo`: Argo profiles
+        - `other_profiles`: profiles of the other platforms
+        - `drifters`: drifter temperatures
+        - `sea_level`: sea level along the satellite tracks
+
+        The lazy datasets:
+
+        - `sea_level_maps`: gridded sea level and geostrophic currents, one map per day
+        - `surface_temperature_maps`: OSTIA surface temperature and sea ice, one map per day
+        - `satellite_surface_temperature_maps`: ODYSSEA surface temperature where a satellite measured, one map per day
+        - `sea_ice`: the last OSI SAF sea ice map of each hemisphere, and earlier maps for the first three starts of 2024
+        - `weather`: daily IFS forcings for the ten forecast days, from the Tuesday before `start_datetime`, and for at
+          most six days before
+        - `static_fields`: mean sea level, bathymetry and ocean masks
+
+    Examples
+    --------
+    >>> inputs = end_to_end_inputs(datetime(2024, 7, 10)) # doctest: +SKIP
+    >>> inputs["argo"] # doctest: +SKIP
+    """
+
+    return input_observations.end_to_end_inputs(start_datetime, names, history_days, columns, latest_arrival, archive)

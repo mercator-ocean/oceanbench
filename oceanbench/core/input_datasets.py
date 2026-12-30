@@ -7,8 +7,9 @@ This module exposes the challenger datasets evaluated in the benchmark.
 """
 
 from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
 from datetime import datetime
-from functools import reduce
+from functools import partial, reduce
 
 import xarray
 import zarr
@@ -42,6 +43,8 @@ _IFS_NOWCAST_ACCUMULATED_VARIABLES = (
     "nsss",
 )
 
+_PARALLEL_GROUP_OPENINGS_COUNT = 8
+
 
 def _glo12_nowcast_datetimes() -> list[datetime]:
     return generate_dates("2023-01-04", "2025-12-31", 7)
@@ -74,6 +77,10 @@ def ifs_forcings() -> xarray.Dataset:
         _ifs_forcing_dataset_path,
         concat_dim="first_day_datetime",
     )
+
+
+def ifs_forcing(start_datetime: datetime) -> xarray.Dataset:
+    return _open_grouped_zarr_dataset(_ifs_forcing_dataset_path(start_datetime))
 
 
 def _ifs_forcing_dataset_path(start_datetime: datetime) -> str:
@@ -121,7 +128,8 @@ def _open_weekly_zarr_datasets(
 
 def _open_grouped_zarr_dataset(dataset_path: str) -> xarray.Dataset:
     groups = tuple(zarr.open_consolidated(remote_zarr_store(dataset_path), mode="r").group_keys())
-    datasets = [_open_zarr_group_dataset(dataset_path, group) for group in groups]
+    with ThreadPoolExecutor(_PARALLEL_GROUP_OPENINGS_COUNT) as executor:
+        datasets = list(executor.map(partial(_open_zarr_group_dataset, dataset_path), groups))
     return xarray.merge(datasets, compat="override", combine_attrs="override", join="override")
 
 

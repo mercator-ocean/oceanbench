@@ -44,6 +44,11 @@ class IncompleteRemoteDatasetError(RuntimeError):
     pass
 
 
+def _request_error(error: BaseException) -> BaseException:
+    is_hidden_by_fsspec = isinstance(error, FileNotFoundError) and error.__cause__ is not None
+    return error.__cause__ if is_hidden_by_fsspec else error
+
+
 def _is_retriable_request_error(error: BaseException) -> bool:
     if isinstance(error, aiohttp.ClientResponseError):
         return error.status == HTTPStatus.TOO_MANY_REQUESTS or error.status >= HTTPStatus.INTERNAL_SERVER_ERROR
@@ -74,7 +79,7 @@ async def _request_with_retries(url: str, request: Callable[[], Awaitable[CALLBA
         try:
             return await request()
         except Exception as error:
-            if not _is_retriable_request_error(error):
+            if not _is_retriable_request_error(_request_error(error)):
                 raise
             backoff_seconds = _retry_backoff_seconds(attempt)
             REMOTE_ZARR_LOGGER.warning(
@@ -82,7 +87,7 @@ async def _request_with_retries(url: str, request: Callable[[], Awaitable[CALLBA
                 url,
                 attempt,
                 attempts_count,
-                _request_error_description_without_headers(error),
+                _request_error_description_without_headers(_request_error(error)),
                 backoff_seconds,
             )
         await asyncio.sleep(backoff_seconds)
@@ -95,6 +100,13 @@ class RetryingHTTPFileSystem(HTTPFileSystem):
 
     async def _info(self, url, **kwargs):
         return await _request_with_retries(url, partial(super()._info, url, **kwargs))
+
+    async def _cat_ranges(self, *arguments, **keyword_arguments):
+        ranges = await super()._cat_ranges(*arguments, **keyword_arguments)
+        errors = [content for content in ranges if isinstance(content, BaseException)]
+        if errors:
+            raise errors[0]
+        return ranges
 
 
 def require_remote_dataset_dimensions(
