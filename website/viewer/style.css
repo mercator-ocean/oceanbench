@@ -305,7 +305,9 @@ body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
   #stage { grid-template: auto auto minmax(var(--open, 5.6rem), 1fr) repeat(4, auto) / auto 1fr auto; padding: 8px; }
   /* The maps are between the bars, so that both halves are as high and nothing but the names of the models covers them. */
   #maps, #swipe { grid-row: 2 / 4; }
-  :is(#maps, #swipe) { bottom: -8px; height: auto; }
+  :is(#maps, #swipe) { height: auto; }
+  /* Without an answer below them, the maps take its gap too. */
+  #stage[data-view="forecasts"] :is(#maps, #swipe) { bottom: -8px; }
   #place { grid-column: 1 / -1; justify-self: start; gap: 0 12px; padding: 8px 12px; font-size: 0.86rem; white-space: nowrap; }
   #depth { position: static; }
   #depth nav { left: 0; }
