@@ -181,8 +181,12 @@ function highlight(name) {
   tooltip.innerHTML = `<strong>${point.label}</strong><dl><dt>Correlation</dt><dd>${correlation.toFixed(2)}</dd>
     <dt>Standard deviation ratio</dt><dd>${ratio.toFixed(2)}</dd><dt>Centred RMSD ratio</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>`;
   const [x, y] = point.pixel;
-  tooltip.style.left = `${Math.min(Math.max(x - tooltip.offsetWidth / 2, 0), size - tooltip.offsetWidth)}px`;
-  tooltip.style.top = `${y > tooltip.offsetHeight + 34 ? y - tooltip.offsetHeight - 34 : y + 34}px`;
+  const top = y > tooltip.offsetHeight + 34 ? y - tooltip.offsetHeight - 34 : y + 34;
+  // The numbers never cover the zoom buttons.
+  const zoomButtons = zoomInButton.parentElement;
+  const right = top < zoomButtons.offsetTop + zoomButtons.offsetHeight + 8 ? zoomButtons.offsetLeft - 8 : size;
+  tooltip.style.left = `${Math.max(Math.min(x - tooltip.offsetWidth / 2, right - tooltip.offsetWidth), 0)}px`;
+  tooltip.style.top = `${top}px`;
 }
 
 function eventPixel(event) {
