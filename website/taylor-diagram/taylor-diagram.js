@@ -188,11 +188,17 @@ function eventPixel(event) {
   return [event.clientX - box.left, event.clientY - box.top];
 }
 
-function highlightNearest(event) {
-  const [x, y] = eventPixel(event);
+function nearestPoint([x, y], furthest) {
   const distance = ({ pixel }) => Math.hypot(pixel[0] - x, pixel[1] - y);
-  const nearest = [...shownPoints].sort((one, other) => distance(one) - distance(other))[0];
-  highlight(nearest && distance(nearest) < 22 ? nearest.name : null);
+  return shownPoints.filter((point) => distance(point) < furthest).sort((one, other) => distance(one) - distance(other))[0];
+}
+
+const highlightNearest = (event) => highlight(nearestPoint(eventPixel(event), 22)?.name);
+
+// The model closest to the middle stays in its place, so that a button never leads to an empty diagram.
+function zoomWithButton(factor) {
+  const middle = [size / 2, size / 2];
+  zoomAround(nearestPoint(middle, size / 2)?.pixel || middle, factor);
 }
 
 function centreAndSpread() {
@@ -230,8 +236,8 @@ diagram.addEventListener("wheel", (event) => {
   event.preventDefault();
   zoomAround(eventPixel(event), Math.exp(-event.deltaY / 400));
 }, { passive: false });
-zoomInButton.addEventListener("click", () => zoomAround([size / 2, size / 2], 1.5));
-zoomOutButton.addEventListener("click", () => zoomAround([size / 2, size / 2], 1 / 1.5));
+zoomInButton.addEventListener("click", () => zoomWithButton(1.5));
+zoomOutButton.addEventListener("click", () => zoomWithButton(1 / 1.5));
 
 const depthText = (depth) => depth.toLowerCase().replace("-", " to ").replace(/(\d)m$/, "$1 m");
 variableSelect.innerHTML = Object.entries(depthsByVariable).map(([variable, depths]) => {
