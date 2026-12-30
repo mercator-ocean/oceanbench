@@ -1971,7 +1971,7 @@ a.external-link[href*="marine.copernicus.eu"]::after {
   padding: 20px 26px;
   border-radius: 20px;
   background: var(--ob-surface-raised);
-  box-shadow: var(--ob-soft-shadow);
+  box-shadow: 0 1px 2px rgb(20 35 63 / 0.06), 0 14px 34px -22px rgb(20 35 63 / 0.35);
 }
 
 .taylor-plot {
@@ -2077,12 +2077,16 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 .taylor-zoom button {
   width: 36px;
   height: 36px;
-  border: 1px solid var(--ob-border);
+  border: 0;
   border-radius: 50%;
-  background: var(--ob-surface-raised);
+  background: var(--ob-tint);
   color: var(--ob-heading);
   font-size: 1.2rem;
   line-height: 1;
+}
+
+.taylor-zoom button:hover:enabled {
+  background: var(--ob-tint-chosen);
 }
 
 .taylor-zoom button:disabled {
@@ -2172,12 +2176,20 @@ a.external-link[href*="marine.copernicus.eu"]::after {
 .taylor-controls select {
   height: 36px;
   padding: 0 12px;
-  border: 1px solid var(--ob-border);
+  border: 0;
   border-radius: var(--ob-radius-pill);
-  background-color: var(--ob-surface-raised);
+  background-color: var(--ob-tint);
   color: var(--ob-heading);
   font-size: 0.88rem;
-  font-weight: 600;
+  font-weight: 550;
+}
+
+.taylor-controls option {
+  background: var(--ob-surface-raised);
+}
+
+.taylor-controls a {
+  font-size: 0.88rem;
 }
 
 .taylor-controls label {

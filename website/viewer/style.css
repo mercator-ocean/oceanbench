@@ -7,8 +7,7 @@
 /* The page fills the window: no title block, margins or footer of the site. */
 body:has(#ocean-viewer) :is(#title-block-header, .quarto-title-block, #quarto-margin-sidebar, .nav-footer) { display: none; }
 /* The height of the top bar, which a script of the site measures later: without it the maps change their size while they load. */
-body.nav-fixed:has(#ocean-viewer) { height: 100dvh; padding-top: 55px; }
-@media (min-width: 992px) { body.nav-fixed:has(#ocean-viewer) { padding-top: 60px; } }
+body.nav-fixed:has(#ocean-viewer) { height: 100dvh; padding-top: 56px; }
 /* The icon font of the site is large: it waits for the first map. */
 body:has(#ocean-viewer):not(:has(#scale > *)) .bi::before { content: ""; width: 1em; font-family: inherit !important; }
 body:has(#ocean-viewer) :is(#quarto-content, main.content, #quarto-document-content) { display: block; width: 100%; height: 100%; max-width: none; margin: 0; padding: 0; }

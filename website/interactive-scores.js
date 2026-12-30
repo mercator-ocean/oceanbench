@@ -1306,13 +1306,19 @@ function topicDescriptionHtml(displayed, topic) {
   const methodUrl = `evaluation-methods/index.html#${method || "evaluation-methods-observations"}`;
   // The two geostrophic currents are next to each other.
   const sibling = group === "Currents" && displayed.topics.find((other) => other.group === group && other !== topic);
+  const isOnDiagram = activeVersion === defaultVersionValue && activeRegion === defaultRegionValue
+    && activeTrack === "high_resolution" && series.some(({ comparison }) => comparison === "observations");
+  const links = [
+    sibling && `<a href="#${sibling.id}">${sibling.title}</a>`,
+    isOnDiagram && `the <a href="taylor-diagram/index.html#${topic.id}">Taylor diagram</a>`,
+  ].filter(Boolean);
   const name = isDistance ? "Distance" : `Error (<a href="${methodUrl}">RMSD</a>)`;
   return `<p>${[
     source,
     showPercentDiff ? `${name}, difference to ${baselineName} in %. The row of ${baselineName} is in ${unit}` : `${name} in ${unit}`,
     typeof note === "function" ? note(displayed) : note,
     isDistance ? `<a href="${methodUrl}">Method</a>` : "",
-    sibling ? `See also <a href="#${sibling.id}">${sibling.title}</a>` : "",
+    links.length ? `See also ${links.join(" and ")}` : "",
   ].filter(Boolean).map((sentence) => `${sentence}.`).join(" ")}</p>`;
 }
 

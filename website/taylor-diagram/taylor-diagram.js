@@ -13,6 +13,15 @@ const leadDayInput = document.getElementById("lead-day");
 const zoomInButton = document.getElementById("zoom-in");
 const zoomOutButton = document.getElementById("zoom-out");
 
+// The names of the variables on the page of the scores, with the id of their card there.
+const SCORE_CARDS = {
+  temperature: ["Temperature", "temperature"],
+  salinity: ["Salinity", "salinity"],
+  "sea level anomaly": ["Sea level anomaly", "sea-level"],
+  "zonal current": ["Eastward current", "eastward-current"],
+  "meridional current": ["Northward current", "northward-current"],
+};
+
 const largestRatio = Math.max(
   1.2,
   ...challengers.flatMap(({ positions }) => Object.values(positions).map((taylor) => taylor.standard_deviation_ratio + 0.05))
@@ -224,9 +233,10 @@ diagram.addEventListener("wheel", (event) => {
 zoomInButton.addEventListener("click", () => zoomAround([size / 2, size / 2], 1.5));
 zoomOutButton.addEventListener("click", () => zoomAround([size / 2, size / 2], 1 / 1.5));
 
+const depthText = (depth) => depth.toLowerCase().replace("-", " to ").replace(/(\d)m$/, "$1 m");
 variableSelect.innerHTML = Object.entries(depthsByVariable).map(([variable, depths]) => {
-  const title = variable[0].toUpperCase() + variable.slice(1);
-  return `<optgroup label="${title}">${depths.map((depth) => `<option value="${variable}|${depth}">${title}, ${depth.toLowerCase()}</option>`).join("")}</optgroup>`;
+  const [title] = SCORE_CARDS[variable];
+  return `<optgroup label="${title}">${depths.map((depth) => `<option value="${variable}|${depth}">${title}, ${depthText(depth)}</option>`).join("")}</optgroup>`;
 }).join("");
 const swatch = (content) => `<svg viewBox="-10 -10 20 20" aria-hidden="true">${content}</svg>`;
 legend.innerHTML = challengers.map(({ name, label, category }) =>
@@ -238,7 +248,16 @@ legend.querySelectorAll("button").forEach((button) => {
   for (const type of ["pointerenter", "focus", "click"]) button.addEventListener(type, () => highlight(button.dataset.challenger));
   for (const type of ["pointerleave", "blur"]) button.addEventListener(type, () => highlight(null));
 });
-variableSelect.addEventListener("change", render);
+const cardId = () => SCORE_CARDS[variableSelect.value.split("|")[0]][1];
+const askedOption = [...variableSelect.options].find(({ value }) => `#${SCORE_CARDS[value.split("|")[0]][1]}` === location.hash);
+if (askedOption) askedOption.selected = true;
+const linkToScores = () => { document.getElementById("taylor-scores").href = `../index.html#${cardId()}`; };
+linkToScores();
+variableSelect.addEventListener("change", () => {
+  history.replaceState(null, "", `#${cardId()}`);
+  linkToScores();
+  render();
+});
 leadDayInput.addEventListener("input", render);
 new ResizeObserver(() => {
   size = diagram.clientWidth;
