@@ -1308,6 +1308,44 @@ def test_the_forecast_agrees_with_the_numbers_shown_beside_it(run_in_node):
     assert forecast.replace("\u00a0", " ") == "16.9 cm/s", "the sum of 12.3 and 4.6"
 
 
+def test_an_observation_of_sea_level_shows_the_errors_without_the_heights_of_the_maps(tmp_path, run_in_node):
+    shutil.copy(VIEWER_DIRECTORY / "data.js", tmp_path / "all-data.js")
+    (tmp_path / "data.js").write_text(
+        """export * from "./all-data.js";
+        export const openField = async () => ({});
+        export const valuesInside = async () => [];
+        export const drawnField = () => ({ load: async () => {} });
+        export const fieldValue = () => -0.907;
+        export const loadMatchups = async () => ({
+            longitude: [2], latitude: [3], time: [0], instrument: ["satellite"], platform: [""], observation: [-0.5],
+            errors: { glonet: [0.062], glo12: [-0.125] },
+        });""",
+        encoding="utf-8",
+    )
+    labels = run_in_node(
+        "pictures.js",
+        """await import("./variables.js").then(({ VARIABLES }) => Promise.all(given.map(async (name) => {
+            const state = { view: "forecasts", observations: "on", a: "glonet", b: "glo12", layer: "surface" };
+            const { pictures, label } = await api.viewOf({
+                state: { ...state, colors: "-1,1" }, variable: VARIABLES[name], models: ["glonet", "glo12"],
+                label: (model) => model, theme: "light", degreesPerPixel: () => 1,
+            });
+            await pictures[0].load();
+            return [label(2, 3, true), label(5, 5, false)];
+        })))""",
+        ["sea-level", "temperature"],
+    )
+    values = [[re.findall(r"<td>([^<]*)", label.replace("\u00a0", " ")) for label in pair] for pair in labels]
+
+    assert values == [
+        [["6.2 cm too high", "12.5 cm too low"], ["-90.7 cm", "-90.7 cm"]],
+        [
+            ["-0.50 °C", "-0.44 °C, 0.06 °C too high", "-0.63 °C, 0.13 °C too low"],
+            ["-0.91 °C", "-0.91 °C"],
+        ],
+    ]
+
+
 def test_the_axes_have_the_unit_of_the_numbers(run_in_node):
     curve = run_in_node(
         "time.js",

@@ -338,15 +338,15 @@ async function mapsView(context) {
       const place = [longitude, latitude];
       const onMap = [first, second].map((field) => (field ? fieldValue(field, degrees, ...place) : NaN));
       const errors = [a, b].map((name) => (index < 0 ? NaN : matchups.errors[name]?.[index] ?? NaN));
-      // All numbers come from the observation when there is one. Sea level has no common zero with it, so its numbers come from the map.
+      // All numbers come from the observation when there is one. Sea level has no common zero with it, so only the errors show there.
       const isObserved = index >= 0 && !isSeaLevel;
       const forecast = isScored(variable) ? forecastAt : (observed, error) => observed + error;
       const values = [a, b].map((name, side) => (isObserved && matchups.errors[name] ? forecast(matchups.observation[index], errors[side], variable) : onMap[side] ?? NaN));
       const rows = (isErrors ? compared : [a, b]).map((name) => [name, name === a ? 0 : 1]).map(([name, side]) => [name === a ? "a" : "b", label(name), [
-        isErrors && isSeaLevel ? "" : numberText(values[side], variable),
+        isSeaLevel && index >= 0 ? "" : numberText(values[side], variable),
         Number.isNaN(errors[side]) || !isScored(variable) ? "" : biasText(errors[side], variable),
         isObserved && !matchups.errors[name] ? "on the map" : "",
-      ].filter(Boolean).join(", ")]);
+      ].filter(Boolean).join(", ")]).filter(([, , text]) => text);
       if (index < 0 && values.every(Number.isNaN)) return "";
       const observation = isObserved ? [["dot", map.depth ? `Measured at ${Math.round(matchups.depth[index])}\u00a0m` : "Measured at sea", numberText(matchups.observation[index], variable)]] : [];
       const numbers = rowsOf([...observation, ...rows]);
