@@ -37,6 +37,11 @@ COMBINED_CHALLENGER_ALIASES = {
 
 def _canonicalize_combined_bundle(bundle: dict) -> dict:
     """Use stable challenger keys when averaging reports produced in different years."""
+    return _canonicalize_bundle(bundle)
+
+
+def _canonicalize_bundle(bundle: dict) -> dict:
+    """Use stable challenger keys when score indexes contain legacy aliases."""
     result = deepcopy(bundle)
     for region in result["regions"].values():
         challengers = {}
@@ -136,6 +141,10 @@ def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
     """The scores and the explicit library-version/year selector metadata."""
     all_versions = tuple(dict.fromkeys((*DISPLAYED_YEAR_VERSIONS, *available_versions())))
     bundles = {version: _version_bundle(version, strict=True) for version in all_versions}
+    bundles = {
+        version: _canonicalize_bundle(bundle) if version in DISPLAYED_YEAR_VERSIONS else bundle
+        for version, bundle in bundles.items()
+    }
     bundles = {version: bundle for version, bundle in bundles.items() if bundle["region_order"]}
 
     year_bundles = {version: bundles[version] for version in DISPLAYED_YEAR_VERSIONS if version in bundles}
