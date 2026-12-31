@@ -21,7 +21,8 @@ or with ``--overwrite``. Running the script again after new passes are added
 to the bucket therefore converts the new days, the days completed by a new pass across midnight,
 and the days whose forward passes have been replaced by reprocessed ones.
 
-Credentials are read from EDITO_CLOUD_FERRO_BUCKET_KEY and EDITO_CLOUD_FERRO_BUCKET_SECRET, or from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+Credentials are read from EDITO_CLOUD_FERRO_BUCKET_KEY and
+EDITO_CLOUD_FERRO_BUCKET_SECRET, or from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
 """
 
 import argparse
@@ -65,7 +66,8 @@ def _storage_options() -> dict:
     secret = os.environ.get("EDITO_CLOUD_FERRO_BUCKET_SECRET") or os.environ.get("AWS_SECRET_ACCESS_KEY")
     if not key or not secret:
         raise SystemExit(
-            "Missing credentials: set EDITO_CLOUD_FERRO_BUCKET_KEY and EDITO_CLOUD_FERRO_BUCKET_SECRET, or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY."
+            "Missing credentials: set EDITO_CLOUD_FERRO_BUCKET_KEY and "
+            "EDITO_CLOUD_FERRO_BUCKET_SECRET, or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY."
         )
     return {
         "key": key,
