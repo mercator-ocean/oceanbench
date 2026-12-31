@@ -24,7 +24,7 @@ from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.reference_mixed_layer_depth import reference_mixed_layer_depth
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
-from oceanbench.core.references.swot_observations import swot_observations, swot_observations_by_start
+from oceanbench.core.references.swot_observations import swot_observations_by_start
 from oceanbench.core.references.observations import (
     ObservationDataUnavailableError,
     has_increasing_start_dates,
@@ -203,14 +203,23 @@ def _class4_compared_to_swot_observations(
     except ObservationDataUnavailableError as error:
         logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
-    if not keep_sums:
-        start_observations.raise_if_none_overlaps()
-        return score_table.rename(index=swot_score_label), None
-    return score_table.rename(index=swot_score_label), Class4StartSums(
-        sums=sums,
-        overlaps_region=start_observations.overlaps,
-        region_overlap_error=None if start_observations.overlap_error is None else str(start_observations.overlap_error),
-    )
+    score_table = score_table.rename(index=swot_score_label)
+    if not start_observations.overlaps:
+        empty_sums = sums if sums is not None else pandas.DataFrame()
+        if keep_sums:
+            return score_table, Class4StartSums(
+                sums=empty_sums,
+                overlaps_region=False,
+                region_overlap_error=None if start_observations.overlap_error is None else str(start_observations.overlap_error),
+            )
+        return score_table, None
+    if keep_sums:
+        return score_table, Class4StartSums(
+            sums=sums,
+            overlaps_region=True,
+            region_overlap_error=None,
+        )
+    return score_table, None
 
 
 def class4_rmsd_and_sums_compared_to_observations_with_swot(
@@ -228,25 +237,6 @@ def class4_rmsd_and_sums_compared_to_observations_with_swot(
         if not score_table.empty and MESSAGE_COLUMN not in score_table.columns
     ]
     return (pandas.concat(scores) if scores else pandas.DataFrame()), observation_sums, swot_sums
-
-
-def _rmsd_of_sea_level_anomaly_compared_to_swot_observations(
-    challenger_dataset: xarray.Dataset,
-    region: RegionLike,
-) -> pandas.DataFrame:
-    challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
-    try:
-        swot_observation_dataset = subset_dataset_to_region(swot_observations(challenger_dataset), region)
-    except ObservationDataUnavailableError as error:
-        logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
-        return pandas.DataFrame()
-    return class4_rmsd_and_sums(
-        challenger_dataset=challenger_dataset,
-        reference_dataset=swot_observation_dataset,
-        ocean_mask=ocean_mask(),
-        variables=[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID],
-        keep_sums=False,
-    )[0].rename(index=swot_score_label)
 
 
 def rmsd_of_variables_compared_to_observations(

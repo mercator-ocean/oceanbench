@@ -135,4 +135,4 @@ def test_challenger_starting_before_2024_raises_unavailable_error() -> None:
     )
 
     with pytest.raises(swot_observations.ObservationDataUnavailableError, match="2023-12-27"):
-        swot_observations.swot_observations(challenger_dataset)
+        next(swot_observations.swot_observations_by_start(challenger_dataset))
