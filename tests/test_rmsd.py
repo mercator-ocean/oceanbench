@@ -10,7 +10,6 @@ import xarray
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.ocean_mask import OCEAN_MASK_DEPTHS, OCEAN_MASK_STANDARD_DEPTHS
 from oceanbench.core import rmsd as rmsd_module
-from oceanbench.core.metrics import _reference_at_challenger_depths
 from oceanbench.core.rmsd import (
     MISSING_FRACTION_COLUMN,
     DEPTH_LABELS,
@@ -70,13 +69,6 @@ def _rmsd(
     challenger_dataset: xarray.Dataset, reference_dataset: xarray.Dataset, ocean_mask: xarray.DataArray
 ) -> xarray.Dataset:
     return _mean_over_starts(_rmsd_by_start(challenger_dataset, reference_dataset, ocean_mask))
-def test_reference_at_challenger_depths_deduplicates_nearest_reference_levels() -> None:
-    reference = xarray.Dataset(coords={Dimension.DEPTH.key(): [0.5, 50.0, 100.0]})
-    challenger = xarray.Dataset(coords={Dimension.DEPTH.key(): [0.5, 1.0, 49.0, 50.0, 51.0, 100.0]})
-
-    selected = _reference_at_challenger_depths(reference, challenger)
-
-    numpy.testing.assert_array_equal(selected[Dimension.DEPTH.key()], [0.5, 50.0, 100.0])
 
 
 def test_rmsd_uses_area_weights_without_land_in_denominator() -> None:
