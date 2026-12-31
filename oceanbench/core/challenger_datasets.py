@@ -211,8 +211,7 @@ def langya_1_degree(
 
 def _langya_dataset_path(start_datetime: datetime) -> str:
     start_datetime_string = start_datetime.strftime("%Y%m%d")
-    forecast_prefix = "langya/v2" if start_datetime.year == 2024 else "langya"
-    return f"{_CLOUDFERRO_ML_FORECASTS_URL}/{forecast_prefix}/{start_datetime_string}.zarr"
+    return f"{_CLOUDFERRO_ML_FORECASTS_URL}/langya/v2/{start_datetime_string}.zarr"
 
 
 _langya_dataset_path = _langya_dataset_path

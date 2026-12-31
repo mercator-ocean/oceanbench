@@ -36,7 +36,6 @@ class RuntimeConfiguration:
             raise ValueError("remote_retries must be greater than or equal to 1.")
         object.__setattr__(self, "staged_components", normalized_components)
         object.__setattr__(self, "evaluation_year", validate_evaluation_year(self.evaluation_year))
-        object.__setattr__(self, "evaluation_year", validate_evaluation_year(self.evaluation_year))
 
     def has_local_stage(self) -> bool:
         return bool(self.staged_components)

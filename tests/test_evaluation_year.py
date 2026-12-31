@@ -60,7 +60,7 @@ def test_evaluation_report_output_names_include_the_evaluation_year() -> None:
     assert _derive_output_notebook_file_name("glonet.py", "ibi", 2025) == ("glonet.2025.ibi.report.ipynb")
 
 
-def test_ml_forecast_output_paths_use_year_appropriate_langya_stores() -> None:
+def test_ml_forecast_output_paths_use_langya_v2_stores() -> None:
     first_day_datetimes_2024 = evaluation_year_first_day_datetimes(2024)
     first_day_datetimes_2025 = evaluation_year_first_day_datetimes(2025)
 
@@ -68,7 +68,7 @@ def test_ml_forecast_output_paths_use_year_appropriate_langya_stores() -> None:
         "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs/langya/v2/20241225.zarr"
     )
     assert _langya_dataset_path(first_day_datetimes_2025[-1]) == (
-        "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs/langya/20251231.zarr"
+        "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/ml-forecast-outputs/langya/v2/20251231.zarr"
     )
 
 
