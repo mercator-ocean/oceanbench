@@ -24,7 +24,7 @@ R is a Tuesday, the first day of the forecast. A package has the dimensions `fir
 
 The grid is the ECMWF F1280 regular Gaussian grid. Latitudes go from 89.95 to -89.95 (north to south) and longitudes from 0 to 359.93.
 
-Each value is a mean over its UTC day, except `cp`, `ewss` and `nsss` (see the table). For the instantaneous variables, the daily mean is consistent with an average of the hourly forecast output.
+Each value is a mean over its UTC day, except `cp` (see the table). For the instantaneous variables, the daily mean is consistent with an average of the hourly forecast output.
 
   --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
   Variable     ECMWF parameter               Units        Meaning
@@ -59,14 +59,14 @@ Each value is a mean over its UTC day, except `cp`, `ewss` and `nsss` (see the t
 
   `cp`         `cp` (143)                    m            Convective precipitation, accumulated since 00:00 UTC of day R. Not a rate: it grows with the lead day. The values are consistent with metres of water.
 
-  `ewss`       `ewss` (180)                  N m-2 s      Eastward turbulent surface stress, accumulated over each hour. Not usable: each hourly value was clipped to the range 0 to 1e4 before the daily mean, so negative stress is lost. Do not use.
+  `ewss`       `ewss` (180)                  N m-2 s      Eastward turbulent surface stress, daily mean of the hourly accumulations. Divide by 3600 to get the daily mean stress in N m-2.
 
-  `nsss`       `nsss` (181)                  N m-2 s      Northward turbulent surface stress, accumulated over each hour. Not usable: each hourly value was clipped to the range 0 to 1e4 before the daily mean, so negative stress is lost. Do not use.
+  `nsss`       `nsss` (181)                  N m-2 s      Northward turbulent surface stress, daily mean of the hourly accumulations. Divide by 3600 to get the daily mean stress in N m-2.
   --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------
 
 The fluxes do not all come from the same forecast runs. On the first lead day, `sosudosw`, `sosudolw`, `sowaprec` and `sosnowfa` match fluxes taken 6 hours at a time from the 00:00 and 12:00 UTC runs of that day. `ssr` and `strd` come from the 00:00 UTC run alone. This is why `strd` and `sosudolw` differ slightly, by about 3 W m-2.
 
-Dividing a valid hourly stress accumulation by 3600 gives a stress in N m-2. This cannot be done with `ewss` and `nsss` because of the clipping.
+`ewss` and `nsss` were replaced in all packages on 2026-12-31. The earlier files had no negative stress, because each hourly value was clipped to the range 0 to 1e4. If you downloaded these two variables before this date, download them again.
 
 ## IFS nowcast packages
 
