@@ -193,6 +193,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
         if function.__module__ == core_metrics.__name__
         and not name.startswith("_")
         and function not in metric_functions_taking_a_name
+        and next(iter(inspect.signature(function).parameters)) == "challenger_dataset"
     ]
     for metric_function in metric_functions:
         metric_function(challenger_namespace["challenger_dataset"])
@@ -205,7 +206,7 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
             metric_function_name, challenger_namespace["challenger_dataset"], "global", None
         )
 
-    assert len(metric_functions) + len(GRIDDED_METRIC_FUNCTION_NAMES) + len(LAGRANGIAN_METRIC_FUNCTION_NAMES) == 18
+    assert len(metric_functions) + len(GRIDDED_METRIC_FUNCTION_NAMES) + len(LAGRANGIAN_METRIC_FUNCTION_NAMES) == 19
     assert metric_assets == staged_assets
 
 

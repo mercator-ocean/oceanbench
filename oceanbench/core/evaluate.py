@@ -244,7 +244,7 @@ def _metric_result(
     class4_last_start_date: date | None,
 ):
     if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
-        return core_metrics._class4_rmsd_and_sums_compared_to_observations_with_swot(
+        return core_metrics.class4_rmsd_and_sums_compared_to_observations_with_swot(
             challenger_dataset, region, last_start_date=class4_last_start_date
         )
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:

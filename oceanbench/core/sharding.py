@@ -43,7 +43,7 @@ from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
-from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums, _swot_score_label
+from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums, swot_score_label
 from oceanbench.core.regions import RegionDoesNotOverlapError, RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
@@ -472,7 +472,6 @@ def _merged_class4_sums(shards: list[_Shard]) -> pandas.DataFrame | None:
 
 
 def _merged_class4_swot_sums(shards: list[_Shard]) -> pandas.DataFrame | None:
-    """The SWOT Class IV sums by start date of all the shards, in start date order; None when no shard computed any."""
     if all(shard.class4_swot_sums is None for shard in shards):
         return None
     if any(shard.class4_swot_sums is None for shard in shards):
@@ -499,7 +498,7 @@ def _class4_rows(
     table = class4_table_from_sums(sums, lead_days_count)
     rows = [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
     if swot_sums is not None and not swot_sums.empty:
-        swot_table = class4_table_from_sums(swot_sums, lead_days_count).rename(index=_swot_score_label)
+        swot_table = class4_table_from_sums(swot_sums, lead_days_count).rename(index=swot_score_label)
         rows += [] if swot_table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, swot_table)
     return rows
 

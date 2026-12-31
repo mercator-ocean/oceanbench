@@ -21,7 +21,7 @@ or with ``--overwrite``. Running the script again after new passes are added
 to the bucket therefore converts the new days, the days completed by a new pass across midnight,
 and the days whose forward passes have been replaced by reprocessed ones.
 
-Credentials are read from CF_KEY and CF_SECRET, or from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
+Credentials are read from EDITO_CLOUD_FERRO_BUCKET_KEY and EDITO_CLOUD_FERRO_BUCKET_SECRET, or from AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY.
 """
 
 import argparse
@@ -61,11 +61,11 @@ logger = logging.getLogger("convert_swot_passes_to_daily_zarr")
 
 
 def _storage_options() -> dict:
-    key = os.environ.get("CF_KEY") or os.environ.get("AWS_ACCESS_KEY_ID")
-    secret = os.environ.get("CF_SECRET") or os.environ.get("AWS_SECRET_ACCESS_KEY")
+    key = os.environ.get("EDITO_CLOUD_FERRO_BUCKET_KEY") or os.environ.get("AWS_ACCESS_KEY_ID")
+    secret = os.environ.get("EDITO_CLOUD_FERRO_BUCKET_SECRET") or os.environ.get("AWS_SECRET_ACCESS_KEY")
     if not key or not secret:
         raise SystemExit(
-            "Missing credentials: set CF_KEY and CF_SECRET, or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY."
+            "Missing credentials: set EDITO_CLOUD_FERRO_BUCKET_KEY and EDITO_CLOUD_FERRO_BUCKET_SECRET, or AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY."
         )
     return {
         "key": key,
@@ -216,7 +216,7 @@ def _with_metadata(
     subsample_factor: int,
 ) -> xarray.Dataset:
     return observations.assign_attrs(
-        obs_basis_version=OBSERVATION_BASIS_VERSION,
+        observation_basis_version=OBSERVATION_BASIS_VERSION,
         maximum_absolute_sea_level_anomaly_in_meters=MAXIMUM_ABSOLUTE_SEA_LEVEL_ANOMALY_IN_METERS,
         source_variable=SOURCE_SEA_SURFACE_HEIGHT_VARIABLE,
         processing_mode=processing_mode,
@@ -262,7 +262,7 @@ def _is_up_to_date(
 ) -> bool:
     converted_day_attributes = _converted_day_attributes(file_system, target_path)
     return (
-        converted_day_attributes.get("obs_basis_version") == OBSERVATION_BASIS_VERSION
+        converted_day_attributes.get("observation_basis_version") == OBSERVATION_BASIS_VERSION
         and converted_day_attributes.get("source_pass_files") == pass_file_names
         and converted_day_attributes.get("subsample_factor") == subsample_factor
     )

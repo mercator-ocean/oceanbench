@@ -28,8 +28,8 @@ from oceanbench.core.references.observations import (
 )
 from oceanbench.core.remote_http import IncompleteRemoteDatasetError, open_remote_multizarr, remote_zarr_store
 
-SWOT_OBSERVATIONS_STAGE_VERSION = "v1"
-SWOT_OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
+SWOT_OBSERVATIONS_STAGE_VERSION = "v2"
+SWOT_OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "observation_basis_version"
 EXPECTED_SWOT_OBSERVATIONS_BASIS_VERSION = "v2.2"
 SWOT_OBSERVATIONS_SUBSAMPLE_FACTOR_ATTRIBUTE = "subsample_factor"
 EXPECTED_SWOT_OBSERVATIONS_SUBSAMPLE_FACTOR = 10

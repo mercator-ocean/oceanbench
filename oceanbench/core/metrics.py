@@ -47,7 +47,7 @@ CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "Sea level anomaly"
 SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "High resolution sea level anomaly (SWOT)"
 
 
-def _swot_score_label(class4_score_label: str) -> str:
+def swot_score_label(class4_score_label: str) -> str:
     return class4_score_label.replace(CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME, SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME, 1)
 
 
@@ -188,7 +188,6 @@ def _class4_compared_to_swot_observations(
     region: RegionLike,
     keep_sums: bool,
 ) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
-    """The SWOT Class IV score table, and its sums by start date when ``keep_sums`` is set."""
     challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
 
     def _swot_start_observations_in_region() -> Iterator[xarray.Dataset]:
@@ -218,19 +217,14 @@ def _class4_compared_to_swot_observations(
             "SWOT sea level anomaly score table is empty for this challenger: "
             "no SWOT observation matched its forecasts."
         )
-    return score_table.rename(index=_swot_score_label), sums
+    return score_table.rename(index=swot_score_label), sums
 
 
-def _class4_rmsd_and_sums_compared_to_observations_with_swot(
+def class4_rmsd_and_sums_compared_to_observations_with_swot(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     last_start_date: date | None = None,
 ) -> tuple[pandas.DataFrame, pandas.DataFrame | None, pandas.DataFrame | None]:
-    """
-    The Class IV score table with the SWOT sea level anomaly row, and the sums by start date they are computed
-    from: the nadir and in situ sums and the SWOT sums. This is the shard entry point: the merged scores of all
-    the shards give the same table as one evaluation.
-    """
     observation_scores, observation_sums = _class4_compared_to_observations(
         challenger_dataset, region, keep_sums=True, last_start_date=last_start_date
     )
@@ -259,7 +253,7 @@ def _rmsd_of_sea_level_anomaly_compared_to_swot_observations(
         ocean_mask=ocean_mask(),
         variables=[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID],
         keep_sums=False,
-    )[0].rename(index=_swot_score_label)
+    )[0].rename(index=swot_score_label)
 
 
 def rmsd_of_variables_compared_to_observations(

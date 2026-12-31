@@ -69,7 +69,7 @@ def _unavailable_swot_observations(_swot_observations_dataset):
 
 
 def test_swot_score_label_is_parsed_as_its_own_variable():
-    swot_scores = _swot_class4_scores().rename(index=metrics._swot_score_label)
+    swot_scores = _swot_class4_scores().rename(index=metrics.swot_score_label)
 
     swot_rows = score_rows("rmsd_of_variables_compared_to_observations", swot_scores)
 
@@ -143,12 +143,12 @@ def test_shard_entry_point_combines_nadir_and_swot(monkeypatch):
         metrics,
         "_class4_compared_to_swot_observations",
         lambda *arguments, **keywords: (
-            _swot_class4_scores().rename(index=metrics._swot_score_label),
+            _swot_class4_scores().rename(index=metrics.swot_score_label),
             _swot_sums(["2024-09-04", "2024-09-11"]),
         ),
     )
 
-    table, observation_sums, swot_sums = metrics._class4_rmsd_and_sums_compared_to_observations_with_swot(challenger)
+    table, observation_sums, swot_sums = metrics.class4_rmsd_and_sums_compared_to_observations_with_swot(challenger)
 
     assert "High resolution sea level anomaly (SWOT) (m) [sea_surface_height_above_geoid]{surface}" in table.index
     assert observation_sums is None

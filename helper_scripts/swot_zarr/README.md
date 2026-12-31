@@ -39,23 +39,19 @@ observations, and removes in particular the coastal and inland observations.
 
 Each day store holds `sea_surface_height_above_geoid`, `latitude`, `longitude` and `time` along the
 `observations` dimension. The sea level anomaly, latitude and longitude keep the integer packing of the
-source files, and the time keeps their time encoding. The root attributes record `obs_basis_version`,
+source files, and the time keeps their time encoding. The root attributes record `observation_basis_version`,
 `maximum_absolute_sea_level_anomaly_in_meters`, `source_variable`, `processing_mode`,
 `source_pass_files` and `subsample_factor`.
 
 ## Basis version
 
-The reader refuses any day store that does not declare the expected `obs_basis_version` and a
-`subsample_factor` of 10. The current version is `v2.2`:
-
-- `v2.0`: first version, with times written in nanoseconds since 1970, a unit the pinned xarray version
-  cannot decode
-- `v2.1`: times keep the encoding of the source files
-- `v2.2`: sea level anomalies bounded at 2 metres in absolute value, as in the nadir observation store
+The reader refuses any day store that does not declare the expected `observation_basis_version` and a
+`subsample_factor` of 10. The current version is `v2.2`: sea level anomalies are bounded at 2 metres in absolute value, as in the
+nadir observation store.
 
 ## Running it
 
-Environment variables: `CF_KEY` and `CF_SECRET` (or the standard `AWS_ACCESS_KEY_ID` and
+Environment variables: `EDITO_CLOUD_FERRO_BUCKET_KEY` and `EDITO_CLOUD_FERRO_BUCKET_SECRET` (or the standard `AWS_ACCESS_KEY_ID` and
 `AWS_SECRET_ACCESS_KEY`) for the bucket. Besides the OceanBench dependencies, the script needs `s3fs`
 and `h5netcdf`.
 
