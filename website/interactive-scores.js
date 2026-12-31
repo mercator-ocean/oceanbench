@@ -1876,7 +1876,7 @@ function ensureParsedData() {
     }
     const years = yearsForLibraryVersion(parsedData, activeLibraryVersion);
     if (!activeEvaluationYear || !years.includes(activeEvaluationYear)) {
-      activeEvaluationYear = years[years.length - 1] || null;
+      activeEvaluationYear = years.includes("2024") ? "2024" : (years[years.length - 1] || null);
     }
     if (!activeVersion || !versions.includes(activeVersion)) {
       activeVersion = bundleForLibrarySelection(parsedData, activeLibraryVersion, activeEvaluationYear);

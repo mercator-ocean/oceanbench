@@ -170,16 +170,18 @@ def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
 
     # The publication index also contains evaluation-year entries. They are data
     # selectors, not OceanBench library releases, so never expose them as versions.
+    year_library_versions = {
+        bundle["library_version"] for bundle in year_bundles.values() if bundle.get("library_version")
+    }
     library_versions = sorted(
-        {version for version in available_versions() if version not in DISPLAYED_YEAR_VERSIONS},
+        {version for version in available_versions() if version not in DISPLAYED_YEAR_VERSIONS} | year_library_versions,
         key=version_sort_key,
         reverse=True,
     )
-    selected_library_version = default_version()
-    if selected_library_version not in library_versions:
-        selected_library_version = library_versions[0] if library_versions else ""
-    # Evaluation years are published independently from library releases. The current site
-    # exposes all available evaluation years under the selected/latest library version.
+    # Evaluation years are grouped under the OceanBench version used to score them.
+    selected_library_version = year_bundles.get("2024", {}).get("library_version", "")
+    if not selected_library_version:
+        selected_library_version = default_version()
     if selected_library_version:
         library_year_bundles[selected_library_version] = available_year_bundles
     selected_years = library_year_bundles.get(selected_library_version, {})
