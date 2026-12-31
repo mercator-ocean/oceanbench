@@ -21,7 +21,7 @@ OceanBench evaluates challengers against the following reference datasets:
 -   [2024 GLORYS reanalysis](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030)
 -   [2024 GLO12 analysis](https://data.marine.copernicus.eu/product/GLOBAL_ANALYSISFORECAST_PHY_001_024)
 -   2024 in situ and satellite observations from the Copernicus Marine Service, prepared as described in `helper_scripts/observations2024_v2/README.md`: [Argo profiles and drifter surface temperature](https://data.marine.copernicus.eu/product/INSITU_GLO_PHYBGCWAV_DISCRETE_MYNRT_013_030), [drifter currents](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_NRT_013_048), [along-track altimetry](https://data.marine.copernicus.eu/product/SEALEVEL_GLO_PHY_L3_MY_008_062)
--   2024 SWOT wide-swath altimetry, from the [SWOT L3 KaRIn `LR_SSH_Basic` product](https://www.aviso.altimetry.fr/en/data/products/sea-surface-height-products/global/swot-l3-ocean-products.html), prepared as described in `helper_scripts/swot_zarr/README.md`
+-   2024 SWOT wide-swath altimetry, from the [SWOT L3 KaRIn `LR_SSH_Basic` product](https://www.aviso.altimetry.fr/en/data/products/sea-surface-height-products/global/swot-l3-ocean-products.html), subsampled to one point out of ten and prepared as described in `helper_scripts/swot_zarr/README.md`
 
 You can open and explore these datasets by using the [`oceanbench.datasets.reference`](/documentation/api/datasets/reference/index.qmd) module.
 
