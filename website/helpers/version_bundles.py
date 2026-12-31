@@ -52,6 +52,14 @@ def _canonicalize_bundle(bundle: dict) -> dict:
                 challengers[canonical_name] = scores
         region["challengers"] = challengers
         region["challenger_names"] = list(challengers)
+    for metadata_key in ("challenger_labels", "challenger_notes", "challenger_sources", "challenger_categories"):
+        metadata = result.get(metadata_key, {})
+        canonical_metadata = {}
+        for challenger_name, value in metadata.items():
+            canonical_name = COMBINED_CHALLENGER_ALIASES.get(challenger_name, challenger_name)
+            if canonical_name not in canonical_metadata or challenger_name not in COMBINED_CHALLENGER_ALIASES:
+                canonical_metadata[canonical_name] = value
+        result[metadata_key] = canonical_metadata
     return result
 
 
