@@ -8,7 +8,10 @@ from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_
 from oceanbench.core.dataset_source import get_dataset_source, with_dataset_source
 
 
-def interpolate_1_degree(data: xarray.Dataset) -> xarray.Dataset:
+def interpolate_1_degree(
+    data: xarray.Dataset,
+    latitude_bounds: tuple[float, float] | None = None,
+) -> xarray.Dataset:
     data = rename_dataset_with_standard_names(data)
 
     latitude_dimension = StandardDimension.LATITUDE.value
@@ -21,8 +24,11 @@ def interpolate_1_degree(data: xarray.Dataset) -> xarray.Dataset:
     longitude_minimum = data[longitude_dimension].min().values
     longitude_maximum = data[longitude_dimension].max().values
 
-    latitude_start = numpy.ceil(latitude_minimum - 0.5) + 0.5
-    latitude_end = numpy.floor(latitude_maximum + 0.5) - 0.5
+    if latitude_bounds is None:
+        latitude_start = numpy.ceil(latitude_minimum - 0.5) + 0.5
+        latitude_end = numpy.floor(latitude_maximum + 0.5) - 0.5
+    else:
+        latitude_start, latitude_end = latitude_bounds
     longitude_start = numpy.ceil(longitude_minimum - 0.5) + 0.5
     longitude_end = numpy.floor(longitude_maximum + 0.5) - 0.5
 

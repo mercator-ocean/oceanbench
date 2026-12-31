@@ -58,16 +58,41 @@ def default_version() -> str:
     return versions[0] if versions else ""
 
 
+def _version_metadata(version: str) -> tuple[str, dict]:
+    versions = _evaluation_index().get("versions", {})
+    if version in versions:
+        return version, versions[version]
+    candidates = [
+        (candidate, metadata)
+        for candidate, metadata in versions.items()
+        if version in metadata.get("storage_prefixes", {})
+    ]
+    if not candidates:
+        return version, {}
+    return sorted(candidates, key=lambda item: version_sort_key(item[0]), reverse=True)[0]
+
+
+def _storage_prefix(version: str) -> str:
+    _resolved_version, metadata = _version_metadata(version)
+    if not metadata:
+        return version
+    if version in metadata.get("storage_prefixes", {}):
+        return metadata["storage_prefixes"][version]
+    return metadata.get("storage_prefix", _resolved_version)
+
+
 def challengers_for_version(version: str) -> list[str]:
-    return _evaluation_index().get("versions", {}).get(version, {}).get("challengers", [])
+    _resolved_version, metadata = _version_metadata(version)
+    return metadata.get("challengers", [])
 
 
 def challenger_sources(version: str) -> dict[str, str]:
-    return _evaluation_index().get("versions", {}).get(version, {}).get("sources", {})
+    _resolved_version, metadata = _version_metadata(version)
+    return metadata.get("sources", {})
 
 
 def published_file_url(version: str, file_name: str) -> str:
-    return f"{_S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/{version}/{file_name}"
+    return f"{_S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/{_storage_prefix(version)}/{file_name}"
 
 
 def _published_file_exists(version: str, file_name: str) -> bool:

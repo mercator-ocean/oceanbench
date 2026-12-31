@@ -234,6 +234,7 @@ def _launch_arguments(command: argparse.ArgumentParser) -> None:
     command.add_argument("--challengers", required=True)
     command.add_argument("--shards", default="auto")
     command.add_argument("--evaluation-region", choices=("global", "ibi"), default="global")
+    command.add_argument("--evaluation-year", choices=("2024", "2025"), default="2024")
     command.add_argument("--output-prefix", required=True)
     command.add_argument("--run-id", required=True)
     command.add_argument("--max-runtime-hours", default="", help="per-job time limit in hours (empty: 12)")

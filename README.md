@@ -158,6 +158,12 @@ Once [installed](#installation), you can evaluate your system from the command l
 oceanbench evaluate path/to/challenger.py
 ```
 
+To select the benchmark year explicitly, use `--evaluation-year` (2024 or 2025):
+
+```bash
+oceanbench evaluate path/to/challenger.py --evaluation-year 2025
+```
+
 To evaluate multiple challengers in parallel:
 
 ```bash

@@ -29,6 +29,8 @@ and the affected reports are re-published (never silently overwritten).
 ### Changed
 
 - Opening the input datasets is faster: the groups of a package are opened eight at a time. A lost connection is tried again ([#416](https://github.com/mercator-ocean/oceanbench/pull/416)).
+- Evaluation runs accept `--evaluation-year` (2024 or 2025); published scores keep the OceanBench version and evaluation year in separate paths.
+
 - Evaluations are faster: `oceanbench evaluate` computes several scores at once, each in its own process, as many as the memory allows. It can therefore run the challenger file several times ([#417](https://github.com/mercator-ocean/oceanbench/pull/417)).
 
 ### Fixed

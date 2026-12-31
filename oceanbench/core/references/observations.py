@@ -5,6 +5,7 @@
 import datetime
 import hashlib
 from collections.abc import Iterator
+from functools import partial
 from pathlib import Path
 
 import numpy
@@ -14,6 +15,8 @@ from xarray import Dataset, open_dataset
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.dataset_utils import Dimension, Variable
+from oceanbench.core.evaluation_year import validate_evaluation_year
+from oceanbench.core.runtime_configuration import current_runtime_configuration
 from oceanbench.core.local_stage import (
     local_stage_directory,
     open_or_create_local_stage_dataset,
@@ -33,6 +36,10 @@ _OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY = 1
 OBSERVATIONS_STAGE_VERSION = "v7"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
 EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v4.0.0"
+EXPECTED_OBSERVATIONS_BASIS_VERSIONS = {
+    2024: EXPECTED_OBSERVATIONS_BASIS_VERSION,
+    2025: "2025-v5.0.0",
+}
 
 
 class ObservationDataUnavailableError(ValueError):
@@ -100,17 +107,32 @@ def load_mean_dynamic_topography(resolution: str) -> Dataset:
     return dataset[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key()]
 
 
-def observation_path(day_datetime: numpy.datetime64) -> str:
+def observation_path(day_datetime: numpy.datetime64, evaluation_year: int | None = None) -> str:
+    if evaluation_year is None:
+        evaluation_year = current_runtime_configuration().evaluation_year
+    resolved_evaluation_year = validate_evaluation_year(evaluation_year)
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
+    if resolved_evaluation_year == 2025:
+        return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2025-v5/{day_string}.zarr"
     return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v4/{day_string}.zarr"
 
 
-def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dataset:
+def _expected_observation_basis_version(evaluation_year: int | None = None) -> str:
+    if evaluation_year is None:
+        evaluation_year = current_runtime_configuration().evaluation_year
+    resolved_evaluation_year = validate_evaluation_year(evaluation_year)
+    return EXPECTED_OBSERVATIONS_BASIS_VERSIONS[resolved_evaluation_year]
+
+
+def _require_observation_basis_version(
+    day_observations_dataset: Dataset,
+    expected_basis_version: str = EXPECTED_OBSERVATIONS_BASIS_VERSION,
+) -> Dataset:
     found_basis_version = day_observations_dataset.attrs.get(OBSERVATIONS_BASIS_VERSION_ATTRIBUTE)
-    if found_basis_version != EXPECTED_OBSERVATIONS_BASIS_VERSION:
+    if found_basis_version != expected_basis_version:
         raise ObservationBasisVersionError(
             "Observation day store was built on an unexpected basis version. "
-            f"Expected {OBSERVATIONS_BASIS_VERSION_ATTRIBUTE}={EXPECTED_OBSERVATIONS_BASIS_VERSION!r}, "
+            f"Expected {OBSERVATIONS_BASIS_VERSION_ATTRIBUTE}={expected_basis_version!r}, "
             f"found {found_basis_version!r}."
         )
     return day_observations_dataset
@@ -146,9 +168,12 @@ def _select_consumed_observation_variables(day_observations_dataset: Dataset) ->
     return day_observations_dataset[consumed_variable_keys]
 
 
-def _prepare_day_observations_dataset(day_observations_dataset: Dataset) -> Dataset:
+def _prepare_day_observations_dataset(
+    day_observations_dataset: Dataset,
+    expected_basis_version: str = EXPECTED_OBSERVATIONS_BASIS_VERSION,
+) -> Dataset:
     return _select_consumed_observation_variables(
-        _require_observation_basis_version(day_observations_dataset),
+        _require_observation_basis_version(day_observations_dataset, expected_basis_version),
     )
 
 
@@ -245,19 +270,27 @@ def _selected_observations_dataset(
     first_day_timestamps: pandas.DatetimeIndex,
     first_day_datetimes: numpy.ndarray,
     lead_days_count: int,
+    evaluation_year: int | None = None,
 ) -> Dataset:
     time_key = Dimension.TIME.key()
     source_observation_dimension_key = "obs"
     observation_dimension_key = "observations"
     first_day_datetime_key = Dimension.FIRST_DAY_DATETIME.key()
+    expected_basis_version = _expected_observation_basis_version(evaluation_year)
 
     observations_dataset = open_remote_multizarr(
-        list(map(observation_path, observation_days)),
+        [
+            observation_path(day) if evaluation_year is None else observation_path(day, evaluation_year)
+            for day in observation_days
+        ],
         decode_cf=False,
         parallel=False,
         concat_dim=source_observation_dimension_key,
         combine="nested",
-        preprocess=_prepare_day_observations_dataset,
+        preprocess=partial(
+            _prepare_day_observations_dataset,
+            expected_basis_version=expected_basis_version,
+        ),
     )
     observations_dataset = require_remote_dataset_dimensions(
         observations_dataset,

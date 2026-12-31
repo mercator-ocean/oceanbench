@@ -49,3 +49,17 @@ def test_interpolate_1_degree_preserves_missing_dataset_source() -> None:
     interpolated = interpolate_1_degree(_dataset(numpy.zeros((2, 3, 3))))
 
     assert get_dataset_source(interpolated) is None
+
+
+def test_interpolate_1_degree_accepts_explicit_reference_latitude_bounds() -> None:
+    dataset = _dataset(numpy.zeros((2, 3, 3))).assign_coords(
+        lat=xarray.DataArray(
+            numpy.array([-80.0, -79.0, -78.0]),
+            dims=["lat"],
+            attrs={"standard_name": "latitude"},
+        ),
+    )
+
+    interpolated = interpolate_1_degree(dataset, latitude_bounds=(-77.5, -77.5))
+
+    assert interpolated.latitude.values.tolist() == [-77.5]

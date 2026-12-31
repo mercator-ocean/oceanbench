@@ -95,3 +95,23 @@ def test_a_version_bundle_carries_the_source_of_each_challenger_from_the_index(m
     assert bundle["challenger_sources"] == {"glonet": "this branch", "glo12": "from main"}
     del index["versions"]["0.7.0"]["sources"]
     assert version_bundles._version_bundle("0.7.0", strict=True)["challenger_sources"] == {}
+
+
+def test_years_are_grouped_under_their_own_library_versions(monkeypatch):
+    from helpers import version_bundles
+
+    library_versions = {"2024": "0.8.0", "2025": "0.10.0"}
+
+    def fake_version_bundle(version, strict):
+        return {"library_version": library_versions.get(version, version), "region_order": ["global"]}
+
+    monkeypatch.setattr(version_bundles, "_version_bundle", fake_version_bundle)
+    monkeypatch.setattr(version_bundles, "_canonicalize_bundle", lambda bundle: bundle)
+    monkeypatch.setattr(version_bundles, "available_versions", lambda: ("0.7.0",))
+    monkeypatch.setattr(version_bundles, "default_version", lambda: "0.7.0")
+
+    bundles, default_bundle, metadata = version_bundles.version_bundles()
+
+    assert "2024-2025" not in bundles
+    assert metadata["library_year_bundles"] == {"0.8.0": {"2024": "2024"}, "0.10.0": {"2025": "2025"}}
+    assert default_bundle == "2024"

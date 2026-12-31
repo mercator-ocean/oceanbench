@@ -9,20 +9,31 @@ from concurrent.futures import ThreadPoolExecutor
 from helpers.s3_discovery import (
     DOWNLOADED_SCORES_DIRECTORY,
     MAXIMUM_PARALLEL_REQUESTS,
-    available_versions,
     challengers_for_version,
+    available_versions,
     default_version,
     discover_downloaded_scores_files,
     discover_published_scores_files,
     download_scores_file,
 )
+from helpers.published_versions import DISPLAYED_YEAR_VERSIONS
 
 SCRIPT_DIRECTORY = os.path.dirname(__file__)
 SCORES_FILES_DIRECTORY = os.path.join(SCRIPT_DIRECTORY, DOWNLOADED_SCORES_DIRECTORY)
 
 
 def _version_already_downloaded(version: str) -> bool:
-    return any(discover_downloaded_scores_files(SCORES_FILES_DIRECTORY, version).values())
+    """Return whether every score published for a version is present locally.
+
+    Checking for one local file is not enough: a version can gain challengers or
+    regions after the first website build. In that case, keeping the directory
+    would make multi-year aggregation silently omit the newly published scores.
+    """
+    published = discover_published_scores_files(version)
+    downloaded = discover_downloaded_scores_files(SCORES_FILES_DIRECTORY, version)
+    return bool(published) and downloaded == {
+        region_id: list(region_files) for region_id, region_files in published.items()
+    }
 
 
 def _clear_version_scores_files(version_directory: str) -> None:
@@ -71,7 +82,8 @@ def main() -> None:
     active_version = default_version()
 
     has_scores_files = False
-    for version in available_versions():
+    versions_to_download = tuple(dict.fromkeys((*DISPLAYED_YEAR_VERSIONS, *available_versions())))
+    for version in versions_to_download:
         if version != active_version and _version_already_downloaded(version):
             print(f"[{version}] already downloaded, keeping")
             has_scores_files = True

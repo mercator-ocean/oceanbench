@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# Open LangYa forecasts with xarray
+# Open LangYa V2 forecasts with xarray
 import xarray
 import oceanbench
 

@@ -2,7 +2,7 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-# Open LangYa 1 degree interpolated challenger forecasts with xarray
+# Open LangYa V2 1 degree interpolated challenger forecasts with xarray
 import xarray
 import oceanbench
 

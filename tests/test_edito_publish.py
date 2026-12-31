@@ -162,7 +162,30 @@ def test_the_index_lists_each_version_with_its_challengers():
     ]
     assert publish._index_from_listing(prefix, listing) == {
         "default": "0.10.0",
-        "versions": {"0.10.0": {"challengers": ["glo12"]}, "0.7.0": {"challengers": ["glonet", "xihe"]}},
+        "versions": {
+            "0.10.0": {"challengers": ["glo12"], "storage_prefix": "0.10.0"},
+            "0.7.0": {"challengers": ["glonet", "xihe"], "storage_prefix": "0.7.0"},
+        },
+    }
+
+
+def test_index_keeps_version_keys_and_year_specific_paths():
+    prefix = "dev/benchmark/b/evaluation-reports"
+    listing = [
+        f"{prefix}/0.8.0/glonet.global.scores.json",
+        f"{prefix}/0.9.0/2025/xihe.global.scores.json",
+    ]
+
+    assert publish._index_from_listing(prefix, listing) == {
+        "default": "0.9.0",
+        "versions": {
+            "0.9.0": {
+                "challengers": ["xihe"],
+                "storage_prefix": "0.9.0/2025",
+                "storage_prefixes": {"2025": "0.9.0/2025"},
+            },
+            "0.8.0": {"challengers": ["glonet"], "storage_prefix": "0.8.0"},
+        },
     }
 
 
@@ -183,7 +206,8 @@ def test_the_last_index_written_keeps_the_challengers_of_a_concurrent_run(monkey
     monkeypatch.setattr(time, "sleep", lambda _seconds: None)
     prefix = "dev/benchmark/b/evaluation-reports"
     s3 = _RacingS3(
-        f"{prefix}/0.7.0/xihe.global.scores.json", objects={f"{prefix}/0.7.0/glonet.global.scores.json": b"{}"}
+        f"{prefix}/0.7.0/xihe.global.scores.json",
+        objects={f"{prefix}/0.7.0/glonet.global.scores.json": b"{}"},
     )
     index = publish._write_index(s3, prefix)
     assert index["versions"]["0.7.0"]["challengers"] == ["glonet", "xihe"]
@@ -349,6 +373,7 @@ def test_main_scores_fill_the_challengers_the_branch_did_not_score_and_are_tagge
     assert result["index"]["versions"]["0.7.0"] == {
         "challengers": ["glo12", "glonet", "xihe"],
         "sources": {"glo12": "from main", "glonet": "this branch", "xihe": "from main"},
+        "storage_prefix": "0.7.0",
     }
     assert {key: value for key, value in s3.objects.items() if key.startswith("public/")} == public
     lines = "\n".join(publish._publish_lines(result, (True, "ok")))
@@ -373,7 +398,10 @@ def test_a_later_branch_run_replaces_the_copy_of_main_and_never_a_branch_file_is
     assert result["from_main"] == []
     assert f"{PREFIX}/0.7.0/xihe.ibi.scores.json" not in s3.objects
     assert json.loads(s3.objects[f"{PREFIX}/0.7.0/xihe.global.scores.json"]) == {"oceanbench_version": "0.7.0"}
-    assert result["index"]["versions"]["0.7.0"] == {"challengers": ["glo12", "glonet", "xihe"]}
+    assert result["index"]["versions"]["0.7.0"] == {
+        "challengers": ["glo12", "glonet", "xihe"],
+        "storage_prefix": "0.7.0",
+    }
     assert result["replaced"] == []
 
 
@@ -383,7 +411,7 @@ def test_without_the_option_the_page_shows_only_the_branch_scores(monkeypatch):
     _publish_with_main_scores(s3, "glonet", "0.7.0", True)
     s3.objects = {key: value for key, value in s3.objects.items() if not key.startswith("dev/benchmark/test/")}
     result = _publish_with_main_scores(s3, "glonet", "0.7.0", False)
-    assert result["index"]["versions"]["0.7.0"] == {"challengers": ["glonet"]}
+    assert result["index"]["versions"]["0.7.0"] == {"challengers": ["glonet"], "storage_prefix": "0.7.0"}
     assert sorted(key for key in s3.objects if key.startswith(f"{PREFIX}/0.7.0/")) == [
         f"{PREFIX}/0.7.0/glonet.global.scores.json"
     ]

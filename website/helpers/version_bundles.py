@@ -2,6 +2,9 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
+import json
+from copy import deepcopy
+
 from helpers.challenger_metadata import challenger_category, challenger_label, challenger_note
 from helpers.published_regions import (
     published_region_ids_with_scores_files,
@@ -10,13 +13,54 @@ from helpers.published_regions import (
 )
 from helpers.s3_discovery import (
     DOWNLOADED_SCORES_DIRECTORY,
-    available_versions,
     challenger_sources,
-    default_version,
     discover_downloaded_scores_files,
     downloaded_scores_file_path,
+    available_versions,
+    default_version,
+    version_sort_key,
 )
 from helpers.scores_file_reader import get_all_model_scores_from_scores_file
+from helpers.published_versions import (
+    COMBINED_VERSION,
+    COMBINED_VERSION_LABEL,
+    DISPLAYED_YEAR_VERSIONS,
+)
+from helpers.score_aggregation import averaged_version_bundle
+
+
+COMBINED_CHALLENGER_ALIASES = {
+    "langyaV2": "langya",
+    "langyaV2_1_degree": "langya_1_degree",
+}
+
+
+def _canonicalize_combined_bundle(bundle: dict) -> dict:
+    """Use stable challenger keys when averaging reports produced in different years."""
+    return _canonicalize_bundle(bundle)
+
+
+def _canonicalize_bundle(bundle: dict) -> dict:
+    """Use stable challenger keys when score indexes contain legacy aliases."""
+    result = deepcopy(bundle)
+    for region in result["regions"].values():
+        challengers = {}
+        for challenger_name, scores in region["challengers"].items():
+            canonical_name = COMBINED_CHALLENGER_ALIASES.get(challenger_name, challenger_name)
+            # Prefer the canonical score when an index still exposes a legacy alias.
+            if canonical_name not in challengers or challenger_name not in COMBINED_CHALLENGER_ALIASES:
+                challengers[canonical_name] = scores
+        region["challengers"] = challengers
+        region["challenger_names"] = list(challengers)
+    for metadata_key in ("challenger_labels", "challenger_notes", "challenger_sources", "challenger_categories"):
+        metadata = result.get(metadata_key, {})
+        canonical_metadata = {}
+        for challenger_name, value in metadata.items():
+            canonical_name = COMBINED_CHALLENGER_ALIASES.get(challenger_name, challenger_name)
+            if canonical_name not in canonical_metadata or challenger_name not in COMBINED_CHALLENGER_ALIASES:
+                canonical_metadata[canonical_name] = value
+        result[metadata_key] = canonical_metadata
+    return result
 
 
 def _load_scores(version: str, challenger_name: str, region_id: str, strict: bool) -> dict | None:
@@ -63,7 +107,23 @@ def _version_bundle(version: str, strict: bool) -> dict:
     challenger_names = [
         challenger_name for region in region_bundles.values() for challenger_name in region["challenger_names"]
     ]
+    library_version = version
+    if version in DISPLAYED_YEAR_VERSIONS:
+        first_score = next(
+            (
+                downloaded_scores_file_path(DOWNLOADED_SCORES_DIRECTORY, version, challenger_name, region_id)
+                for region_id, challenger_names in published_scores_files.items()
+                for challenger_name in challenger_names
+                if downloaded_scores_file_path(DOWNLOADED_SCORES_DIRECTORY, version, challenger_name, region_id)
+            ),
+            None,
+        )
+        if first_score:
+            with open(first_score, encoding="utf-8") as file:
+                library_version = json.load(file).get("oceanbench_version", version)
+
     return {
+        "library_version": library_version,
         "regions": region_bundles,
         "region_order": region_ids,
         "region_labels": {region_id: published_region_label(region_id) for region_id in region_ids},
@@ -85,15 +145,64 @@ def _version_bundle(version: str, strict: bool) -> dict:
     }
 
 
-def version_bundles() -> tuple[dict[str, dict], str]:
-    """The scores of every published version that has some, and the version shown by default."""
-    declared_default_version = default_version()
+def version_bundles() -> tuple[dict[str, dict], str, dict[str, object]]:
+    """The scores and the explicit library-version/year selector metadata."""
+    all_versions = tuple(dict.fromkeys((*DISPLAYED_YEAR_VERSIONS, *available_versions())))
+    bundles = {version: _version_bundle(version, strict=True) for version in all_versions}
     bundles = {
-        version: bundle
-        for version in available_versions()
-        if (bundle := _version_bundle(version, strict=version == declared_default_version))["region_order"]
+        version: _canonicalize_bundle(bundle) if version in DISPLAYED_YEAR_VERSIONS else bundle
+        for version, bundle in bundles.items()
     }
-    resolved_default_version = (
-        declared_default_version if declared_default_version in bundles else next(iter(bundles), "")
+    bundles = {version: bundle for version, bundle in bundles.items() if bundle["region_order"]}
+
+    year_bundles = {version: bundles[version] for version in DISPLAYED_YEAR_VERSIONS if version in bundles}
+    combined_bundle = None
+    if all(version in year_bundles for version in DISPLAYED_YEAR_VERSIONS):
+        library_versions = {year_bundles[version]["library_version"] for version in DISPLAYED_YEAR_VERSIONS}
+        if len(library_versions) == 1:
+            combined_sources = {
+                version: _canonicalize_combined_bundle(year_bundles[version]) for version in DISPLAYED_YEAR_VERSIONS
+            }
+            combined_bundle = averaged_version_bundle(
+                combined_sources,
+                DISPLAYED_YEAR_VERSIONS,
+                COMBINED_VERSION_LABEL,
+            )
+    bundles = {COMBINED_VERSION: combined_bundle, **bundles}
+    bundles = {version: bundle for version, bundle in bundles.items() if bundle is not None}
+
+    library_year_bundles: dict[str, dict[str, str]] = {}
+    for year, bundle in year_bundles.items():
+        library_year_bundles.setdefault(bundle["library_version"], {})[year] = year
+    if (
+        COMBINED_VERSION in bundles
+        and len({year_bundles[year]["library_version"] for year in DISPLAYED_YEAR_VERSIONS}) == 1
+    ):
+        common_library_version = year_bundles[DISPLAYED_YEAR_VERSIONS[0]]["library_version"]
+        library_year_bundles.setdefault(common_library_version, {})[COMBINED_VERSION] = COMBINED_VERSION
+
+    year_library_versions = {
+        bundle["library_version"] for bundle in year_bundles.values() if bundle.get("library_version")
+    }
+    library_versions = sorted(
+        {version for version in available_versions() if version not in DISPLAYED_YEAR_VERSIONS} | year_library_versions,
+        key=version_sort_key,
+        reverse=True,
     )
-    return bundles, resolved_default_version
+    selected_library_version = year_bundles.get("2024", {}).get("library_version", "")
+    if not selected_library_version:
+        selected_library_version = default_version()
+    selected_years = library_year_bundles.get(selected_library_version, {})
+    selected_year = "2024" if "2024" in selected_years else next(iter(selected_years), "")
+    selected_bundle = selected_years.get(selected_year, selected_library_version)
+    metadata = {
+        "library_version_order": library_versions,
+        "default_library_version": selected_library_version,
+        "library_year_bundles": library_year_bundles,
+        "library_default_bundles": {
+            version: (years.get("2024") or next(iter(years.values()), version))
+            for version, years in library_year_bundles.items()
+        },
+    }
+    default_bundle = selected_bundle if selected_bundle in bundles else next(iter(bundles), "")
+    return bundles, default_bundle, metadata

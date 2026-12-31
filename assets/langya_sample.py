@@ -1,4 +1,4 @@
-# Open LANGYA forecasts with oceanbench, for a single first day
+# Open LangYa V2 forecasts with oceanbench, for a single first day
 from datetime import datetime
 import xarray
 import oceanbench
