@@ -20,7 +20,7 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.8.0.
+**Scores:** Class IV temperature, salinity and currents change for every challenger (see Fixed). Do not compare these scores with those of earlier versions. All other scores are comparable with 0.8.0.
 
 ### Added
 
@@ -34,6 +34,8 @@ and the affected reports are re-published (never silently overwritten).
 ### Fixed
 
 - 2026-12-31: the wind stress `ewss` and `nsss` of `ifs_forcings` was replaced for 2023, 2024 and 2025. The earlier values had no negative stress. No score uses them ([#419](https://github.com/mercator-ocean/oceanbench/pull/419)).
+- Class IV leaves out more faulty observations and takes the salinity corrections published by Argo, with the new `observations2024-v5` store ([#420](https://github.com/mercator-ocean/oceanbench/pull/420)).
+- The scores file gives the Class IV counts of each lead day, instead of those of the first lead day for all of them ([#420](https://github.com/mercator-ocean/oceanbench/pull/420)).
 
 ## 0.8.0 - 2026-12-29
 

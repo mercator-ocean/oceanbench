@@ -7,6 +7,7 @@ from pathlib import Path
 import sys
 
 import jsonschema
+from oceanbench.core.classIV_support import without_lead_day_counts
 from oceanbench.core.scores import score_rows
 from score_tables import TABLES
 
@@ -168,7 +169,7 @@ def _notebook_with_tables() -> dict:
         {
             "cell_type": "code",
             "source": f"oceanbench.metrics.{metric_function_name}(\n    challenger_dataset,\n    region=region,\n)",
-            "outputs": [{"data": {"text/html": table.to_html()}}],
+            "outputs": [{"data": {"text/html": without_lead_day_counts(table).to_html()}}],
         }
         for metric_function_name, table in TABLES.items()
     ]

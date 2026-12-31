@@ -4,111 +4,124 @@ SPDX-FileCopyrightText: 2025 Mercator Ocean International <https://www.mercator-
 SPDX-License-Identifier: EUPL-1.2
 -->
 
-# observations2024-v4 builder
+# observations2024-v5 builder
 
 `build_observations.py` builds the Class IV observation store that
 `oceanbench/core/references/observations.py` reads, one zarr per UTC day:
 
 ```
-s3://oceanbench-bucket/public/observations2024-v4/<YYYYMMDD>.zarr
+s3://oceanbench-bucket/public/observations2024-v5/<YYYYMMDD>.zarr
 ```
 
 It is not part of the installed package.
 
 ## Policy
 
-The `POLICY` dictionary at the top of the script holds the choices:
+The choices are in the `POLICY` dictionary at the top of the script:
 
-- only quality control flag 1 reaches the scored columns, with position flag 1,
-  time flags 1 and 2 and depth flags 1, 2 and 7 accepted for the row itself
-- drifter currents come from the Copernicus filtered basis (`EWCT_FILTR` and
-  `NSCT_FILTR`, inertial band removed) rather than the raw components
-- the wind slippage estimate shipped with the drifter files is subtracted from
-  the velocities wherever it is finite
-- undrogued drifters, `CURRENT_TEST` codes 11 and 211, are flagged out
-- the scored temperature is potential temperature, see
-  [Evaluation methods](https://oceanbench.edito.eu/evaluation-methods/#evaluation-methods-observations)
-- sea level anomalies are bounded at 2 metres in absolute value
-- rows falling outside the target UTC day are flagged
-- every source row is kept: a row that fails the policy carries `qc_keep=0`, its
-  raw values, its own flags and a `qc_reason`, and its scored measurement
-  columns are blank
+- only values that the source files flag as good are scored
+- currents are the filtered ones of the source files, minus their wind slippage
+  estimate where there is one
+- currents of drifters that the source files flag as undrogued are left out
+- temperatures are converted to potential temperature
+- sea level anomalies above 2 metres in absolute value are left out
+- rows outside the UTC day of the file are left out
 
-The nine scored variable names and dtypes are those read by
-`oceanbench/core/references/observations.py`.
+No row is deleted. A row that is left out keeps its raw values and flags, with
+`qc_keep=0`, blank scored columns and the reason in `qc_reason`.
 
 ## Quality checks
 
-An Argo float can store several samplings of one dive. The source files hold
-all of them on 35 days (January 2024 and 20, 21, 25 and 26 February 2024) and
-almost always one on the other days. On the 35 days only the sampling that
-`VERTICAL_SAMPLING_SCHEME` names primary is scored. When the primary sampling
-is absent or empty, the first one with values is scored. The other samplings
-stay in the store with the reason `repeated_sampling`.
+Some wrong values pass the source flags. The
+[Evaluation methods](https://oceanbench.edito.eu/evaluation-methods/#evaluation-methods-observations)
+page says which ones are left out and why. This section says where the checks
+take their data.
 
-After deduplication, `apply_quality_checks` blanks the wrong values that the
-source flags let through, as described on the Evaluation methods page linked
-above. Its thresholds are in `POLICY`.
+`qc_reason` holds only the first reason found for a row. Counting the values of
+one variable by reason can therefore give a number that is too low.
 
-[`reject_list.csv`](reject_list.csv) lists the faulty instruments of all years.
-Each row gives the platform code, the instrument (`obs_type` 1 is an Argo float,
-2 the temperature of a surface drifter, 3 its current), the variable, the first
-and last rejected day, the reason and the source that shows the fault. A current
-is listed by its eastward component, and both components are blanked. The
-platform code `*` stands for every platform: it is used for the eight days of
-2025 on which the source files of the currents are almost empty, all day or from
-09:00, and most of the values left are not measurements.
+### Faulty instruments
 
-Surface drifter temperatures are compared with the surface temperature of the
-[World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas).
-The mean is the 1991-2020 monthly one at 0.25 degree. The standard deviation is
-the 5 degree one over all decades, or the 1 degree one where that box has fewer
-than 2 observations. The 36 files are read from `--woa23-dir` and downloaded
-from NOAA when missing.
+[`reject_list.csv`](reject_list.csv) has one row per fault, with the platform
+code, the variable, the first and last rejected minute and the reason. To add
+one:
 
-This comparison is not applied north of 66° N. The sea ice check covers that
-area. It blanks drifter temperatures above 2 °C where satellite sea ice covers
-at least 80 % of the ocean, since water under sea ice stays near freezing. In
-2024 it blanks 1,144 values, all north of 66° N, and a limit of 5 standard
-deviations would miss 250 of them.
+- `obs_type` is 1 for an Argo float, 2 for a drifter temperature and 3 for a
+  drifter current
+- the depth and position columns are optional and limit the row to that place
+- for a current, list the eastward component, and both are left out
+- the platform code `*` means every platform
 
-No check uses a model, and all challengers are scored on the same values. The
-checks have known limits:
+### Drifter temperatures
 
-- north of 66° N, only the list and the sea ice check apply to drifters
-- drifters with a moderate error can stay below 5 standard deviations
-- a few values removed by the atlas check are probably real water: of its 1,024
-  values in 2024, 99 are within 1 °C of the ESA CCI satellite analysis, for
-  example cold water off south-east Greenland
-- positions are only checked by the source flags
+They are compared with the
+[World Ocean Atlas 2023](https://www.ncei.noaa.gov/products/world-ocean-atlas),
+which the script downloads when it is missing. The sea ice check needs a sea ice
+field, and a day without one is not built.
+
+### Argo flags
+
+Argo checks its profiles again after the source files are made. The builder
+takes these later flags and salinity corrections from the Copernicus product
+[013_001](https://doi.org/10.17882/46219). A level that is not in that product
+stays as delivered.
+
+`--argo-flags-dir` is the folder of these flags, one file of about 110 MB per
+year. This command downloads them without a login:
+
+```sh
+curl --fail --create-dirs --output "argo_flags/argo_flags_#1.parquet" \
+  "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations-argo-flags-v5/argo_flags_[2024-2025].parquet"
+```
+
+Their [README](https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations-argo-flags-v5/README.md)
+describes the columns.
+
+### Lost drogues
+
+[`drogue_lost.csv`](drogue_lost.csv) says when each drifter lost its drogue, from
+the Copernicus product
+[013_044](https://data.marine.copernicus.eu/product/INSITU_GLO_PHY_UV_DISCRETE_MY_013_044).
+`list_lost_drogues.py` writes it again. After that time, a current without a wind
+slippage estimate is left out. On days where almost all estimates are missing or
+zero, a zero counts as missing.
+
+The Argo flag files and `drogue_lost.csv` are generated using E.U. Copernicus
+Marine Service Information.
+
+### Repeated Argo profiles
+
+On 35 days of January and February 2024 the source files hold several samplings
+of the same dive. Only the primary one is scored, or the first one with values
+when the primary one is empty.
+
+### Known limits
+
+- north of 66° N, drifter temperatures are not compared with the atlas
+- the atlas check also removes a little real water, about one removed value in
+  eight, for example off Greenland
+- a drifter with a moderate error can pass the atlas check
+- the later Argo flags stop at 600 m and at the end of 2025
 - the observations given to challengers as inputs are not cleaned
 
 ## Basis version
 
-Each day store carries the basis version in the root attribute
-`obs_basis_version`, and the reader refuses any day store that does not declare
-the expected one. `--year` names the store and its basis version, by default
-`observations2024-v4` and `2024-v4.0.0`. The policy and the checks are the same
-for every year.
+Each day store carries its version in the attribute `obs_basis_version`, and
+OceanBench refuses a store with another version. `--year` sets the name and the
+version of the store. The policy and the checks are the same for every year.
 
 ## Running it
 
-Environment variables: `COPERNICUSMARINE_SERVICE_USERNAME` and
-`COPERNICUSMARINE_SERVICE_PASSWORD` for
-the sea level anomaly downloads, and `CF_KEY` and `CF_SECRET` (or the standard
+Set `COPERNICUSMARINE_SERVICE_USERNAME` and `COPERNICUSMARINE_SERVICE_PASSWORD`
+for the sea level and sea ice downloads, and `CF_KEY` and `CF_SECRET` (or
 `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`) for the target bucket. The
-source bucket is read anonymously.
+script also needs `s3fs` and `pyarrow`, which the package does not install.
 
 ```sh
-python build_observations.py --start 2024-01-01 --end 2025-01-04 --workers 8
-python build_observations.py --year 2025 --start 2025-01-01 --end 2026-01-10 --workers 8
+python build_observations.py --start 2024-01-01 --end 2025-01-04 --argo-flags-dir argo_flags --workers 8
+python build_observations.py --year 2025 --start 2025-01-01 --end 2026-01-10 --argo-flags-dir argo_flags --workers 8
 ```
 
-Each day writes to a temporary prefix and is renamed on success, alongside a
-`<YYYYMMDD>.manifest.json` recording the policy, the source files, the row
-counts before and after the policy, the quality check counts, and the package
-versions used. The sea ice check reads its fields through the Copernicus
-Marine login.
-
-Each day store also records `builder_script_sha256`, the hash of the script as
-it ran on the build machine.
+A day appears in the store only once it is complete, with a
+`<YYYYMMDD>.manifest.json` that gives the source files and the counts of each
+check.

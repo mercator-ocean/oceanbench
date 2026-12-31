@@ -10,6 +10,7 @@ import numpy
 import pandas
 import pytest
 
+from oceanbench.core.classIV_support import format_class4_results
 from oceanbench.core.metrics import MESSAGE_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.scores import SCORES_SCHEMA_VERSION, score_rows, write_scores_file
@@ -41,6 +42,33 @@ def test_score_rows_keep_full_precision_and_the_row_columns():
         (2, None, "km"),
         (3, None, "km"),
     ]
+
+
+def test_class4_rows_hold_the_counts_of_their_own_lead_day():
+    results = pandas.DataFrame(
+        {
+            "variable": ["sea_water_salinity"] * 4,
+            "depth_bin": ["0-5m", "0-5m", "5-100m", "5-100m"],
+            "lead_day": [0, 1, 0, 2],
+            "rmsd": [0.1, 0.2, 0.3, 0.4],
+            "count": [10, 8, 20, 15],
+            "missing": [1, 0, 2, 3],
+        }
+    )
+
+    table = format_class4_results(results, 3)
+    other_table = format_class4_results(results.assign(count=5, missing=1), 3).rename(index=str.upper)
+    rows = score_rows("rmsd_of_variables_compared_to_observations", pandas.concat([table, other_table]))
+
+    assert [(row["depth"], row["lead_day"], row["observations"], row["missing"]) for row in rows[:6]] == [
+        ("0-5m", 1, 10, 1),
+        ("0-5m", 2, 8, 0),
+        ("0-5m", 3, 0, 0),
+        ("5-100m", 1, 20, 2),
+        ("5-100m", 2, 0, 0),
+        ("5-100m", 3, 15, 3),
+    ]
+    assert [(row["observations"], row["missing"]) for row in rows[6:9]] == [(5, 1), (5, 1), (0, 0)]
 
 
 def test_a_metric_that_returned_a_message_has_no_rows():
