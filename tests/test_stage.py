@@ -48,9 +48,8 @@ REFERENCE_OPENER_NAMES = [
     "glorys_reanalysis_dataset",
     "glo12_analysis_dataset",
     "observations",
-    "swot_observations",
 ]
-START_REFERENCE_OPENER_NAMES = ["observations_by_start"]
+START_REFERENCE_OPENER_NAMES = ["observations_by_start", "swot_observations_by_start"]
 
 
 def _asset_key(opener_name: str, challenger_dataset) -> tuple:
@@ -134,7 +133,7 @@ def test_stage_command_stages_every_asset_and_computes_nothing(challenger_file, 
         ("observations_by_start", *reference_key),
         ("saved_levels", "glorys_reanalysis", "quarter_degree"),
         ("saved_levels", "glo12_analysis", "quarter_degree"),
-        ("swot_observations", *reference_key),
+        ("swot_observations_by_start", *reference_key),
         ("mean_dynamic_topography", "quarter_degree"),
         ("ocean_mask",),
     }

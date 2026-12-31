@@ -187,44 +187,37 @@ def _class4_compared_to_swot_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike,
     keep_sums: bool,
-) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
+) -> tuple[pandas.DataFrame, Class4StartSums | None]:
     challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
-
-    def _swot_start_observations_in_region() -> Iterator[xarray.Dataset]:
-        for swot_observations_of_start in swot_observations_by_start(challenger_dataset):
-            try:
-                yield subset_dataset_to_region(swot_observations_of_start, region)
-            except RegionDoesNotOverlapError:
-                continue
-
     try:
-        if has_increasing_start_dates(challenger_dataset):
-            score_table, sums = class4_rmsd_and_sums_by_start(
-                challenger_dataset=challenger_dataset,
-                start_reference_datasets=_swot_start_observations_in_region(),
-                ocean_mask=ocean_mask(),
-                variables=[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID],
-                keep_sums=keep_sums,
-            )
-        else:
-            score_table = _rmsd_of_sea_level_anomaly_compared_to_swot_observations(challenger_dataset, region)
-            sums = None
+        start_observations = _StartObservationsInRegion(
+            swot_observations_by_start(challenger_dataset), region
+        )
+        score_table, sums = class4_rmsd_and_sums_by_start(
+            challenger_dataset=challenger_dataset,
+            start_reference_datasets=start_observations,
+            ocean_mask=ocean_mask(),
+            variables=[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID],
+            keep_sums=keep_sums,
+        )
     except ObservationDataUnavailableError as error:
         logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
-    if score_table.empty:
-        logging.getLogger(__name__).warning(
-            "SWOT sea level anomaly score table is empty for this challenger: "
-            "no SWOT observation matched its forecasts."
-        )
-    return score_table.rename(index=swot_score_label), sums
+    if not keep_sums:
+        start_observations.raise_if_none_overlaps()
+        return score_table.rename(index=swot_score_label), None
+    return score_table.rename(index=swot_score_label), Class4StartSums(
+        sums=sums,
+        overlaps_region=start_observations.overlaps,
+        region_overlap_error=None if start_observations.overlap_error is None else str(start_observations.overlap_error),
+    )
 
 
 def class4_rmsd_and_sums_compared_to_observations_with_swot(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     last_start_date: date | None = None,
-) -> tuple[pandas.DataFrame, pandas.DataFrame | None, pandas.DataFrame | None]:
+) -> tuple[pandas.DataFrame, Class4StartSums | None, Class4StartSums | None]:
     observation_scores, observation_sums = _class4_compared_to_observations(
         challenger_dataset, region, keep_sums=True, last_start_date=last_start_date
     )
@@ -265,9 +258,9 @@ def rmsd_of_variables_compared_to_observations(
         score_table
         for score_table in (
             observation_scores,
-            _rmsd_of_sea_level_anomaly_compared_to_swot_observations(challenger_dataset, region),
+            _class4_compared_to_swot_observations(challenger_dataset, region, keep_sums=False)[0],
         )
-        if not score_table.empty
+        if not score_table.empty and MESSAGE_COLUMN not in score_table.columns
     ]
     return pandas.concat(scores) if scores else pandas.DataFrame()
 
