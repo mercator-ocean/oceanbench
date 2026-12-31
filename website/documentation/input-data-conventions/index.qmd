@@ -8,7 +8,7 @@ SPDX-License-Identifier: EUPL-1.2
 title: "Units and time conventions of the input data"
 ---
 
-This page describes the IFS and GLO12 packages that `oceanbench.datasets.input` exposes: what each package covers in time, and the units of each variable.
+This page describes the IFS and GLO12 packages that `oceanbench.datasets.input` exposes for the models that start from GLO12: what each package covers in time, and the units of each variable. The models that start from observations have [their own page](/documentation/input-observations/index.qmd).
 
 The script that produced the IFS packages is not available. The IFS conventions below were established by comparing the packages with IFS operational 6-hourly analyses and forecasts, on the same grid, for packages from late December 2023 and January 2024. The mean sea level pressure was also compared with ERA5 daily means, to check which day each lead covers. The GLO12 conventions come from the metadata of the stores.
 

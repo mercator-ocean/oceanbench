@@ -22,8 +22,13 @@ and the affected reports are re-published (never silently overwritten).
 
 **Scores:** comparable with 0.8.0.
 
+### Added
+
+- [Inputs of 2024 for the end-to-end models](https://oceanbench.edito.eu/documentation/input-observations/), which start from observations, with `oceanbench.datasets.input.end_to_end_inputs` ([#416](https://github.com/mercator-ocean/oceanbench/pull/416)).
+
 ### Changed
 
+- Opening the input datasets is faster: the groups of a package are opened eight at a time. A lost connection is tried again ([#416](https://github.com/mercator-ocean/oceanbench/pull/416)).
 - Evaluations are faster: `oceanbench evaluate` computes several scores at once, each in its own process, as many as the memory allows. It can therefore run the challenger file several times ([#417](https://github.com/mercator-ocean/oceanbench/pull/417)).
 
 ## 0.8.0 - 2026-12-29

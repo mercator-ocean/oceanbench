@@ -226,6 +226,8 @@ def _assets(source: BucketStores | CopernicusMarineDatasets) -> dict:
 
 
 def _example_links(entry: CatalogEntry, metadata: StoreMetadata | None) -> list[dict]:
+    if entry.example:
+        return [_example_link("Open with OceanBench", entry.example)]
     match (entry.library_functions, entry.source):
         case ((), BucketStores(sample_path=sample_path)):
             return [_example_link("Open with xarray", _xarray_snippet(bucket_url(sample_path), metadata))]

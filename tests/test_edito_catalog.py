@@ -95,6 +95,11 @@ def test_grouped_store_without_library_function_is_opened_by_merging_its_groups(
     assert "group=group) for group in ['surface', 'depth']" in snippet
 
 
+def test_the_example_of_an_entry_replaces_the_generated_one():
+    entry = next(entry for entry in CATALOG_ENTRIES if entry.example)
+    assert _example_snippets(stac_item(entry, None)) == [entry.example]
+
+
 def test_collection_temporal_extent_spans_its_items():
     entries = tuple(entry for entry in CATALOG_ENTRIES if entry.collection == Collection.TRAINING)
     collection = stac_collection(Collection.TRAINING, entries)

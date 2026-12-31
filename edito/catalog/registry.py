@@ -57,6 +57,7 @@ class CatalogEntry:
     library_functions: tuple[str, ...]
     source: BucketStores | CopernicusMarineDatasets
     temporal_extent: TemporalExtent | None
+    example: str | None = None
 
 
 def _challenger(
@@ -125,6 +126,26 @@ CATALOG_ENTRIES = (
             "public/ifs-nowcast-corrected/{first_day}.zarr",
         ),
         temporal_extent=TemporalExtent(date(2024, 1, 2), date(2024, 12, 24)),
+    ),
+    CatalogEntry(
+        identifier="input-observations",
+        collection=Collection.INPUTS,
+        title="Inputs of the end-to-end models",
+        description=(
+            "Everything that a model which starts from observations may use for a forecast of 2024: in situ and "
+            "satellite observations with their time of arrival, daily maps of sea level, surface temperature and "
+            "sea ice, weather forecasts and static fields."
+        ),
+        library_functions=("oceanbench.datasets.input.end_to_end_inputs",),
+        source=BucketStores(
+            "public/input-observations/sea_level_maps.zarr", "public/input-observations/sea_level_maps.zarr"
+        ),
+        temporal_extent=TemporalExtent(date(2023, 10, 1), REFERENCE_LAST_DAY),
+        example=(
+            "from datetime import datetime\n\n"
+            "import oceanbench\n\n"
+            "inputs = oceanbench.datasets.input.end_to_end_inputs(datetime(2024, 7, 10))\n"
+        ),
     ),
     _challenger(
         "glo12",

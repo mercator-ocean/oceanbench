@@ -1,0 +1,139 @@
+<!--
+SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+
+SPDX-License-Identifier: EUPL-1.2
+-->
+
+---
+title: "Inputs of the end-to-end models"
+---
+
+This page is for models that start from observations instead of the GLO12 analysis. One function, from version 0.9.0, gives everything that such a model may use for a start of 2024.
+
+| Your model starts from | Its inputs |
+|------------------------|----------------------------------------------------------|
+| GLO12 | [`glo12_nowcasts()`](/documentation/api/datasets/input/index.qmd#oceanbench.datasets.input.glo12_nowcasts), [`ifs_forcings()`](/documentation/api/datasets/input/index.qmd#oceanbench.datasets.input.ifs_forcings) and [`ifs_nowcasts()`](/documentation/api/datasets/input/index.qmd#oceanbench.datasets.input.ifs_nowcasts), described [here](/documentation/input-data-conventions/index.qmd) |
+| Observations (end-to-end) | [`end_to_end_inputs()`](/documentation/api/datasets/input/index.qmd#oceanbench.datasets.input.end_to_end_inputs), described on this page |
+
+**For 2024, use only the data given here.** If you use anything else, tell us and we show it next to your model.
+
+``` python
+from datetime import datetime
+
+from oceanbench.datasets.input import end_to_end_inputs
+
+inputs = end_to_end_inputs(datetime(2024, 7, 24))
+argo = inputs["argo"]  # a table, one row per measured level
+sea_level_maps = inputs["sea_level_maps"]  # a lazy dataset, one map per day
+```
+
+The start is one of the 52 Wednesdays of 2024. By default, the observations and the daily maps are those of the last 21 days. On a fast connection, the call takes about 25 seconds and 6 GB of memory. The maps and the weather are read only when you use them. Reading everything, one day at a time, takes about 3 minutes and 8 GB. Ask only for what you use, it is faster and needs less memory. For example, 90 days of Argo temperature:
+
+``` python
+from datetime import datetime
+
+from oceanbench.datasets.input import end_to_end_inputs
+
+columns = ["LATITUDE", "LONGITUDE", "PRES", "TEMP", "TEMP_QC"]
+argo = end_to_end_inputs(
+    datetime(2024, 7, 24), names=["argo"], history_days=90, columns=columns
+)["argo"]
+```
+
+## The data
+
+| Name | Main values and units | Grid | Axes, in order |
+|----------------------|------------------------------|-----------------|------------------------------|
+| `argo`, `other_profiles`, `drifters` | `TEMP` in situ temperature (°C), `PSAL` practical salinity, `PRES` pressure (dbar), `DEPH` depth (m) | Points | One row per measured level |
+| `sea_level` | `sla_unfiltered`, `sla_filtered` sea level anomaly (m) | Points under the satellites | One row per point |
+| `sea_level_maps` | `sla`, `adt`, `err_sla` (m), `ugos`, `vgos` (m/s) | 0.125 degree | `time`, `latitude`, `longitude` |
+| `surface_temperature_maps` | `analysed_sst` (K), `sea_ice_fraction` (0 to 1) | 0.05 degree | `time`, `latitude`, `longitude` |
+| `satellite_surface_temperature_maps` | `adjusted_sea_surface_temperature` (K) | 0.1 degree, 80°S to 80°N | `time`, `latitude`, `longitude` |
+| `sea_ice` | `ice_conc_north`, `ice_conc_south` (%) | 10 km, one polar grid per hemisphere | `y_north`, `x_north` and `y_south`, `x_south` (km) |
+| `weather` | Names and units of [`ifs_forcings()`](/documentation/input-data-conventions/index.qmd) | About 0.07 degree | `time`, `lat` from north to south, `lon` from 0 to 360 |
+| `static_fields` | `mean_sea_level`, `bathymetry` (m), `ocean_mask` | 0.25 degree, 20 depths | `latitude`, `longitude`, with `variable` and `depth` first for the mask |
+
+Every `latitude` goes from south to north and every `longitude` from -180 to 180. Add `mean_sea_level` to a sea level anomaly to get a sea surface height. The observations go back to 1 October 2023, the surface temperature maps to 10 December 2023 and the sea level maps to 20 December 2023.
+
+## The time rule
+
+A forecast starts on Wednesday at 00:00 UTC. **An observation or a map is given when it was measured before the start, and had arrived at the limit of the week.** The limit is the time of the last observation file that the weekly GLO12 analysis received for that Wednesday, usually about 02:00 UTC and 09:00 UTC at most. When several versions had arrived, the last one is given.
+
+**The weather is the Tuesday 12 UTC run,** which is available on Tuesday evening. The six days before the start come from the 00 UTC run of each day.
+
+Leave `latest_arrival` empty for the official starts. Any other start needs your own `latest_arrival`, and has no `sea_ice` and no `weather`.
+
+## Known limits
+
+- The data are given as they were issued, faults included. Check the values yourself, without a list of bad platforms made after the start.
+- In every start, 0.1 to 5.7 % of the drifter rows have an impossible temperature, below -3 °C or above 40 °C. Check the range.
+- For the start of 26 June, about 3,800 sea level values in the Black, Barents and Kara Seas are wrong by up to 33 m, with a good flag.
+- The same measurement can come twice. `dup_key`, the platform and the time to the minute, helps to find it, but the rows from NCEP have none.
+- Drifter currents are not provided, because their arrival times are not known.
+- For the starts of 3 January to 6 March, the weather of the days before the start has no humidity and no radiation.
+
+The missing days and the resolutions are in the [details of each dataset](#details-of-each-dataset).
+
+## Sources, licences and credits
+
+The rows from Copernicus Marine are generated using E.U. Copernicus Marine Service Information, under the Copernicus Marine Service licence. For the tables, the names are the values of the column `source`.
+
+| Data | From | Licence and credit |
+|------------------------------|------------------------------|------------------------------|
+| Argo, `seanoe_gdac` | Monthly copies of the global Argo archive | CC BY 4.0. Argo (2024). Argo float data and metadata from Global Data Assembly Centre (Argo GDAC). SEANOE. [doi 10.17882/42182](https://doi.org/10.17882/42182) |
+| Profiles and drifters, `glo12_weekly_in_situ` | Files that the GLO12 analysis received each week | Copernicus Marine, in situ observations as received by the GLO12 analysis of Mercator Ocean International |
+| Drifters, moorings and ships, `ncep_surface_reports` | Reports that the American weather centre NCEP received | CC BY 4.0. Contains modified data of the [NOAA NASA Joint Archive of Observations](https://psl.noaa.gov/data/nnja_obs/), [doi 10.1175/BAMS-D-25-0157.1](https://doi.org/10.1175/BAMS-D-25-0157.1) |
+| Sea level tracks, `cmems_008_044_native`, `glo12_weekly_sea_level` and `cmems_008_044_s3final` | SARAL, CryoSat-2, Jason-3, HY-2B, Sentinel-3A, 3B and 6A, SWOT nadir | Copernicus Marine, [SEALEVEL_GLO_PHY_L3_NRT_008_044](https://doi.org/10.48670/moi-00147) |
+| `sea_level_maps` | Daily maps made from the tracks of all the satellites | Copernicus Marine, [SEALEVEL_GLO_PHY_L4_NRT_008_046](https://doi.org/10.48670/moi-00149) |
+| `surface_temperature_maps` | Daily OSTIA maps of the Met Office | Copernicus Marine, [SST_GLO_SST_L4_NRT_OBSERVATIONS_010_001](https://doi.org/10.48670/moi-00165). These data were provided by GHRSST and Met Office |
+| `satellite_surface_temperature_maps` | Daily ODYSSEA maps of Ifremer | Copernicus Marine, [SST_GLO_SST_L3S_NRT_OBSERVATIONS_010_010](https://doi.org/10.48670/moi-00164). Produced by CERSAT at Ifremer, funded and distributed by Copernicus Marine Service |
+| `sea_ice` | OSI SAF maps OSI-408-a | CC BY 4.0. EUMETSAT OSI SAF, Global Sea Ice Concentration (AMSR2), [doi 10.15770/EUM_SAF_OSI_NRT_2023](https://doi.org/10.15770/EUM_SAF_OSI_NRT_2023). Copyright 2024 EUMETSAT |
+| `sea_ice`, variables that start with `earlier_` | OSI SAF maps OSI-401-d | CC BY 4.0. EUMETSAT OSI SAF, Global Sea Ice Concentration (SSMIS), [doi 10.15770/EUM_SAF_OSI_NRT_2004](https://doi.org/10.15770/EUM_SAF_OSI_NRT_2004). Copyright 2023 and 2024 EUMETSAT |
+| `weather` | Daily means of the ECMWF forecasts | CC BY 4.0. Contains modified ECMWF data, copyright ECMWF |
+| `static_fields` | GLORYS12 reanalysis | Copernicus Marine, [GLOBAL_MULTIYEAR_PHY_001_030](https://doi.org/10.48670/moi-00021) |
+
+::: {.callout-note collapse="true" #details-of-each-dataset}
+## Details of each dataset
+
+**Observations**
+
+- `_QC` columns: 1 is good, 4 is bad, 0 is not controlled (all the NCEP rows), 7 is a nominal value, such as the planned depth of a sensor, and 8 is interpolated. See the [Argo](https://doi.org/10.13155/33951) and [Copernicus Marine](https://doi.org/10.13155/106219) manuals.
+- `_ADJUSTED` columns: the value after correction by the data centre, empty when there is no correction.
+- Read all the sources of a table together, because each row is kept in one source only.
+- The rows of the weekly GLO12 files are usually two or three days older than the start. The NCEP reports reach the last hours. The impossible drifter temperatures come from NCEP.
+- The wrong sea level values of the start of 26 June are from 5 to 17 June. The starts of 5 June (9 values, western Baltic Sea) and 7 August (19 values, Caspian Sea) have wrong anomalies of about 3 m.
+- HY-2B has no real-time tracks after 12 October. It is missing for the starts of 6, 13 and 20 November, and its newest tracks are 11 to 21 days old for those of 23 and 30 October and of 27 November to 25 December.
+- SWOT nadir is missing for the starts of 3 January to 6 March and of 27 March to 24 April, and is sometimes 8 days old or more.
+- A sea level file is given only when its arrival is proven, so it is often not the newest version that existed.
+
+**Maps**
+
+- The newest sea level map is the one of Tuesday, but it is two or three days older for the starts of 3, 10 and 17 January, 13 March, 27 November, 4 and 11 December.
+- Until 25 November 2024 the sea level maps have a resolution of 0.25 degree, repeated over four cells. `native_resolution` tells these maps apart.
+- The newest OSTIA map, `surface_temperature_maps`, is the one of Monday. The map of Tuesday uses measurements [until 06:00 UTC on Wednesday](https://doi.org/10.3390/rs12040720). The map of 2 July is missing.
+- Before 17 January 2024 the OSTIA maps have a resolution of 0.25 degree and no sea ice.
+- `satellite_surface_temperature_maps` has values only where a satellite measured. It has no map of the last seven days for the starts of 3, 10 and 17 January and of 10 and 17 July.
+- For the starts of 3, 10 and 17 January, `sea_ice` also has the earlier maps of 28 December, 4 and 11 January that are before the start. They have almost no value in the Ob estuary, north of Siberia, which is under ice: do not fill it as open water.
+
+**Weather**
+
+- Humidity and radiation are missing from 28 December 2023 to 5 March 2024. The snowfall `sosnowfa` is empty in the days before the start, for all the starts.
+- The days before the start have a resolution of 0.25 degree, and of 0.4 degree before 29 February 2024, repeated on the finer grid of the forecast.
+- `lead_day_index` is the number of days since the run: 0 before the start, then 1 to 10. Day 10 comes from the ECMWF ensemble control forecast, because the high resolution forecast stops one day before.
+- `cp`, `ewss` and `nsss` of `ifs_forcings()` are not given.
+:::
+
+::: {.callout-note collapse="true"}
+## How the arrival times are known
+
+The arrival, `available_from`, is a recorded time, the creation time of the file, or the date of a copy that proves the file was there. The last two do not give the minute of the arrival. When two dates are known, the later one is used. `availability_label` is `real` for a recorded time and `bounded` for the date of a copy. The 52 limits are in `start_limits.csv` of the archive.
+
+- Argo, `seanoe_gdac`: recorded for 97 % of the rows, date of the monthly copy for the others.
+- `ncep_surface_reports`: recorded minute of the receipt at NCEP, not at Mercator Ocean.
+- `glo12_weekly_in_situ` and `glo12_weekly_sea_level`: time of the weekly copy.
+- `cmems_008_044_native`: date of the first copy that holds the file.
+- `cmems_008_044_s3final`: time when the file was written on the public server, about 21 days after the pass.
+- `sea_level_maps` and `sea_ice`: creation time.
+- `surface_temperature_maps`: creation time. For 6 days, write time on the public server.
+- `satellite_surface_temperature_maps`: write time on the public server. For 71 days whose public file was replaced later, creation time.
+:::

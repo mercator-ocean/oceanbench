@@ -177,3 +177,36 @@ def test_metadata_requests_retry_a_server_disconnect(attempts_count, parent_requ
 
     assert RetryingHTTPFileSystem().info(URL)["size"] == 1
     assert len(calls) == 2
+
+
+def _not_found_error(cause: BaseException | None) -> FileNotFoundError:
+    error = FileNotFoundError(URL)
+    error.__cause__ = cause
+    return error
+
+
+def test_metadata_requests_retry_a_lost_connection_that_fsspec_reports_as_not_found(
+    attempts_count, parent_request, caplog
+) -> None:
+    lost_connection = _not_found_error(aiohttp.ClientConnectionError("Network is unreachable"))
+    calls = parent_request("_info", [lost_connection], {"name": URL, "size": 1, "type": "file"})
+
+    assert RetryingHTTPFileSystem().info(URL)["size"] == 1
+    assert len(calls) == 2
+    assert "ClientConnectionError: Network is unreachable" in caplog.text
+
+
+@pytest.mark.parametrize("cause", [None, FileNotFoundError(URL), _response_error(HTTPStatus.NOT_FOUND)])
+def test_metadata_requests_for_a_missing_file_raise_after_one_request(attempts_count, parent_request, cause) -> None:
+    calls = parent_request("_info", [_not_found_error(cause)], {})
+
+    with pytest.raises(FileNotFoundError):
+        RetryingHTTPFileSystem().info(URL)
+    assert len(calls) == 1
+
+
+def test_byte_ranges_raise_the_error_when_retries_are_exhausted(attempts_count, parent_request) -> None:
+    parent_request("_cat_file", [aiohttp.ServerDisconnectedError()] * attempts_count, PAYLOAD)
+
+    with pytest.raises(aiohttp.ServerDisconnectedError):
+        RetryingHTTPFileSystem().cat_ranges([URL], [0], [len(PAYLOAD)])
