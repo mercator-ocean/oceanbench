@@ -190,9 +190,7 @@ def _class4_compared_to_swot_observations(
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
     challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     try:
-        start_observations = _StartObservationsInRegion(
-            swot_observations_by_start(challenger_dataset), region
-        )
+        start_observations = _StartObservationsInRegion(swot_observations_by_start(challenger_dataset), region)
         score_table, sums = class4_rmsd_and_sums_by_start(
             challenger_dataset=challenger_dataset,
             start_reference_datasets=start_observations,
@@ -210,7 +208,9 @@ def _class4_compared_to_swot_observations(
             return score_table, Class4StartSums(
                 sums=empty_sums,
                 overlaps_region=False,
-                region_overlap_error=None if start_observations.overlap_error is None else str(start_observations.overlap_error),
+                region_overlap_error=(
+                    None if start_observations.overlap_error is None else str(start_observations.overlap_error)
+                ),
             )
         return score_table, None
     if keep_sums:

@@ -55,9 +55,11 @@ def _use_fake_class4_inputs(monkeypatch, swot_observations) -> list[xarray.Datas
         return scores, None
 
     monkeypatch.setattr(metrics, "observations", lambda _challenger_dataset: nadir_observations_dataset)
+
     def fake_swot_observations_by_start(_challenger_dataset):
         swot_observations(swot_observations_dataset)(_challenger_dataset)
         return iter([swot_observations_dataset])
+
     monkeypatch.setattr(metrics, "swot_observations_by_start", fake_swot_observations_by_start)
     monkeypatch.setattr(metrics, "class4_rmsd_and_sums_by_start", lambda **kwargs: (_swot_class4_scores(), None))
     monkeypatch.setattr(metrics, "ocean_mask", lambda: xarray.DataArray())

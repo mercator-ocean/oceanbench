@@ -60,4 +60,3 @@ def _stage_observations(challenger_dataset) -> None:
             pass
     else:
         observations(challenger_dataset)
-
