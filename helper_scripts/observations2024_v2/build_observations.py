@@ -12,8 +12,8 @@ flags and raw values preserved. The nine scored variables keep the names and
 dtypes read by oceanbench/core/references/observations.py; for a
 policy-failing row the scored columns are NaN.
 
---year names the store and its basis version, by default observations2024-v4 and
-2024-v4.0.0.
+--year names the store and its basis version, by default observations2024-v5 and
+2024-v5.0.0.
 
 Environment variables:
   COPERNICUSMARINE_SERVICE_USERNAME, COPERNICUSMARINE_SERVICE_PASSWORD
@@ -51,7 +51,7 @@ logger = logging.getLogger("build_observations")
 # ============================================================
 
 POLICY: dict[str, Any] = {
-    "policy_version": "v4.0.0",
+    "policy_version": "v5.0.0",
     # QC flags accepted for a measurement to reach the scored columns.
     # OceanSITES reference table 2: 1 = good_data, 2 = probably_good_data.
     # Every row keeps its raw flag.
@@ -76,6 +76,12 @@ POLICY: dict[str, Any] = {
     # scored velocity wherever it is finite.
     "current_wind_slippage_removed": True,
     "current_wind_slippage_source": "uo_ws/vo_ws, subtracted where finite",
+    # Drifters that lost their drogue, dated by the delayed product 013_044.
+    # Their currents need the wind slippage estimate and are flagged out
+    # without it. A zero estimate counts as missing on days where more than
+    # this share of the file has no estimate.
+    "lost_drogues": "drogue_lost.csv",
+    "day_without_wind_slippage_min_share": 0.9,
     # Rows with unknown drogue status (CURRENT_TEST absent or fill) are kept
     # when this is True.
     "keep_unknown_drogue": True,
@@ -86,8 +92,7 @@ POLICY: dict[str, Any] = {
     # Duplicate obs_id within a day: keep the first row that passes policy,
     # else the first row seen.
     "dedup_strategy": "first_kept",
-    "drifter_temperature_under_sea_ice_max_degc": 2.0,
-    "sea_ice_concentration_min_percent": 80.0,
+    "sea_ice_concentration_min_percent": 50.0,
     "sea_ice_datasets": [
         "osisaf_obs-si_glo_phy_sic-north_my_amsr_icdr_P1D-m",
         "osisaf_obs-si_glo_phy_sic-south_my_amsr_icdr_P1D-m",
@@ -96,6 +101,8 @@ POLICY: dict[str, Any] = {
     "drifter_temperature_woa23_max_standard_deviations": 5.0,
     "woa23_standard_deviation_min_degc": 0.3,
     "woa23_latitude_max_degrees_north": 66.0,
+    # Flags of the delayed product 013_001, Argo reference table 2.
+    "accepted_argo_flags": [1, 2],
 }
 
 # ============================================================
@@ -113,6 +120,16 @@ CURRENTS_DATASET = "cmems_obs-ins_glo_phy-cur_nrt_drifter-filt-assim_irr_202311"
 
 TS_PRODUCT = "INSITU_GLO_PHY_TSASSIM_DISCRETE_NRT_013_047"
 TS_DATASET = "cmems_obs-ins_glo_phy-temp-sal_nrt_assim_irr_202211"
+
+LOST_DROGUES_PRODUCT = "INSITU_GLO_PHY_UV_DISCRETE_MY_013_044"
+LOST_DROGUES_DATASET = "cmems_obs-ins_glo_phy-cur_my_drifter_PT1H_202611"
+
+ARGO_FLAGS_PRODUCT = "INSITU_GLO_PHY_TS_DISCRETE_MY_013_001"
+ARGO_FLAGS_DATASET = "cmems_obs-ins_glo_phy-temp-sal_my_cora_irr_202611"
+ARGO_FLAGS_FILES = "argo_flags_*.parquet"
+ARGO_FLAGS_KEY = ["platform", "time", "depth_cm", "temperature_raw_milli", "salinity_raw_milli"]
+ARGO_FLAG_MISSING = -1
+ARGO_VALUE_MISSING = -999_999
 
 # DUACS L3 my missions. Days of 2024 available per mission, as listed in the
 # catalogue on 2026-08-05 by SEALEVEL_GLO_PHY_L3_MY_008_062 with the pattern
@@ -151,8 +168,8 @@ WOA23_FILES = {
 DEFAULT_WOA23_DIR = str(Path(tempfile.gettempdir()) / "woa23")
 
 DEFAULT_YEAR = 2024
-DEFAULT_TARGET = "s3://oceanbench-bucket/dev/observations{year}-v4"
-DEFAULT_OBS_BASIS_VERSION = "{year}-v4.0.0"
+DEFAULT_TARGET = "s3://oceanbench-bucket/dev/observations{year}-v5"
+DEFAULT_OBS_BASIS_VERSION = "{year}-v5.0.0"
 DEFAULT_MIN_SATELLITES = 5
 RECENT_DAYS = 183  # about 6 months
 
@@ -811,7 +828,32 @@ def normalize_longitude(frame: pd.DataFrame) -> pd.DataFrame:
 # ============================================================
 
 
-def apply_policy(frame: pd.DataFrame, date: dt.date, policy: dict[str, Any]) -> pd.DataFrame:
+def _read_lost_drogues() -> pd.DataFrame:
+    lost_drogues = pd.read_csv(Path(__file__).with_name(POLICY["lost_drogues"]), dtype={"platform_code": str})
+    return lost_drogues.assign(
+        drogue_lost=pd.to_datetime(lost_drogues["drogue_lost"]).dt.tz_localize(None),
+        last_time=pd.to_datetime(lost_drogues["last_time"]).dt.tz_localize(None),
+    )
+
+
+def _drogue_is_lost(frame: pd.DataFrame, lost_drogues: pd.DataFrame) -> np.ndarray:
+    platforms = frame["platform_code"].astype(str).str.strip()
+    dates = lost_drogues.set_index("platform_code").reindex(platforms)
+    times = frame["time_ns"].to_numpy().astype("datetime64[ns]")
+    return (dates["drogue_lost"].to_numpy() <= times) & (times <= dates["last_time"].to_numpy())
+
+
+def _wind_slippage_is_missing(frame: pd.DataFrame, current_rows: np.ndarray, policy: dict[str, Any]) -> np.ndarray:
+    wind_slippage = frame[["uo_ws", "vo_ws"]].to_numpy(dtype=np.float64)
+    not_given = ~np.isfinite(wind_slippage).all(axis=1)
+    not_given_or_zero = not_given | (wind_slippage == 0).all(axis=1)
+    share = not_given_or_zero[current_rows].mean() if current_rows.any() else 0.0
+    return not_given_or_zero if share > float(policy["day_without_wind_slippage_min_share"]) else not_given
+
+
+def apply_policy(
+    frame: pd.DataFrame, date: dt.date, policy: dict[str, Any], lost_drogues: pd.DataFrame
+) -> pd.DataFrame:
     """Set qc_keep, qc_reason and blank the scored columns of failing rows."""
     frame = frame.copy()
     n = len(frame)
@@ -862,6 +904,8 @@ def apply_policy(frame: pd.DataFrame, date: dt.date, policy: dict[str, Any]) -> 
     fail(cur_rows & ~(uo_ok & vo_ok & finite_uv), "current_qc")
     undrogued = np.isin(frame["current_test"].to_numpy(), policy["drop_undrogued_current_test"])
     fail(cur_rows & undrogued, "undrogued")
+    without_wind_slippage = _wind_slippage_is_missing(frame, cur_rows, policy)
+    fail(cur_rows & without_wind_slippage & _drogue_is_lost(frame, lost_drogues), "lost_drogue_without_wind_slippage")
     if not policy["keep_unknown_drogue"]:
         fail(cur_rows & (frame["drogued"].to_numpy() < 0), "drogue_unknown")
 
@@ -955,8 +999,9 @@ def dedup(frame: pd.DataFrame, strategy: str) -> tuple[pd.DataFrame, int]:
 # QUALITY CHECKS AFTER DEDUP
 # ============================================================
 
-QUALITY_CHECK_REASONS = ["reject_list", "warm_under_sea_ice", "woa23_anomaly", "repeated_sampling"]
+QUALITY_CHECK_REASONS = ["reject_list", "under_sea_ice", "woa23_anomaly", "repeated_sampling", "argo_flags"]
 EVERY_PLATFORM = "*"
+LISTED_PLACE_TOLERANCE_DEGREES = 0.01
 
 
 def _checked_rows(frame: pd.DataFrame, obs_type: int, variable: str) -> np.ndarray:
@@ -1007,53 +1052,40 @@ def _nearest_cell_values(field: xr.DataArray, latitude: np.ndarray, longitude: n
 
 def _dataset_sea_ice_concentration(
     dataset_id: str, date: dt.date, latitude: np.ndarray, longitude: np.ndarray
-) -> np.ndarray | None:
+) -> np.ndarray:
     import copernicusmarine
 
-    try:
-        dataset = copernicusmarine.open_dataset(
-            dataset_id=dataset_id,
-            variables=["ice_conc"],
-            start_datetime=f"{date:%Y-%m-%d}T00:00:00",
-            end_datetime=f"{date:%Y-%m-%d}T23:59:59",
-        )
-    except copernicusmarine.CoordinatesOutOfDatasetBounds:
-        return None
-    with dataset:
+    with copernicusmarine.open_dataset(
+        dataset_id=dataset_id,
+        variables=["ice_conc"],
+        start_datetime=f"{date:%Y-%m-%d}T00:00:00",
+        end_datetime=f"{date:%Y-%m-%d}T23:59:59",
+    ) as dataset:
         same_day = pd.DatetimeIndex(dataset["time"].values).normalize() == pd.Timestamp(date)
         if not same_day.any():
-            return None
+            raise GateFailure(f"{date}: no {dataset_id} field")
         return _nearest_cell_values(dataset["ice_conc"].isel(time=int(np.argmax(same_day))), latitude, longitude)
 
 
 def _sea_ice_concentration(
     date: dt.date, latitude: np.ndarray, longitude: np.ndarray, dataset_ids: tuple[str, ...] | None = None
-) -> np.ndarray | None:
-    selected_dataset_ids = dataset_ids or tuple(POLICY["sea_ice_datasets"])
-    concentrations = [
-        _dataset_sea_ice_concentration(dataset_id, date, latitude, longitude) for dataset_id in selected_dataset_ids
-    ]
-    missing_dataset_ids = [
-        dataset_id for dataset_id, values in zip(selected_dataset_ids, concentrations) if values is None
-    ]
-    if missing_dataset_ids:
-        logger.warning("%s: no %s field, sea ice check skipped", date, " or ".join(missing_dataset_ids))
-        return None
-    return np.fmax.reduce(np.stack(concentrations))
-
-
-def _sea_ice_at_rows(frame: pd.DataFrame, rows: np.ndarray, date: dt.date, sea_ice: Any) -> np.ndarray | None:
-    concentration = np.full(len(frame), np.nan)
-    if not rows.any():
-        return concentration
-    values = sea_ice(
-        date,
-        frame[VAR_LAT].to_numpy(dtype=np.float64)[rows],
-        frame[VAR_LON].to_numpy(dtype=np.float64)[rows],
+) -> np.ndarray:
+    return np.fmax.reduce(
+        [
+            _dataset_sea_ice_concentration(dataset_id, date, latitude, longitude)
+            for dataset_id in dataset_ids or tuple(POLICY["sea_ice_datasets"])
+        ]
     )
-    if values is None:
-        return None
-    concentration[rows] = values
+
+
+def _sea_ice_at_rows(frame: pd.DataFrame, rows: np.ndarray, date: dt.date, sea_ice: Any) -> np.ndarray:
+    concentration = np.full(len(frame), np.nan)
+    if rows.any():
+        concentration[rows] = sea_ice(
+            date,
+            frame[VAR_LAT].to_numpy(dtype=np.float64)[rows],
+            frame[VAR_LON].to_numpy(dtype=np.float64)[rows],
+        )
     return concentration
 
 
@@ -1114,30 +1146,78 @@ def _woa23_anomaly_at_rows(frame: pd.DataFrame, rows: np.ndarray, policy: dict[s
     return anomaly
 
 
-def _read_reject_list(path: Path | None = None) -> pd.DataFrame:
-    reject_list = pd.read_csv(
-        path or Path(__file__).with_name(POLICY["reject_list"]), dtype={"platform_code": str, "variable": str}
-    )
+def _read_reject_list() -> pd.DataFrame:
+    reject_list = pd.read_csv(Path(__file__).with_name(POLICY["reject_list"]), dtype={"platform_code": str})
     return reject_list.assign(
-        platform_code=reject_list["platform_code"].str.strip(),
-        first_day=pd.to_datetime(reject_list["first_day"]).dt.date,
-        last_day=pd.to_datetime(reject_list["last_day"]).dt.date,
+        first_time=pd.to_datetime(reject_list["first_time"]), last_time=pd.to_datetime(reject_list["last_time"])
     )
 
 
 def _listed_rows(frame: pd.DataFrame, date: dt.date, reject_list: pd.DataFrame, variable: str) -> np.ndarray:
     platforms = frame["platform_code"].astype(str).str.strip().to_numpy()
+    minutes = frame["time_ns"].to_numpy().astype("datetime64[m]")
+    depth, latitude, longitude = (frame[name].to_numpy(dtype=np.float64) for name in (VAR_DEPTH, VAR_LAT, VAR_LON))
     entries = reject_list[
-        (reject_list["variable"] == variable) & (reject_list["first_day"] <= date) & (reject_list["last_day"] >= date)
+        (reject_list["variable"] == variable)
+        & (reject_list["first_time"].dt.date <= date)
+        & (reject_list["last_time"].dt.date >= date)
     ]
+    # An empty depth or place compares as false, so it sets no limit.
     return np.any(
         [np.zeros(len(frame), dtype=bool)]
         + [
             _checked_rows(frame, int(entry.obs_type), variable)
             & ((platforms == entry.platform_code) | (entry.platform_code == EVERY_PLATFORM))
+            & (minutes >= entry.first_time.to_datetime64())
+            & (minutes <= entry.last_time.to_datetime64())
+            & ~(depth < entry.depth_from)
+            & ~(depth > entry.depth_to)
+            & ~(np.abs(latitude - entry.latitude) > LISTED_PLACE_TOLERANCE_DEGREES)
+            & ~(np.abs(longitude - entry.longitude) > LISTED_PLACE_TOLERANCE_DEGREES)
             for entry in entries.itertuples(index=False)
         ],
         axis=0,
+    )
+
+
+def _read_argo_flags(paths: list[Path], date: dt.date) -> pd.DataFrame:
+    import pyarrow.parquet
+
+    day_start = pd.Timestamp(date)
+    argo_flags = pyarrow.parquet.read_table(
+        paths, filters=[("time", ">=", day_start), ("time", "<", day_start + pd.Timedelta(days=1))]
+    ).to_pandas()
+    return argo_flags.astype({"platform": str})
+
+
+def _whole_units(values: Any, units: int) -> np.ndarray:
+    # The Argo flag files were rounded from single precision.
+    single_precision = np.asarray(values, dtype=np.float32).astype(np.float64)
+    return np.nan_to_num(np.rint(single_precision * units), nan=ARGO_VALUE_MISSING).astype(int)
+
+
+def _argo_flags_at_rows(frame: pd.DataFrame, argo_flags: pd.DataFrame) -> pd.DataFrame:
+    levels = pd.DataFrame(
+        {
+            "platform": frame["platform_code"].astype(str).str.strip().to_numpy(),
+            "time": frame["time_ns"].to_numpy().astype("datetime64[ms]"),
+            "depth_cm": _whole_units(frame[VAR_DEPTH], 100),
+            "temperature_raw_milli": _whole_units(frame["temp_raw"], 1000),
+            "salinity_raw_milli": _whole_units(frame[VAR_SAL], 1000),
+        }
+    )
+    whole_unit_columns = ["depth_cm", "temperature_raw_milli", "salinity_raw_milli"]
+    known_levels = argo_flags.fillna(dict.fromkeys(whole_unit_columns, ARGO_VALUE_MISSING)).astype(
+        {"time": "datetime64[ms]"} | dict.fromkeys(whole_unit_columns, int)
+    )
+    matched = levels.merge(known_levels.drop_duplicates(ARGO_FLAGS_KEY), on=ARGO_FLAGS_KEY, how="left")
+    is_argo = frame["obs_type"].to_numpy() == OBS_TYPE_ARGO
+    return pd.DataFrame(
+        {
+            "temperature_flag": matched["temperature_flag"].where(is_argo).fillna(ARGO_FLAG_MISSING),
+            "salinity_flag": matched["salinity_flag"].where(is_argo).fillna(ARGO_FLAG_MISSING),
+            "salinity_correction": matched["salinity_corrected_minus_raw_1e4"].where(is_argo).fillna(0) / 1e4,
+        }
     )
 
 
@@ -1148,42 +1228,50 @@ def apply_quality_checks(
     woa23: Any,
     sea_ice: Any,
     reject_list: pd.DataFrame,
+    argo_flags: pd.DataFrame,
 ) -> tuple[pd.DataFrame, dict[str, int]]:
-    """Blank the drifter temperatures, listed values and repeated samplings that the source flags let through.
+    """Blank the values that the source flags let through and correct the Argo salinities.
 
     Only the caught variable is blanked: a row keeps qc_keep=1 while another
     scored variable remains. Both components of a listed current are blanked. A
     row without a qc_reason gets the first reason of QUALITY_CHECK_REASONS that
     caught it.
     """
-    temperature = frame[VAR_TEMP].to_numpy(dtype=np.float64)
     drifters = _checked_rows(frame, OBS_TYPE_DRIFTER_SST, VAR_TEMP)
-    warm = drifters & (temperature > float(policy["drifter_temperature_under_sea_ice_max_degc"]))
-    concentration = _sea_ice_at_rows(frame, warm, date, sea_ice)
-    known_concentration = np.full(len(frame), np.nan) if concentration is None else concentration
+    concentration = _sea_ice_at_rows(frame, drifters, date, sea_ice)
     woa23_checked = _woa23_checked_rows(frame, policy)
     woa23_anomaly = _woa23_anomaly_at_rows(frame, woa23_checked, policy, woa23)
 
     listed_temperature = _listed_rows(frame, date, reject_list, VAR_TEMP)
     listed_salinity = _listed_rows(frame, date, reject_list, VAR_SAL)
     listed_current = _listed_rows(frame, date, reject_list, VAR_UO)
-    under_sea_ice = warm & (known_concentration >= float(policy["sea_ice_concentration_min_percent"]))
+    under_sea_ice = drifters & (concentration >= float(policy["sea_ice_concentration_min_percent"]))
     far_from_woa23 = woa23_anomaly > float(policy["drifter_temperature_woa23_max_standard_deviations"])
 
     repeated = frame["repeated_sampling"].to_numpy(dtype=bool)
     repeated_temperature = repeated & _checked_rows(frame, OBS_TYPE_ARGO, VAR_TEMP)
     repeated_salinity = repeated & _checked_rows(frame, OBS_TYPE_ARGO, VAR_SAL)
 
+    argo = _argo_flags_at_rows(frame, argo_flags)
+    refused_flags = ~argo.isin([ARGO_FLAG_MISSING, *policy["accepted_argo_flags"]])
+    refused_temperature = refused_flags["temperature_flag"].to_numpy() & _checked_rows(frame, OBS_TYPE_ARGO, VAR_TEMP)
+    refused_salinity = refused_flags["salinity_flag"].to_numpy() & _checked_rows(frame, OBS_TYPE_ARGO, VAR_SAL)
+    with_good_salinity = argo["salinity_flag"].isin(policy["accepted_argo_flags"])
+    corrected_salinity = frame[VAR_SAL] + argo["salinity_correction"].where(with_good_salinity, 0).to_numpy()
+
     listed = listed_temperature | listed_salinity | listed_current
-    blank_temperature = listed_temperature | under_sea_ice | far_from_woa23 | repeated_temperature
-    blank_salinity = listed_salinity | repeated_salinity
+    repeated_values = repeated_temperature | repeated_salinity
+    blank_temperature = listed_temperature | under_sea_ice | far_from_woa23 | repeated_temperature | refused_temperature
+    blank_salinity = listed_salinity | repeated_salinity | refused_salinity
     caught = blank_temperature | blank_salinity | listed_current
-    first_reason = np.select([listed, under_sea_ice, far_from_woa23, caught], QUALITY_CHECK_REASONS, default="")
+    first_reason = np.select(
+        [listed, under_sea_ice, far_from_woa23, repeated_values, caught], QUALITY_CHECK_REASONS, default=""
+    )
     previous_reason = frame["qc_reason"].to_numpy(dtype=object)
     checked = frame.assign(
         **{
             VAR_TEMP: frame[VAR_TEMP].mask(blank_temperature),
-            VAR_SAL: frame[VAR_SAL].mask(blank_salinity),
+            VAR_SAL: corrected_salinity.mask(blank_salinity),
             VAR_UO: frame[VAR_UO].mask(listed_current),
             VAR_VO: frame[VAR_VO].mask(listed_current),
             "qc_reason": np.where(caught & (previous_reason == ""), first_reason, previous_reason),
@@ -1192,19 +1280,20 @@ def apply_quality_checks(
     no_scored_value = ~np.isfinite(checked[SCORED_MEASUREMENTS].to_numpy(dtype=np.float64)).any(axis=1)
     counts = {
         "drifter_temperatures_checked": int(drifters.sum()),
-        "drifter_temperatures_above_sea_ice_limit": int(warm.sum()),
-        "drifter_temperatures_above_sea_ice_limit_on_sea_ice_grid": int(
-            (warm & np.isfinite(known_concentration)).sum()
-        ),
-        "sea_ice_unavailable": int(concentration is None),
+        "drifter_temperatures_on_sea_ice_grid": int((drifters & np.isfinite(concentration)).sum()),
         "reject_list": int(listed_temperature.sum() + listed_salinity.sum() + listed_current.sum()),
-        "warm_under_sea_ice": int((under_sea_ice & ~listed_temperature).sum()),
+        "under_sea_ice": int((under_sea_ice & ~listed_temperature).sum()),
         "woa23_temperatures_checked": int(woa23_checked.sum()),
         "woa23_temperatures_without_climatology": int((woa23_checked & ~np.isfinite(woa23_anomaly)).sum()),
         "woa23_anomaly": int((far_from_woa23 & ~listed_temperature & ~under_sea_ice).sum()),
         "repeated_sampling": int(
             (repeated_temperature & ~listed_temperature).sum() + (repeated_salinity & ~listed_salinity).sum()
         ),
+        "argo_flags": int(
+            (refused_temperature & ~listed_temperature & ~repeated_temperature).sum()
+            + (refused_salinity & ~listed_salinity & ~repeated_salinity).sum()
+        ),
+        "argo_salinities_corrected": int(((checked[VAR_SAL] - frame[VAR_SAL]).abs() > 0).sum()),
     }
     return (
         checked.assign(qc_keep=np.where(caught & no_scored_value, 0, frame["qc_keep"].to_numpy()).astype(np.int8)),
@@ -1431,11 +1520,12 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
 
         combined = pd.concat(frames, ignore_index=True)
         combined = normalize_longitude(combined)
-        combined = apply_policy(combined, date, POLICY)
+        combined = apply_policy(combined, date, POLICY, _read_lost_drogues())
         combined = _convert_to_potential_temperature(combined)
         combined["obs_id"] = build_obs_ids(combined)
         combined, n_duplicates = dedup(combined, POLICY["dedup_strategy"])
         reject_list = _read_reject_list()
+        argo_flags_paths = sorted(Path(args.argo_flags_dir).glob(ARGO_FLAGS_FILES))
         combined, quality_check_counts = apply_quality_checks(
             combined,
             date,
@@ -1443,6 +1533,7 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
             functools.partial(_woa23_surface_temperature, Path(args.woa23_dir)),
             _sea_ice_concentration,
             reject_list,
+            _read_argo_flags(argo_flags_paths, date),
         )
 
         counts_after = {
@@ -1466,6 +1557,8 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
                 {
                     "currents": {"product": CURRENTS_PRODUCT, "dataset": CURRENTS_DATASET},
                     "temperature_salinity": {"product": TS_PRODUCT, "dataset": TS_DATASET},
+                    "lost_drogues": {"product": LOST_DROGUES_PRODUCT, "dataset": LOST_DROGUES_DATASET},
+                    "argo_flags": {"product": ARGO_FLAGS_PRODUCT, "dataset": ARGO_FLAGS_DATASET},
                     "sla": SLA_SATELLITES,
                 }
             ),
@@ -1477,7 +1570,7 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
             "row_counts_after_policy": json.dumps(counts_after),
             "n_duplicates_removed": int(n_duplicates),
             "quality_check_counts": json.dumps(quality_check_counts),
-            "reject_list": json.dumps(reject_list.astype(str).to_dict(orient="records")),
+            "reject_list": json.dumps(reject_list.astype(str).replace("nan", "").to_dict(orient="records")),
             "obs_type_enum": json.dumps({"argo_profile": 1, "drifter_sst": 2, "drifter_current": 3, "sla": 4}),
         }
 
@@ -1504,7 +1597,7 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
             "row_counts_after_policy": counts_after,
             "n_duplicates_removed": int(n_duplicates),
             "quality_check_counts": quality_check_counts,
-            "reject_list": reject_list.astype(str).to_dict(orient="records"),
+            "reject_list": reject_list.astype(str).replace("nan", "").to_dict(orient="records"),
             "n_obs_total": n_obs,
             "n_obs_kept": int((combined["qc_keep"] == 1).sum()),
             "package_versions": package_versions(),
@@ -1559,6 +1652,12 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--archive-dir", default=None, dest="archive_dir", help="keep downloaded source .nc files here")
     parser.add_argument(
         "--woa23-dir", default=DEFAULT_WOA23_DIR, dest="woa23_dir", help="WOA23 files, downloaded when missing"
+    )
+    parser.add_argument(
+        "--argo-flags-dir",
+        required=True,
+        dest="argo_flags_dir",
+        help=f"folder of the {ARGO_FLAGS_FILES} files described in the README",
     )
     parser.add_argument("--tmp-root", default=None, dest="tmp_root", help="parent directory for scratch space")
     parser.add_argument("--overwrite", action="store_true", help="rebuild days that already have a valid manifest")

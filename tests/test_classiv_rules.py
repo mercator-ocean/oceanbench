@@ -15,6 +15,7 @@ from oceanbench.core.classIV_support import (
     class4_observations_in_shared_population,
     class4_population_layers,
     format_class4_results,
+    without_lead_day_counts,
 )
 from oceanbench.core.classIV import class4_rmsd_and_sums
 from oceanbench.core.dataset_utils import Dimension, Variable
@@ -428,7 +429,8 @@ def test_formatted_results_keep_a_lead_day_with_no_scored_value_at_all() -> None
 
     formatted = format_class4_results(results_dataframe, 3)
 
-    assert formatted.columns.tolist() == ["Lead day 1", "Lead day 2", "Lead day 3", "Observations", "Missing"]
+    shown_columns = ["Lead day 1", "Lead day 2", "Lead day 3", "Observations", "Missing"]
+    assert without_lead_day_counts(formatted).columns.tolist() == shown_columns
     assert formatted["Lead day 1"].tolist() == [0.1]
     assert numpy.isnan(formatted["Lead day 2"]).all()
     assert numpy.isnan(formatted["Lead day 3"]).all()

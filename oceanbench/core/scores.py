@@ -7,7 +7,8 @@ Convert the score tables returned by the ``oceanbench.metrics`` functions into a
 
 Each table has one row per variable and depth, labelled ``"{Display name} ({unit}) [{standard_name}]{{depth}}"``,
 one ``"Lead day N"`` column per lead day, and optionally ``"Missing fraction"`` (gridded RMSD) or
-``"Observations"`` and ``"Missing"`` (Class IV) columns. The scores file stores one row per number.
+``"Observations on day N"`` and ``"Missing on day N"`` (Class IV) columns.
+The scores file stores one row per number.
 A metric that could not be computed returns a one-column ``"Message"`` table instead and has no rows.
 """
 
@@ -19,7 +20,7 @@ import re
 import pandas
 import xarray
 
-from oceanbench.core.classIV_support import MISSING_COUNT_COLUMN, OBSERVATION_COUNT_COLUMN
+from oceanbench.core.classIV_support import MISSING_COUNT_COLUMN, OBSERVATION_COUNT_COLUMN, lead_day_count_column
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.metrics import MESSAGE_COLUMN
 from oceanbench.core.regions import RegionSpec, region_to_dict
@@ -52,11 +53,6 @@ LAGRANGIAN_METRIC_FUNCTION_NAMES = [
 
 _LABEL_PATTERN = re.compile(r"^(.*?) \(([^)]*)\) \[([^\]]*)\]\{([^}]+)\}$")
 _LEAD_DAY_PATTERN = re.compile(r"^Lead day (\d+)$")
-_ROW_COLUMN_FIELDS = {
-    MISSING_FRACTION_COLUMN: ("missing_fraction", float),
-    OBSERVATION_COUNT_COLUMN: ("observations", int),
-    MISSING_COUNT_COLUMN: ("missing", int),
-}
 
 
 def scores_file_name(challenger_name: str, region: RegionSpec) -> str:
@@ -72,6 +68,17 @@ def metric_and_reference(metric_function_name: str) -> tuple[str, str]:
     return metric, reference
 
 
+def _row_fields(table: pandas.DataFrame, label: str, lead_day: int) -> dict:
+    if MISSING_FRACTION_COLUMN in table.columns:
+        return {"missing_fraction": _json_number(table.at[label, MISSING_FRACTION_COLUMN], float)}
+    if OBSERVATION_COUNT_COLUMN in table.columns:
+        return {
+            field: int(table.at[label, lead_day_count_column(count_column, lead_day)])
+            for field, count_column in (("observations", OBSERVATION_COUNT_COLUMN), ("missing", MISSING_COUNT_COLUMN))
+        }
+    return {}
+
+
 def score_rows(metric_function_name: str, table: pandas.DataFrame) -> list[dict]:
     if MESSAGE_COLUMN in table.columns:
         return []
@@ -82,11 +89,6 @@ def score_rows(metric_function_name: str, table: pandas.DataFrame) -> list[dict]
     rows = []
     for label in table.index:
         display_name, unit, standard_name, depth = _LABEL_PATTERN.match(label).groups()
-        row_fields = {
-            field: _json_number(table.at[label, column], number_type)
-            for column, (field, number_type) in _ROW_COLUMN_FIELDS.items()
-            if column in table.columns
-        }
         rows += [
             {
                 "metric": metric,
@@ -98,7 +100,7 @@ def score_rows(metric_function_name: str, table: pandas.DataFrame) -> list[dict]
                 "lead_day": lead_day,
                 "value": _json_number(table.at[label, column], float),
             }
-            | row_fields
+            | _row_fields(table, label, lead_day)
             for column, lead_day in lead_day_columns.items()
         ]
     return rows

@@ -13,7 +13,7 @@ import oceanbench.core.metrics as core_metrics
 import oceanbench.core.runtime_configuration as runtime_configuration
 from oceanbench.core.lead_day_utils import lead_day_labels
 from oceanbench.core.runtime_configuration import current_runtime_configuration
-from oceanbench.core.scores import GRIDDED_METRIC_FUNCTION_NAMES, METRIC_FUNCTION_NAMES
+from oceanbench.core.scores import CLASS4_METRIC_FUNCTION_NAME, GRIDDED_METRIC_FUNCTION_NAMES, METRIC_FUNCTION_NAMES
 
 CHALLENGER_CODE = """
 import numpy
@@ -49,6 +49,8 @@ def evaluated_metrics(tmp_path, monkeypatch) -> list:
         monkeypatch.setattr(oceanbench.metrics, metric_function_name, metric)
         if metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
             gridded_metrics[metric_function_name] = metric
+        if metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
+            monkeypatch.setattr(core_metrics, metric_function_name, metric)
 
     def gridded_metric_with_start_scores(metric_function_name, challenger_dataset, region):
         table = gridded_metrics[metric_function_name](challenger_dataset, region)
