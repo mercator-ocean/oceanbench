@@ -25,6 +25,7 @@ and the affected reports are re-published (never silently overwritten).
 ### Added
 
 - [Inputs of 2024 for the end-to-end models](https://oceanbench.edito.eu/documentation/input-observations/), which start from observations, with `oceanbench.datasets.input.end_to_end_inputs` ([#416](https://github.com/mercator-ocean/oceanbench/pull/416)).
+- Taylor diagram statistics of the comparison to observations. The Class IV rows in `*.scores.json` have a new optional field `taylor`: correlation, standard deviation ratio and uncertainty.
 
 ### Changed
 

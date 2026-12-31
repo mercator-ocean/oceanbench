@@ -39,7 +39,7 @@ import pandas
 import xarray
 
 from oceanbench.core import evaluate, lagrangian_trajectory, rmsd
-from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
+from oceanbench.core.classIV import ANOMALY_SUM_COLUMNS, CLASS4_SUM_COLUMNS, class4_table_from_sums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
@@ -62,10 +62,11 @@ from oceanbench.core.scores import (
     write_scores_file,
 )
 from oceanbench.core.start_date_selection import StartDateSelection
+from oceanbench.core.taylor_diagram import with_taylor_statistics
 from oceanbench.core.version import __version__
 
 MERGE_INPUTS_DIRECTORY = "merge-inputs"
-_MERGE_INPUTS_FORMAT_VERSION = 1
+_MERGE_INPUTS_FORMAT_VERSION = 2
 _MERGE_INPUTS_FORMAT_FILE = "format.json"
 _START_DATES_FILE = "start-dates.json"
 _GRIDDED_DIRECTORY = "gridded-start-scores"
@@ -166,6 +167,7 @@ def _read_class4_sums(path: Path) -> Class4StartSums | None:
     return Class4StartSums(
         sums=sums.assign(first_day=pandas.to_datetime(sums["first_day"])).astype(
             {"sum_of_squares": float, "scored": int, "count": int, "missing": int}
+            | dict.fromkeys(ANOMALY_SUM_COLUMNS, float)
         ),
         overlaps_region=document["overlaps_region"],
         region_overlap_error=document["region_overlap_error"],
@@ -468,7 +470,7 @@ def _class4_rows(sums: pandas.DataFrame | None, shards: list[_Shard], lead_days_
             raise ValueError("The shards hold Class IV scores but no Class IV sums: they cannot be merged")
         return rows_by_shard[0]
     table = class4_table_from_sums(sums, lead_days_count)
-    return [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
+    return [] if table.empty else with_taylor_statistics(score_rows(CLASS4_METRIC_FUNCTION_NAME, table), sums)
 
 
 def _merged_timings(shards: list[_Shard]) -> dict[str, float]:

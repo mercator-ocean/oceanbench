@@ -154,3 +154,18 @@ Marine login.
 
 Each day store also records `builder_script_sha256`, the hash of the script as
 it ran on the build machine.
+
+## Climatology at the observations
+
+The Taylor diagram needs the monthly GLORYS climatology at each observation.
+Run this again after each new observation store, because its rows follow the
+rows of the observations:
+
+```sh
+python build_climatology.py --start 2024-01-01 --end 2025-01-04 --output-directory <directory>
+```
+
+It needs a Copernicus Marine login and skips the days already written. It
+writes one `<YYYYMMDD>.zarr` per day, to be copied to
+`public/climatology-at-observations2024-v5/`. An evaluation without these
+files gives the same scores and no Taylor diagram.

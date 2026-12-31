@@ -22,11 +22,12 @@ import xarray
 
 from oceanbench.core.classIV_support import MISSING_COUNT_COLUMN, OBSERVATION_COUNT_COLUMN, lead_day_count_column
 from oceanbench.core.dataset_utils import Dimension
-from oceanbench.core.metrics import MESSAGE_COLUMN
+from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums
 from oceanbench.core.regions import RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
 from oceanbench.core.start_date_selection import StartDateSelection
+from oceanbench.core.taylor_diagram import with_taylor_statistics
 from oceanbench.core.version import __version__
 
 SCORES_SCHEMA_VERSION = 1
@@ -125,7 +126,9 @@ def scores_document(
     tables: dict[str, pandas.DataFrame],
     timings: dict[str, float],
     selection: StartDateSelection = StartDateSelection(),
+    class4_sums: Class4StartSums | None = None,
 ) -> dict:
+    rows = [row for metric_function_name, table in tables.items() for row in score_rows(metric_function_name, table)]
     document = {
         "schema_version": SCORES_SCHEMA_VERSION,
         "oceanbench_version": __version__,
@@ -136,9 +139,7 @@ def scores_document(
         "challenger_code": challenger_python_code,
         "created_at": datetime.now(timezone.utc).isoformat(timespec="seconds"),
         "timings": timings,
-        "rows": [
-            row for metric_function_name, table in tables.items() for row in score_rows(metric_function_name, table)
-        ],
+        "rows": rows if class4_sums is None else with_taylor_statistics(rows, class4_sums.sums),
     }
     validate_against_schema(document, f"scores-v{SCORES_SCHEMA_VERSION}")
     return document
