@@ -31,6 +31,10 @@ and the affected reports are re-published (never silently overwritten).
 - Opening the input datasets is faster: the groups of a package are opened eight at a time. A lost connection is tried again ([#416](https://github.com/mercator-ocean/oceanbench/pull/416)).
 - Evaluations are faster: `oceanbench evaluate` computes several scores at once, each in its own process, as many as the memory allows. It can therefore run the challenger file several times ([#417](https://github.com/mercator-ocean/oceanbench/pull/417)).
 
+### Fixed
+
+- 2026-12-31: the wind stress `ewss` and `nsss` of `ifs_forcings` was replaced for 2023, 2024 and 2025. The earlier values had no negative stress. No score uses them ([#419](https://github.com/mercator-ocean/oceanbench/pull/419)).
+
 ## 0.8.0 - 2026-12-29
 
 **Scores:** Class IV temperature and salinity, and mixed layer depth, change for every challenger (see Fixed). Do not compare these scores with those of earlier versions. All other scores are comparable with 0.6.0 and 0.7.0.
