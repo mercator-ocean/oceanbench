@@ -194,24 +194,14 @@ def _class4_compared_to_swot_observations(
         logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
     score_table = score_table.rename(index=_swot_score_label)
-    if not start_observations.overlaps:
-        empty_sums = sums if sums is not None else pandas.DataFrame()
-        if keep_sums:
-            return score_table, Class4StartSums(
-                sums=empty_sums,
-                overlaps_region=False,
-                region_overlap_error=(
-                    None if start_observations.overlap_error is None else str(start_observations.overlap_error)
-                ),
-            )
+    if not keep_sums:
         return score_table, None
-    if keep_sums:
-        return score_table, Class4StartSums(
-            sums=sums,
-            overlaps_region=True,
-            region_overlap_error=None,
-        )
-    return score_table, None
+    overlap_error = None if start_observations.overlaps else start_observations.overlap_error
+    return score_table, Class4StartSums(
+        sums=sums,
+        overlaps_region=start_observations.overlaps,
+        region_overlap_error=None if overlap_error is None else str(overlap_error),
+    )
 
 
 def class4_rmsd_and_sums_compared_to_observations_with_swot(
@@ -228,7 +218,7 @@ def class4_rmsd_and_sums_compared_to_observations_with_swot(
         for score_table in (observation_scores, swot_scores)
         if not score_table.empty and MESSAGE_COLUMN not in score_table.columns
     ]
-    return (pandas.concat(scores) if scores else pandas.DataFrame()), observation_sums, swot_sums
+    return (pandas.concat(scores) if scores else observation_scores), observation_sums, swot_sums
 
 
 def rmsd_of_variables_compared_to_observations(
@@ -244,7 +234,7 @@ def rmsd_of_variables_compared_to_observations(
         )
         if not score_table.empty and MESSAGE_COLUMN not in score_table.columns
     ]
-    return pandas.concat(scores) if scores else pandas.DataFrame()
+    return pandas.concat(scores) if scores else observation_scores
 
 
 def rmsd_of_variables_compared_to_glorys_reanalysis(

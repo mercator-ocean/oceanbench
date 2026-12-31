@@ -176,6 +176,7 @@ def _swot_observations_stage_path(
     first_day_hash = hashlib.sha256(first_day_payload.encode("ascii")).hexdigest()[:12]
     return local_stage_directory() / (
         f"swot-observations-{SWOT_OBSERVATIONS_STAGE_VERSION}-"
+        f"{EXPECTED_SWOT_OBSERVATIONS_BASIS_VERSION}-1in{EXPECTED_SWOT_OBSERVATIONS_SUBSAMPLE_FACTOR}-"
         f"{first_day_start.replace('-', '')}-{last_day_end.replace('-', '')}-{lead_days_count}d-"
         f"{len(first_day_timestamps)}starts-{first_day_hash}.zarr"
     )
@@ -209,16 +210,38 @@ def _build_staged_swot_observations_dataset(
         swot_observations_dataset.close()
 
 
-def _swot_start_stage_path(start_day: str, last_day: str, lead_days_count: int) -> Path:
-    return local_stage_directory() / f"class4-swot-l3-{start_day}-{last_day}-{lead_days_count}starts.zarr"
+def _swot_observations_of_start(start_datetime: numpy.ndarray, lead_days_count: int) -> xarray.Dataset:
+    first_day_timestamps = pandas.to_datetime(start_datetime)
+    start_day = first_day_timestamps[0].strftime("%Y-%m-%d")
+    last_day = (first_day_timestamps[0] + pandas.Timedelta(days=lead_days_count - 1)).strftime("%Y-%m-%d")
+    observation_days = numpy.array(generate_dates(start_day, last_day, 1), dtype="datetime64[D]")
+    if not should_stage_locally(LOCAL_STAGE_OBSERVATIONS_KEY):
+        return _selected_swot_observations_dataset(
+            observation_days=observation_days,
+            first_day_timestamps=first_day_timestamps,
+            first_day_datetimes=start_datetime,
+            lead_days_count=lead_days_count,
+        )
+    return open_or_create_local_stage_dataset(
+        _swot_observations_stage_path(first_day_timestamps, start_day, last_day, lead_days_count),
+        open_staged_dataset=_open_staged_swot_observations_dataset,
+        build_stage=lambda stage_path: _build_staged_swot_observations_dataset(
+            stage_path,
+            observation_days=observation_days,
+            first_day_timestamps=first_day_timestamps,
+            first_day_datetimes=start_datetime,
+            lead_days_count=lead_days_count,
+        ),
+    )
 
 
 def swot_observations_by_start(challenger_dataset: xarray.Dataset) -> Iterator[xarray.Dataset]:
     """
     The SWOT observations of each start date of ``challenger_dataset``, in increasing start date order, opened
-    one start date at a time, without holding the observations of every start date at once. Each is the part of
-    ``swot_observations(challenger_dataset)`` of that start date. When local staging is enabled, each start date is
-    staged on disk before being yielded, so offline evaluation does not hit the network.
+    one start date at a time, without holding the observations of every start date at once. When local staging is
+    enabled, each start date is staged on disk, so that an offline evaluation reads the stage only. A start date
+    whose forecast period has no converted SWOT day is left out with a warning, so that it never removes the SWOT
+    scores of the other start dates.
     """
     first_day_datetimes = challenger_dataset[Dimension.FIRST_DAY_DATETIME.key()].values
     lead_days_count = challenger_dataset.sizes[Dimension.LEAD_DAY_INDEX.key()]
@@ -229,42 +252,13 @@ def swot_observations_by_start(challenger_dataset: xarray.Dataset) -> Iterator[x
             f"SWOT observation data is available from {pandas.Timestamp(OBSERVATIONS_FIRST_AVAILABLE_DATE):%Y-%m-%d}, "
             f"while challenger first_day_datetime starts on {pandas.Timestamp(first_challenger_day):%Y-%m-%d}."
         )
-
     for start_index in range(len(first_day_datetimes)):
-        start_datetime = first_day_datetimes[[start_index]]
-        start_day = pandas.Timestamp(start_datetime[0]).strftime("%Y-%m-%d")
-        last_day = (pandas.Timestamp(start_datetime[0]) + pandas.Timedelta(days=lead_days_count - 1)).strftime(
-            "%Y-%m-%d"
-        )
-        observation_days = numpy.array(generate_dates(start_day, last_day, 1), dtype="datetime64[D]")
-
-        def build_start_stage(stage_path: Path, observation_days=observation_days, start_datetime=start_datetime):
-            start_observations = _selected_swot_observations_dataset(
-                observation_days=observation_days,
-                first_day_timestamps=pandas.to_datetime(start_datetime),
-                first_day_datetimes=start_datetime,
-                lead_days_count=lead_days_count,
+        try:
+            start_observations = _swot_observations_of_start(first_day_datetimes[[start_index]], lead_days_count)
+        except ObservationDataUnavailableError:
+            SWOT_OBSERVATIONS_LOGGER.warning(
+                "The start date %s has no converted SWOT observation day: it is left out of the SWOT scores",
+                pandas.Timestamp(first_day_datetimes[start_index]).strftime("%Y-%m-%d"),
             )
-            try:
-                write_dataset_to_local_stage(
-                    start_observations,
-                    stage_path,
-                    load_before_write=True,
-                    clear_chunk_encoding=True,
-                )
-            finally:
-                start_observations.close()
-
-        if should_stage_locally(LOCAL_STAGE_OBSERVATIONS_KEY):
-            yield open_or_create_local_stage_dataset(
-                _swot_start_stage_path(start_day, last_day, lead_days_count),
-                open_staged_dataset=lambda stage_path: xarray.open_dataset(stage_path, engine="zarr"),
-                build_stage=build_start_stage,
-            )
-        else:
-            yield _selected_swot_observations_dataset(
-                observation_days=observation_days,
-                first_day_timestamps=pandas.to_datetime(start_datetime),
-                first_day_datetimes=start_datetime,
-                lead_days_count=lead_days_count,
-            )
+            continue
+        yield start_observations

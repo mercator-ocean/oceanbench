@@ -6,7 +6,8 @@ import numpy
 import pandas
 import xarray
 
-from oceanbench.core import classIV_support, metrics
+from oceanbench.core import classIV_support, metrics, sharding
+from oceanbench.core.classIV import CLASS4_SUM_COLUMNS
 from oceanbench.core.classIV_support import format_class4_results
 from oceanbench.core.references.observations import ObservationDataUnavailableError
 from oceanbench.core.scores import score_rows
@@ -120,9 +121,6 @@ def test_class4_observations_cache_is_released_after_each_score_table(monkeypatc
     assert classIV_support._CLASS4_OBSERVATIONS_CACHE == {}
 
 
-from oceanbench.core import sharding
-from oceanbench.core.classIV import CLASS4_SUM_COLUMNS
-
 
 def _swot_sums(start_days: list[str]) -> pandas.DataFrame:
     return pandas.DataFrame(
@@ -150,7 +148,9 @@ def test_shard_entry_point_combines_nadir_and_swot(monkeypatch):
         "_class4_compared_to_swot_observations",
         lambda *arguments, **keywords: (
             _swot_class4_scores().rename(index=metrics._swot_score_label),
-            _swot_sums(["2024-09-04", "2024-09-11"]),
+            metrics.Class4StartSums(
+                sums=_swot_sums(["2024-09-04", "2024-09-11"]), overlaps_region=True, region_overlap_error=None
+            ),
         ),
     )
 
@@ -158,7 +158,8 @@ def test_shard_entry_point_combines_nadir_and_swot(monkeypatch):
 
     assert "High resolution sea level anomaly (SWOT) (m) [sea_surface_height_above_geoid]{surface}" in table.index
     assert observation_sums is None
-    assert swot_sums is not None and len(swot_sums) == 2 * LEAD_DAYS_COUNT
+    assert isinstance(swot_sums, metrics.Class4StartSums)
+    assert len(swot_sums.sums) == 2 * LEAD_DAYS_COUNT
 
 
 def test_merged_swot_sums_give_the_swot_score_row():
@@ -178,3 +179,33 @@ def test_merge_without_swot_sums_keeps_the_nadir_rows_only():
 
     assert all(row["variable"] != "high resolution sea level anomaly (swot)" for row in rows)
     assert len(rows) == LEAD_DAYS_COUNT
+
+
+def test_swot_sums_of_a_shard_are_written_and_read_back_as_class4_start_sums(monkeypatch, tmp_path):
+    _use_fake_class4_inputs(monkeypatch, lambda dataset: lambda _challenger_dataset: dataset)
+    monkeypatch.setattr(
+        metrics,
+        "class4_rmsd_and_sums_by_start",
+        lambda **kwargs: (_swot_class4_scores(), _swot_sums(["2024-09-04"])),
+    )
+
+    _, swot_sums = metrics._class4_compared_to_swot_observations(CHALLENGER_DATASET, "global", keep_sums=True)
+    sharding._write_class4_sums(swot_sums, tmp_path / "class4-swot-sums.json")
+    read_sums = sharding._read_class4_sums(tmp_path / "class4-swot-sums.json")
+
+    assert isinstance(swot_sums, metrics.Class4StartSums)
+    assert len(read_sums.sums) == LEAD_DAYS_COUNT
+
+
+def test_observation_scores_keep_the_message_when_no_observation_is_available(monkeypatch):
+    _use_fake_class4_inputs(monkeypatch, _unavailable_swot_observations)
+    message = "Class IV scores were not computed for this challenger."
+    monkeypatch.setattr(
+        metrics,
+        "_class4_compared_to_observations",
+        lambda *arguments, **keywords: (pandas.DataFrame({metrics.MESSAGE_COLUMN: [message]}), None),
+    )
+
+    scores = metrics.rmsd_of_variables_compared_to_observations(CHALLENGER_DATASET)
+
+    assert list(scores[metrics.MESSAGE_COLUMN]) == [message]
