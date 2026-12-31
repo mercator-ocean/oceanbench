@@ -280,16 +280,6 @@ def _variables_rmsd_arguments(
     )
 
 
-def _reference_at_challenger_depths(
-    reference_dataset: xarray.Dataset,
-    challenger_dataset: xarray.Dataset,
-) -> xarray.Dataset:
-    depth_dimension = Dimension.DEPTH.key()
-    return reference_dataset.sel(
-        {depth_dimension: challenger_dataset[depth_dimension].values}, method="nearest"
-    ).drop_duplicates(dim=depth_dimension)
-
-
 def _mixed_layer_depth_rmsd_arguments(
     challenger_dataset: xarray.Dataset,
     region: RegionLike,

@@ -54,10 +54,7 @@ def _glorys_1_4_path(first_day_datetime: numpy.datetime64) -> str:
         return _cloudferro_reference_path("glorys14", first_day_datetime, version="v2")
     first_day_datetime = datetime.fromisoformat(str(first_day_datetime))
     first_day = first_day_datetime.strftime("%Y%m%d")
-    return (
-        "https://minio.dive.edito.eu/project-glonet/public/"
-        f"glorys14_refull_{first_day_datetime.year}/{first_day}.zarr"
-    )
+    return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/glorys14_refull_2024/{first_day}.zarr"
 
 
 def _glorys_1_degree_path(first_day_datetime: numpy.datetime64) -> str:

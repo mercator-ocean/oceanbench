@@ -39,9 +39,7 @@ OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
 EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v4.0.0"
 EXPECTED_OBSERVATIONS_BASIS_VERSIONS = {
     2024: EXPECTED_OBSERVATIONS_BASIS_VERSION,
-    # The 2025 stores reuse the observation basis used to build the existing
-    # 2025 data and are intentionally not rebuilt with the 2024-v4 policy.
-    2025: "2024-v2.1.0",
+    2025: "2025-v5.0.0",
 }
 
 
@@ -116,7 +114,7 @@ def observation_path(day_datetime: numpy.datetime64, evaluation_year: int | None
     resolved_evaluation_year = validate_evaluation_year(evaluation_year)
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
     if resolved_evaluation_year == 2025:
-        return cloudferro_public_url("observations2025", f"{day_string}.zarr")
+        return cloudferro_public_url("observations2025-v5", f"{day_string}.zarr")
     return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v4/{day_string}.zarr"
 
 

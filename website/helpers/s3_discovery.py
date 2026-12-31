@@ -67,7 +67,9 @@ def challenger_sources(version: str) -> dict[str, str]:
 
 
 def published_file_url(version: str, file_name: str) -> str:
-    return f"{_S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/{version}/{file_name}"
+    metadata = _evaluation_index().get("versions", {}).get(version, {})
+    storage_prefix = metadata.get("storage_prefix", version)
+    return f"{_S3_BASE_URL}/{REPORTS_ROOT_PREFIX}/{storage_prefix}/{file_name}"
 
 
 def _published_file_exists(version: str, file_name: str) -> bool:

@@ -147,21 +147,17 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
 
 
 def _run_stage(args: argparse.Namespace) -> int:
-    from oceanbench.core.stage import stage_challenger_assets
-
     try:
-        defaults = RuntimeConfiguration()
-        runtime_configuration = RuntimeConfiguration(
-            staged_components=("all",),
-            stage_directory=args.stage_dir,
-            stage_max_workers=args.stage_max_workers or defaults.stage_max_workers,
-            remote_retries=args.remote_retries or defaults.remote_retries,
-            evaluation_year=args.evaluation_year or defaults.evaluation_year,
-        )
-        stage_challenger_assets(args.challenger, runtime_configuration, region=_resolve_region_argument(args))
+        runtime_configuration = _runtime_configuration_from_args(args)
+        region = _resolve_region_argument(args)
     except ValueError as error:
         print(f"Error: {error}", file=sys.stderr)
         return 1
+
+    from oceanbench.core.stage import stage_challenger_assets
+
+    stage_challenger_assets(args.challenger, runtime_configuration, region)
+    print(f"Staged data for {args.challenger} in {runtime_configuration.resolved_stage_directory()}")
     return 0
 
 
@@ -300,6 +296,7 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
     stage_region_group = stage_parser.add_mutually_exclusive_group()
     stage_region_group.add_argument("--region", choices=get_pre_defined_region_names(), default=None)
     stage_region_group.add_argument("--region-file", default=None)
+    stage_parser.set_defaults(stage=["all"])
     return parser, evaluate_parser
 
 

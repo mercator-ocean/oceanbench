@@ -194,7 +194,7 @@ def _write_observation_day_store(
 
 @pytest.mark.parametrize(
     ("evaluation_year", "expected_basis_version"),
-    [(2024, "2024-v4.0.0"), (2025, "2024-v2.1.0")],
+    [(2024, "2024-v4.0.0"), (2025, "2025-v5.0.0")],
 )
 def test_expected_observation_basis_version_is_selected_per_evaluation_year(evaluation_year, expected_basis_version):
     assert observations._expected_observation_basis_version(evaluation_year) == expected_basis_version

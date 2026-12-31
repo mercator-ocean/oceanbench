@@ -74,13 +74,17 @@ def _challenger_of(file_name: str) -> str:
 
 
 def _publication_version(manifest: dict, body: bytes) -> str:
-    evaluation_year = str(manifest.get("jobs", [{}])[0].get("inputs", {}).get("OCEANBENCH_EVALUATION_YEAR", ""))
-    if evaluation_year in {"2024", "2025"}:
-        return evaluation_year
     package_version = str(json.loads(body).get("oceanbench_version", ""))
     if not _VERSION_PATTERN.match(package_version):
         raise ValueError("no valid oceanbench_version")
     return package_version
+
+
+def _publication_year(manifest: dict, body: bytes) -> str:
+    year = str(manifest.get("jobs", [{}])[0].get("inputs", {}).get("OCEANBENCH_EVALUATION_YEAR", ""))
+    if year not in {"2024", "2025"}:
+        raise ValueError("no valid evaluation year")
+    return year
 
 
 def _scores_files(prefix: str, listing) -> dict[str, list[str]]:
@@ -89,6 +93,13 @@ def _scores_files(prefix: str, listing) -> dict[str, list[str]]:
         parts = key.removeprefix(f"{prefix}/").split("/")
         if len(parts) == 2 and parts[1].endswith(SCORES_SUFFIX) and parts[1].count(".") >= 3:
             versions.setdefault(parts[0], []).append(parts[1])
+        elif (
+            len(parts) == 3
+            and parts[1] in ("2024", "2025")
+            and parts[2].endswith(SCORES_SUFFIX)
+            and parts[2].count(".") >= 3
+        ):
+            versions.setdefault(parts[0] + "/" + parts[1], []).append(parts[2])
     return versions
 
 
@@ -105,13 +116,27 @@ def _source_tags(file_names: list[str], copied: dict[str, str]) -> dict[str, str
 
 def _index_from_listing(prefix: str, listing, from_main: dict | None = None) -> dict:
     versions = _scores_files(prefix, listing)
-    ordered = sorted(versions, key=_version_sort_key, reverse=True)
+    grouped = {}
+    for storage_prefix, names in versions.items():
+        parts = storage_prefix.split("/")
+        logical_version = parts[-1] if len(parts) == 2 and parts[-1] in ("2024", "2025") else storage_prefix
+        if logical_version in grouped and _version_sort_key(storage_prefix) <= _version_sort_key(
+            grouped[logical_version][0]
+        ):
+            continue
+        grouped[logical_version] = (storage_prefix, names)
 
-    def entry(version: str) -> dict:
-        copied = (from_main or {}).get(version, {})
-        tags = _source_tags(versions[version], copied)
-        return {"challengers": sorted(tags), **({"sources": dict(sorted(tags.items()))} if copied else {})}
+    def entry(logical_version: str) -> dict:
+        storage_prefix, names = grouped[logical_version]
+        copied = (from_main or {}).get(storage_prefix, {})
+        tags = _source_tags(names, copied)
+        return {
+            "challengers": sorted(tags),
+            "storage_prefix": storage_prefix,
+            **({"sources": dict(sorted(tags.items()))} if copied else {}),
+        }
 
+    ordered = sorted(grouped, key=_version_sort_key, reverse=True)
     return {"default": ordered[0] if ordered else "", "versions": {version: entry(version) for version in ordered}}
 
 
@@ -148,8 +173,9 @@ def _main_scores(client) -> tuple[str, dict[str, str]]:
     version = index.get("default") if index.get("default") in versions else (versions[0] if versions else "")
     if not version:
         return "", {}
-    files = _scores_files(_MAIN_REPORTS_PREFIX, list_keys(client, f"{_MAIN_REPORTS_PREFIX}/{version}"))
-    return version, {name: f"{_MAIN_REPORTS_PREFIX}/{version}/{name}" for name in files.get(version, [])}
+    storage_prefix = index.get("versions", {}).get(version, {}).get("storage_prefix", version)
+    files = _scores_files(_MAIN_REPORTS_PREFIX, list_keys(client, f"{_MAIN_REPORTS_PREFIX}/{storage_prefix}"))
+    return version, {name: f"{_MAIN_REPORTS_PREFIX}/{storage_prefix}/{name}" for name in files.get(storage_prefix, [])}
 
 
 def _copy_main_scores(client, folder: str, main_version: str, main_files: dict, scored: set[str], copied: dict) -> dict:
@@ -281,7 +307,10 @@ def _publish_scores(client, base: str) -> dict:
         if not _VERSION_PATTERN.match(version):
             result["unmerged"].append(f"{merged.removeprefix(base + '/')} (no valid oceanbench_version)")
             continue
-        bodies[merged] = (f"{prefix}/{version}/{merged.rsplit('/', 1)[1]}", body)
+        year = _publication_year(
+            {"jobs": [{"inputs": {"OCEANBENCH_EVALUATION_YEAR": result["evaluation_years"].get(merged, "")}}]}, body
+        )
+        bodies[merged] = (f"{prefix}/{version}/{year}/{merged.rsplit(chr(47), 1)[1]}", body)
     destinations = [destination for destination, _body in bodies.values()]
     replacing = _mark_replacing(client, base, prefix, listing, destinations) if to_publish else {}
     for merged, (destination, body) in bodies.items():
@@ -290,7 +319,7 @@ def _publish_scores(client, base: str) -> dict:
         result["new"][merged] = destination
     result["from_main"] = []
     if result["new"]:
-        versions = {key.removeprefix(f"{prefix}/").split("/")[0] for key in result["new"].values()}
+        versions = {key.removeprefix(f"{prefix}/").rsplit("/", 1)[0] for key in result["new"].values()}
         result["from_main"] = _sync_main_scores(
             client, prefix, versions, set(result["new"].values()), result["main_scores"]
         )
