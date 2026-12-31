@@ -14,22 +14,22 @@ resources:
 
 This is a test page. The published scores still use the [present checks](/evaluation-methods/index.qmd#evaluation-methods-observations).
 
-A reading is one value: one hour of a buoy, or one depth of a float profile.
+A reading is one value: one hour of a buoy, or one depth of a float profile, down to 600 m. The table counts each reading once, in the first check that takes it out: currents, faulty instruments, sea ice, atlas, repeated samplings, then Argo's flags. The percentages are shares of all readings of that kind with a good flag in our files.
 
 ::: {style="overflow-x: auto;"}
 
 | Check | Out in 2024 | Out in 2025 |
 |:------------------|:-------|:-------|
-| **Atlas** (as today). Buoy temperature far from the WOA23 atlas | 1,634 | 870 |
-| **Repeated samplings** (as today). One profile per dive | 3,143,762 | 0 |
-| **Currents** (completes the drogue check). The drogue is lost and the provider gave no wind correction, for this reading or for the whole day | 607,980 (7.1 %) | 320,561 (3.7 %) |
-| **Sea ice** (replaces the ice check). Buoy temperature under 50 % sea ice or more, both poles | 46,358 (4.4 %) | 30,260 (2.9 %) |
+| **Atlas** (as today). Buoy temperature far from the WOA23 atlas | 877 | 813 |
+| **Repeated samplings** (as today). One profile per dive | 3,142,867 | 0 |
+| **Currents** (completes the drogue check). The drogue is lost and the provider gave no wind correction, for this reading or for the whole day | 608,602 (7.2 %) | 321,237 (3.7 %) |
+| **Sea ice** (replaces the ice check). Buoy temperature under 50 % sea ice or more, both poles | 46,826 (4.4 %) | 32,244 (3.0 %) |
 | **Faulty instruments** (new list). Listed instruments and dates | 19 instruments, 21 single readings | 23 instruments, 2 failures of the data feed, 15 single readings |
-| **Argo's flags of today** (replaces the list of salinity floats). Only readings with flag 1 or 2 stay, with the value corrected by Argo | 348,245 salinity readings (0.9 %) | 196,378 salinity readings (0.5 %) |
+| **Argo's flags of today** (replaces the list of salinity floats). Only readings with flag 1 or 2 stay, with the value corrected by Argo | 324,923 salinity readings (0.9 %) | 192,218 salinity readings (0.5 %) |
 
 :::
 
-**Argo's flags also change readings.** 5.1 million salinity readings of 2024 (14 %) and 4.2 million of 2025 (11 %) move by more than 0.01.
+**Argo's flags also change readings.** 4.7 million salinity readings of 2024 (12 %) and 4.2 million of 2025 (11 %) move by more than 0.01.
 
 ## Why
 
