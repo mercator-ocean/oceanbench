@@ -42,9 +42,9 @@ def _canonicalize_combined_bundle(bundle: dict) -> dict:
         challengers = {}
         for challenger_name, scores in region["challengers"].items():
             canonical_name = COMBINED_CHALLENGER_ALIASES.get(challenger_name, challenger_name)
-            if canonical_name in challengers:
-                raise RuntimeError(f"Duplicate challenger after aliasing: {canonical_name}")
-            challengers[canonical_name] = scores
+            # Prefer the canonical score when an index still exposes a legacy alias.
+            if canonical_name not in challengers or challenger_name not in COMBINED_CHALLENGER_ALIASES:
+                challengers[canonical_name] = scores
         region["challengers"] = challengers
         region["challenger_names"] = list(challengers)
     return result
