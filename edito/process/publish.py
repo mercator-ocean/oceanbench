@@ -115,26 +115,33 @@ def _source_tags(file_names: list[str], copied: dict[str, str]) -> dict[str, str
 
 
 def _index_from_listing(prefix: str, listing, from_main: dict | None = None) -> dict:
-    versions = _scores_files(prefix, listing)
-    grouped = {}
-    for storage_prefix, names in versions.items():
+    storage_versions = _scores_files(prefix, listing)
+    grouped: dict[str, dict[str, tuple[str, list[str]]]] = {}
+    for storage_prefix, names in storage_versions.items():
         parts = storage_prefix.split("/")
-        logical_version = parts[-1] if len(parts) == 2 and parts[-1] in ("2024", "2025") else storage_prefix
-        if logical_version in grouped and _version_sort_key(storage_prefix) <= _version_sort_key(
-            grouped[logical_version][0]
-        ):
-            continue
-        grouped[logical_version] = (storage_prefix, names)
+        version = parts[0]
+        year = parts[1] if len(parts) == 2 and parts[1] == "2025" else "2024"
+        grouped.setdefault(version, {})[year] = (storage_prefix, names)
 
-    def entry(logical_version: str) -> dict:
-        storage_prefix, names = grouped[logical_version]
-        copied = (from_main or {}).get(storage_prefix, {})
+    def entry(version: str) -> dict:
+        year_entries = grouped[version]
+        names = sorted({name for _storage_prefix, year_names in year_entries.values() for name in year_names})
+        copied = {
+            name: source
+            for storage_prefix, _year_names in year_entries.values()
+            for name, source in (from_main or {}).get(storage_prefix, {}).items()
+        }
         tags = _source_tags(names, copied)
-        return {
+        storage_prefixes = {year: storage_prefix for year, (storage_prefix, _names) in year_entries.items()}
+        storage_prefix = storage_prefixes.get("2024") or next(iter(storage_prefixes.values()))
+        entry = {
             "challengers": sorted(tags),
             "storage_prefix": storage_prefix,
             **({"sources": dict(sorted(tags.items()))} if copied else {}),
         }
+        if "2025" in storage_prefixes:
+            entry["storage_prefixes"] = storage_prefixes
+        return entry
 
     ordered = sorted(grouped, key=_version_sort_key, reverse=True)
     return {"default": ordered[0] if ordered else "", "versions": {version: entry(version) for version in ordered}}
@@ -310,7 +317,8 @@ def _publish_scores(client, base: str) -> dict:
         year = _publication_year(
             {"jobs": [{"inputs": {"OCEANBENCH_EVALUATION_YEAR": result["evaluation_years"].get(merged, "")}}]}, body
         )
-        bodies[merged] = (f"{prefix}/{version}/{year}/{merged.rsplit(chr(47), 1)[1]}", body)
+        storage_prefix = f"{version}/{year}" if year == "2025" else version
+        bodies[merged] = (f"{prefix}/{storage_prefix}/{merged.rsplit(chr(47), 1)[1]}", body)
     destinations = [destination for destination, _body in bodies.values()]
     replacing = _mark_replacing(client, base, prefix, listing, destinations) if to_publish else {}
     for merged, (destination, body) in bodies.items():

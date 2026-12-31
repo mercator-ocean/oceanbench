@@ -12,9 +12,8 @@ flags and raw values preserved. The nine scored variables keep the names and
 dtypes read by oceanbench/core/references/observations.py; for a
 policy-failing row the scored columns are NaN.
 
---year names the store and its basis version. The 2024 defaults are
-observations2024-v4 and 2024-v4.0.0; 2025 uses observations2025-v5 and
-2025-v5.0.0.
+--year names the store and its basis version, by default observations2024-v4 and
+2024-v4.0.0.
 
 Environment variables:
   COPERNICUSMARINE_SERVICE_USERNAME, COPERNICUSMARINE_SERVICE_PASSWORD
@@ -152,8 +151,8 @@ WOA23_FILES = {
 DEFAULT_WOA23_DIR = str(Path(tempfile.gettempdir()) / "woa23")
 
 DEFAULT_YEAR = 2024
-DEFAULT_TARGET = "s3://oceanbench-bucket/public/observations{year}-v{revision}"
-DEFAULT_OBS_BASIS_VERSION = "{year}-v{revision}.0.0"
+DEFAULT_TARGET = "s3://oceanbench-bucket/dev/observations{year}-v4"
+DEFAULT_OBS_BASIS_VERSION = "{year}-v4.0.0"
 DEFAULT_MIN_SATELLITES = 5
 RECENT_DAYS = 183  # about 6 months
 
@@ -1573,11 +1572,8 @@ def build_parser() -> argparse.ArgumentParser:
 
 def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
     args = build_parser().parse_args(argv)
-    revision = 5 if args.year == 2025 else 4
-    args.target = args.target or DEFAULT_TARGET.format(year=args.year, revision=revision)
-    args.obs_basis_version = args.obs_basis_version or DEFAULT_OBS_BASIS_VERSION.format(
-        year=args.year, revision=revision
-    )
+    args.target = args.target or DEFAULT_TARGET.format(year=args.year)
+    args.obs_basis_version = args.obs_basis_version or DEFAULT_OBS_BASIS_VERSION.format(year=args.year)
     return args
 
 

@@ -13,7 +13,11 @@ from urllib.request import Request, urlopen
 from oceanbench.core.local_stage import cleanup_local_stage_directory
 from oceanbench.core.evaluation_year import SUPPORTED_EVALUATION_YEARS
 from oceanbench.core.regions import RegionLike, get_pre_defined_region_names, load_region_file
-from oceanbench.core.runtime_configuration import RuntimeConfiguration, runtime_configuration_from_environment
+from oceanbench.core.runtime_configuration import (
+    STAGE_ALL_KEY,
+    RuntimeConfiguration,
+    runtime_configuration_from_environment,
+)
 from oceanbench.core.version import __version__
 
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/mercator-ocean/oceanbench"
@@ -94,7 +98,7 @@ def _evaluate_all(
     if len(challengers) == 1:
         # In a worker process, the evaluation could not start the processes that compute its scores.
         return [_evaluate_one(challengers[0], output_bucket, output_prefix, runtime_configuration, region)]
-    # Notebook evaluations are heavy and can leave substantial state behind in a
+    # Evaluations are heavy and can leave substantial state behind in a
     # worker process. Recycle the worker after each challenger to avoid
     # cross-challenger memory growth during `oceanbench evaluate a.py b.py ...`.
     with ProcessPoolExecutor(max_workers=max_workers, max_tasks_per_child=1) as executor:
@@ -130,7 +134,7 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
         staged_components=(
             tuple(args.stage) if args.stage is not None else environment_configuration.staged_components
         ),
-        stage_directory=args.stage_dir if args.stage_dir is not None else environment_configuration.stage_directory,
+        stage_directory=args.stage_dir or environment_configuration.stage_directory,
         stage_max_workers=(
             args.stage_max_workers
             if args.stage_max_workers is not None
@@ -144,21 +148,6 @@ def _runtime_configuration_from_args(args: argparse.Namespace) -> RuntimeConfigu
         ),
         class4_fast_interpolation=environment_configuration.class4_fast_interpolation,
     )
-
-
-def _run_stage(args: argparse.Namespace) -> int:
-    try:
-        runtime_configuration = _runtime_configuration_from_args(args)
-        region = _resolve_region_argument(args)
-    except ValueError as error:
-        print(f"Error: {error}", file=sys.stderr)
-        return 1
-
-    from oceanbench.core.stage import stage_challenger_assets
-
-    stage_challenger_assets(args.challenger, runtime_configuration, region)
-    print(f"Staged data for {args.challenger} in {runtime_configuration.resolved_stage_directory()}")
-    return 0
 
 
 def _run_evaluate(args: argparse.Namespace) -> int:
@@ -201,6 +190,21 @@ def _run_evaluate(args: argparse.Namespace) -> int:
     return 0 if all(result.success for result in results) else 1
 
 
+def _run_stage(args: argparse.Namespace) -> int:
+    try:
+        runtime_configuration = _runtime_configuration_from_args(args)
+        region = _resolve_region_argument(args)
+    except ValueError as error:
+        print(f"Error: {error}", file=sys.stderr)
+        return 1
+
+    from oceanbench.core.stage import stage_challenger_assets
+
+    stage_challenger_assets(args.challenger, runtime_configuration, region)
+    print(f"Staged data for {args.challenger} in {runtime_configuration.resolved_stage_directory()}")
+    return 0
+
+
 def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
     parser = argparse.ArgumentParser(
         prog="oceanbench",
@@ -227,12 +231,12 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
     evaluate_parser.add_argument(
         "--output-bucket",
         default=None,
-        help="S3 bucket for output notebooks",
+        help="S3 bucket to upload the scores files to",
     )
     evaluate_parser.add_argument(
         "--output-prefix",
         default=None,
-        help="S3 prefix for output notebooks",
+        help="S3 prefix for the uploaded scores files",
     )
     evaluate_parser.add_argument(
         "--max-workers",
@@ -244,38 +248,63 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         "--stage",
         action="append",
         choices=["challenger", "references", "observations", "all"],
-        help="Stage selected datasets locally before evaluation. Repeat the flag to enable multiple staging targets.",
+        help=(
+            "Stage selected datasets locally before evaluation. Repeat the flag to enable multiple staging targets."
+            " Without it, --stage-dir stages all datasets."
+        ),
     )
+    _add_stage_arguments(evaluate_parser)
     evaluate_parser.add_argument(
-        "--stage-dir",
-        default=None,
-        help="Directory used for local staging when --stage is enabled",
+        "--keep-stage",
+        action="store_true",
+        help="Keep the default temporary stage directory after a successful evaluate command",
     )
-    evaluate_parser.add_argument(
-        "--stage-max-workers",
-        type=int,
-        default=None,
-        help="Maximum number of worker threads used to build local stage data",
+    _add_region_arguments(evaluate_parser)
+
+    stage_parser = subparsers.add_parser(
+        "stage",
+        help="Download the data a challenger evaluation needs, without computing any score",
+        description="Fill the stage directory so that a later evaluate run with the same --stage-dir needs no network.",
     )
-    evaluate_parser.add_argument(
-        "--remote-retries",
-        type=int,
-        default=None,
-        help="Number of attempts for each remote data read, retrying transient failures",
+    stage_parser.add_argument(
+        "challenger",
+        help="Challenger file path or URL to stage the data for",
     )
-    evaluate_parser.add_argument(
+    _add_stage_arguments(stage_parser)
+    _add_region_arguments(stage_parser)
+    stage_parser.set_defaults(stage=[STAGE_ALL_KEY])
+    return parser, evaluate_parser
+
+
+def _add_stage_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
         "--evaluation-year",
         type=int,
         choices=SUPPORTED_EVALUATION_YEARS,
         default=None,
         help="OceanBench evaluation year",
     )
-    evaluate_parser.add_argument(
-        "--keep-stage",
-        action="store_true",
-        help="Keep staged data after a successful evaluate command",
+    parser.add_argument(
+        "--stage-dir",
+        default=None,
+        help="Directory used for local staging. Setting it turns staging on. OceanBench never deletes it",
     )
-    region_group = evaluate_parser.add_mutually_exclusive_group()
+    parser.add_argument(
+        "--stage-max-workers",
+        type=int,
+        default=None,
+        help="Maximum number of worker threads used to build local stage data",
+    )
+    parser.add_argument(
+        "--remote-retries",
+        type=int,
+        default=None,
+        help="Number of attempts for each remote data read, retrying transient failures",
+    )
+
+
+def _add_region_arguments(parser: argparse.ArgumentParser) -> None:
+    region_group = parser.add_mutually_exclusive_group()
     region_group.add_argument(
         "--region",
         choices=get_pre_defined_region_names(),
@@ -287,17 +316,6 @@ def _build_parser() -> tuple[argparse.ArgumentParser, argparse.ArgumentParser]:
         default=None,
         help="Path to a JSON file describing a custom evaluation region",
     )
-    stage_parser = subparsers.add_parser("stage", help="Stage all datasets needed by a challenger")
-    stage_parser.add_argument("challenger", help="Challenger file path or URL")
-    stage_parser.add_argument("--stage-dir", default=None)
-    stage_parser.add_argument("--stage-max-workers", type=int, default=None)
-    stage_parser.add_argument("--remote-retries", type=int, default=None)
-    stage_parser.add_argument("--evaluation-year", type=int, choices=SUPPORTED_EVALUATION_YEARS, default=None)
-    stage_region_group = stage_parser.add_mutually_exclusive_group()
-    stage_region_group.add_argument("--region", choices=get_pre_defined_region_names(), default=None)
-    stage_region_group.add_argument("--region-file", default=None)
-    stage_parser.set_defaults(stage=["all"])
-    return parser, evaluate_parser
 
 
 def main():
@@ -312,6 +330,7 @@ def main():
         if args.all_challengers and args.challengers:
             evaluate_parser.error("--all-challengers cannot be used with positional challenger arguments")
         sys.exit(_run_evaluate(args))
+
     if args.command == "stage":
         sys.exit(_run_stage(args))
 

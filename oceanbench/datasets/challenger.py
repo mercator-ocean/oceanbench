@@ -694,7 +694,9 @@ def hclimrep_1_degree(
     )
 
 
-def njord(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def njord(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the Njord challenger dataset (ensemble mean of 20 members).
 
@@ -736,10 +738,12 @@ def njord(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
         title:                    Daily mean fields from Njord 1/4 degree resolut...
     """
 
-    return challenger_datasets.njord(first_day_datetimes)
+    return challenger_datasets.njord(first_day_datetimes, evaluation_year=evaluation_year)
 
 
-def njord_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def njord_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
     """
     Open the Njord challenger dataset (ensemble mean of 20 members) interpolated to the 1 degree resolution.
 
@@ -782,4 +786,4 @@ def njord_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.
         title:                    Daily mean fields from Njord 1/4 degree resolut...
     """
 
-    return challenger_datasets.njord_1_degree(first_day_datetimes)
+    return challenger_datasets.njord_1_degree(first_day_datetimes, evaluation_year=evaluation_year)

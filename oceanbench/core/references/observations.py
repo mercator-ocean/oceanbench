@@ -17,7 +17,6 @@ from oceanbench.core.datetime_utils import generate_dates
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.evaluation_year import validate_evaluation_year
 from oceanbench.core.runtime_configuration import current_runtime_configuration
-from oceanbench.core.cloudferro import cloudferro_public_url
 from oceanbench.core.local_stage import (
     local_stage_directory,
     open_or_create_local_stage_dataset,
@@ -114,7 +113,7 @@ def observation_path(day_datetime: numpy.datetime64, evaluation_year: int | None
     resolved_evaluation_year = validate_evaluation_year(evaluation_year)
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
     if resolved_evaluation_year == 2025:
-        return cloudferro_public_url("observations2025-v5", f"{day_string}.zarr")
+        return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2025-v5/{day_string}.zarr"
     return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v4/{day_string}.zarr"
 
 

@@ -67,13 +67,20 @@ def test_ml_forecast_output_paths_use_langya_v2_stores() -> None:
 
 
 def test_observation_path_uses_evaluation_year_bucket() -> None:
-    assert observation_path("2025-01-04", 2025) == "s3://oceanbench-bucket/public/observations2025-v5/20250104.zarr"
+    assert (
+        observation_path("2025-01-04", 2025)
+        == "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2025-v5/20250104.zarr"
+    )
     assert observation_path("2024-01-04", 2024).endswith("/observations2024-v4/20240104.zarr")
 
 
 def test_reference_paths_use_cloudferro_for_supported_evaluations() -> None:
-    assert _glo12_1_4_path("2025-12-31") == ("s3://oceanbench-bucket/public/references/glo14_2025_v2/20251231.zarr")
-    assert _glorys_1_4_path("2025-12-31") == ("s3://oceanbench-bucket/public/references/glorys14_2025_v2/20251231.zarr")
+    assert _glo12_1_4_path("2025-12-31") == (
+        "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/references/glo14_2025_v2/20251231.zarr"
+    )
+    assert _glorys_1_4_path("2025-12-31") == (
+        "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/references/glorys14_2025_v2/20251231.zarr"
+    )
     assert _glorys_1_degree_path("2024-01-03") == (
         "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/glorys_1degree_2024_V2/20240103.zarr"
     )

@@ -20,7 +20,6 @@ import xarray
 import zarr
 from fsspec.implementations.http import HTTPFileSystem
 
-from oceanbench.core.cloudferro import zarr_storage_options
 from oceanbench.core.runtime_configuration import current_runtime_configuration
 
 FIRST_RETRY_BACKOFF_SECONDS = 4
@@ -184,8 +183,6 @@ def remote_zarr_store(
     url: str,
     storage_options: dict[str, Any] | None = None,
 ) -> zarr.storage.FSStore:
-    if storage_options is None:
-        storage_options = zarr_storage_options(url)
     return _FSStoreRereadingUndecodableChunks(
         url,
         mode="r",

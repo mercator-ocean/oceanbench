@@ -8,7 +8,6 @@ import numpy
 import pandas
 from xarray import Dataset, merge, concat
 import logging
-from oceanbench.core.cloudferro import cloudferro_public_url
 from oceanbench.core.dataset_utils import Dimension, cached_for_the_last_dataset, chunked_by_field
 from oceanbench.core.resolution import get_dataset_resolution
 import copernicusmarine
@@ -36,10 +35,11 @@ def _cloudferro_reference_path(
 ) -> str:
     first_day = pandas.Timestamp(first_day_datetime)
     version_suffix = "" if version is None else f"_{version}"
-    return cloudferro_public_url(
-        "references",
-        f"{reference_name}_{first_day.year}{version_suffix}",
-        f"{first_day.strftime('%Y%m%d')}.zarr",
+    return "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/references/" + "/".join(
+        [
+            f"{reference_name}_{first_day.year}{version_suffix}",
+            f"{first_day.strftime('%Y%m%d')}.zarr",
+        ]
     )
 
 

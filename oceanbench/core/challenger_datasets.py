@@ -235,9 +235,16 @@ def _glo12_persistence_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_BASELINE_FORECASTS_URL}/persistence/{start_datetime_string}.zarr"
 
 
+def _require_forecasts_for_year(challenger_name: str, evaluation_year: int | str | None) -> None:
+    resolved_year = current_runtime_configuration().evaluation_year if evaluation_year is None else evaluation_year
+    if validate_evaluation_year(resolved_year) == 2025:
+        raise ValueError(f"{challenger_name} has no forecasts for evaluation year 2025.")
+
+
 def hclimrep(
     first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
 ) -> xarray.Dataset:
+    _require_forecasts_for_year("hclimrep", evaluation_year)
     return _open_multizarr_forecasts_as_challenger_dataset(
         _hclimrep_dataset_path, first_day_datetimes=first_day_datetimes, evaluation_year=evaluation_year
     )
@@ -256,14 +263,19 @@ def _hclimrep_dataset_path(start_datetime: datetime) -> str:
     return f"{_CLOUDFERRO_ML_FORECASTS_URL}/hclimrep/v2/{start_datetime_string}.zarr"
 
 
-def njord(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
+def njord(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
+    _require_forecasts_for_year("njord", evaluation_year)
     return _open_multizarr_forecasts_as_challenger_dataset(
         _njord_dataset_path, first_day_datetimes=first_day_datetimes
     ).sel(latitude=slice(-78.0, None))
 
 
-def njord_1_degree(first_day_datetimes: list[datetime] | None = None) -> xarray.Dataset:
-    return interpolate_1_degree(njord(first_day_datetimes))
+def njord_1_degree(
+    first_day_datetimes: list[datetime] | None = None, evaluation_year: int | str | None = None
+) -> xarray.Dataset:
+    return interpolate_1_degree(njord(first_day_datetimes, evaluation_year=evaluation_year))
 
 
 def _njord_dataset_path(start_datetime: datetime) -> str:
