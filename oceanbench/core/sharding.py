@@ -43,7 +43,7 @@ from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
-from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums, swot_score_label
+from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums, _swot_score_label
 from oceanbench.core.regions import RegionDoesNotOverlapError, RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
@@ -65,7 +65,7 @@ from oceanbench.core.start_date_selection import StartDateSelection
 from oceanbench.core.version import __version__
 
 MERGE_INPUTS_DIRECTORY = "merge-inputs"
-_MERGE_INPUTS_FORMAT_VERSION = 1
+_MERGE_INPUTS_FORMAT_VERSION = 2
 _MERGE_INPUTS_FORMAT_FILE = "format.json"
 _START_DATES_FILE = "start-dates.json"
 _GRIDDED_DIRECTORY = "gridded-start-scores"
@@ -276,10 +276,6 @@ class _Shard:
     class4_sums: Class4StartSums | None
     class4_swot_sums: Class4StartSums | None
 
-    @property
-    def merge_inputs(self) -> Path:
-        return self.directory / MERGE_INPUTS_DIRECTORY
-
 
 def _check_merge_inputs_format(merge_inputs: Path) -> None:
     format_file = merge_inputs / _MERGE_INPUTS_FORMAT_FILE
@@ -308,11 +304,7 @@ def _read_shard(directory: Path, challenger_name: str, region: RegionSpec) -> _S
         lagrangian=_read_json(merge_inputs / _LAGRANGIAN_FILE),
         class4_last_start_date=_read_json(merge_inputs / _CLASS4_LAST_START_DATE_FILE),
         class4_sums=_read_class4_sums(merge_inputs / _CLASS4_SUMS_FILE),
-        class4_swot_sums=(
-            _read_class4_sums(merge_inputs / _CLASS4_SWOT_SUMS_FILE)
-            if (merge_inputs / _CLASS4_SWOT_SUMS_FILE).exists()
-            else None
-        ),
+        class4_swot_sums=_read_class4_sums(merge_inputs / _CLASS4_SWOT_SUMS_FILE),
     )
 
 
@@ -498,7 +490,7 @@ def _class4_rows(
     table = class4_table_from_sums(sums, lead_days_count)
     rows = [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
     if swot_sums is not None and not swot_sums.empty:
-        swot_table = class4_table_from_sums(swot_sums, lead_days_count).rename(index=swot_score_label)
+        swot_table = class4_table_from_sums(swot_sums, lead_days_count).rename(index=_swot_score_label)
         rows += [] if swot_table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, swot_table)
     return rows
 

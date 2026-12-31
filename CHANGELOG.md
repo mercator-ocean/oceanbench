@@ -28,6 +28,8 @@ and the affected reports are re-published (never silently overwritten).
 - `oceanbench stage` also downloads the SWOT observations, with the other observations ([#404](https://github.com/mercator-ocean/oceanbench/pull/404)).
 
 ### Changed
+- Merge inputs are now format version 2: SWOT Class IV sums are always written and read (`class4-swot-sums.json`) ([#404](https://github.com/mercator-ocean/oceanbench/pull/404)).
+- Class IV SWOT observations are streamed one start date at a time and staged locally; a region or period without SWOT no longer removes the other scores ([#404](https://github.com/mercator-ocean/oceanbench/pull/404)).
 
 - Evaluations are faster: `oceanbench evaluate` computes several scores at once, each in its own process, as many as the memory allows. It can therefore run the challenger file several times ([#417](https://github.com/mercator-ocean/oceanbench/pull/417)).
 

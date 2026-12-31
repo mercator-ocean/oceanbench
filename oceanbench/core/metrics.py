@@ -47,7 +47,7 @@ CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "Sea level anomaly"
 SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "High resolution sea level anomaly (SWOT)"
 
 
-def swot_score_label(class4_score_label: str) -> str:
+def _swot_score_label(class4_score_label: str) -> str:
     return class4_score_label.replace(CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME, SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME, 1)
 
 
@@ -175,14 +175,6 @@ def _class4_compared_to_observations(
     return table, (Class4StartSums(sums=sums, overlaps_region=True, region_overlap_error=None) if keep_sums else None)
 
 
-def class4_rmsd_and_sums_compared_to_observations(
-    challenger_dataset: xarray.Dataset,
-    region: RegionLike = GLOBAL_REGION_NAME,
-    last_start_date: date | None = None,
-) -> tuple[pandas.DataFrame, Class4StartSums | None]:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
-
-
 def _class4_compared_to_swot_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike,
@@ -201,7 +193,7 @@ def _class4_compared_to_swot_observations(
     except ObservationDataUnavailableError as error:
         logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
-    score_table = score_table.rename(index=swot_score_label)
+    score_table = score_table.rename(index=_swot_score_label)
     if not start_observations.overlaps:
         empty_sums = sums if sums is not None else pandas.DataFrame()
         if keep_sums:
