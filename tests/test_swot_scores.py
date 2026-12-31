@@ -121,7 +121,6 @@ def test_class4_observations_cache_is_released_after_each_score_table(monkeypatc
     assert classIV_support._CLASS4_OBSERVATIONS_CACHE == {}
 
 
-
 def _swot_sums(start_days: list[str]) -> pandas.DataFrame:
     return pandas.DataFrame(
         [
