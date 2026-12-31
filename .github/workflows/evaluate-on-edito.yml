@@ -93,6 +93,7 @@ jobs:
           ACTION: ${{ inputs.action }}
           CHALLENGER: ${{ inputs.challenger }}
           SCOPE: ${{ inputs.scope }}
+          SHARDS: ${{ inputs.scope == 'quick test' && '2' || 'auto' }}
           REGION: ${{ inputs.region }}
           MAIN_SCORES: ${{ inputs.main_scores }}
           OUTPUT_PREFIX: ${{ steps.prefix.outputs.output_prefix }}

@@ -29,6 +29,7 @@ _RESERVED_FOLDERS = (
     LAUNCH_PREFIX_ROOT.removeprefix("dev/benchmark/"),
     WAITING_BOARD_PREFIX.removeprefix("dev/benchmark/"),
     "rebuild-preview",
+    "julien-test-next-090",
 )
 _VERSION_PATTERN = re.compile(r"^[0-9][0-9A-Za-z.+-]*$")
 _INDEX_ATTEMPTS = 3

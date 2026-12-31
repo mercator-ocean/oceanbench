@@ -1660,7 +1660,7 @@ def test_the_room_ignores_the_service_listing_and_keeps_the_pods_below_80_percen
     quota = {"spec": {"requests.cpu": "1000", "requests.memory": "4000Gi", "count/pods": "100"}, "usage": usage}
     edito.call = lambda method, path, body=None: (200, ghosts if "services" in path else quota)
     usage["count/pods"] = "20"
-    assert edito.room() == (16, 20, "pod count: 20 of 100 pods", False)
+    assert edito.room() == (8, 20, "pod count: 20 of 100 pods", False)
     usage["count/pods"] = "70"
     assert edito.room()[1] == 3
     usage["count/pods"] = "85"

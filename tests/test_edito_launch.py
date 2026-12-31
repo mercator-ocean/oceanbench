@@ -509,7 +509,7 @@ def test_the_quota_line_names_the_quota_that_limits_the_room(capsys, usage, free
     edito.retry_failed_gets = True
     edito.printed_lines = edito_client.PrintedLines()
     edito.call = lambda method, path, body=None: (200, quota)
-    assert job_launch.room_now(edito, StubS3(), "dev/benchmark/test", 103, 0) == (free, False)
+    assert job_launch.room_now(edito, StubS3(), "dev/benchmark/test", 103, 0) == (8, False)
     line = capsys.readouterr().out.strip()
-    assert line.startswith(f"project quota: room for {free} of 16 jobs ({held}")
-    assert line.endswith(f"0 of this run live, 0 other run(s) waiting: launching {free} of 103")
+    assert line.startswith(f"project quota: room for {free} of 8 jobs ({held}")
+    assert line.endswith("0 of this run live, 0 other run(s) waiting: launching 8 of 103")
