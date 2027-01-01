@@ -5,6 +5,7 @@
 import json
 import sys
 from pathlib import Path
+from types import SimpleNamespace
 
 REPOSITORY_DIRECTORY = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(REPOSITORY_DIRECTORY / "website"))
@@ -15,24 +16,25 @@ ROW = {"variable": "temperature", "depth": "surface", "lead_day": 1}
 TAYLOR = {"correlation": 0.812345, "standard_deviation_ratio": 0.9, "uncertainty": [0.000123456, 0.0, 0.0002]}
 
 
-def test_the_diagram_holds_the_twelfth_degree_challengers_with_taylor_statistics(tmp_path, monkeypatch):
+def test_the_diagram_holds_the_twelfth_degree_challengers_with_taylor_statistics(monkeypatch):
     rows_by_challenger = {
         "glonet": [ROW | {"taylor": TAYLOR}, ROW | {"lead_day": 2}],
         "glo12_1_degree": [ROW | {"taylor": TAYLOR}],
         "xihe": [ROW],
     }
-    for challenger_name, rows in rows_by_challenger.items():
-        (tmp_path / challenger_name).write_text(json.dumps({"rows": rows}), encoding="utf-8")
     monkeypatch.setattr(
         taylor_diagram_payload_module,
         "discover_downloaded_scores_files",
         lambda directory, version: {"global": list(rows_by_challenger)},
     )
-    monkeypatch.setattr(
-        taylor_diagram_payload_module,
-        "downloaded_scores_file_path",
-        lambda directory, version, challenger_name, region: tmp_path / challenger_name,
-    )
+
+    def get(url, timeout):
+        challenger_name = url.rsplit("/", 1)[-1].removesuffix(".global.scores.json")
+        return SimpleNamespace(
+            raise_for_status=lambda: None, json=lambda: {"rows": rows_by_challenger[challenger_name]}
+        )
+
+    monkeypatch.setattr(taylor_diagram_payload_module.requests, "get", get)
 
     payload = json.loads(taylor_diagram_payload_module.taylor_diagram_payload("0.0.0"))
 
