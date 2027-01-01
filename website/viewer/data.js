@@ -12,7 +12,11 @@ import { cellBox, isInArea, layersOf } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const RUNS = `${BENCHMARK}edito-button/julien-test-viewer-data/`;
-const YEARLY_ROOT = `${BENCHMARK}edito-button/julien-test-viewer-v5/305-1/viewer-data/merged/viewer/`;
+const Y23_RUNS = `${BENCHMARK}edito-button/julien-test-y23-score/`;
+const YEARLY_ROOT = `${BENCHMARK}edito-button/julien-test-viewer-v5-y23/306-1/viewer-data/merged/viewer/`;
+// The files of y23 have the name of its run.
+const Y23_FILES = "nextgen_y23_r10";
+const fileNameOf = (model) => (model === "y23" ? Y23_FILES : model);
 const POSITIONS_ROOT = `${YEARLY_ROOT}positions/`;
 // As in position_errors.py.
 const [POSITION_STEP, ERROR_STEP, INSTRUMENT_COLUMNS] = [0.0001, 0.001, 3];
@@ -25,10 +29,11 @@ const [FEWEST_CELLS, MOST_SAMPLES] = [20, 120];
 const MATCHUPS_ROOT = `${YEARLY_ROOT}matchups/`;
 // The runs that made the maps of the forecasts.
 const MAP_RUNS = {
-  glo12: "222-1", glo12_persistence: "230-1", glonet: "211-1", hclimrep: "219-1", langya: "230-1", njord: "219-1", wenhai: "222-1", xihe: "228-1",
+  glo12: `${RUNS}222-1`, glo12_persistence: `${RUNS}230-1`, glonet: `${RUNS}211-1`, hclimrep: `${RUNS}219-1`, langya: `${RUNS}230-1`,
+  njord: `${RUNS}219-1`, wenhai: `${RUNS}222-1`, xihe: `${RUNS}228-1`, y23: `${Y23_RUNS}295-1`,
 };
 // The maps that are not forecasts come from an earlier run.
-const mapsOf = (dataset) => `${MAP_RUNS[dataset] ? RUNS + MAP_RUNS[dataset] : `${BENCHMARK}viewer-v2/julien-test-viewer-next/176-1`}/${dataset}/merged/viewer/`;
+const mapsOf = (dataset) => `${MAP_RUNS[dataset] || `${BENCHMARK}viewer-v2/julien-test-viewer-next/176-1`}/${fileNameOf(dataset)}/merged/viewer/`;
 
 const LAND = 65535;
 const LARGEST_SPEED = 10;
@@ -63,7 +68,8 @@ export const comparedModels = (...given) => read("compared", ...given);
 
 const fetchJson = (address) => once(address, async () => (await fetchFile(address)).json());
 
-export const loadCatalog = () => fetchJson(`${YEARLY_ROOT}catalog.json`);
+export const loadCatalog = () => once(`${YEARLY_ROOT}catalog.json`, async () => (
+  JSON.parse((await (await fetchFile(`${YEARLY_ROOT}catalog.json`)).text()).replaceAll(`"${Y23_FILES}"`, '"y23"'))));
 
 const loadFloats = (address) => once(address, () => read("floats", address));
 
@@ -75,9 +81,9 @@ export async function loadSums({ catalog, variable, state: { layer, lead } }, { 
   const { lead_days: leadDays, published } = layersOf(catalog, variable)[layer];
   const readTable = (table) => loadFloats(`${YEARLY_ROOT}${variable.name}/${layer}/${lead}/${table}.bin`);
   const readAll = async (models, nameOf) => Object.fromEntries(await Promise.all(models.map(async (model) => [model, await readTable(nameOf(model))])));
-  const countOf = (model) => (published[model][leadDays.indexOf(Number(lead))].has_own_count ? `count.${model}` : "count");
+  const countOf = (model) => (published[model][leadDays.indexOf(Number(lead))].has_own_count ? `count.${fileNameOf(model)}` : "count");
   const [counts, ...tables] = await Promise.all([
-    readAll(squared, countOf), readAll(squared, (model) => `squared.${model}`), readAll(error, (model) => `error.${model}`),
+    readAll(squared, countOf), readAll(squared, (model) => `squared.${fileNameOf(model)}`), readAll(error, (model) => `error.${fileNameOf(model)}`),
   ]);
   return { counts, squared: tables[0], error: tables[1] };
 }
@@ -109,7 +115,7 @@ async function loadPositions(catalog, folder, lead, names, cells) {
   if (!measured.length) return [];
   const readBlocks = (table, place, columnCount) => loadBlocks(`${folder}${table}.bin`, (cell) => lengths[cell * width + place], measured, columnCount);
   const [positions, ...errors] = await Promise.all([
-    readBlocks("positions", 0, POSITION_COLUMNS[catalog.format]), ...models.map((model) => readBlocks(`error.${model}`, allModels.indexOf(model) + 1, 1)),
+    readBlocks("positions", 0, POSITION_COLUMNS[catalog.format]), ...models.map((model) => readBlocks(`error.${fileNameOf(model)}`, allModels.indexOf(model) + 1, 1)),
   ]);
   return measured.map((cell, index) => ({
     cell, columns: positions[index], errors: Object.fromEntries(models.map((model, number) => [model, errors[number][index][0]])),
@@ -170,9 +176,9 @@ export async function loadInstruments({ catalog, variable, area, state: { layer,
 
 /** The description of the maps of one model, with the size of the tiles of each level, which is the same for all variables. */
 const loadManifest = (dataset, folder) => once(folder, async () => {
-  const manifest = await fetchJson(`${folder}${dataset}.viewer-manifest.json`);
+  const manifest = await fetchJson(`${folder}${fileNameOf(dataset)}.viewer-manifest.json`);
   const [variable] = Object.keys(manifest.variables);
-  const arrays = await Promise.all(manifest.levels.map(({ level }) => fetchJson(`${folder}${dataset}.zarr/level/${level}/${variable}/.zarray`)));
+  const arrays = await Promise.all(manifest.levels.map(({ level }) => fetchJson(`${folder}${fileNameOf(dataset)}.zarr/level/${level}/${variable}/.zarray`)));
   return { ...manifest, levels: manifest.levels.map((level, index) => ({ ...level, tileSize: arrays[index].chunks.slice(2) })) };
 });
 
@@ -190,7 +196,7 @@ export async function readField(dataset, { name: variable, depth }, startDate, l
   if (start < 0 || lead < 0) return null;
   const cellDegrees = 360 / manifest.levels[0].longitude_size;
   const levels = manifest.levels.map(({ level, latitude_size: rows, longitude_size: columns, tileSize: [tileRows, tileColumns] }) => {
-    const address = (row, column) => `${folder}${dataset}.zarr/level/${level}/${variable}/${start}.${lead}.${row}.${column}`;
+    const address = (row, column) => `${folder}${fileNameOf(dataset)}.zarr/level/${level}/${variable}/${start}.${lead}.${row}.${column}`;
     return { degrees: cellDegrees * 2 ** level, rows, columns, tileRows, tileColumns, address, tiles: new Map() };
   });
   const { minimum_longitude: west, minimum_latitude: south } = manifest.bounds;
@@ -357,7 +363,7 @@ export async function loadMatchups(models, variable, layer, startDate, leadDay) 
   };
   const [observations, ...errors] = await Promise.all([
     readPart("observations", ["latitude", "longitude", "depth", "time", "observation", "platform", "instrument"]),
-    ...models.map((model) => readPart(`errors/${model}`, ["error"])),
+    ...models.map((model) => readPart(`errors/${fileNameOf(model)}`, ["error"])),
   ]);
   if (!observations) return null;
   if (errors.some((part) => part && part.checksum !== observations.checksum)) {

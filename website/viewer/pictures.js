@@ -26,7 +26,7 @@ const SQUARE_CURVE_WIDTH = 270;
 // The forecasts have colours for this share of the values on the screen, and for no fewer values than `SMALLEST_SAMPLE`.
 const [LOWEST_SHARE, HIGHEST_SHARE, SMALLEST_SAMPLE] = [0.02, 0.98, 10];
 
-const NOTHING_TEXT = "Nothing measured here";
+const NOTHING_TEXT = "No observations to compare here";
 
 // The observations in a square, with their instruments when the page has these.
 const squareText = (context, observations, instruments) => `${observationsText(observations)}${sourcesText(instruments, context)}`;
