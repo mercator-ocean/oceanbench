@@ -54,7 +54,7 @@ body {
 body.quarto-dark {
   --ob-accent: #8fd0e8;
   --ob-accent-contrast: #131416;
-  --ob-band: linear-gradient(90deg, #14181f 0%, #172233 45%, #1d3450 100%);
+  --ob-band: linear-gradient(90deg, #141c2f 0%, #182848 55%, #1c3660 100%);
   --ob-border: #33373d;
   --ob-cell-text: #eceef1;
   --ob-disc: #2b4f7e;
@@ -500,12 +500,8 @@ body.first-page #quarto-content > main {
   height: 58px;
 }
 
-body.quarto-dark .waves path:nth-child(1) {
-  fill: #234a70;
-}
-
-body.quarto-dark .waves path:nth-child(2) {
-  fill: #0d7ea6;
+body.quarto-dark .waves path:first-child {
+  fill: #25508c;
 }
 
 .about .page-width {
@@ -1704,7 +1700,7 @@ body.first-page #quarto-header {
   }
 
   body.quarto-dark #quarto-header:has(.navbar-collapse:is(.show, .collapsing)) .navbar {
-    background: #172233;
+    background: #182848;
   }
 }
 
