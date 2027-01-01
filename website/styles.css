@@ -1188,21 +1188,52 @@ body.first-page #quarto-content > main {
   content: "";
 }
 
-/* The title stands on one line, up to the right edge of the content. */
-@media (min-width: 1200px) {
+/* The name is the large element, the sentence stands under it and the buttons at the right edge. */
+@media (min-width: 1000px) {
   .band .page-width {
     grid-template-columns: 160px 1fr;
     gap: 36px;
-    padding-top: 26px;
+    padding: 22px 0 76px;
+  }
+
+  .band .page-width > div {
+    display: grid;
+    grid-template-columns: 1fr auto;
+    align-items: center;
+    column-gap: 36px;
+  }
+
+  .wordmark {
+    width: 470px;
+    margin-bottom: 14px;
   }
 
   .band h1 {
-    font-size: min(30.8px, (100vw - 275px) / 35.2);
-    white-space: nowrap;
+    font-size: 22px;
+    font-weight: 400;
+    line-height: 1.3;
+  }
+
+  .band-buttons {
+    grid-area: 1 / 2 / span 2;
+    flex-direction: column;
+    margin-top: 0;
+  }
+
+  .band-buttons a {
+    justify-content: space-between;
   }
 }
 
-@media (max-width: 1100px) {
+/* The sentence is on one line from here. */
+@media (min-width: 1240px) {
+  .band .page-width {
+    grid-template-columns: 132px 1fr;
+    padding: 32px 0 86px;
+  }
+}
+
+@media (max-width: 999px) {
   .band .page-width {
     grid-template-columns: 150px 1fr;
   }
