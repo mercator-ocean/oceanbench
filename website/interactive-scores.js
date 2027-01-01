@@ -5,7 +5,7 @@
 function buildBinEdges(maximumPercent) {
   const positive = [];
   let value = maximumPercent;
-  for (let i = 0; i < 5; i++) {
+  for (let i = 0; i < 4; i++) {
     positive.push(value);
     value = value / 2;
   }
@@ -14,7 +14,7 @@ function buildBinEdges(maximumPercent) {
   return [-Infinity, ...negative, 0, ...positive, Infinity];
 }
 
-const DEFAULT_SCALE = 80;
+const DEFAULT_SCALE = 40;
 let maxScale = DEFAULT_SCALE;
 let colorScaleEdges = buildBinEdges(maxScale);
 const LEAD_DAYS_URL_PARAMETER = "lead_days";
@@ -37,12 +37,12 @@ const PALETTE = {
   /*
    * The dark scale has one color for each step, from the smaller to the larger
    * error, with the hues of the light one. Away from the middle each step is
-   * lighter. The card is navy, so a blue cell is a little lighter than the red
-   * one of the same step, to stand out from the card as much.
+   * lighter. The first steps stay close to the navy card, as the light ones
+   * stay close to white. Both sides stand out from the card as much.
    */
   dark: [
-    [79, 164, 235], [57, 139, 205], [34, 112, 171], [25, 99, 153], [14, 84, 134], [5, 71, 116],
-    [84, 51, 48], [106, 61, 56], [130, 72, 63], [153, 84, 71], [187, 105, 86], [219, 128, 103],
+    [78, 165, 236], [58, 137, 200], [43, 107, 161], [40, 79, 119], [30, 54, 86],
+    [46, 51, 71], [84, 69, 76], [129, 85, 81], [175, 110, 96], [212, 126, 102],
   ],
 };
 

@@ -606,7 +606,7 @@ body.first-page #quarto-content > main {
 .legend-bins {
   container-type: inline-size;
   display: flex;
-  flex: 0 1 calc(12 * (var(--limit-length) * 0.42rem + 0.75rem));
+  flex: 0 1 calc(10 * (var(--limit-length) * 0.42rem + 0.75rem));
   padding-bottom: 12px;
   font-size: calc(var(--limit-length) * 1px + 0.8px);
 }
@@ -617,14 +617,14 @@ body.first-page #quarto-content > main {
   height: 10px;
 }
 
-@container (max-width: 85em) {
-  .legend-bins i:not(:nth-child(3n), :nth-child(10n + 1)) small {
+@container (max-width: 71em) {
+  .legend-bins i:nth-child(even) small {
     display: none;
   }
 }
 
-@container (max-width: 45em) {
-  .legend-bins i:nth-child(6n + 3) small {
+@container (max-width: 36em) {
+  .legend-bins i:nth-child(4n + 3) small {
     display: none;
   }
 }
