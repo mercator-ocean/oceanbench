@@ -16,7 +16,7 @@ from helpers.scores_export import ONE_DEGREE_SUFFIX
 _REGION = "global"
 # Only for the test site: the published scores do not have the sums of the diagram yet.
 _SCORES_WITH_TAYLOR = (
-    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/julien-test-next-site/evaluation-reports-090"
+    "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/julien-test-y23-090/evaluation-reports-090"
 )
 
 

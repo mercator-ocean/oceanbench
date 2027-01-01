@@ -92,6 +92,23 @@ _NJORD = {
     "last_level": 541.1,
 }
 
+_Y23 = {
+    "label": "y23",
+    "url": "https://mercator-ocean.eu",
+    "organisations": [{"name": "Mercator Ocean", "url": "https://mercator-ocean.eu"}],
+    "note": (
+        "Test model, trained on 2013 to 2023. The scores are those of its final run on 2024. The weather forecast is"
+        " the public IFS one of Tuesday 12 UTC, the same as for the other AI models that use GLO12/IFS."
+        " Surface temperature and sea ice inputs come from OSTIA. OSTIA uses drifting buoys, which are also used to"
+        " judge the surface temperature. The starts of 3, 10 and 17 January use OSTIA temperature at 0.25 degree and"
+        " OSI SAF sea ice, because the public OSTIA archive begins on 17 January 2024."
+    ),
+    "method": "ML-based",
+    "forecast_type": "Deterministic",
+    "initial_conditions": "Observations/IFS",
+    "resolution": "1/4°",
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -109,6 +126,7 @@ CHALLENGERS = {
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
     "njord": _NJORD,
     "njord_1_degree": {**_NJORD, "resolution": "1°"},
+    "y23": _Y23,
 }
 
 
