@@ -29,7 +29,7 @@ How the models follow the observed variations of the global ocean in 2024. The c
   <div id="taylor-legend"></div>
   <div class="taylor-controls">
     <select id="taylor-variable" aria-label="Variable and depth"></select>
-    <label>Lead day <output id="lead-day-value">1</output><input type="range" id="lead-day" min="1" max="10" value="1" /></label>
+    <label>Lead day <output id="lead-day-value">5</output><input type="range" id="lead-day" min="1" max="10" value="5" /></label>
   </div>
 </div>
 <script src="taylor-diagram.js"></script>
