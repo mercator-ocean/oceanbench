@@ -49,5 +49,5 @@ jobs:
           REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
           RUN_NUMBER: ${{ github.run_number }}
         run: |
-          read -r -a names <<<"$NAMES" || true
-          python3 edito/process/launch_members.py "$ACTION" "${names[@]}" --run-number "$RUN_NUMBER" --stop-at "$STOP_AT"
+          read -r -a name_list <<<"$NAMES" || true
+          python3 edito/process/launch_members.py "$ACTION" "${name_list[@]}" --run-number "$RUN_NUMBER" --stop-at "$STOP_AT"
