@@ -31,15 +31,16 @@ const DISPLAY_LEAD_DAYS = [
   { preferred: "10", fallback: "9" },
 ];
 
+/*
+ * One color for each step, from the smaller to the larger error. Both sides stand
+ * out from the card as much, and the first steps stay close to it. Away from the
+ * middle each step is darker on the light card and lighter on the dark one.
+ */
 const PALETTE = {
-  blue: { end: [33, 102, 172], mid: [146, 197, 222] },
-  red:  { mid: [236, 150, 122], end: [146, 18, 34] },
-  /*
-   * The dark scale has one color for each step, from the smaller to the larger
-   * error, with the hues of the light one. Away from the middle each step is
-   * lighter. The first steps stay close to the navy card, as the light ones
-   * stay close to white. Both sides stand out from the card as much.
-   */
+  light: [
+    [57, 122, 183], [93, 153, 199], [130, 183, 215], [174, 211, 230], [224, 237, 246],
+    [247, 232, 227], [239, 195, 180], [227, 159, 136], [212, 122, 99], [193, 83, 68],
+  ],
   dark: [
     [78, 165, 236], [58, 137, 200], [43, 107, 161], [40, 79, 119], [30, 54, 86],
     [46, 51, 71], [84, 69, 76], [129, 85, 81], [175, 110, 96], [212, 126, 102],
@@ -48,17 +49,6 @@ const PALETTE = {
 
 function isDarkMode() {
   return document.body.classList.contains("quarto-dark") && !document.querySelector("#all-scores.is-copied");
-}
-
-// The middle of the light scale is the colour of the card, a hexadecimal token of styles.css.
-function cardColor() {
-  const color = getComputedStyle(document.getElementById("all-scores")).getPropertyValue("--ob-surface").trim();
-  return [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16));
-}
-
-function getPaletteColors() {
-  const { blue, red } = PALETTE;
-  return [blue.end, blue.mid, cardColor(), red.mid, red.end];
 }
 
 let selectedDepths = new Set();
@@ -90,14 +80,6 @@ const TRACK_LABELS = {
   one_degree: "1 degree",
 };
 
-function interpolateColor(startColor, endColor, ratio) {
-  return [
-    Math.round(startColor[0] + (endColor[0] - startColor[0]) * ratio),
-    Math.round(startColor[1] + (endColor[1] - startColor[1]) * ratio),
-    Math.round(startColor[2] + (endColor[2] - startColor[2]) * ratio),
-  ];
-}
-
 function textColorForBackground(rgb) {
   const [red, green, blue] = rgb.map((channel) => {
     const part = channel / 255;
@@ -119,14 +101,7 @@ function getBinIndex(percentDiff) {
 }
 
 function getBinColor(binIndex) {
-  if (isDarkMode()) return PALETTE.dark[binIndex];
-  const palette = getPaletteColors();
-  const binCount = colorScaleEdges.length - 1;
-  const normalized = (binIndex + 0.5) / binCount;
-  const segmentCount = palette.length - 1;
-  const segment = Math.min(Math.floor(normalized * segmentCount), segmentCount - 1);
-  const localRatio = normalized * segmentCount - segment;
-  return interpolateColor(palette[segment], palette[segment + 1], localRatio);
+  return PALETTE[isDarkMode() ? "dark" : "light"][binIndex];
 }
 
 // In percent of the baseline. Null when the baseline is zero.
