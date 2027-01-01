@@ -1335,22 +1335,8 @@ function renderVariables(displayed) {
     .join("");
 }
 
-// What the forecasts are compared with stands in the line of the colors, or in the options when the colors would shrink.
-function placeComparisonChoice() {
-  const select = document.getElementById("option-against");
-  if (!select) return;
-  const choice = [select.labels[0], select];
-  const colors = document.querySelector("#bar-baseline .legend-bins");
-  const putInOptions = () => document.getElementById("model-choice").after(...choice);
-  putInOptions();
-  const width = colors.clientWidth;
-  document.getElementById("bar-against").append(...choice);
-  if (colors.clientWidth < width) putInOptions();
-}
-
 // The two buttons give up their words before the variables have to slide.
 function fitBar() {
-  placeComparisonChoice();
   const bar = document.querySelector(".score-bar");
   const list = document.getElementById("variable-list");
   bar.classList.remove("has-icons", "is-sliding");
@@ -1517,7 +1503,7 @@ function renderLegend(displayed) {
   document.getElementById("bar-baseline").innerHTML =
     `<span>${optionSelectHtml("baseline", "<span>Colors</span> vs", choices, displayed.baseline)}</span>
     <span>smaller <span>error</span></span>${legendBinsHtml()}<span>larger <span>error</span></span>
-    <span class="legend-bold"><b>Bold</b>: smallest error</span><span id="bar-against"></span>`;
+    <span class="legend-bold"><b>Bold</b>: smallest error</span>`;
 }
 
 function listedModels(displayed) {
