@@ -13,7 +13,7 @@ import { cellBox, isInArea, layersOf } from "./variables.js";
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const RUNS = `${BENCHMARK}edito-button/julien-test-viewer-data/`;
 const Y23_RUNS = `${BENCHMARK}edito-button/julien-test-y23-score/`;
-const YEARLY_ROOT = `${BENCHMARK}edito-button/julien-test-viewer-v5-y23/306-1/viewer-data/merged/viewer/`;
+const YEARLY_ROOT = `${BENCHMARK}edito-button/julien-test-viewer-v5-glonet3/311-1/viewer-data/merged/viewer/`;
 // The files of y23 have the name of its run.
 const Y23_FILES = "nextgen_y23_r10";
 const fileNameOf = (model) => (model === "y23" ? Y23_FILES : model);
@@ -31,6 +31,7 @@ const MATCHUPS_ROOT = `${YEARLY_ROOT}matchups/`;
 const MAP_RUNS = {
   glo12: `${RUNS}222-1`, glo12_persistence: `${RUNS}230-1`, glonet: `${RUNS}211-1`, hclimrep: `${RUNS}219-1`, langya: `${RUNS}230-1`,
   njord: `${RUNS}219-1`, wenhai: `${RUNS}222-1`, xihe: `${RUNS}228-1`, y23: `${Y23_RUNS}295-1`,
+  glonet3: `${BENCHMARK}edito-button/julien-test-glonet3-090/307-1`,
 };
 // The maps that are not forecasts come from an earlier run.
 const mapsOf = (dataset) => `${MAP_RUNS[dataset] || `${BENCHMARK}viewer-v2/julien-test-viewer-next/176-1`}/${fileNameOf(dataset)}/merged/viewer/`;
