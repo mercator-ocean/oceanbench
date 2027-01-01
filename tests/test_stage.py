@@ -8,6 +8,7 @@ import sys
 import textwrap
 
 import numpy
+import pandas
 import pytest
 
 import oceanbench.cli as cli
@@ -43,7 +44,7 @@ challenger_dataset = xarray.Dataset(
 """
 
 REFERENCE_OPENER_NAMES = ["glorys_reanalysis_dataset", "glo12_analysis_dataset", "observations"]
-START_REFERENCE_OPENER_NAMES = ["observations_by_start"]
+START_REFERENCE_OPENER_NAMES = ["observations_by_start", "swot_observations_by_start"]
 
 
 def _asset_key(opener_name: str, challenger_dataset) -> tuple:
@@ -125,6 +126,7 @@ def test_stage_command_stages_every_asset_and_computes_nothing(challenger_file, 
         ("glorys_reanalysis_dataset", *reference_key),
         ("glo12_analysis_dataset", *reference_key),
         ("observations_by_start", *reference_key),
+        ("swot_observations_by_start", *reference_key),
         ("saved_levels", "glorys_reanalysis", "quarter_degree"),
         ("saved_levels", "glo12_analysis", "quarter_degree"),
         ("mean_dynamic_topography", "quarter_degree"),
@@ -163,8 +165,10 @@ def test_stage_command_opens_the_same_assets_as_the_metrics(challenger_file, mon
         "_lagrangian_particle_count",
     ):
         monkeypatch.setattr(core_metrics, computation, lambda *args, **kwargs: None)
-    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums", lambda *args, **kwargs: (None, None))
-    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: (None, None))
+    monkeypatch.setattr(core_metrics, "class4_rmsd_and_sums", lambda *args, **kwargs: (pandas.DataFrame(), None))
+    monkeypatch.setattr(
+        core_metrics, "class4_rmsd_and_sums_by_start", lambda *args, **kwargs: (pandas.DataFrame(), None)
+    )
     challenger_namespace: dict = {}
     exec(CHALLENGER_CODE, challenger_namespace)
     metric_functions_taking_a_name = [

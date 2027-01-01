@@ -10,6 +10,7 @@ import pandas
 import xarray
 
 from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
+from oceanbench.core.classIV_support import swot_score_label
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
 from oceanbench.core.lagrangian_trajectory import (
@@ -29,6 +30,7 @@ from oceanbench.core.references.observations import (
     observations,
     observations_by_start,
 )
+from oceanbench.core.references.swot_observations import swot_observations_by_start
 from oceanbench.core.regions import (
     GLOBAL_REGION_NAME,
     RegionDoesNotOverlapError,
@@ -167,19 +169,63 @@ def _class4_compared_to_observations(
     return table, (Class4StartSums(sums=sums, overlaps_region=True, region_overlap_error=None) if keep_sums else None)
 
 
+def _class4_compared_to_swot_observations(
+    challenger_dataset: xarray.Dataset,
+    region: RegionLike,
+    keep_sums: bool,
+) -> tuple[pandas.DataFrame, Class4StartSums | None]:
+    regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
+    try:
+        start_observations = _StartObservationsInRegion(swot_observations_by_start(regional_challenger_dataset), region)
+        score_table, sums = class4_rmsd_and_sums_by_start(
+            challenger_dataset=regional_challenger_dataset,
+            start_reference_datasets=start_observations,
+            ocean_mask=ocean_mask(),
+            variables=[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID],
+            keep_sums=keep_sums,
+        )
+    except ObservationDataUnavailableError as error:
+        return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
+    swot_score_table = score_table.rename(index=swot_score_label)
+    if not keep_sums:
+        return swot_score_table, None
+    overlap_error = None if start_observations.overlaps else start_observations.overlap_error
+    return swot_score_table, Class4StartSums(
+        sums=sums,
+        overlaps_region=start_observations.overlaps,
+        region_overlap_error=None if overlap_error is None else str(overlap_error),
+    )
+
+
+def _scores_with_swot_row(observation_scores: pandas.DataFrame, swot_scores: pandas.DataFrame) -> pandas.DataFrame:
+    scores = [
+        score_table
+        for score_table in (observation_scores, swot_scores)
+        if not score_table.empty and MESSAGE_COLUMN not in score_table.columns
+    ]
+    return pandas.concat(scores) if scores else observation_scores
+
+
 def class4_rmsd_and_sums_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     last_start_date: date | None = None,
-) -> tuple[pandas.DataFrame, Class4StartSums | None]:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=True, last_start_date=last_start_date)
+) -> tuple[pandas.DataFrame, Class4StartSums | None, Class4StartSums | None]:
+    observation_scores, observation_sums = _class4_compared_to_observations(
+        challenger_dataset, region, keep_sums=True, last_start_date=last_start_date
+    )
+    swot_scores, swot_sums = _class4_compared_to_swot_observations(challenger_dataset, region, keep_sums=True)
+    return _scores_with_swot_row(observation_scores, swot_scores), observation_sums, swot_sums
 
 
 def rmsd_of_variables_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    return _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0]
+    return _scores_with_swot_row(
+        _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0],
+        _class4_compared_to_swot_observations(challenger_dataset, region, keep_sums=False)[0],
+    )
 
 
 def rmsd_of_variables_compared_to_glorys_reanalysis(

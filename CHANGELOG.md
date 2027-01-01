@@ -20,13 +20,20 @@ and the affected reports are re-published (never silently overwritten).
 
 ## Unreleased
 
-**Scores:** comparable with 0.8.0.
+**Scores:** the comparison to observations gains a high resolution sea level anomaly (SWOT) column; every other score is unchanged vs 0.8.0.
+
+### Added
+
+- **High resolution sea level anomaly (SWOT)** column in the comparison to observations: the Class IV RMSD of the sea level anomaly against SWOT L3 KaRIn wide-swath altimetry, with the same ocean mask and the same challenger sea level anomaly as along-track altimetry. The observations are daily stores built by `helper_scripts/swot_zarr/convert_swot_passes_to_daily_zarr.py`: one observation out of ten, with sea level anomalies bounded at 2 m as for along-track altimetry ([#404](https://github.com/mercator-ocean/oceanbench/pull/404)).
+- `oceanbench stage` also downloads the SWOT observations, with the other observations ([#404](https://github.com/mercator-ocean/oceanbench/pull/404)).
 
 ### Added
 
 - [Inputs of 2024 for the end-to-end models](https://oceanbench.edito.eu/documentation/input-observations/), which start from observations, with `oceanbench.datasets.input.end_to_end_inputs` ([#416](https://github.com/mercator-ocean/oceanbench/pull/416)).
 
 ### Changed
+- Merge inputs are now format version 2: SWOT Class IV sums are always written and read (`class4-swot-sums.json`) ([#404](https://github.com/mercator-ocean/oceanbench/pull/404)).
+- Class IV SWOT observations are streamed one start date at a time and staged locally; a region or period without SWOT no longer removes the other scores ([#404](https://github.com/mercator-ocean/oceanbench/pull/404)).
 
 - Opening the input datasets is faster: the groups of a package are opened eight at a time. A lost connection is tried again ([#416](https://github.com/mercator-ocean/oceanbench/pull/416)).
 - Evaluations are faster: `oceanbench evaluate` computes several scores at once, each in its own process, as many as the memory allows. It can therefore run the challenger file several times ([#417](https://github.com/mercator-ocean/oceanbench/pull/417)).

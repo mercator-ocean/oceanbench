@@ -230,6 +230,7 @@ class MetricResults:
     tables: dict[str, pandas.DataFrame]
     gridded_start_scores: dict
     class4_sums: core_metrics.Class4StartSums | None
+    class4_swot_sums: core_metrics.Class4StartSums | None
     lagrangian_start_deviations: dict
 
 
@@ -312,17 +313,19 @@ def evaluate_metrics(
             class4_last_start_date,
             metric_function_names or METRIC_FUNCTION_NAMES,
         )
+    class4_result = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))
     return MetricResults(
-        tables={name: table for name, (table, _) in results.items()},
+        tables={name: table for name, (table, *_) in results.items()},
         gridded_start_scores={
             name: kept
-            for name, (_, kept) in results.items()
+            for name, (_, kept, *_) in results.items()
             if name in GRIDDED_METRIC_FUNCTION_NAMES and kept is not None
         },
-        class4_sums=results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))[1],
+        class4_sums=class4_result[1],
+        class4_swot_sums=class4_result[2] if len(class4_result) > 2 else None,
         lagrangian_start_deviations={
             name: kept
-            for name, (_, kept) in results.items()
+            for name, (_, kept, *_) in results.items()
             if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
         },
     )
