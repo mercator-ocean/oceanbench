@@ -95,7 +95,7 @@ function grid() {
   }
   if (zoom === 1) {
     const [titleX, titleY] = toPixel(around(0, largestRatio + 36 * pixel, degrees(45)));
-    parts.push(`<text class="title" x="${size / 2}" y="${size - 8}">Standard deviation ratio</text>`);
+    parts.push(`<text class="title" x="${size / 2}" y="${size - 8}">Amplitude (standard deviation ratio)</text>`);
     parts.push(`<text class="title" transform="translate(${titleX} ${titleY}) rotate(45)">Correlation</text>`);
   }
   const [crossX, crossY] = toPixel([1, 0]);
@@ -170,7 +170,7 @@ function highlight(name) {
   const { correlation, standard_deviation_ratio: ratio } = point.taylor;
   const centredRmsd = Math.sqrt(1 + ratio ** 2 - 2 * ratio * correlation);
   tooltip.innerHTML = `<strong>${point.label}</strong><dl><dt>Correlation</dt><dd>${correlation.toFixed(2)}</dd>
-    <dt>Standard deviation ratio</dt><dd>${ratio.toFixed(2)}</dd><dt>Centred RMSD ratio</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>`;
+    <dt>Amplitude</dt><dd>${ratio.toFixed(2)}</dd><dt>RMSD without bias</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>`;
   const [x, y] = point.pixel;
   tooltip.style.left = `${Math.min(Math.max(x - tooltip.offsetWidth / 2, 0), size - tooltip.offsetWidth)}px`;
   tooltip.style.top = `${y > tooltip.offsetHeight + 34 ? y - tooltip.offsetHeight - 34 : y + 34}px`;
@@ -235,7 +235,7 @@ legend.innerHTML = challengers.map(({ name, label, category }) =>
   `<button type="button" data-challenger="${name}">${swatch(marker(category, 0, 0))}${label}</button>`
 ).join("") + `${challengers.length ? "" : "<p>No numbers for this version yet.</p>"}<hr><span>${swatch('<path class="cross" d="M-8 0h16M0 -8v16"/>')}Observations</span>
   <span>${swatch('<ellipse class="uncertainty" rx="9" ry="6"/>')}95 % uncertainty</span>
-  <span>${swatch('<path class="rmsd" d="M-9 2A12 12 0 0 1 9 2"/>')}Centred RMSD ratio</span>
+  <span>${swatch('<path class="rmsd" d="M-9 2A12 12 0 0 1 9 2"/>')}RMSD without bias</span>
   <span>${swatch('<path class="matched-amplitude" d="M-8 4A8 8 0 0 1 8 4"/>')}Amplitude matches correlation</span>`;
 legend.querySelectorAll("button").forEach((button) => {
   for (const type of ["pointerenter", "focus", "click"]) button.addEventListener(type, () => highlight(button.dataset.challenger));
