@@ -8,6 +8,7 @@ import json
 from pathlib import Path
 
 LARGEST_ROUNDING = 0.00005
+LARGEST_MISSING_SHARE = 0.0001
 
 
 def compared_scores(catalog: dict, scores: Path) -> list[dict]:
@@ -30,11 +31,15 @@ def compared_scores(catalog: dict, scores: Path) -> list[dict]:
 
 
 def is_equal(score: dict) -> bool:
-    """Whether the number of observations is the same, and the error up to the rounding of the files."""
+    """Whether the error is the same up to the rounding of the files, and the number of observations too.
+
+    The scores files also count the few observations where the model has no value.
+    """
     if score["published"] is None:
         return False
     (count, error), (published_count, published_error) = score["built"], score["published"]
-    return count == published_count and abs(error - published_error) <= LARGEST_ROUNDING
+    same_count = 0 <= published_count - count <= LARGEST_MISSING_SHARE * published_count
+    return same_count and abs(error - published_error) <= LARGEST_ROUNDING
 
 
 def with_published_errors(catalog: dict, scores: list[dict]) -> dict:
