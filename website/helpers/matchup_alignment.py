@@ -21,6 +21,8 @@ from helpers.matchup_files import Part, open_matchups, read_errors
 
 PLACE = ["latitude", "longitude", "depth", "time"]
 MISSING = -(2**31)
+# Two measurements of one moment at one place may be told apart in another way in the other folder.
+LARGEST_FAR_SHARE = 0.001
 
 
 def align_errors(source: Path, model: str, target: Path, executor: Executor) -> None:
@@ -68,7 +70,10 @@ def _in_target_order(
         if not numpy.array_equal(source[PLACE], target[PLACE]):
             raise ValueError(f"{name}: the observations are not those of the other models.")
     difference = source["observation"].to_numpy() - target["observation"].to_numpy()
-    if numpy.abs(difference).max(initial=0) > 1:
+    far = int((numpy.abs(difference) > 1).sum())
+    if far:
+        print(f"{name}: {far} of {len(difference)} observations have another value, the error follows it.", flush=True)
+    if far > max(2, LARGEST_FAR_SHARE * len(difference)):
         raise ValueError(f"{name}: an observation has another value than for the other models.")
     aligned = numpy.empty(len(target))
     aligned[target.index] = errors[source.index] + difference

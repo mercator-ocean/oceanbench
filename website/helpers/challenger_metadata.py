@@ -92,7 +92,18 @@ _NJORD = {
     "last_level": 541.1,
 }
 
+_GLONET3 = {
+    "label": "GLONET 3",
+    "url": "https://mercator-ocean.eu",
+    "organisations": [{"name": "Mercator Ocean", "url": "https://mercator-ocean.eu"}],
+    "method": "ML-based",
+    "forecast_type": "Deterministic",
+    "initial_conditions": "GLO12/IFS",
+    "resolution": "1/4°",
+}
+
 CHALLENGERS = {
+    "glonet3": _GLONET3,
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
     "glonet": _GLONET,
