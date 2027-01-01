@@ -19,6 +19,8 @@ from planning import _current_package_version
 _NAME = "julien-test-members"
 _SHOWN_LOG_LINES = 25
 _WATCHED_SECONDS = 360
+# A node that was just added cannot clone for some minutes, and the wait between two attempts doubles each time.
+_ATTEMPTS_AFTER_A_FAILURE = 6
 _START_DATES = [(date(2024, 1, 3) + timedelta(weeks=week)).isoformat() for week in range(52)]
 PARTS = {
     "trial": _START_DATES[:1],
@@ -48,7 +50,7 @@ def _launch_body(edito: Edito, name: str, start_dates: list[str], stop_at: str) 
             },
             "target": {
                 "type": "My process should execute on EDITO Cloud",
-                "edito": {"requests": size, "limits": size, "backoffLimit": 2},
+                "edito": {"requests": size, "limits": size, "backoffLimit": _ATTEMPTS_AFTER_A_FAILURE},
             },
             "processInputs": [{"name": key, "value": value} for key, value in inputs.items()],
             "s3": {
