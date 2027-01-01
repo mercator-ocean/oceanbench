@@ -39,10 +39,7 @@ SPDX-License-Identifier: EUPL-1.2
     <div>
       <span class="wordmark" role="img" aria-label="OceanBench, evaluating next-generation ocean models"></span>
       <h1>A benchmark that compares ocean forecasts with observations and reanalysis</h1>
-      <div class="band-buttons">
-        <a href="#all-scores">See the scores</a>
-        <a href="documentation/get-started/index.html">Evaluate your model</a>
-      </div>
+      <a class="band-button" href="documentation/get-started/index.html">Evaluate your model <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></a>
     </div>
   </div>
   <svg class="waves" viewBox="0 0 1400 60" preserveAspectRatio="none" aria-hidden="true">
