@@ -2411,6 +2411,7 @@ main details > summary {
 }
 
 .taylor-card {
+  --challenger: var(--ob-muted);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 13rem;
   gap: 14px 26px;
@@ -2676,6 +2677,42 @@ main details > summary {
 .taylor-controls input {
   width: 12rem;
   accent-color: var(--ob-accent);
+}
+
+/* The browser chooses the color of the empty part of a slider, a brownish grey in dark mode. The image around the
+   thumb draws both parts of the line instead. */
+.quarto-dark :is(.live-lead-days, .taylor-controls) input {
+  appearance: none;
+  height: 16px;
+  overflow: hidden;
+  border-radius: 8px;
+  background: none;
+}
+
+.quarto-dark .live-lead-days input {
+  bottom: 20px;
+}
+
+.quarto-dark :is(.live-lead-days, .taylor-controls) input::-webkit-slider-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ob-accent);
+  border-image: linear-gradient(90deg, var(--ob-accent) 50%, var(--ob-border) 0) 0 1 / 4px 100vw 4px calc(100vw + 4px) / 0 100vw;
+}
+
+.quarto-dark :is(.live-lead-days, .taylor-controls) input::-moz-range-thumb {
+  appearance: none;
+  box-sizing: border-box;
+  width: 16px;
+  height: 16px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--ob-accent);
+  border-image: linear-gradient(90deg, var(--ob-accent) 50%, var(--ob-border) 0) 0 1 / 4px 100vw 4px calc(100vw + 4px) / 0 100vw;
 }
 
 /* A model without a colour of its own below */
