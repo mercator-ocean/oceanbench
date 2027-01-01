@@ -25,6 +25,7 @@ from dask.system import CPU_COUNT
 from oceanbench import metrics
 from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
+from oceanbench.core.classIV_support import without_lead_day_counts
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
@@ -252,11 +253,14 @@ def _metric_result(
         return core_metrics.lagrangian_metric_with_start_deviations(
             metric_function_name, challenger_dataset, region, lagrangian_seeding_mask
         )
+    if metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
+        # The public function leaves out the counts of each lead day.
+        return core_metrics.rmsd_of_variables_compared_to_observations(challenger_dataset, region), None
     return getattr(metrics, metric_function_name)(challenger_dataset, region=region), None
 
 
 def _printed(metric_function_name: str, result: tuple) -> tuple:
-    print(f"\n{metric_function_name}\n{result[0].to_string()}", flush=True)
+    print(f"\n{metric_function_name}\n{without_lead_day_counts(result[0]).to_string()}", flush=True)
     return result
 
 

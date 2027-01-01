@@ -11,6 +11,7 @@ import xarray
 from pandas import DataFrame
 
 from oceanbench.core import metrics
+from oceanbench.core.classIV_support import without_lead_day_counts
 from oceanbench.regions import RegionLike
 
 
@@ -34,9 +35,11 @@ def rmsd_of_variables_compared_to_observations(
         The DataFrame containing the scores.
     """
 
-    return metrics.rmsd_of_variables_compared_to_observations(
-        challenger_dataset=challenger_dataset,
-        region=region,
+    return without_lead_day_counts(
+        metrics.rmsd_of_variables_compared_to_observations(
+            challenger_dataset=challenger_dataset,
+            region=region,
+        )
     )
 
 

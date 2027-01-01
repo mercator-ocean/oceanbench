@@ -35,6 +35,7 @@ REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT = -0.1148
 VELOCITY_TARGET_DEPTH_METERS = 15.0
 OBSERVATION_COUNT_COLUMN = "Observations"
 MISSING_COUNT_COLUMN = "Missing"
+_LEAD_DAY_COUNT_COLUMN_SEPARATOR = " on day "
 _CLASS4_CHALLENGER_TIME_SLICES_READ_AHEAD = 2
 _FEWEST_MODEL_DEPTH_LEVELS_FOR_DEPTH_INTERPOLATION = 2
 _CLASS4_OBSERVATIONS_CACHE: dict[tuple[int, int], tuple[pandas.DataFrame, numpy.ndarray, str]] = {}
@@ -640,6 +641,23 @@ def _observation_variable_depth_label(standard_name: str, depth_bin: str) -> str
     return f"{display_name.capitalize()} ({unit}) [{standard_name}]{{{depth_bin}}}"
 
 
+def lead_day_count_column(count_column: str, lead_day: int) -> str:
+    return f"{count_column}{_LEAD_DAY_COUNT_COLUMN_SEPARATOR}{lead_day}"
+
+
+def without_lead_day_counts(table: pandas.DataFrame) -> pandas.DataFrame:
+    return table[[column for column in table.columns if _LEAD_DAY_COUNT_COLUMN_SEPARATOR not in column]]
+
+
+def _lead_day_counts(results_dataframe: pandas.DataFrame, lead_days_count: int) -> pandas.DataFrame:
+    count_columns = {"count": OBSERVATION_COUNT_COLUMN, "missing": MISSING_COUNT_COLUMN}
+    counts = results_dataframe.pivot(
+        index=["variable", "depth_bin"], columns="lead_day", values=list(count_columns)
+    ).reindex(columns=pandas.MultiIndex.from_product([count_columns, range(lead_days_count)]))
+    counts.columns = [lead_day_count_column(count_columns[name], lead_day + 1) for name, lead_day in counts.columns]
+    return counts.fillna(0).astype(int)
+
+
 def format_class4_results(results_dataframe: pandas.DataFrame, lead_days_count: int) -> pandas.DataFrame:
     scored_pairs = pandas.MultiIndex.from_frame(results_dataframe[["variable", "depth_bin"]].drop_duplicates())
     pivot_table = (
@@ -657,6 +675,9 @@ def format_class4_results(results_dataframe: pandas.DataFrame, lead_days_count: 
         ["variable", "depth_bin", "count", "missing"]
     ]
     pivot_table = pivot_table.merge(observation_counts, on=["variable", "depth_bin"], how="left")
+    # The shown counts are those of the first lead day. The scores file needs those of each lead day.
+    lead_day_counts = _lead_day_counts(results_dataframe, lead_days_count)
+    pivot_table = pivot_table.join(lead_day_counts, on=["variable", "depth_bin"])
     pivot_table["variable_sort"] = pivot_table["variable"].map(VARIABLE_DISPLAY_ORDER).astype(float)
     pivot_table["depth_sort"] = pivot_table["depth_bin"].map(DEPTH_BIN_DISPLAY_ORDER)
     pivot_table = pivot_table.sort_values(["variable_sort", "depth_sort"]).drop(columns=["variable_sort", "depth_sort"])
@@ -668,7 +689,7 @@ def format_class4_results(results_dataframe: pandas.DataFrame, lead_days_count: 
     lead_columns = [column for column in pivot_table.columns if isinstance(column, (int, numpy.integer))]
     lead_labels = lead_day_labels(1, lead_days_count)
     column_rename = {column: lead_labels[column] for column in lead_columns}
-    result = pivot_table.set_index("label")[lead_columns + ["count", "missing"]].rename(
+    result = pivot_table.set_index("label")[lead_columns + ["count", "missing", *lead_day_counts.columns]].rename(
         columns=column_rename | {"count": OBSERVATION_COUNT_COLUMN, "missing": MISSING_COUNT_COLUMN}
     )
     result.index.name = None

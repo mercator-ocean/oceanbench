@@ -9,6 +9,7 @@ from pathlib import Path
 import copernicusmarine
 import numpy
 import pandas
+import pytest
 import xarray
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,16 +30,30 @@ DRIFTER = builder.OBS_TYPE_DRIFTER_SST
 PROFILE = builder.OBS_TYPE_ARGO
 CURRENT = builder.OBS_TYPE_DRIFTER_CURRENT
 DAY = datetime.date(2024, 9, 6)
-EMPTY_REJECT_LIST = pandas.DataFrame(
-    {
-        "platform_code": pandas.Series([], dtype=str),
-        "obs_type": pandas.Series([], dtype=int),
-        "variable": pandas.Series([], dtype=str),
-        "first_day": pandas.Series([], dtype=object),
-        "last_day": pandas.Series([], dtype=object),
-        "reason": pandas.Series([], dtype=str),
+
+
+def _reject_list(**entry) -> pandas.DataFrame:
+    whole_day = {"first_time": pandas.Timestamp(f"{DAY}T00:00"), "last_time": pandas.Timestamp(f"{DAY}T23:59")}
+    no_limits = dict.fromkeys(["depth_from", "depth_to", "latitude", "longitude"], numpy.nan)
+    return pandas.DataFrame([whole_day | no_limits | entry])
+
+
+def _argo_flags(**level) -> pandas.DataFrame:
+    default_level = {
+        "platform": "6902866",
+        "time": pandas.Timestamp(f"{DAY}T12:00"),
+        "depth_cm": 50,
+        "temperature_raw_milli": 12000,
+        "salinity_raw_milli": 35000,
+        "temperature_flag": 1,
+        "salinity_flag": 1,
+        "salinity_corrected_minus_raw_1e4": 0,
     }
-)
+    return pandas.DataFrame([default_level | level])
+
+
+EMPTY_REJECT_LIST = _reject_list(platform_code="", obs_type=0, variable="").iloc[:0]
+EMPTY_ARGO_FLAGS = _argo_flags().iloc[:0]
 
 
 def _frame(rows: list[dict]) -> pandas.DataFrame:
@@ -50,14 +65,15 @@ def _frame(rows: list[dict]) -> pandas.DataFrame:
             "platform_code": [row.get("platform", "") for row in rows],
             "platform_source": [row.get("source", "") for row in rows],
             builder.VAR_TEMP: [row.get("temperature", numpy.nan) for row in rows],
+            "temp_raw": [row.get("temperature", numpy.nan) for row in rows],
             builder.VAR_SAL: [row.get("salinity", numpy.nan) for row in rows],
             "qc_keep": numpy.array([row.get("qc_keep", 1) for row in rows], dtype=numpy.int8),
             "qc_reason": ["" if row.get("qc_keep", 1) == 1 else "position_qc" for row in rows],
             builder.VAR_ZOS: numpy.full(count, numpy.nan),
             builder.VAR_UO: [row.get("eastward", numpy.nan) for row in rows],
             builder.VAR_VO: [row.get("northward", numpy.nan) for row in rows],
-            "time_ns": numpy.full(count, numpy.datetime64(f"{DAY}T12:00", "ns")),
-            builder.VAR_DEPTH: numpy.full(count, 0.5),
+            "time_ns": numpy.array([f"{DAY}T{row.get('time', '12:00')}" for row in rows], dtype="datetime64[ns]"),
+            builder.VAR_DEPTH: [row.get("depth", 0.5) for row in rows],
             builder.VAR_LAT: [row.get("latitude", 10.0 + 0.01 * index) for index, row in enumerate(rows)],
             builder.VAR_LON: numpy.full(count, -40.0),
             "repeated_sampling": [row.get("repeated", False) for row in rows],
@@ -92,44 +108,38 @@ def _woa23(rows: list[dict]):
     return woa23
 
 
-def _check(rows: list[dict], reject_list: pandas.DataFrame = EMPTY_REJECT_LIST, sea_ice=None, date=DAY, woa23=None):
+def _check(
+    rows: list[dict],
+    reject_list: pandas.DataFrame = EMPTY_REJECT_LIST,
+    sea_ice=None,
+    woa23=None,
+    argo_flags: pandas.DataFrame = EMPTY_ARGO_FLAGS,
+):
     return builder.apply_quality_checks(
-        _frame(rows), date, builder.POLICY, woa23 or _woa23(rows), sea_ice or _sea_ice(rows), reject_list
+        _frame(rows), DAY, builder.POLICY, woa23 or _woa23(rows), sea_ice or _sea_ice(rows), reject_list, argo_flags
     )
 
 
 def test_policy_thresholds_and_reasons():
-    assert builder.POLICY["drifter_temperature_under_sea_ice_max_degc"] == 2.0
-    assert builder.POLICY["sea_ice_concentration_min_percent"] == 80.0
+    assert builder.POLICY["sea_ice_concentration_min_percent"] == 50.0
     assert builder.POLICY["drifter_temperature_woa23_max_standard_deviations"] == 5.0
     assert all(len(reason) <= builder.STR_WIDTHS["qc_reason"] for reason in builder.QUALITY_CHECK_REASONS)
 
 
-def test_warm_drifter_under_sea_ice_is_flagged_and_open_water_is_kept():
+def test_every_drifter_temperature_under_sea_ice_is_flagged_and_open_water_is_kept():
     rows = [
         {"obs_type": DRIFTER, "temperature": 4.2, "latitude": 84.8, "sea_ice": 92.0},
-        {"obs_type": DRIFTER, "temperature": -1.2, "latitude": 84.81, "sea_ice": 92.0},
-        {"obs_type": DRIFTER, "temperature": 4.2, "latitude": 79.0, "sea_ice": 10.0},
-        {"obs_type": DRIFTER, "temperature": 3.0, "latitude": 79.5, "sea_ice": 79.0},
+        {"obs_type": DRIFTER, "temperature": -1.2, "latitude": 84.81, "sea_ice": 50.0},
+        {"obs_type": DRIFTER, "temperature": -1.2, "latitude": 79.0, "sea_ice": 49.0},
         {"obs_type": DRIFTER, "temperature": -1.8, "latitude": -65.0, "sea_ice": 98.0},
+        {"obs_type": DRIFTER, "temperature": 20.0},
+        {"obs_type": PROFILE, "temperature": -1.8, "latitude": -65.1, "sea_ice": 98.0},
     ]
-    sea_ice = _sea_ice(rows)
-    checked, counts = _check(rows, sea_ice=sea_ice)
-    assert checked["qc_reason"].tolist() == ["warm_under_sea_ice", "", "", "", ""]
-    assert checked["qc_keep"].tolist() == [0, 1, 1, 1, 1]
-    assert counts["warm_under_sea_ice"] == 1
-    assert counts["drifter_temperatures_above_sea_ice_limit"] == 3
-    assert counts["drifter_temperatures_above_sea_ice_limit_on_sea_ice_grid"] == 3
-    assert counts["sea_ice_unavailable"] == 0
-    assert sea_ice.calls == [3]
-
-
-def test_missing_sea_ice_field_keeps_the_rows_and_is_counted():
-    rows = [{"obs_type": DRIFTER, "platform": "4701548", "temperature": 4.2, "latitude": 84.8}]
-    checked, counts = _check(rows, sea_ice=lambda date, latitude, longitude: None)
-    assert checked["qc_keep"].tolist() == [1]
-    assert counts["sea_ice_unavailable"] == 1
-    assert counts["warm_under_sea_ice"] == 0
+    checked, counts = _check(rows)
+    assert checked["qc_reason"].tolist() == ["under_sea_ice", "under_sea_ice", "", "under_sea_ice", "", ""]
+    assert checked["qc_keep"].tolist() == [0, 0, 1, 0, 1, 1]
+    assert counts["under_sea_ice"] == 3
+    assert counts["drifter_temperatures_on_sea_ice_grid"] == 4
 
 
 def _sea_ice_dataset(day: str) -> xarray.Dataset:
@@ -162,77 +172,57 @@ def test_sea_ice_lookup_combines_the_northern_and_southern_products(monkeypatch)
     assert numpy.isnan(concentration[2])
 
 
-def test_sea_ice_lookup_is_skipped_when_the_product_has_no_field_for_the_day(monkeypatch):
+def test_a_day_without_sea_ice_field_is_not_built(monkeypatch):
     monkeypatch.setattr(copernicusmarine, "open_dataset", lambda **kwargs: _sea_ice_dataset("2024-09-05"))
-    assert builder._sea_ice_concentration(DAY, numpy.array([84.8]), numpy.array([0.0]), ("north",)) is None
+    with pytest.raises(builder.GateFailure, match="2024-09-06: no north field"):
+        builder._sea_ice_concentration(DAY, numpy.array([84.8]), numpy.array([0.0]), ("north",))
 
 
-def test_sea_ice_lookup_is_skipped_for_a_day_after_the_end_of_the_product(monkeypatch):
-    def open_dataset(**kwargs):
-        raise copernicusmarine.CoordinatesOutOfDatasetBounds("2026-12-16 exceeds the dataset coordinates")
-
-    monkeypatch.setattr(copernicusmarine, "open_dataset", open_dataset)
-    rows = [{"obs_type": DRIFTER, "temperature": 4.2, "latitude": 84.8}]
-    checked, counts = _check(rows, sea_ice=builder._sea_ice_concentration, date=datetime.date(2026, 12, 16))
-    assert checked["qc_keep"].tolist() == [1]
-    assert counts["sea_ice_unavailable"] == 1
-
-
-def test_reject_list_blanks_listed_platforms_inside_their_window_only():
-    reject_list = pandas.DataFrame(
-        {
-            "platform_code": ["6202639"],
-            "obs_type": [DRIFTER],
-            "variable": [builder.VAR_TEMP],
-            "first_day": [datetime.date(2024, 1, 1)],
-            "last_day": [datetime.date(2024, 4, 30)],
-            "reason": ["stuck at 15.52 degC"],
-        }
+def test_reject_list_blanks_listed_platforms_to_the_last_minute_of_their_window():
+    reject_list = _reject_list(
+        platform_code="6202639",
+        obs_type=DRIFTER,
+        variable=builder.VAR_TEMP,
+        first_time=pandas.Timestamp(f"{DAY}T09:00"),
+        last_time=pandas.Timestamp(f"{DAY}T10:59"),
     )
     rows = [
-        {"obs_type": DRIFTER, "platform": "6202639", "temperature": 15.52},
-        {"obs_type": DRIFTER, "platform": "other", "temperature": 15.52},
+        {"obs_type": DRIFTER, "platform": "6202639", "temperature": 15.52, "time": "08:59:59"},
+        {"obs_type": DRIFTER, "platform": "6202639", "temperature": 15.52, "time": "09:00:00"},
+        {"obs_type": DRIFTER, "platform": "6202639", "temperature": 15.52, "time": "10:59:59"},
+        {"obs_type": DRIFTER, "platform": "6202639", "temperature": 15.52, "time": "11:00:00"},
+        {"obs_type": DRIFTER, "platform": "other", "temperature": 15.52, "time": "10:00:00"},
     ]
-    inside, counts = _check(rows, reject_list, date=datetime.date(2024, 3, 1))
-    assert inside["qc_reason"].tolist() == ["reject_list", ""]
-    assert inside["qc_keep"].tolist() == [0, 1]
-    assert counts["reject_list"] == 1
-    outside, counts = _check(rows, reject_list, date=datetime.date(2024, 5, 1))
-    assert outside["qc_reason"].tolist() == ["", ""]
-    assert counts["reject_list"] == 0
-
-
-def test_reject_list_blanks_the_listed_salinity_and_keeps_the_temperature():
-    reject_list = pandas.DataFrame(
-        {
-            "platform_code": ["6902866"],
-            "obs_type": [PROFILE],
-            "variable": [builder.VAR_SAL],
-            "first_day": [DAY],
-            "last_day": [DAY],
-            "reason": ["salinity 25.00 at every level"],
-        }
-    )
-    rows = [{"obs_type": PROFILE, "platform": "6902866", "salinity": 25.0, "temperature": 12.0}] * 2
     checked, counts = _check(rows, reject_list)
-    assert checked[builder.VAR_SAL].isna().all()
-    assert checked[builder.VAR_TEMP].tolist() == [12.0, 12.0]
-    assert checked["qc_keep"].tolist() == [1, 1]
-    assert checked["qc_reason"].tolist() == ["reject_list", "reject_list"]
+    assert checked["qc_reason"].tolist() == ["", "reject_list", "reject_list", "", ""]
+    assert checked["qc_keep"].tolist() == [1, 0, 0, 1, 1]
     assert counts["reject_list"] == 2
 
 
-def _current_reject_list(platform: str) -> pandas.DataFrame:
-    return pandas.DataFrame(
-        {
-            "platform_code": [platform],
-            "obs_type": [CURRENT],
-            "variable": [builder.VAR_UO],
-            "first_day": [DAY],
-            "last_day": [DAY],
-            "reason": ["straight line in time across a data gap"],
-        }
+def test_reject_list_blanks_the_listed_salinity_at_the_listed_depths_and_keeps_the_temperature():
+    reject_list = _reject_list(
+        platform_code="6902866", obs_type=PROFILE, variable=builder.VAR_SAL, depth_from=-0.5, depth_to=1.0
     )
+    surface = {"obs_type": PROFILE, "platform": "6902866", "salinity": 25.0, "temperature": 12.0}
+    checked, counts = _check([surface, surface | {"depth": 1.1}], reject_list)
+    assert checked[builder.VAR_SAL].isna().tolist() == [True, False]
+    assert checked[builder.VAR_TEMP].tolist() == [12.0, 12.0]
+    assert checked["qc_keep"].tolist() == [1, 1]
+    assert checked["qc_reason"].tolist() == ["reject_list", ""]
+    assert counts["reject_list"] == 1
+
+
+def test_reject_list_blanks_a_drifter_at_the_listed_place_only():
+    reject_list = _reject_list(
+        platform_code="7801582", obs_type=DRIFTER, variable=builder.VAR_TEMP, latitude=-31.923, longitude=-40.0
+    )
+    drifter = {"obs_type": DRIFTER, "platform": "7801582", "temperature": 20.0}
+    checked, _ = _check([drifter | {"latitude": -31.92}, drifter | {"latitude": -31.90}], reject_list)
+    assert checked["qc_reason"].tolist() == ["reject_list", ""]
+
+
+def _current_reject_list(platform: str) -> pandas.DataFrame:
+    return _reject_list(platform_code=platform, obs_type=CURRENT, variable=builder.VAR_UO)
 
 
 CURRENT_ROWS = [
@@ -259,10 +249,74 @@ def test_reject_list_can_name_every_platform_of_a_day():
     assert checked["qc_keep"].tolist() == [0, 0, 0, 1]
     assert checked[builder.VAR_TEMP].tolist()[3] == 12.0
     assert counts["reject_list"] == 2
-    day_after = DAY + datetime.timedelta(days=1)
-    unchanged, counts = _check(CURRENT_ROWS, _current_reject_list(builder.EVERY_PLATFORM), date=day_after)
-    assert unchanged["qc_keep"].tolist() == [1, 1, 0, 1]
-    assert counts["reject_list"] == 0
+
+
+FLOAT_ROW = {"obs_type": PROFILE, "platform": "6902866", "temperature": 12.0, "salinity": 35.0}
+
+
+@pytest.mark.parametrize("bad_flag", [0, 3, 4, 5, 8])
+def test_values_with_a_bad_argo_flag_are_blanked(bad_flag):
+    checked, counts = _check([FLOAT_ROW], argo_flags=_argo_flags(salinity_flag=bad_flag))
+    assert checked[builder.VAR_TEMP].tolist() == [12.0]
+    assert checked[builder.VAR_SAL].isna().all()
+    assert checked["qc_reason"].tolist() == ["argo_flags"]
+    assert checked["qc_keep"].tolist() == [1]
+    assert counts["argo_flags"] == 1
+
+
+def test_the_argo_correction_is_added_to_the_scored_salinity():
+    correction = {"salinity_flag": 2, "salinity_corrected_minus_raw_1e4": -125}
+    checked, counts = _check([FLOAT_ROW], argo_flags=_argo_flags(**correction))
+    numpy.testing.assert_allclose(checked[builder.VAR_SAL], 34.9875)
+    assert checked["qc_reason"].tolist() == [""]
+    assert counts["argo_salinities_corrected"] == 1
+
+
+@pytest.mark.parametrize(
+    "level", [{"salinity_flag": -1, "salinity_corrected_minus_raw_1e4": 100}, {"depth_cm": 60, "salinity_flag": 4}]
+)
+def test_a_level_without_argo_flag_stays_as_delivered(level):
+    checked, counts = _check([FLOAT_ROW], argo_flags=_argo_flags(**level))
+    assert checked[builder.VAR_SAL].tolist() == [35.0]
+    assert checked["qc_reason"].tolist() == [""]
+    assert counts["argo_flags"] == counts["argo_salinities_corrected"] == 0
+
+
+def test_argo_flags_are_found_for_a_level_without_salinity():
+    level = _argo_flags(salinity_raw_milli=numpy.nan, salinity_flag=-1, temperature_flag=4)
+    checked, _ = _check([FLOAT_ROW | {"salinity": numpy.nan}], argo_flags=level)
+    assert checked["qc_reason"].tolist() == ["argo_flags"]
+    assert checked["qc_keep"].tolist() == [0]
+
+
+def _lost_drogue_reasons(wind_slippage: list[float], hours: list[int]) -> list[str]:
+    count = len(hours)
+    lost_drogues = pandas.DataFrame(
+        {
+            "platform_code": ["1301744"],
+            "drogue_lost": [pandas.Timestamp(f"{DAY}T10:00")],
+            "last_time": [pandas.Timestamp(f"{DAY}T20:00")],
+        }
+    )
+    frame = pandas.DataFrame(builder._base_frame(count, CURRENT)).assign(
+        platform_code="1301744",
+        time_ns=numpy.datetime64(f"{DAY}", "ns") + numpy.array(hours, dtype="timedelta64[h]"),
+        uo_ws=wind_slippage,
+        vo_ws=wind_slippage,
+        **{name: numpy.int8(1) for name in ("position_qc", "time_qc", "uo_qc", "vo_qc")},
+        **{builder.VAR_UO: 0.2, builder.VAR_VO: 0.1},
+    )
+    return builder.apply_policy(frame, DAY, builder.POLICY, lost_drogues)["qc_reason"].tolist()
+
+
+def test_currents_of_a_lost_drogue_without_wind_slippage_are_flagged():
+    reasons = _lost_drogue_reasons([numpy.nan, numpy.nan, numpy.nan, numpy.nan, 0.1, 0.0], [9, 10, 20, 21, 12, 13])
+    lost = "lost_drogue_without_wind_slippage"
+    assert reasons == ["", lost, lost, "", "", ""]
+
+
+def test_a_zero_wind_slippage_counts_as_missing_on_a_day_without_estimates():
+    assert _lost_drogue_reasons([0.0, 0.0], [9, 12]) == ["", "lost_drogue_without_wind_slippage"]
 
 
 def test_rows_failing_the_source_flags_are_not_checked_again():
@@ -313,8 +367,8 @@ def test_woa23_check_skips_profiles_ice_buoys_and_the_arctic():
 def test_a_value_caught_by_an_earlier_check_is_not_counted_twice():
     rows = [{"obs_type": DRIFTER, "temperature": 8.75, "woa23_mean": -1.7, "latitude": -65.0, "sea_ice": 95.0}]
     checked, counts = _check(rows)
-    assert checked["qc_reason"].tolist() == ["warm_under_sea_ice"]
-    assert counts["warm_under_sea_ice"] == 1
+    assert checked["qc_reason"].tolist() == ["under_sea_ice"]
+    assert counts["under_sea_ice"] == 1
     assert counts["woa23_anomaly"] == 0
 
 
@@ -458,12 +512,12 @@ def test_woa23_lookup_interpolates_in_time_and_falls_back_to_the_other_deviation
 
 
 def test_year_names_the_target_and_the_basis_version():
-    default_arguments = builder.parse_arguments([])
-    assert default_arguments.target == "s3://oceanbench-bucket/dev/observations2024-v4"
-    assert default_arguments.obs_basis_version == "2024-v4.0.0"
-    arguments = builder.parse_arguments(["--year", "2025", "--target", "store"])
+    default_arguments = builder.parse_arguments(["--argo-flags-dir", "flags"])
+    assert default_arguments.target == "s3://oceanbench-bucket/dev/observations2024-v5"
+    assert default_arguments.obs_basis_version == "2024-v5.0.0"
+    arguments = builder.parse_arguments(["--argo-flags-dir", "flags", "--year", "2025", "--target", "store"])
     assert arguments.target == "store"
-    assert arguments.obs_basis_version == "2025-v4.0.0"
+    assert arguments.obs_basis_version == "2025-v5.0.0"
 
 
 def test_repository_reject_list_is_well_formed():
@@ -473,9 +527,16 @@ def test_repository_reject_list_is_well_formed():
     assert reject_list["variable"].isin([builder.VAR_TEMP, builder.VAR_SAL, builder.VAR_UO]).all()
     assert reject_list["obs_type"].isin([PROFILE, DRIFTER, CURRENT]).all()
     assert ((reject_list["obs_type"] == CURRENT) == (reject_list["variable"] == builder.VAR_UO)).all()
-    assert (reject_list["first_day"] <= reject_list["last_day"]).all()
+    assert (reject_list["first_time"] <= reject_list["last_time"]).all()
     assert (reject_list["reason"].str.len() > 20).all()
-    by_start = reject_list.sort_values(["platform_code", "variable", "first_day"])
-    previous_last_day = by_start.groupby(["platform_code", "variable"])["last_day"].shift()
-    has_previous = previous_last_day.notna()
-    assert (by_start["first_day"][has_previous] > previous_last_day[has_previous]).all()
+    by_start = reject_list.sort_values(["platform_code", "variable", "first_time"])
+    previous_last_time = by_start.groupby(["platform_code", "variable"])["last_time"].shift()
+    has_previous = previous_last_time.notna()
+    assert (by_start["first_time"][has_previous] > previous_last_time[has_previous]).all()
+
+
+def test_repository_lost_drogues_are_well_formed():
+    lost_drogues = builder._read_lost_drogues()
+    assert len(lost_drogues) > 0
+    assert lost_drogues["platform_code"].is_unique
+    assert (lost_drogues["drogue_lost"] <= lost_drogues["last_time"]).all()

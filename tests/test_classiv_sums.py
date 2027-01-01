@@ -12,7 +12,7 @@ from oceanbench.core.classIV import (
     class4_rmsd_and_sums_by_start,
     class4_table_from_sums,
 )
-from oceanbench.core.classIV_support import _CLASS4_OBSERVATIONS_CACHE
+from oceanbench.core.classIV_support import _CLASS4_OBSERVATIONS_CACHE, without_lead_day_counts
 from oceanbench.core.dataset_utils import Dimension
 from tests import synthetic_class4
 
@@ -55,7 +55,7 @@ def _class4_arguments() -> tuple:
 
 
 def _class4_table() -> pandas.DataFrame:
-    return class4_rmsd_and_sums(*_class4_arguments(), keep_sums=False)[0]
+    return without_lead_day_counts(class4_rmsd_and_sums(*_class4_arguments(), keep_sums=False)[0])
 
 
 def _sums() -> pandas.DataFrame:
@@ -82,7 +82,9 @@ def test_class4_scores_are_the_scores_of_main() -> None:
 def test_class4_scores_from_the_sums_are_the_scores_of_main() -> None:
     table, _ = class4_rmsd_and_sums(*_class4_arguments(), keep_sums=True)
 
-    pandas.testing.assert_frame_equal(table, _CLASS4_TABLE_COMPUTED_BY_MAIN_210F1E2, check_exact=False, rtol=1e-12)
+    pandas.testing.assert_frame_equal(
+        without_lead_day_counts(table), _CLASS4_TABLE_COMPUTED_BY_MAIN_210F1E2, check_exact=False, rtol=1e-12
+    )
 
 
 def test_sums_hold_one_row_per_start_date_depth_bin_and_lead_day() -> None:
