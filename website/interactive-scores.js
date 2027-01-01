@@ -865,6 +865,9 @@ const VARIABLES_IN_CENTIMETRES = [
 ];
 
 const CHANGELOG_URL = "https://github.com/mercator-ocean/oceanbench/blob/main/CHANGELOG.md";
+// Test only: the changelog of 0.9.0 is not on main yet.
+const NEXT_CHANGELOG_URL =
+  "https://github.com/mercator-ocean/oceanbench/blob/julien-test-next-090/CHANGELOG.md#unreleased";
 
 // What the forecasts are compared with, in the order of the page.
 const COMPARISON_LABELS = {
@@ -1345,9 +1348,10 @@ function fitBar() {
 // The link has its class here: external-links.js would add its icon after the card under the bar is placed.
 function renderVersion() {
   const anchor = parsedData.changelog_anchors[activeVersion];
+  const changelog = activeVersion === "0.9.0" ? NEXT_CHANGELOG_URL : `${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}`;
   const region = activeRegion === defaultRegionValue ? "Forecasts" : `${regionLabel(activeRegion)}, forecasts`;
   document.getElementById("score-version").innerHTML =
-    `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a class="external-link" href="${CHANGELOG_URL}${anchor ? `#${anchor}` : ""}">What changed</a> <span class="bold-note">Smaller is better. <b>Bold</b>: smallest error.</span>`;
+    `${region} of 2024, scored with OceanBench ${escapeAttribute(activeVersion)}. <a class="external-link" href="${changelog}">What changed</a> <span class="bold-note">Smaller is better. <b>Bold</b>: smallest error.</span>`;
 }
 
 // The variables that have no score against the only reference that is shown.
