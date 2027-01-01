@@ -19,8 +19,9 @@ PROCESS_DIRECTORY = Path(__file__).resolve().parent
 sys.path[:0] = [str(PROCESS_DIRECTORY), str(PROCESS_DIRECTORY.parents[1] / "website")]
 from edito_job import download_shard, s3_client  # noqa: E402
 from planning import BUCKET  # noqa: E402
-from helpers.matchup_alignment import align_errors  # noqa: E402
+from helpers.matchup_alignment import align_errors, use_averages  # noqa: E402
 
+OBSERVATIONS = f"https://s3.waw3-1.cloudferro.com/{BUCKET}/public/observations2024-v5"
 SCORES = "dev/benchmark/julien-test-y23-090/evaluation-reports-090/0.9.0"
 MODEL = "glonet3"
 
@@ -38,6 +39,8 @@ if __name__ == "__main__":
         for folder in ("observations", f"errors/{MODEL}"):
             download_shard(BUCKET, f"{merged}/viewer/matchups/global/{folder}", source / folder)
         with ProcessPoolExecutor(2) as executor:
+            changed = use_averages(source, matchups, OBSERVATIONS, executor)
+            print(f"{changed} observations are now the average of several drifters, as in the scores.", flush=True)
             align_errors(source, MODEL, matchups, executor)
         download_shard(BUCKET, SCORES, scores)
         name = f"{MODEL}.global.scores.json"
