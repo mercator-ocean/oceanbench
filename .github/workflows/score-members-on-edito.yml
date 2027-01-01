@@ -1,0 +1,53 @@
+# SPDX-FileCopyrightText: 2026 Mercator Ocean International <https://www.mercator-ocean.eu/>
+#
+# SPDX-License-Identifier: EUPL-1.2
+
+name: Score members on EDITO
+on:
+  # A push only shows the free room and the state of the jobs. It never launches one.
+  push:
+    branches:
+      - julien-test-taylor-members
+  workflow_dispatch:
+    inputs:
+      action:
+        description: 'What to do.'
+        required: true
+        default: state
+        type: choice
+        options: [state, launch, log, delete]
+      names:
+        description: 'launch: trial, part-1 to part-4. log: pods. delete: jobs of this branch. Separated by spaces.'
+        required: false
+        default: ''
+        type: string
+      stop_at:
+        description: 'launch: time when the jobs stop, for example 2027-01-01T17:20:00+00:00.'
+        required: false
+        default: ''
+        type: string
+permissions:
+  contents: read
+jobs:
+  score-members:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v4
+      - name: Launch or show the state
+        env:
+          EDITO_OFFLINE_TOKEN: ${{ secrets.EDITO_OFFLINE_TOKEN }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.CLOUDFERRO_AWS_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.CLOUDFERRO_AWS_SECRET_ACCESS_KEY }}
+          AWS_S3_ENDPOINT: ${{ secrets.CLOUDFERRO_AWS_S3_ENDPOINT }}
+          AWS_DEFAULT_REGION: ${{ secrets.CLOUDFERRO_AWS_DEFAULT_REGION }}
+          ACTION: ${{ inputs.action || 'state' }}
+          NAMES: ${{ inputs.names }}
+          STOP_AT: ${{ inputs.stop_at }}
+          BRANCH: ${{ github.ref_name }}
+          REPOSITORY: ${{ github.server_url }}/${{ github.repository }}.git
+          RUN_NUMBER: ${{ github.run_number }}
+        run: |
+          read -r -a names <<<"$NAMES" || true
+          python3 edito/process/launch_members.py "$ACTION" "${names[@]}" --run-number "$RUN_NUMBER" --stop-at "$STOP_AT"
