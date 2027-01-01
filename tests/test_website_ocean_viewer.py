@@ -1259,15 +1259,22 @@ def test_a_square_has_the_share_of_the_area_of_its_cell_that_was_measured(run_in
         """(() => {
             const drawn = [];
             const context = { fillRect: (...rectangle) => drawn.push([context.fillStyle, ...rectangle]) };
-            const squares = given.map((share, index) => ({ box: [5 * index, 0, 5 * index + 5, 5], color: "red", share }));
-            api.drawImages(context, { width: 400, height: 100, west: 0, north: 5, degrees: 0.05 }, [{ squares }], "sea");
+            const boxOf = (index) => [5 * index, 0, 5 * index + 5, 5];
+            const squares = given.map((share, index) => ({ box: boxOf(index), color: "red", share }));
+            const view = { width: 400, height: 100, west: 0, north: 5, degrees: 0.05 };
+            api.drawImages(context, view, [{ squares }], "sea");
             return drawn;
         })()""",
         shares,
     )
 
     assert rectangles[0][0] == "sea"
-    assert rectangles[1:] == [["red", 0, 0, 100, 100], ["red", 100, 0, 100, 100], ["red", 225, 25, 50, 50], ["red", 343, 43, 14, 14]]
+    assert rectangles[1:] == [
+        ["red", 0, 0, 100, 100],
+        ["red", 100, 0, 100, 100],
+        ["red", 225, 25, 50, 50],
+        ["red", 343, 43, 14, 14],
+    ]
 
 
 def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colours(run_in_node):
@@ -1286,7 +1293,9 @@ def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colour
 
 
 def test_the_legend_tells_the_sizes_of_squares_only_when_they_differ(run_in_node):
-    marks = run_in_node("pictures.js", "[api.squareMark('sea', 52), api.squareMark('sea', 1), api.squareMark('sea')]", None)
+    marks = run_in_node(
+        "pictures.js", "[api.squareMark('sea', 52), api.squareMark('sea', 1), api.squareMark('sea')]", None
+    )
 
     assert marks == [["sizes", "Size: weeks measured"]] + 2 * [["patch", "No observations", "sea"]]
 
