@@ -153,7 +153,7 @@ def test_shard_entry_point_combines_nadir_and_swot(monkeypatch):
         ),
     )
 
-    table, observation_sums, swot_sums = metrics.class4_rmsd_and_sums_compared_to_observations_with_swot(challenger)
+    table, observation_sums, swot_sums = metrics.class4_rmsd_and_sums_compared_to_observations(challenger)
 
     assert "High resolution sea level anomaly (SWOT) (m) [sea_surface_height_above_geoid]{surface}" in table.index
     assert observation_sums is None
@@ -169,6 +169,14 @@ def test_merged_swot_sums_give_the_swot_score_row():
     swot_rows = [row for row in rows if row["variable"] == "high resolution sea level anomaly (swot)"]
     assert len(swot_rows) == LEAD_DAYS_COUNT
     assert all(row["standard_name"] == "sea_surface_height_above_geoid" for row in swot_rows)
+
+
+def test_merge_with_swot_sums_only_gives_the_swot_score_rows():
+    rows = sharding._class4_rows(
+        pandas.DataFrame(columns=CLASS4_SUM_COLUMNS), _swot_sums(["2024-09-04"]), [], LEAD_DAYS_COUNT
+    )
+
+    assert [row["variable"] for row in rows] == ["high resolution sea level anomaly (swot)"] * LEAD_DAYS_COUNT
 
 
 def test_merge_without_swot_sums_keeps_the_nadir_rows_only():

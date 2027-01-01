@@ -481,14 +481,14 @@ def _class4_rows(
     shards: list[_Shard],
     lead_days_count: int,
 ) -> list[dict]:
-    if sums is None or sums.empty:
+    if (sums is None or sums.empty) and (swot_sums is None or swot_sums.empty):
         rows_by_shard = [
             [row for row in shard.document["rows"] if row["reference"] == "observations"] for shard in shards
         ]
         if any(isinstance(row.get("value"), (int, float)) for rows in rows_by_shard for row in rows):
             raise ValueError("The shards hold Class IV scores but no Class IV sums: they cannot be merged")
         return rows_by_shard[0]
-    observation_rows = _class4_table_rows(class4_table_from_sums(sums, lead_days_count))
+    observation_rows = [] if sums is None else _class4_table_rows(class4_table_from_sums(sums, lead_days_count))
     return observation_rows + _class4_swot_rows(swot_sums, lead_days_count)
 
 

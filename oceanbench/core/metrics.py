@@ -206,7 +206,7 @@ def _scores_with_swot_row(observation_scores: pandas.DataFrame, swot_scores: pan
     return pandas.concat(scores) if scores else observation_scores
 
 
-def class4_rmsd_and_sums_compared_to_observations_with_swot(
+def class4_rmsd_and_sums_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
     last_start_date: date | None = None,

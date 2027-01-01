@@ -244,7 +244,7 @@ def _metric_result(
     class4_last_start_date: date | None,
 ):
     if keep_start_scores and metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
-        return core_metrics.class4_rmsd_and_sums_compared_to_observations_with_swot(
+        return core_metrics.class4_rmsd_and_sums_compared_to_observations(
             challenger_dataset, region, last_start_date=class4_last_start_date
         )
     if keep_start_scores and metric_function_name in GRIDDED_METRIC_FUNCTION_NAMES:
@@ -292,14 +292,6 @@ def _metric_results(
     }
 
 
-def _class4_sums(
-    class4_result: tuple | None,
-) -> tuple[core_metrics.Class4StartSums | None, core_metrics.Class4StartSums | None]:
-    if class4_result is None or len(class4_result) < 3:
-        return None, None
-    return class4_result[1], class4_result[2]
-
-
 def evaluate_metrics(
     challenger_dataset: xarray.Dataset,
     region: RegionSpec,
@@ -321,20 +313,20 @@ def evaluate_metrics(
             class4_last_start_date,
             metric_function_names or METRIC_FUNCTION_NAMES,
         )
-    class4_sums, class4_swot_sums = _class4_sums(results.get(CLASS4_METRIC_FUNCTION_NAME))
+    class4_result = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None))
     return MetricResults(
-        tables={name: result[0] for name, result in results.items()},
+        tables={name: table for name, (table, *_) in results.items()},
         gridded_start_scores={
-            name: result[1]
-            for name, result in results.items()
-            if name in GRIDDED_METRIC_FUNCTION_NAMES and result[1] is not None
+            name: kept
+            for name, (_, kept, *_) in results.items()
+            if name in GRIDDED_METRIC_FUNCTION_NAMES and kept is not None
         },
-        class4_sums=class4_sums,
-        class4_swot_sums=class4_swot_sums,
+        class4_sums=class4_result[1],
+        class4_swot_sums=class4_result[2] if len(class4_result) > 2 else None,
         lagrangian_start_deviations={
-            name: result[1]
-            for name, result in results.items()
-            if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and result[1] is not None
+            name: kept
+            for name, (_, kept, *_) in results.items()
+            if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and kept is not None
         },
     )
 
