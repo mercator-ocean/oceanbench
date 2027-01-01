@@ -227,7 +227,7 @@ function highlight(name) {
   const [memberCorrelation, memberRatio] = [0, 1].map((index) => average(members.map((member) => member[index])).toFixed(2));
   tooltip.innerHTML = `<strong>${point.label}${members.length ? `, mean of ${members.length} members` : ""}</strong><dl><dt>Correlation</dt><dd>${correlation.toFixed(2)}</dd>
     <dt>Amplitude</dt><dd>${ratio.toFixed(2)}</dd><dt>RMSD without bias</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>
-    ${members.length ? `<p>One member: correlation ${memberCorrelation}, amplitude ${memberRatio}</p>` : ""}<p>Amplitude and RMSD: observed amplitude = 1</p>`;
+    ${members.length ? `<p>One member: correlation ${memberCorrelation}, amplitude ${memberRatio}</p>` : ""}`;
   const [x, y] = point.pixel;
   // The numbers never cover the zoom buttons.
   const zoomButtons = zoomInButton.parentElement;
