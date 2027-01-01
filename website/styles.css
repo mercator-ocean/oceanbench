@@ -1844,10 +1844,14 @@ a.external-link[href*="marine.copernicus.eu"]::after {
   stroke: var(--ob-border);
 }
 
-.taylor-card .edge,
-.taylor-card .observed {
+.taylor-card .edge {
   stroke: var(--ob-header-line);
   stroke-width: 1.5;
+}
+
+.taylor-card .matched-amplitude {
+  stroke: var(--ob-muted);
+  stroke-width: 2;
 }
 
 .taylor-card .rmsd {
