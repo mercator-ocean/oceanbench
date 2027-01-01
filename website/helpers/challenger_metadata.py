@@ -109,6 +109,17 @@ _Y23 = {
     "resolution": "1/4°",
 }
 
+_GLONET3 = {
+    "label": "GLONET 3",
+    "url": "https://mercator-ocean.eu",
+    "organisations": [{"name": "Mercator Ocean", "url": "https://mercator-ocean.eu"}],
+    "note": "Model with 930 million parameters, never trained on 2024. Shown on this test site only.",
+    "method": "ML-based",
+    "forecast_type": "Deterministic",
+    "initial_conditions": "GLO12/IFS",
+    "resolution": "1/4°",
+}
+
 CHALLENGERS = {
     "glo12": _GLO12,
     "glo12_1_degree": {**_GLO12, "resolution": "1°"},
@@ -126,6 +137,8 @@ CHALLENGERS = {
     "hclimrep_1_degree": {**_HCLIMREP, "resolution": "1°"},
     "njord": _NJORD,
     "njord_1_degree": {**_NJORD, "resolution": "1°"},
+    "glonet3": _GLONET3,
+    "glonet3_1_degree": {**_GLONET3, "resolution": "1°"},
     "y23": _Y23,
 }
 
