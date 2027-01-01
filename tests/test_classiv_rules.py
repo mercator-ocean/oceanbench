@@ -19,6 +19,7 @@ from oceanbench.core.classIV_support import (
 from oceanbench.core.classIV import class4_rmsd_and_sums
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.ocean_mask import OCEAN_MASK_DEPTHS
+from oceanbench.datasets.reference import score_mean_sea_level
 
 MODEL_DEPTHS = numpy.array([10.0, 20.0, 30.0])
 
@@ -197,6 +198,20 @@ def test_sla_keeps_the_full_challenger_grid_when_its_coordinates_differ_from_the
     numpy.testing.assert_array_equal(sla[Dimension.LATITUDE.key()], zos[Dimension.LATITUDE.key()])
     numpy.testing.assert_array_equal(sla[Dimension.LONGITUDE.key()], zos[Dimension.LONGITUDE.key()])
     numpy.testing.assert_allclose(sla.values, 0.8148, rtol=1e-6)
+
+
+def test_an_anomaly_plus_the_mean_sea_level_of_the_score_is_scored_as_the_anomaly(monkeypatch) -> None:
+    latitudes = numpy.arange(-10.0, 10.0, 0.25)
+    longitudes = numpy.arange(-20.0, 20.0, 0.25)
+    anomaly = _quarter_degree_sea_surface_height(latitudes, longitudes)
+    mean_dynamic_topography = _quarter_degree_mean_dynamic_topography(latitudes, longitudes)
+    monkeypatch.setattr(classIV_support, "load_mean_dynamic_topography", lambda _resolution: mean_dynamic_topography)
+
+    sea_level = anomaly + score_mean_sea_level("quarter_degree")
+    sla = _convert_forecast_ssh_to_sla(sea_level, Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key())
+
+    assert sla.sizes == anomaly.sizes
+    numpy.testing.assert_allclose(sla.values, anomaly.values, rtol=0, atol=1e-6)
 
 
 def test_sla_is_missing_where_the_challenger_grid_extends_beyond_the_mdt(monkeypatch) -> None:

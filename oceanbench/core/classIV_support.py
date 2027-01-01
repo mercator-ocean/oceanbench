@@ -263,6 +263,10 @@ def create_class4_observations_dataframe(
     )
 
 
+def score_mean_sea_level(resolution: str) -> xarray.DataArray:
+    return load_mean_dynamic_topography(resolution) + REANALYSIS_MEAN_SEA_SURFACE_HEIGHT_SHIFT
+
+
 def _convert_forecast_ssh_to_sla(
     model_variable: xarray.DataArray,
     variable_key: str,

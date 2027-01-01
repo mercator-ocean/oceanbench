@@ -10,6 +10,7 @@ This module exposes the reference datasets used in OceanBench for OceanBench cha
 
 import pandas
 import xarray
+from oceanbench.core import classIV_support
 from oceanbench.core.references import glorys
 from oceanbench.core.remote_http import open_remote_multizarr
 from oceanbench.core.references import glo12
@@ -122,3 +123,27 @@ def glo12_analysis() -> xarray.Dataset:
         ...
     """
     return glo12.glo12_analysis()
+
+
+def score_mean_sea_level(resolution: str = "quarter_degree") -> xarray.DataArray:
+    """
+    Open the mean sea level that the score removes before it compares a forecast with the satellites.
+
+    Add it to a sea level anomaly to get the sea level to submit.
+
+    Parameters
+    ----------
+    resolution : str, optional
+        The grid of the forecast: `twelfth_degree`, `quarter_degree` or `one_degree`.
+
+    Returns
+    -------
+    DataArray
+        The mean sea level in metres, on `latitude` and `longitude`.
+
+    Examples
+    --------
+    >>> sea_level = anomaly + score_mean_sea_level("quarter_degree") # doctest: +SKIP
+    """
+
+    return classIV_support.score_mean_sea_level(resolution)
