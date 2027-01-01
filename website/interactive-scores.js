@@ -35,26 +35,29 @@ const PALETTE = {
   blue: { end: [33, 102, 172], mid: [146, 197, 222] },
   red:  { mid: [236, 150, 122], end: [146, 18, 34] },
   /*
-   * The dark scale has the hues of the light one around the grey of the card.
-   * Each step away from the middle is lighter and stronger, as much on both
-   * sides, so a blue and a red cell of the same step look equally strong.
+   * The dark scale has one color for each step, from the smaller to the larger
+   * error, with the hues of the light one. Away from the middle each step is
+   * lighter. The card is navy, so a blue cell is a little lighter than the red
+   * one of the same step, to stand out from the card as much.
    */
-  darkBlue: { end: [82, 175, 238], mid: [51, 99, 135] },
-  darkRed: { mid: [138, 78, 74], end: [238, 142, 112] },
+  dark: [
+    [79, 164, 235], [57, 139, 205], [34, 112, 171], [25, 99, 153], [14, 84, 134], [5, 71, 116],
+    [84, 51, 48], [106, 61, 56], [130, 72, 63], [153, 84, 71], [187, 105, 86], [219, 128, 103],
+  ],
 };
 
 function isDarkMode() {
   return document.body.classList.contains("quarto-dark") && !document.querySelector("#all-scores.is-copied");
 }
 
-// The middle of the scale is the colour of the card, a hexadecimal token of styles.css.
+// The middle of the light scale is the colour of the card, a hexadecimal token of styles.css.
 function cardColor() {
   const color = getComputedStyle(document.getElementById("all-scores")).getPropertyValue("--ob-surface").trim();
   return [1, 3, 5].map((start) => parseInt(color.slice(start, start + 2), 16));
 }
 
 function getPaletteColors() {
-  const [blue, red] = isDarkMode() ? [PALETTE.darkBlue, PALETTE.darkRed] : [PALETTE.blue, PALETTE.red];
+  const { blue, red } = PALETTE;
   return [blue.end, blue.mid, cardColor(), red.mid, red.end];
 }
 
@@ -103,7 +106,7 @@ function textColorForBackground(rgb) {
   const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
   // The dark and the light text have the same contrast (WCAG) at this luminance, in both themes.
   const isLightCell = luminance > 0.179;
-  if (isDarkMode()) return isLightCell ? "#131416" : "#eceef1";
+  if (isDarkMode()) return isLightCell ? "#0b1424" : "#eceef1";
   return isLightCell ? "black" : "white";
 }
 
@@ -116,6 +119,7 @@ function getBinIndex(percentDiff) {
 }
 
 function getBinColor(binIndex) {
+  if (isDarkMode()) return PALETTE.dark[binIndex];
   const palette = getPaletteColors();
   const binCount = colorScaleEdges.length - 1;
   const normalized = (binIndex + 0.5) / binCount;
