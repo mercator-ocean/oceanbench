@@ -38,6 +38,8 @@ _SECONDS_BEFORE_LOOKING = 120
 # With the wait for a free GPU, which can be hours: a job that fails is seen at once
 _FORECAST_MINUTES = 240
 _SCORING_MINUTES = 240
+# Normally 20 minutes: the other starts of the run wait for it, and it is tried again the next day
+_EARLY_SCORING_MINUTES = 60
 # The clone fails in the first minutes of a new node, and a new pod starts about every 15 seconds: 7 minutes in all
 _SCORING_RETRIES = 30
 # EDITO itself sometimes refuses a launch (5xx) for some minutes
@@ -183,7 +185,13 @@ def _make_again(edito: Edito, start: date, model: str, run_folder: str, argument
 
 
 def _score(
-    edito: Edito, client, forecasts: list[dict], status: str, prefix: str, arguments: argparse.Namespace
+    edito: Edito,
+    client,
+    forecasts: list[dict],
+    status: str,
+    prefix: str,
+    arguments: argparse.Namespace,
+    minutes: float = _SCORING_MINUTES,
 ) -> None:
     """Score these forecasts in one job, then publish one file per start."""
     # The events of a job stay after it: each job of a run needs its own name
@@ -193,7 +201,7 @@ def _score(
     name = service_name(SERVICE_PREFIX, "scores", arguments.run_id, label)
     marker = f"{folder}/{DONE_MARKER}"
     body = _scoring_body(edito, name, prefix, folder, arguments)
-    if not _run_job(edito, name, body, f"{STORE_URL}/{BUCKET}/{marker}", _SCORING_MINUTES):
+    if not _run_job(edito, name, body, f"{STORE_URL}/{BUCKET}/{marker}", minutes):
         return
     print(marker_message(client.get_object(Bucket=BUCKET, Key=marker)["Body"].read()), flush=True)
     for start in sorted({forecast["forecast_date"] for forecast in forecasts}):
@@ -257,7 +265,7 @@ def score_live_forecasts(arguments: argparse.Namespace) -> None:
     _delete_folder(client, f"{prefix}/observations/{today - timedelta(days=OCTO_INPUTS_DAYS + 1):%Y%m%d}.zarr")
     try:
         if early := early_forecasts(client, prefix, today):
-            _score(edito, client, early, "provisional", prefix, arguments)
+            _score(edito, client, early, "provisional", prefix, arguments, _EARLY_SCORING_MINUTES)
     finally:
         _delete_folder(client, f"{prefix}/runs/{arguments.run_id}")
     starts = islice(forecasts_to_make_again(client, prefix, today), arguments.maximum_final_starts)

@@ -206,6 +206,17 @@ def test_starts_are_made_one_after_the_other_the_latest_then_the_oldest_with_a_p
     assert [f"{FOLDER}/scores/{start}.json" in world.s3.objects for start in starts] == [True, False, True]
 
 
+def test_early_scores_that_never_come_hold_the_other_starts_for_one_hour_only(world, monkeypatch):
+    world.s3.objects.update(_observations(EARLY_START, age=1) | _observations(FINAL_START))
+    monkeypatch.setattr(LiveEdito, "events", lambda self, seconds: [])
+    monkeypatch.setattr(live.time, "monotonic", lambda: sum(world.pauses))
+    edito = _score(monkeypatch, world.s3, broken=["provisional"])
+    assert 3600 <= sum(world.pauses) <= 3660
+    assert edito.deleted[0] == "ob-live-scores-7-provisional-0208"
+    assert f"{FOLDER}/scores/{EARLY_START}.json" not in world.s3.objects
+    assert _published(world.s3, FINAL_START)["status"] == "final"
+
+
 def test_no_start_is_begun_shortly_before_octo_makes_its_own_forecasts(world, monkeypatch):
     monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: True)
     world.s3.objects.update(_observations(FINAL_START) | _observations(FINAL_START - timedelta(days=1)))
