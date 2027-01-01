@@ -242,10 +242,14 @@ def _metric_result(
     keep_lagrangian_start_deviations: bool,
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
+    class4_matchups_directory: Path | None,
 ):
     if metric_function_name == CLASS4_METRIC_FUNCTION_NAME:
         table, class4_sums = core_metrics.class4_rmsd_and_sums_compared_to_observations(
-            challenger_dataset, region, last_start_date=class4_last_start_date
+            challenger_dataset,
+            region,
+            last_start_date=class4_last_start_date,
+            matchups_directory=class4_matchups_directory,
         )
         if class4_sums is not None and not keep_start_scores:
             class4_sums.raise_if_no_start_overlaps_region()
@@ -276,6 +280,7 @@ def _metric_results(
     lagrangian_seeding_mask: xarray.DataArray | None,
     class4_last_start_date: date | None,
     metric_function_names: Sequence[str],
+    class4_matchups_directory: Path | None,
 ) -> dict:
     return {
         metric_function_name: _printed(
@@ -291,6 +296,7 @@ def _metric_results(
                     keep_lagrangian_start_deviations,
                     lagrangian_seeding_mask,
                     class4_last_start_date,
+                    class4_matchups_directory,
                 ),
             ),
         )
@@ -307,6 +313,7 @@ def evaluate_metrics(
     lagrangian_seeding_mask: xarray.DataArray | None = None,
     class4_last_start_date: date | None = None,
     metric_function_names: Sequence[str] | None = None,
+    class4_matchups_directory: Path | None = None,
 ) -> MetricResults:
     with mixed_layer_depth_cache.evaluation_cache():
         results = _metric_results(
@@ -318,6 +325,7 @@ def evaluate_metrics(
             lagrangian_seeding_mask,
             class4_last_start_date,
             metric_function_names or METRIC_FUNCTION_NAMES,
+            class4_matchups_directory,
         )
     return MetricResults(
         tables={name: table for name, (table, _) in results.items()},

@@ -26,12 +26,16 @@ Change the version whenever the layout of the merge inputs changes.
   evaluation reads the observations up to the forecast of its last start date, so every shard is given that start
   date (``last_start_date``) and its start dates get the observations they get in one evaluation; the merge checks
   it.
+
+With ``viewer``, a shard also writes the viewer data of its start dates to its ``viewer`` directory, and ``merge``
+joins them into ``viewer_directory``.
 """
 
 import json
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import dask.array
 import numpy
@@ -66,6 +70,7 @@ from oceanbench.core.taylor_diagram import with_taylor_statistics
 from oceanbench.core.version import __version__
 
 MERGE_INPUTS_DIRECTORY = "merge-inputs"
+VIEWER_DIRECTORY = "viewer"
 _MERGE_INPUTS_FORMAT_VERSION = 2
 _MERGE_INPUTS_FORMAT_FILE = "format.json"
 _START_DATES_FILE = "start-dates.json"
@@ -219,6 +224,13 @@ def _write_merge_inputs(
     )
 
 
+def _viewer_build():
+    # Imported here so that scoring alone never loads the viewer builder and its optional dependencies.
+    from oceanbench.publish import viewer_build
+
+    return viewer_build
+
+
 def evaluate_shard(
     challenger_python_code: str,
     challenger_name: str,
@@ -227,7 +239,9 @@ def evaluate_shard(
     selection: StartDateSelection | None = None,
     seeding_start_date: date | None = None,
     last_start_date: date | None = None,
+    viewer: bool = False,
 ) -> Path:
+    viewer_build = _viewer_build() if viewer else None
     output_directory = Path(output_directory)
     output_directory.mkdir(parents=True, exist_ok=True)
     timings: dict[str, float] = {}
@@ -245,15 +259,25 @@ def evaluate_shard(
         "lagrangian_seeding_mask",
         lambda: _lagrangian_seeding_mask(challenger_python_code, seeding_start_date),
     )
-    results = evaluate.evaluate_metrics(
-        challenger_dataset,
-        region,
-        timings,
-        keep_start_scores=True,
-        keep_lagrangian_start_deviations=True,
-        lagrangian_seeding_mask=seeding_mask,
-        class4_last_start_date=last_start_date,
-    )
+    with TemporaryDirectory(prefix="oceanbench-class4-matchups-") as matchups_directory:
+        results = evaluate.evaluate_metrics(
+            challenger_dataset,
+            region,
+            timings,
+            keep_start_scores=True,
+            keep_lagrangian_start_deviations=True,
+            lagrangian_seeding_mask=seeding_mask,
+            class4_last_start_date=last_start_date,
+            class4_matchups_directory=Path(matchups_directory) if viewer else None,
+        )
+        if viewer:
+            viewer_build.build_viewer_data(
+                output_directory / VIEWER_DIRECTORY,
+                challenger_name,
+                challenger_dataset,
+                region,
+                Path(matchups_directory),
+            )
     document = scores_document(
         challenger_name, challenger_python_code, challenger_dataset, region, results.tables, timings, selection
     )
@@ -506,7 +530,9 @@ def merge(
     shard_directories: list[Path],
     output_directory: Path,
     selection: StartDateSelection | None = None,
+    viewer_directory: Path | None = None,
 ) -> Path:
+    viewer_build = _viewer_build() if viewer_directory else None
     selection = evaluate.start_date_selection_from_environment() if selection is None else selection
     challenger_dataset = evaluate.open_challenger_dataset(challenger_python_code, selection)
     all_start_dates = _start_dates(challenger_dataset)
@@ -538,5 +564,13 @@ def merge(
     Path(output_directory).mkdir(parents=True, exist_ok=True)
     output_file = Path(output_directory) / scores_file_name(challenger_name, region)
     write_scores_file(document, str(output_file))
+    if viewer_directory:
+        viewer_build.merge_viewer_data(
+            viewer_directory,
+            [Path(directory) / VIEWER_DIRECTORY for directory in shard_directories],
+            challenger_name,
+            challenger_dataset,
+            region,
+        )
 
     return output_file

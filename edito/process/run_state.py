@@ -25,7 +25,7 @@ from edito_job import (
     last_modified,
     last_trace,
     marker_message,
-    merged_scores_key,
+    merged_result_key,
 )
 from edito_client import (
     QUOTA_EXPIRED,
@@ -120,11 +120,11 @@ def _manifest_key(prefix: str) -> str:
 def _success_key(prefix: str, job: dict) -> str:
     if job["inputs"]["MODE"] == "shard":
         return f"{job['inputs']['OUTPUT_PREFIX']}/{DONE_MARKER}"
-    return merged_scores_key(prefix, job["inputs"])
+    return merged_result_key(prefix, job["inputs"])
 
 
 def merged_key(manifest_key: str, manifest: dict) -> str:
-    return merged_scores_key(manifest_key.rsplit("/", 1)[0], manifest["jobs"][0]["inputs"])
+    return merged_result_key(manifest_key.rsplit("/", 1)[0], manifest["jobs"][0]["inputs"])
 
 
 def write_manifest(client, entry: dict) -> None:

@@ -167,9 +167,10 @@ evaluate-on-edito:
 	${EDITO_LAUNCH} button --action "$$ACTION" --output-prefix "$$OUTPUT_PREFIX" \
 		--challengers "$$CHALLENGER" --shards "$${SHARDS:-auto}" --scope "$$SCOPE" \
 		--evaluation-region "$${REGION:-global}" \
-		--run-id "$$RUN_ID" \
+		--run-id "$$RUN_ID" --run "$${RUN:-}" \
 		--max-runtime-hours "$$MAX_RUNTIME_HOURS" \
 		--repository "$$REPOSITORY" --branch "$$BRANCH" --commit "$$COMMIT" \
+		--viewer "$${VIEWER:-}" \
 		--main-scores "$${MAIN_SCORES:-false}"
 
 watch-edito-evaluation: SELECTED_ENVIRONMENT_NAME = ${TEST_ENVIRONMENT_NAME}

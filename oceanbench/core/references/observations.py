@@ -34,6 +34,7 @@ _OBSERVATION_FILE_DAYS_AFTER_OBSERVATION_DAY = 1
 OBSERVATIONS_STAGE_VERSION = "v8"
 OBSERVATIONS_BASIS_VERSION_ATTRIBUTE = "obs_basis_version"
 EXPECTED_OBSERVATIONS_BASIS_VERSION = "2024-v5.0.0"
+OBSERVATIONS_URL = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v5"
 _CLIMATOLOGY_AT_OBSERVATIONS_URL = (
     "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/climatology-at-observations2024-v5"
 )
@@ -45,6 +46,9 @@ OBSERVED_VARIABLES = [
     Variable.NORTHWARD_SEA_WATER_VELOCITY,
 ]
 _SOURCE_OBSERVATION_DIMENSION = "obs"
+OBSERVED_PLACE_KEYS = [Dimension.TIME.key(), Dimension.LATITUDE.key(), Dimension.LONGITUDE.key()]
+_ARGO_PROFILE_TYPE = 1
+_OBSERVATION_TYPE_NAMES = {_ARGO_PROFILE_TYPE: "argo_profile", 2: "drifter_sst", 3: "drifter_current", 4: "sla"}
 
 logger = logging.getLogger(__name__)
 
@@ -116,7 +120,7 @@ def load_mean_dynamic_topography(resolution: str) -> Dataset:
 
 def observation_path(day_datetime: numpy.datetime64) -> str:
     day_string = pandas.Timestamp(day_datetime).strftime("%Y%m%d")
-    return f"https://s3.waw3-1.cloudferro.com/oceanbench-bucket/public/observations2024-v5/{day_string}.zarr"
+    return f"{OBSERVATIONS_URL}/{day_string}.zarr"
 
 
 def climatology_path(day_datetime: numpy.datetime64) -> str:
@@ -141,6 +145,34 @@ def _with_climatology(observations_dataset: Dataset, observation_days: numpy.nda
         logger.warning("No Taylor diagram statistics, a file is missing in %s", _CLIMATOLOGY_AT_OBSERVATIONS_URL)
         return observations_dataset
     return observations_dataset.assign(climatology_dataset.data_vars)
+
+
+def observation_platforms(day_datetime: numpy.datetime64) -> pandas.DataFrame:
+    """
+    The platform and the instrument behind each time and place of one daily observation file, for each variable.
+
+    The scores do not need them, so they are read apart from the observations.
+    """
+    source_keys = ["obs_type", "platform_code", "platform_source", "sla_mission"]
+    with open_remote_zarr(observation_path(day_datetime), decode_cf=False) as day_dataset:
+        consumed_dataset = _require_observation_basis_version(day_dataset)[
+            [*_consumed_observation_variable_keys(), *source_keys]
+        ].load()
+    observed = pandas.DataFrame({key: consumed_dataset[key].values for key in OBSERVED_PLACE_KEYS})
+    observed[Dimension.TIME.key()] = pandas.to_datetime(observed[Dimension.TIME.key()])
+    sources = pandas.DataFrame({key: consumed_dataset[key].values for key in source_keys})
+    details = sources["platform_source"].where(sources["obs_type"] == _ARGO_PROFILE_TYPE, sources["sla_mission"])
+    instruments = (sources["obs_type"].map(_OBSERVATION_TYPE_NAMES) + " " + details).str.strip()
+    described = observed.assign(platform=sources["platform_code"], instrument=instruments)
+    return pandas.concat(
+        [
+            described[numpy.isfinite(consumed_dataset[variable_key].values)]
+            .drop_duplicates(OBSERVED_PLACE_KEYS)
+            .assign(variable=variable_key)
+            for variable_key in map(Variable.key, OBSERVED_VARIABLES)
+        ],
+        ignore_index=True,
+    ).astype({"platform": "category", "instrument": "category", "variable": "category"})
 
 
 def _require_observation_basis_version(day_observations_dataset: Dataset) -> Dataset:

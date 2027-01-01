@@ -5,6 +5,7 @@
 import contextlib
 import itertools
 from collections.abc import Callable, Iterable, Iterator
+from pathlib import Path
 
 import numpy
 import pandas
@@ -44,6 +45,18 @@ CLASS4_SUM_COLUMNS = [
     "count",
     "missing",
     *ANOMALY_SUM_COLUMNS,
+]
+_CLASS4_MATCHUP_COLUMNS = [
+    "variable",
+    "depth_bin",
+    "lead_day",
+    "first_day",
+    Dimension.TIME.key(),
+    Dimension.LATITUDE.key(),
+    Dimension.LONGITUDE.key(),
+    Dimension.DEPTH.key(),
+    "observation_value",
+    "model_value",
 ]
 _CLASS4_OBSERVATION_TABLES_PREPARED_AHEAD = 1
 
@@ -236,12 +249,22 @@ def class4_table_from_sums(sums: pandas.DataFrame, lead_days_count: int) -> pand
     )
 
 
+def _keep_matchups(observations_dataframe: pandas.DataFrame, variable_key: str, matchups_directory: Path) -> None:
+    if observations_dataframe.empty:
+        return
+    matchups = observations_dataframe.assign(variable=variable_key)[_CLASS4_MATCHUP_COLUMNS].reset_index(drop=True)
+    start_directory = matchups_directory / matchups["first_day"].iloc[0].date().isoformat()
+    start_directory.mkdir(parents=True, exist_ok=True)
+    matchups.to_feather(start_directory / f"{variable_key}.arrow", compression="zstd")
+
+
 def _class4_sums_by_start(
     start_observations_datasets: Iterable[xarray.Dataset],
     variable_keys: list[str],
     lead_days_count: int,
     population_layers: Class4PopulationLayers,
     model_variables: dict[str, ModelVariable],
+    matchups_directory: Path | None = None,
 ) -> pandas.DataFrame:
     sums = []
     prepared_observations = _observations_by_start_and_variable(
@@ -251,6 +274,8 @@ def _class4_sums_by_start(
         observations_dataframe = _with_model_values(observations_dataframe, model_variables[variable_key])
         if observations_dataframe is not None:
             sums.append(_class4_start_sums(observations_dataframe, variable_key))
+            if matchups_directory is not None:
+                _keep_matchups(observations_dataframe, variable_key, matchups_directory)
         del observations_dataframe
     reset_class4_observations_cache()
     return pandas.concat(sums, ignore_index=True) if sums else pandas.DataFrame(columns=CLASS4_SUM_COLUMNS)
@@ -317,6 +342,7 @@ def class4_rmsd_and_sums_by_start(
     ocean_mask: xarray.DataArray,
     variables: list[Variable],
     keep_sums: bool,
+    matchups_directory: Path | None = None,
 ) -> tuple[pandas.DataFrame, pandas.DataFrame | None]:
     reset_class4_observations_cache()
     lead_days_count = rename_dataset_with_standard_names(challenger_dataset).sizes[Dimension.LEAD_DAY_INDEX.key()]
@@ -327,5 +353,6 @@ def class4_rmsd_and_sums_by_start(
         lead_days_count,
         class4_population_layers(ocean_mask),
         _model_variables(challenger_dataset, variable_keys),
+        matchups_directory,
     )
     return class4_table_from_sums(sums, lead_days_count), (sums if keep_sums else None)

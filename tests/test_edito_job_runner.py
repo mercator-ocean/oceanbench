@@ -82,6 +82,8 @@ def test_garbage_booleans_are_refused():
         ({"MODE": "merge", "SHARD_PREFIXES": "a"}, "needs the upload"),
         ({"MODE": "merge"}, "needs SHARD_PREFIXES"),
         ({"OUTPUT_BUCKET": "bucket"}, "OUTPUT_PREFIX is not set"),
+        ({"VIEWER": "all"}, "VIEWER is all with MODE=shard"),
+        ({"VIEWER": "data"}, "VIEWER_RUNS goes with VIEWER=data"),
     ],
 )
 def test_inconsistent_inputs_are_refused(environment, message):
@@ -118,6 +120,33 @@ def test_shard_modes_dispatch_to_the_shards_helper(mode, subcommand):
     assert command[1:4] == [str(job_runner._SHARDS_HELPER), subcommand, str(CHALLENGER_FILE)]
     assert ("/s/1" in command) == mode.endswith("merge")
     assert "--step-markers" in command if mode == "shard" else "--step-markers" not in command
+
+
+def test_the_viewer_files_of_the_shards_are_written_merged_and_uploaded():
+    shard = {"LAGRANGIAN_SEEDING_START_DATE": "a", "LAST_START_DATE": "b"}
+    bucket = {"OUTPUT_BUCKET": "bucket", "OUTPUT_PREFIX": "dev/run"}
+    for mode in ("shard", "merge"):
+        assert "--viewer" in _command(MODE=mode, VIEWER="all", **shard)
+        assert "--viewer" not in _command(MODE=mode, **shard)
+        assert job_runner._upload_sources(_settings(MODE=mode, VIEWER="all", **bucket), PATHS)[-1] == PATHS.viewer
+
+
+def test_a_job_without_scores_uploads_the_viewer_files_and_marks_its_end(monkeypatch):
+    markers = []
+    monkeypatch.setattr(job_runner.edito_job, "put_marker", lambda *arguments: markers.append(arguments))
+    settings = _settings(OUTPUT_BUCKET="bucket", OUTPUT_PREFIX="dev/run/merged", VIEWER="maps", COMMIT="abc")
+    job_runner._mark_shard(settings, job_runner.edito_job.DONE_MARKER, settings.commit)
+    assert _command(VIEWER="maps")[2:] == ["maps", str(CHALLENGER_FILE), "--output-dir", str(PATHS.run)]
+    assert job_runner._upload_sources(settings, PATHS) == [PATHS.viewer]
+    assert markers == [("bucket", "dev/run/merged", "_SHARD_DONE", "abc")]
+    inputs = {"CHALLENGER": "glonet", "VIEWER": "maps"}
+    assert job_runner.edito_job.merged_result_key("dev/run", inputs) == "dev/run/merged/_SHARD_DONE"
+
+
+def test_viewer_runs_start_the_update_of_the_viewer_data():
+    command = _command(CHALLENGER="viewer-data", VIEWER="data", VIEWER_RUNS="dev/a/1-1,dev/a/2-1")
+    helper = str(job_runner._VIEWER_DATA_HELPER)
+    assert command[1:] == [helper, "dev/a/1-1", "dev/a/2-1", "--output-dir", str(PATHS.viewer)]
 
 
 def test_the_challenger_and_region_name_the_scores_file():
@@ -721,6 +750,83 @@ def test_a_merge_of_a_pod_taken_over_writes_no_merge_failed_marker(monkeypatch, 
     with pytest.raises(job_runner.Superseded):
         job_runner._merge_if_last(_shard(2, tmp_path), PATHS, _StubClock(), {}, client=bucket)
     assert markers == []
+
+
+MERGED_PREFIX = "dev/t/glonet/merged"
+SHARDS = [f"dev/t/glonet/shards/shard-{index}" for index in (1, 2)]
+OTHER_RUN = "dev/earlier/glonet/shards/shard-1"
+
+
+def _merge_of_viewer_files(monkeypatch, tmp_path, viewer="all", shards=SHARDS):
+    s3, paths = StubS3(), job_runner._JobPaths(tmp_path)
+    for folder in (*SHARDS, OTHER_RUN):
+        for name in ("viewer/glonet.zarr/0.0", "viewer/matchups/0.bin", "merge-inputs/rmsd.json", "_SHARD_DONE"):
+            s3.objects[f"{folder}/{name}"] = f"{folder} {name}".encode()
+
+    def fetch(_settings, _paths):
+        directories = [paths.shards / str(index) for index in (1, 2)]
+        for prefix, directory in zip(shards, directories):
+            for key in [key for key in s3.objects if key.startswith(f"{prefix}/")]:
+                path = directory / key[len(prefix) + 1 :]
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.write_bytes(s3.objects[key])
+        return directories
+
+    def merge(*_):
+        for name in ("glonet.zarr/0.0", "matchups/0.bin"):
+            path = paths.viewer / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text(f"merged {name}")
+        (paths.run / "glonet.global.scores.json").write_text("{}")
+
+    def write_challenger(_source, path):
+        path.parent.mkdir(parents=True)
+        path.write_text("")
+
+    monkeypatch.setattr(edito_job, "s3_client", lambda: s3)
+    monkeypatch.setattr(edito_job, "write_challenger", write_challenger)
+    monkeypatch.setattr(edito_job, "_upload_one", lambda _, bucket, path, key: s3.put_object(bucket, key, _read(path)))
+    monkeypatch.setattr(job_runner, "_challenger_source", lambda *_: "")
+    monkeypatch.setattr(job_runner, "_fetch_shards", fetch)
+    monkeypatch.setattr(job_runner, "_run_with_timestamps", merge)
+    environment = {
+        **S3_ENVIRONMENT,
+        "MODE": "merge",
+        "CHALLENGER": "glonet",
+        "OUTPUT_BUCKET": "b",
+        "OUTPUT_PREFIX": MERGED_PREFIX,
+        "SHARD_PREFIXES": ",".join(shards),
+        "VIEWER": viewer,
+        "OCEANBENCH_JOB_START_SECONDS": str(time.time()),
+    }
+    settings = _settings(**environment, WORK_DIR=str(tmp_path))
+    run = lambda: job_runner._compute_and_upload(settings, paths, _StubClock(), environment)  # noqa: E731
+    return s3, run
+
+
+def _read(path):
+    return Path(path).read_bytes()
+
+
+def _removed_keys(s3, run):
+    before = set(s3.objects)
+    run()
+    assert f"{MERGED_PREFIX}/glonet.global.scores.json" in s3.objects
+    return sorted(before - set(s3.objects))
+
+
+@pytest.mark.parametrize("viewer", ["all", ""])
+def test_a_merge_removes_nothing(monkeypatch, tmp_path, viewer):
+    assert not _removed_keys(*_merge_of_viewer_files(monkeypatch, tmp_path, viewer=viewer))
+
+
+def test_a_failed_upload_keeps_the_shard_folders(monkeypatch, tmp_path):
+    s3, run = _merge_of_viewer_files(monkeypatch, tmp_path)
+    monkeypatch.setattr(edito_job, "upload", lambda *_: (_ for _ in ()).throw(OSError("no answer")))
+    before = dict(s3.objects)
+    with pytest.raises(OSError, match="no answer"):
+        run()
+    assert s3.objects == before
 
 
 def test_clearing_another_prefix_than_dev_says_why():
