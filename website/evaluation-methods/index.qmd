@@ -59,7 +59,7 @@ The [Taylor diagram](../taylor-diagram/index.qmd) ([Taylor, 2001](https://doi.or
 
 The cross is a model equal to the observations. No model can reach it, because the observations hold measurement noise and scales smaller than the model grid.
 
-**Half circle.** On the half circle, the standard deviation ratio equals the correlation. When such a model predicts an anomaly of 1 °C, the observed anomaly is 1 °C on average. Outside the half circle the model exaggerates, inside it is too cautious. For a given correlation, this is also where the centred RMSD is lowest. A model on it still varies less than the ocean.
+**Half circle.** On the half circle, the standard deviation ratio equals the correlation. When such a model predicts an anomaly of 1 °C, the observed anomaly is 1 °C on average, apart from a constant bias. Outside the half circle the model exaggerates, inside it is too cautious. For a given correlation, this is also where the centred RMSD is lowest. A model on it still varies less than the ocean.
 
 **Anomalies.** The variations are the differences to the monthly [GLORYS climatology](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030), interpolated to the time, position and depth of each observation. Without this step, the contrast between warm and cold regions would give every model a correlation close to 1.
 
