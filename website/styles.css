@@ -461,13 +461,18 @@ body.first-page #quarto-content > main {
   text-wrap: balance;
 }
 
-.band-button {
+.band-buttons {
   display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-top: 22px;
+}
+
+.band-buttons a {
+  display: inline-flex;
   align-items: center;
   gap: 10px;
-  width: fit-content;
   height: 46px;
-  margin-top: 22px;
   padding: 0 22px;
   border: 1.5px solid #7fa6cc;
   border-radius: var(--ob-radius-pill);
@@ -476,7 +481,13 @@ body.first-page #quarto-content > main {
   text-decoration: none;
 }
 
-.band-button:hover {
+.band-buttons a:first-child {
+  border-color: var(--ob-cream);
+  background: var(--ob-cream);
+  color: #1b2f57;
+}
+
+.band-buttons a:hover {
   border-color: #ffffff;
 }
 
@@ -1177,42 +1188,30 @@ body.first-page #quarto-content > main {
   content: "";
 }
 
-/* A visitor comes for the scores: the first ones are on the first screen of a laptop. */
+/* The name is the large element, the sentence stands on one line under it. */
 @media (min-width: 1000px) {
   .band .page-width {
-    grid-template-columns: 104px 1fr;
-    gap: 28px;
-    padding: 6px 0 58px;
-  }
-
-  .band .page-width > div {
-    display: grid;
-    grid-template-columns: 1fr auto;
-    align-items: center;
-    column-gap: 28px;
+    grid-template-columns: 210px 1fr;
+    gap: 44px;
+    padding: 26px 0 96px;
   }
 
   .wordmark {
-    width: 330px;
-    margin-bottom: 9px;
+    width: 520px;
+    margin-bottom: 16px;
   }
 
   .band h1 {
-    font-size: 19px;
+    font-size: 23px;
     font-weight: 400;
   }
 
-  .band-button {
-    grid-area: 1 / 2 / span 2;
-    margin-top: 0;
-  }
-
-  .waves {
-    height: 46px;
+  .band-buttons {
+    margin-top: 24px;
   }
 
   .about .page-width {
-    padding: 14px 0 6px;
+    padding: 34px 0 30px;
   }
 
   #score-version {
@@ -1239,14 +1238,18 @@ body.first-page #quarto-content > main {
   }
 }
 
-/* The sentence stays on one line under the button. */
-@media (min-width: 1000px) and (max-width: 1079px) {
-  .band h1 {
-    grid-column: 1 / -1;
+@media (min-width: 1000px) and (max-width: 1099px) {
+  .band .page-width {
+    grid-template-columns: 180px 1fr;
+    gap: 36px;
   }
 
-  .band-button {
-    grid-row: 1;
+  .wordmark {
+    width: 460px;
+  }
+
+  .band h1 {
+    font-size: 21px;
   }
 }
 
@@ -1279,14 +1282,18 @@ body.first-page #quarto-content > main {
     font-size: 1.6rem;
   }
 
-  .band-button {
-    height: 44px;
+  .band-buttons {
+    gap: 10px;
     margin-top: 16px;
+  }
+
+  .band-buttons a {
+    height: 44px;
     padding: 0 16px;
     font-size: 0.94rem;
   }
 
-  .band-button .icon {
+  .band-buttons .icon {
     display: none;
   }
 
@@ -1541,7 +1548,7 @@ body:not(.first-page) #quarto-content {
     page: scores;
   }
 
-  :is(#quarto-header, .score-bar > :not(#bar-baseline), .band-button, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
+  :is(#quarto-header, .score-bar > :not(#bar-baseline), .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
     display: none !important;
   }
 
