@@ -471,7 +471,6 @@ body.first-page #quarto-content > main {
 .band-buttons a {
   display: inline-flex;
   align-items: center;
-  gap: 10px;
   height: 46px;
   padding: 0 22px;
   border: 1.5px solid #7fa6cc;
@@ -1221,7 +1220,7 @@ body.first-page #quarto-content > main {
   }
 
   .band-buttons a {
-    justify-content: space-between;
+    justify-content: center;
   }
 }
 
@@ -1271,10 +1270,6 @@ body.first-page #quarto-content > main {
     height: 44px;
     padding: 0 16px;
     font-size: 0.94rem;
-  }
-
-  .band-buttons .icon {
-    display: none;
   }
 
   .waves {
