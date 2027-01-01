@@ -12,7 +12,7 @@ import { cellBox, isInArea, layersOf } from "./variables.js";
 
 const BENCHMARK = "https://s3.waw3-1.cloudferro.com/oceanbench-bucket/dev/benchmark/";
 const RUNS = `${BENCHMARK}edito-button/julien-test-viewer-data/`;
-const YEARLY_ROOT = `${RUNS}235-1/viewer-data/merged/viewer/`;
+const YEARLY_ROOT = `${BENCHMARK}edito-button/julien-test-viewer-v5/305-1/viewer-data/merged/viewer/`;
 const POSITIONS_ROOT = `${YEARLY_ROOT}positions/`;
 // As in position_errors.py.
 const [POSITION_STEP, ERROR_STEP, INSTRUMENT_COLUMNS] = [0.0001, 0.001, 3];
