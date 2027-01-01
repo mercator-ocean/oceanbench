@@ -469,10 +469,9 @@ body.first-page #quarto-content > main {
   height: 46px;
   margin-top: 22px;
   padding: 0 22px;
-  border: 1.5px solid var(--ob-cream);
+  border: 1.5px solid #7fa6cc;
   border-radius: var(--ob-radius-pill);
-  background: var(--ob-cream);
-  color: #1b2f57;
+  color: #ffffff;
   font-weight: 650;
   text-decoration: none;
 }
@@ -1178,34 +1177,76 @@ body.first-page #quarto-content > main {
   content: "";
 }
 
-/* The name is the large element, the sentence stands under it and the button at the right edge. */
+/* A visitor comes for the scores: the first ones are on the first screen of a laptop. */
 @media (min-width: 1000px) {
   .band .page-width {
-    grid-template-columns: 150px 1fr;
-    gap: 36px;
-    padding: 27px 0 81px;
+    grid-template-columns: 104px 1fr;
+    gap: 28px;
+    padding: 6px 0 58px;
   }
 
   .band .page-width > div {
     display: grid;
     grid-template-columns: 1fr auto;
     align-items: center;
-    column-gap: 36px;
+    column-gap: 28px;
   }
 
   .wordmark {
-    width: 470px;
+    width: 330px;
+    margin-bottom: 9px;
   }
 
   .band h1 {
-    font-size: 22px;
+    font-size: 19px;
     font-weight: 400;
-    line-height: 1.2;
   }
 
   .band-button {
     grid-area: 1 / 2 / span 2;
     margin-top: 0;
+  }
+
+  .waves {
+    height: 46px;
+  }
+
+  .about .page-width {
+    padding: 14px 0 6px;
+  }
+
+  #score-version {
+    margin: 10px 0 -18px;
+  }
+
+  .score-card {
+    padding-top: 16px;
+  }
+
+  .score-card header > .icon {
+    width: 48px;
+    height: 48px;
+    padding: 13px;
+  }
+
+  .score-card h2 {
+    font-size: 1.7rem;
+    line-height: 1.1;
+  }
+
+  .comparisons {
+    margin-top: 8px;
+  }
+}
+
+/* The sentence stays on one line under the button. */
+@media (min-width: 1000px) and (max-width: 1079px) {
+  .band h1 {
+    grid-column: 1 / -1;
+  }
+
+  .band-button {
+    grid-row: 1;
   }
 }
 
