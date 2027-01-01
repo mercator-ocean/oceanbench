@@ -2486,6 +2486,30 @@ main details > summary {
   paint-order: stroke;
 }
 
+.taylor-card .ring-edge {
+  fill: var(--ob-surface-raised);
+  stroke: var(--ob-surface-raised);
+  stroke-width: 5;
+}
+
+.taylor-card .ring {
+  fill: none;
+  stroke: var(--challenger);
+  stroke-width: 3;
+}
+
+.taylor-card > p {
+  grid-column: 1 / -1;
+  margin: 0;
+  color: var(--ob-muted);
+  font-size: 0.88rem;
+  text-align: center;
+}
+
+.taylor-card .for-ensembles[hidden] {
+  display: none;
+}
+
 #taylor-diagram text {
   fill: var(--ob-muted);
   stroke: var(--ob-surface-raised);

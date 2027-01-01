@@ -71,6 +71,8 @@ The cross is a model equal to the observations. No model can reach it, because t
 
 **Uncertainty.** The ellipse holds the position of the model with a probability of 95 %, had other weeks of the year been scored. It comes from 2,000 redraws of the start dates, in blocks of 8 successive dates because neighbouring weeks are alike. It is not computed below 9 start dates. The models are scored on the same dates, so two ellipses that overlap do not prove that the two models are equal.
 
+**Ensembles.** The full point is the mean of the ensemble and the ring its average member. The mean should be on the half circle, where the RMSD without bias is lowest for each correlation. The members should be at amplitude 1, or just below because the observations hold noise. The scores look at one variable at a time.
+
 **GLO12 persistence** repeats the GLO12 nowcast for all lead days. Any useful forecast should do better.
 
 The Scores page ranks on the full RMSD, which also counts the mean difference. The order of the models can therefore differ between the two pages.

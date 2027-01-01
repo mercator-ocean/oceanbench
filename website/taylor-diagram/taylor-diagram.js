@@ -24,7 +24,8 @@ const SCORE_CARDS = {
 
 const largestRatio = Math.max(
   1.2,
-  ...challengers.flatMap(({ positions }) => Object.values(positions).map((taylor) => taylor.standard_deviation_ratio + 0.05))
+  ...challengers.flatMap(({ positions }) => Object.values(positions).flatMap(({ standard_deviation_ratio: ratio, members = [] }) =>
+    [ratio, ...members.map(([, memberRatio]) => memberRatio)].map((value) => value + 0.05)))
 );
 const LARGEST_ZOOM = 16;
 const MARGIN = 46;
@@ -122,9 +123,11 @@ function ellipse([x, y], [xx, xy, yy]) {
   ]));
 }
 
-const marker = (category, x, y) => category === "baseline"
-  ? `<path class="marker" d="M${x} ${y - 7.5}l7 12.5h-14Z"/>`
-  : `<circle class="marker" cx="${x}" cy="${y}" r="6.5"/>`;
+function marker(category, x, y) {
+  if (category === "baseline") return `<path class="marker" d="M${x} ${y - 7.5}l7 12.5h-14Z"/>`;
+  if (category === "members") return `<circle class="ring-edge" cx="${x}" cy="${y}" r="6"/><circle class="ring" cx="${x}" cy="${y}" r="6"/>`;
+  return `<circle class="marker" cx="${x}" cy="${y}" r="6.5"/>`;
+}
 
 const textMeasure = document.createElement("canvas").getContext("2d");
 function nameWidth(label) {
@@ -133,11 +136,11 @@ function nameWidth(label) {
 }
 
 // A name is written where it is whole and hides no other text and no marker.
-// Markers that overlap have none: beside them it is not clear which one it names.
+// Of the markers that overlap, only the one on top has a name. The last point is on top and takes its place first.
 function names(points) {
   const taken = [...points.map(({ pixel }) => pixel), ...gridLabelPixels].map(([x, y]) => [x - 8, y - 8, x + 8, y + 8]);
-  return points.map(({ name, label, pixel: [x, y] }) => {
-    if (points.some((other) => other.name !== name && Math.hypot(other.pixel[0] - x, other.pixel[1] - y) < 10)) return "";
+  return points.toReversed().map(({ challenger, label, pixel: [x, y] }, index, onTop) => {
+    if (onTop.slice(0, index).some(({ pixel }) => Math.hypot(pixel[0] - x, pixel[1] - y) < 10)) return "";
     const width = nameWidth(label);
     const free = [[x + 12, y], [x - 12 - width, y], [x - width / 2, y - 18], [x - width / 2, y + 18]].find(([start, middle]) =>
       start >= 0 && start + width <= size && middle >= 8 && middle <= size - 8
@@ -145,17 +148,32 @@ function names(points) {
     );
     if (!free) return "";
     taken.push([free[0], free[1] - 8, free[0] + width, free[1] + 8]);
-    return `<text class="name" data-challenger="${name}" x="${free[0]}" y="${free[1]}">${label}</text>`;
+    return `<text class="name" data-challenger="${challenger}" x="${free[0]}" y="${free[1]}">${label}</text>`;
   }).join("");
 }
 
+// The members share the observations of their mean, so their average is straight above it.
+function averageMember(members) {
+  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / members.length;
+  const standard_deviation_ratio = Math.sqrt(mean(members.map(([, ratio]) => ratio ** 2)));
+  return { standard_deviation_ratio, correlation: mean(members.map(([correlation, ratio]) => correlation * ratio)) / standard_deviation_ratio, members };
+}
+
 function currentPoints() {
-  return challengers.flatMap((challenger) => {
-    const taylor = challenger.positions[`${variableSelect.value}|${leadDayInput.value}`];
-    if (!taylor || taylor.correlation < 0) return [];
-    const position = around(0, taylor.standard_deviation_ratio, Math.acos(taylor.correlation));
-    return [{ ...challenger, taylor, position, pixel: toPixel(position) }];
+  const shown = challengers.flatMap(({ name, label, category, positions }) => {
+    const taylor = positions[`${variableSelect.value}|${leadDayInput.value}`];
+    if (!taylor) return [];
+    const { members = [], ...mean } = taylor;
+    const ensemble = members.length
+      ? [{ name: `${name} members`, challenger: name, label: `${label} members`, title: `${label}, average of ${members.length} members`, category: "members", taylor: averageMember(members) }]
+      : [];
+    return [{ name, challenger: name, label, title: label, category, taylor: mean, hasMembers: members.length > 0 }, ...ensemble];
+  }).filter(({ taylor }) => taylor.correlation >= 0).map((point) => {
+    const position = around(0, point.taylor.standard_deviation_ratio, Math.acos(point.taylor.correlation));
+    return { ...point, position, pixel: toPixel(position) };
   });
+  // The last one is on top.
+  return shown.sort((one, other) => (one.category === "members") - (other.category === "members"));
 }
 
 function render() {
@@ -165,7 +183,7 @@ function render() {
   const ellipses = shownPoints.map(({ name, position, taylor }) =>
     taylor.uncertainty ? `<path class="uncertainty" data-challenger="${name}" d="${ellipse(position, taylor.uncertainty)}Z"/>` : ""
   );
-  const markers = shownPoints.map(({ name, category, pixel }) => `<g data-challenger="${name}">${marker(category, ...pixel)}</g>`);
+  const markers = shownPoints.map(({ challenger, category, pixel }) => `<g data-challenger="${challenger}">${marker(category, ...pixel)}</g>`);
   diagram.innerHTML = `<g class="grid">${grid()}</g>${ellipses.join("")}${markers.join("")}${names(shownPoints)}`;
   diagram.classList.toggle("zoomed", zoom > 1);
   zoomOutButton.disabled = zoom === 1;
@@ -174,6 +192,9 @@ function render() {
   legend.querySelectorAll("button").forEach((button) => {
     button.disabled = !shownPoints.some(({ name }) => name === button.dataset.challenger);
   });
+  document.querySelectorAll(".for-ensembles").forEach((element) => {
+    element.hidden = !shownPoints.some(({ category }) => category === "members");
+  });
   highlight(highlighted);
 }
 
@@ -181,19 +202,25 @@ function highlight(name) {
   const point = shownPoints.find((shown) => shown.name === name);
   highlighted = point ? name : null;
   document.querySelectorAll(".taylor-card [data-challenger]").forEach((element) => {
-    element.classList.toggle("faded", Boolean(point) && element.dataset.challenger !== name);
+    element.classList.toggle("faded", Boolean(point) && element.dataset.challenger !== point.challenger);
   });
   tooltip.hidden = !point;
   if (!point) return;
   const { correlation, standard_deviation_ratio: ratio } = point.taylor;
   const centredRmsd = Math.sqrt(1 + ratio ** 2 - 2 * ratio * correlation);
-  tooltip.innerHTML = `<strong>${point.label}</strong><dl><dt>Correlation</dt><dd>${correlation.toFixed(2)}</dd>
-    <dt>Amplitude</dt><dd>${ratio.toFixed(2)}</dd><dt>RMSD without bias</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>
-    <p>Amplitude and RMSD: observed amplitude = 1</p>`;
+  const extent = (values) => `${Math.min(...values).toFixed(3)} to ${Math.max(...values).toFixed(3)}`;
+  const [rmsd, note] = point.taylor.members
+    ? ["", `Range: correlation ${extent(point.taylor.members.map(([value]) => value))}, amplitude ${extent(point.taylor.members.map(([, value]) => value))}`]
+    : [`<dt>RMSD without bias</dt><dd>${centredRmsd.toFixed(2)}</dd>`, "Amplitude and RMSD: observed amplitude = 1"];
+  tooltip.innerHTML = `<strong>${point.title}</strong><dl><dt>Correlation</dt><dd>${correlation.toFixed(2)}</dd>
+    <dt>Amplitude</dt><dd>${ratio.toFixed(2)}</dd>${rmsd}</dl>
+    <p>${note}</p>`;
   const [x, y] = point.pixel;
-  const top = y > tooltip.offsetHeight + 34 ? y - tooltip.offsetHeight - 34 : y + 34;
   // The numbers never cover the zoom buttons.
   const zoomButtons = zoomInButton.parentElement;
+  // The members are above their mean, so its numbers are below it.
+  const fitsAbove = !point.hasMembers && y > tooltip.offsetHeight + 34 && tooltip.offsetWidth < zoomButtons.offsetLeft - 8;
+  const top = fitsAbove ? y - tooltip.offsetHeight - 34 : y + 34;
   const right = top < zoomButtons.offsetTop + zoomButtons.offsetHeight + 8 ? zoomButtons.offsetLeft - 8 : size;
   tooltip.style.left = `${Math.max(Math.min(x - tooltip.offsetWidth / 2, right - tooltip.offsetWidth), 0)}px`;
   tooltip.style.top = `${top}px`;
@@ -261,12 +288,17 @@ variableSelect.innerHTML = Object.entries(depthsByVariable).map(([variable, dept
   return `<optgroup label="${title}">${depths.map((depth) => `<option value="${variable}|${depth}">${title}, ${depthText(depth)}</option>`).join("")}</optgroup>`;
 }).join("");
 const swatch = (content) => `<svg viewBox="-10 -10 20 20" aria-hidden="true">${content}</svg>`;
-legend.innerHTML = challengers.map(({ name, label, category }) =>
-  `<button type="button" data-challenger="${name}">${swatch(marker(category, 0, 0))}${label}</button>`
+const membersText = (positions) => {
+  const count = Math.max(0, ...Object.values(positions).map(({ members = [] }) => members.length));
+  return count ? `, ${count} members` : "";
+};
+legend.innerHTML = challengers.map(({ name, label, category, positions }) =>
+  `<button type="button" data-challenger="${name}">${swatch(marker(category, 0, 0))}${label}${membersText(positions)}</button>`
 ).join("") + `${challengers.length ? "" : "<p>No numbers for this version yet.</p>"}<hr><span>${swatch('<path class="cross" d="M-8 0h16M0 -8v16"/>')}Observations</span>
   <span>${swatch('<ellipse class="uncertainty" rx="9" ry="6"/>')}95 % uncertainty</span>
   <span>${swatch('<path class="rmsd" d="M-9 2A12 12 0 0 1 9 2"/>')}RMSD without bias</span>
-  <span>${swatch('<path class="matched-amplitude" d="M-8 4A8 8 0 0 1 8 4"/>')}Amplitude matches correlation</span>`;
+  <span>${swatch('<path class="matched-amplitude" d="M-8 4A8 8 0 0 1 8 4"/>')}Amplitude matches correlation</span>
+  <span class="for-ensembles" hidden>${swatch(marker("members", 0, 0))}Average member</span>`;
 legend.querySelectorAll("button").forEach((button) => {
   for (const type of ["pointerenter", "focus", "click"]) button.addEventListener(type, () => highlight(button.dataset.challenger));
   for (const type of ["pointerleave", "blur"]) button.addEventListener(type, () => highlight(null));
