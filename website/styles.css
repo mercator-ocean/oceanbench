@@ -1188,6 +1188,20 @@ body.first-page #quarto-content > main {
   content: "";
 }
 
+/* The title stands on one line, up to the right edge of the content. */
+@media (min-width: 1200px) {
+  .band .page-width {
+    grid-template-columns: 160px 1fr;
+    gap: 36px;
+    padding-top: 26px;
+  }
+
+  .band h1 {
+    font-size: min(30.8px, (100vw - 275px) / 35.2);
+    white-space: nowrap;
+  }
+}
+
 @media (max-width: 1100px) {
   .band .page-width {
     grid-template-columns: 150px 1fr;
