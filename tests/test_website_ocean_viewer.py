@@ -1252,6 +1252,24 @@ def _is_in_boxes(cell: int, boxes: list) -> bool:
     return any(west < longitude < east and south < latitude < north for west, south, east, north in boxes)
 
 
+def test_a_square_has_the_share_of_the_area_of_its_cell_that_was_measured(run_in_node):
+    shares = [1, 1, 13 / 52, 1 / 52]
+    rectangles = run_in_node(
+        "drawing.js",
+        """(() => {
+            const drawn = [];
+            const context = { fillRect: (...rectangle) => drawn.push([context.fillStyle, ...rectangle]) };
+            const squares = given.map((share, index) => ({ box: [5 * index, 0, 5 * index + 5, 5], color: "red", share }));
+            api.drawImages(context, { width: 400, height: 100, west: 0, north: 5, degrees: 0.05 }, [{ squares }], "sea");
+            return drawn;
+        })()""",
+        shares,
+    )
+
+    assert rectangles[0][0] == "sea"
+    assert rectangles[1:] == [["red", 0, 0, 100, 100], ["red", 100, 0, 100, 100], ["red", 225, 25, 50, 50], ["red", 343, 43, 14, 14]]
+
+
 def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colours(run_in_node):
     legend = run_in_node(
         "legend.js",
@@ -1267,16 +1285,22 @@ def test_the_legend_has_round_values_and_a_tip_where_values_go_beyond_the_colour
     assert '<i class="patch" style="background-color: grey"></i>Land' in legend
 
 
+def test_the_legend_tells_the_sizes_of_squares_only_when_they_differ(run_in_node):
+    marks = run_in_node("pictures.js", "[api.squareMark('sea', 52), api.squareMark('sea', 1), api.squareMark('sea')]", None)
+
+    assert marks == [["sizes", "Size: weeks measured"]] + 2 * [["patch", "No observations", "sea"]]
+
+
 def test_the_legend_of_two_models_has_one_ramp_with_a_word_in_the_middle(run_in_node):
     legend = run_in_node(
         "legend.js",
         "await import('./scales.js').then(({ scaleOf }) => api.legendOf({ title: 'GLONET closer',"
         " scale: scaleOf('closer', { field: [0, 1] }, 'light'), isBeyond: [false, false], middle: 'about equal',"
-        " marks: [['patch', 'None']] }))",
+        " marks: [['sizes', 'Size: weeks measured']] }))",
         None,
     )
 
-    assert legend.count("about equal") == 1 and "GLONET closer" in legend and "None" in legend
+    assert legend.count("about equal") == 1 and "GLONET closer" in legend and "Size: weeks measured" in legend
     assert not re.search(r">-?[01](\.0)?<", legend), "no numbers on the ramp"
 
 

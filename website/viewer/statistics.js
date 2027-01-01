@@ -6,9 +6,6 @@
 
 import { CELL_COUNT, cellBox } from "./variables.js";
 
-/** A square with fewer observations gets no colour for its error. */
-export const MINIMUM_OBSERVATIONS = 10;
-
 /** Sum of some cells of a [cell][column] table, one number per column. */
 export function columnSums(table, columnCount, cells) {
   const sums = new Float64Array(columnCount);

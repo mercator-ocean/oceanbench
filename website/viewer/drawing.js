@@ -125,13 +125,26 @@ export function* drawPoints(context, frames, points) {
   }
 }
 
-export function drawImages(context, { width, height, west, north, degrees, ratio }, images, empty) {
+// Each square is in the middle of its cell, with the `share` of its area. Their sides are whole pixels, so that full ones touch.
+function drawSquares(context, { width, height, west, north, degrees }, squares) {
+  const [across, down] = [(longitude) => Math.round((longitude - west) / degrees), (latitude) => Math.round((north - latitude) / degrees)];
+  for (const { box, color, share } of squares) {
+    const [left, top, right, bottom] = [across(box[0]), down(box[3]), across(box[2]), down(box[1])];
+    if (left >= width || right <= 0 || top >= height || bottom <= 0) continue;
+    const [wide, tall] = [right - left, bottom - top].map((side) => Math.max(1, Math.round(side * Math.sqrt(share))));
+    context.fillStyle = color;
+    context.fillRect(left + Math.floor((right - left - wide) / 2), top + Math.floor((bottom - top - tall) / 2), wide, tall);
+  }
+}
+
+export function drawImages(context, { width, height, west, north, degrees }, images, empty) {
   if (images.length && empty) {
     const corner = [(-180 - west) / degrees, (north - 90) / degrees].map(Math.round);
-    context.fillStyle = typeof empty === "string" ? empty : empty(context, ratio, ...corner);
+    context.fillStyle = empty;
     context.fillRect(...corner, Math.round(360 / degrees), Math.round(180 / degrees));
   }
-  images.forEach(({ image, box, isSmooth = false }) => {
+  images.forEach(({ image, box, isSmooth = false, squares }) => {
+    if (squares) { drawSquares(context, { width, height, west, north, degrees }, squares); return; }
     context.imageSmoothingEnabled = isSmooth;
     const [left, right] = [box[0], box[2]].map((longitude) => Math.round((longitude - west) / degrees));
     const [top, bottom] = [box[3], box[1]].map((latitude) => Math.round((north - latitude) / degrees));

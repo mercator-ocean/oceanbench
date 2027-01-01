@@ -36,9 +36,6 @@ export const EMPTY_COLORS = { light: "#737b81", dark: "#8392a8" };
 export const SEA_COLORS = { light: "#f7f9fb", dark: "#0a1424" };
 /** The sea without measurements beside the sizes of the errors, where a size of 0 looks like the sea above. */
 export const UNMEASURED_COLORS = { light: "#dce1e5", dark: "#1b2b43" };
-const FEW_DOTS = "#7b838a";
-// The distance of the dots in pixels of the page. The legend has the same ones in style.css.
-const DOT_STEP = 7;
 
 function channels(hex) {
   return [1, 3, 5].map((start) => parseInt(hex.slice(start, start + 2), 16));
@@ -58,31 +55,10 @@ export function pixelColor(hex) {
   return ((255 << 24) | (blue << 16) | (green << 8) | red) >>> 0;
 }
 
-/** What stands under the cells with few observations, on the colour `sea`: dots that keep their size at every zoom and move with the map. */
-export const fewPattern = (sea) => (context, ratio, left, top) => {
-  const side = Math.round(DOT_STEP * ratio);
-  const canvas = Object.assign(document.createElement("canvas"), { width: side, height: side });
-  const dot = canvas.getContext("2d");
-  dot.fillStyle = sea;
-  dot.fillRect(0, 0, side, side);
-  dot.fillStyle = FEW_DOTS;
-  dot.arc(side / 2, side / 2, 1.1 * ratio, 0, 2 * Math.PI);
-  dot.fill();
-  const pattern = context.createPattern(canvas, "repeat");
-  pattern.setTransform(new DOMMatrix([1, 0, 0, 1, left, top]));
-  return pattern;
-};
+/** The same number as a colour of CSS. */
+export const cssColor = (pixel) => `rgb(${pixel & 255}, ${(pixel >> 8) & 255}, ${(pixel >> 16) & 255})`;
 
-/** Canvas with one pixel for each cell, in the colour of `colorOfCell(number, row, column)`. The first row of cells is the southern one, as in the files. */
-export function imageOf(...given) {
-  const parts = imageParts(...given);
-  for (;;) {
-    const { done, value } = parts.next();
-    if (done) return value;
-  }
-}
-
-/** The same canvas, made row by row. */
+/** Canvas with one pixel for each cell, in the colour of `colorOfCell(number, row, column)`, made row by row. The first row of cells is the southern one, as in the files. */
 export function* imageParts(rows, columns, colorOfCell) {
   const canvas = Object.assign(document.createElement("canvas"), { width: columns, height: rows });
   const context = canvas.getContext("2d");

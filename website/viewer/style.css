@@ -166,8 +166,8 @@ label.choice:hover b { text-decoration: underline; }
 .marks .circle { border-radius: 50%; }
 .marks .diamond { width: 10px; height: 10px; margin: 1px; rotate: 45deg; }
 .marks .track { width: 7px; height: 7px; margin: 0 2.5px; border-radius: 50%; }
+.marks .sizes { width: 34px; border: 0; background: linear-gradient(currentcolor, currentcolor) 2px / 3px 3px, linear-gradient(currentcolor, currentcolor) 9px / 7px 7px, linear-gradient(currentcolor, currentcolor) 100% / 12px 12px; background-repeat: no-repeat; }
 .marks .patch { border: 1px solid color-mix(in srgb, currentcolor 45%, transparent); }
-.marks .few { background: radial-gradient(#7b838a 1.1px, transparent 1.5px) 0 0 / 5px 5px; }
 
 :is(#scale, #answer):empty { visibility: hidden; }
 /* It lies over the map and takes no room, so that nothing moves when it comes and goes. */

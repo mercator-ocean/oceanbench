@@ -5,8 +5,8 @@
 // One map with a swipe between two pictures, or two maps beside each other that move together.
 // The land is the same filled shape above all pictures, from the first one on. The world repeats across the 180 degree line.
 // A picture is `{ name, load, images, empty, points, message }`, and its boxes never cross that line:
-// - `empty` fills the part of the world without images, a colour or `empty(context, ratio, left, top)`, which makes a pattern.
-// - `images(degreesPerPixel, box)` returns `[{ image, box, isSmooth }]`, ready to be drawn. Nothing is computed while the map moves.
+// - `empty` fills the part of the world without images, a colour.
+// - `images(degreesPerPixel, box)` returns `[{ image, box, isSmooth }]` or `[{ squares: [{ box, color, share }] }]`, ready to be drawn. Nothing is computed while the map moves.
 // - `load(degreesPerPixel, box)` reads what these images need.
 // - `points(degreesPerPixel)` is null, or `{ longitude, latitude, order, colorOf, width, spacing, ring, diamonds, isOnColors }`: `colorOf(index)`
 //   is the colour of a point, `ring` the one around it, `width` and `spacing` are in pixels. Points closer than

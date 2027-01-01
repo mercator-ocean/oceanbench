@@ -217,7 +217,7 @@ export function helpOf({ state: { view }, variable }) {
   const paragraphs = [
     "<b>Average error</b>: the typical distance between forecast and measurement (RMSE). Smaller is better. Two models are compared at the measurements they share, which have errors of their own.",
     view === "errors" ? `<b>Bias</b>: the mean of the errors with their sign. Too high and too low can cancel, so a square with little bias can still have large errors.${variable.hasOwnZero ? " All models get the same shift to the zero of the satellites. A model with another zero is too high or too low everywhere, and its errors contain that." : ""}` : "",
-    "<b>Closer</b>: each week with observations counts for the model with the smaller error there. The more weeks one model wins, the stronger its colour. A few weeks with large errors weigh more in the average error, so the two can name different models.",
+    "<b>Closer</b>: each week with observations counts for the model with the smaller error there. The more weeks one model wins, the stronger its colour. The more weeks were measured, the larger the square. A few weeks with large errors weigh more in the average error, so the two can name different models.",
   ];
   return `${paragraphs.filter(Boolean).map((text) => `<p>${text}</p>`).join("")}
     <p><a href="../evaluation-methods/">How the scores are made</a></p>`;

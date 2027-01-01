@@ -9,12 +9,12 @@
 
 import { comparedModels, drawnField, fieldValue, loadInstruments, loadMatchups, loadMeasurements, loadSums, nextTurn, openField, valuesInside } from "./data.js";
 import { placesOf, profileOf } from "./floats.js";
-import { EMPTY_COLORS, SEA_COLORS, UNMEASURED_COLORS, fewPattern, imageOf, pixelColor, scaleOf } from "./scales.js";
-import { MINIMUM_OBSERVATIONS, cellErrors, largestFirst, sumsIn } from "./statistics.js";
+import { EMPTY_COLORS, SEA_COLORS, UNMEASURED_COLORS, cssColor, pixelColor, scaleOf } from "./scales.js";
+import { cellErrors, largestFirst, sumsIn } from "./statistics.js";
 import { canShow, needsMaps } from "./state.js";
 import { curveOf, weekErrors } from "./time.js";
 import { biasText, closerText, dayText, forecastAt, kindsOf, instrumentText, mapText, numberText, observationsText, periodText, sourcesText, timeText, weeksNote } from "./texts.js";
-import { CELL_COLUMNS, CELL_DEGREES, CELL_ROWS, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasMapOf, isScored, mapOf } from "./variables.js";
+import { CELL_DEGREES, REFERENCE_MAPS, WORLD, cellBox, cellNumber, cellsInBox, hasMapOf, isScored, mapOf } from "./variables.js";
 
 // Satellites measure along lines, so their points are small and close.
 const [POINTS, TRACKS] = [{ width: 11, spacing: 4 }, { width: 6, spacing: 4, isTrack: true }];
@@ -39,23 +39,23 @@ function rowsOf(rows, note = "") {
   return `${lines.length ? `<table>${lines.join("")}</table>` : ""}${note ? `<small>${note}</small>` : ""}`;
 }
 
-// The cells of 5 degrees. Those without observations have the colour `sea`, and dots show where `colorOfCell` gives none.
-// Where the `measurements` in them show, with `colorOfPoint`, there is this colour too.
-const cellPicture = (name, sea, countOf, colorOfCell, measurements, colorOfPoint) => {
-  const nothing = pixelColor(sea);
-  const squaresWithout = (hidden) => [{ image: imageOf(CELL_ROWS, CELL_COLUMNS, (number) => (countOf(number) && !hidden?.has(number) ? colorOfCell(number) : nothing)), box: WORLD }];
+// The `cells` of 5 degrees, null without observations, on the colour `sea`. The square of a cell has the share `shareOf(cell)` of its area.
+// Where the `measurements` in them show, with `colorOfPoint`, there is only the sea.
+const cellPicture = (name, sea, cells, shareOf, colorOfCell, measurements, colorOfPoint) => {
+  const all = cells.flatMap((cell, number) => (cell ? [{ number, box: cellBox(number), color: cssColor(colorOfCell(cell)), share: shareOf(cell) }] : []));
+  const squaresWithout = (hidden) => [{ squares: all.filter(({ number }) => !hidden?.has(number)) }];
   const squares = squaresWithout(null);
   return {
     name,
+    empty: sea,
     images: (degrees) => {
       const near = measurements.shownAt(degrees);
       return near ? madeOnce(near, `squares/${name}`, () => squaresWithout(near.cells)) : squares;
     },
-    empty: fewPattern(sea),
     // Without `degrees`, whether a card at the position is that of its square.
     hasCell: (longitude, latitude, degrees) => {
       const number = cellNumber(longitude, latitude);
-      return Boolean(countOf(number)) && !measurements.shownAt(degrees)?.cells.has(number) && !measurements.hasPoint(longitude, latitude);
+      return Boolean(cells[number]) && !measurements.shownAt(degrees)?.cells.has(number) && !measurements.hasPoint(longitude, latitude);
     },
     ...measurements.pictureOf(colorOfPoint),
   };
@@ -160,8 +160,9 @@ function drawnOnce(field, key, make) {
 const comparedSquares = ({ state: { a, b }, catalog, period }, { counts, squared }) =>
   madeOnce(squared[a], `closer/${b}/${period}`, () => comparedModels({ counts, squared }, catalog.start_dates.length, period));
 
-const isFew = ({ observations }) => observations < MINIMUM_OBSERVATIONS;
-const fewMarks = (measurements, sea) => (measurements.hasSquares() ? [["patch few", "Few observations", sea], ["patch", "None", sea]] : []);
+const squareMarks = (measurements, mark) => (measurements.hasSquares() ? [mark] : []);
+/** What the legend says next to the colours of squares whose sizes tell how many of the `weeks` were measured. Those of one week are all full. */
+export const squareMark = (sea, weeks = 1) => (weeks > 1 ? ["sizes", "Size: weeks measured"] : ["patch", "No observations", sea]);
 
 async function closerView(context) {
   const { state: { a, b }, variable, models, label, theme, period } = context;
@@ -179,8 +180,8 @@ async function closerView(context) {
   const weeks = period[1] - period[0] + 1;
   const colorOf = ({ closer: [one, other], measured }) => scale.colorOf((other - one) / measured);
   return {
-    legend: { ...legend, get marks() { return fewMarks(measurements, sea); } },
-    pictures: [cellPicture("", sea, (number) => cells[number]?.observations, (number) => (isFew(cells[number]) ? 0 : colorOf(cells[number])),
+    legend: { ...legend, get marks() { return squareMarks(measurements, squareMark(sea, weeks)); } },
+    pictures: [cellPicture("", sea, cells, ({ measured }) => measured / weeks, colorOf,
       measurements, ({ errors }, index) => scale.colorOf(Math.sign(Math.abs(errors[a][index]) - Math.abs(errors[b][index]))))],
     label: (longitude, latitude, isObservation, isDetail, degrees) => {
       const ofPoint = measurements.label(longitude, latitude, isObservation, isDetail, degrees);
@@ -223,7 +224,7 @@ async function cellErrorsView(context) {
     cells[name] = madeOnce(sums.squared[name], `errors/${kind}/${period}`, () => cellErrors(sums.squared[name], sums.error[name], sums.counts[name], startCount, period));
     await nextTurn();
   }
-  const values = names.flatMap((name) => cells[name].filter((cell) => cell && !isFew(cell)).map((cell) => cell[kind]));
+  const values = names.flatMap((name) => cells[name].filter(Boolean).map((cell) => cell[kind]));
   const end = errorEnd(values.map(Math.abs));
   const scale = scaleOf(kind, variable, theme, kind === "size" ? [0, end] : [-end, end]);
   // The files have the size of the errors of the measurements, not their direction.
@@ -231,13 +232,13 @@ async function cellErrorsView(context) {
   const sea = (kind === "size" ? UNMEASURED_COLORS : SEA_COLORS)[theme];
   return {
     pictures: [a, b].map((name) => (cells[name]
-      ? cellPicture(shortLabel(label, name), sea, (number) => cells[name][number]?.observations, (number) => (isFew(cells[name][number]) ? 0 : scale.colorOf(cells[name][number][kind])),
+      ? cellPicture(shortLabel(label, name), sea, cells[name], () => 1, (cell) => scale.colorOf(cell[kind]),
         measurements, ({ errors }, index) => scale.colorOf(errors[name][index]))
       : { name: shortLabel(label, name), message: stoppedText(context, [name]) })),
     legend: {
       title: errorMenu(kind, variable), scale, factor: variable.factor,
       isBeyond: [values.some((value) => value < scale.minimum), values.some((value) => value > scale.maximum)],
-      get marks() { return fewMarks(measurements, sea); },
+      get marks() { return squareMarks(measurements, squareMark(sea)); },
     },
     label: (longitude, latitude, isObservation, isDetail, degrees) => {
       const ofPoint = measurements.label(longitude, latitude, isObservation, isDetail, degrees);
