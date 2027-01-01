@@ -35,15 +35,13 @@ const PALETTE = {
   blue: { end: [33, 102, 172], mid: [146, 197, 222] },
   red:  { mid: [236, 150, 122], end: [146, 18, 34] },
   /*
-   * The dark scale steps in lightness as well as hue: each step away from the
-   * middle is lighter and more saturated, a blue better side and a red worse
-   * one. One light text colour stays readable (above 4.5:1) on every cell.
+   * The dark scale has the hues of the light one around the grey of the card.
+   * Each step away from the middle is lighter and stronger, as much on both
+   * sides, so a blue and a red cell of the same step look equally strong.
    */
-  darkBlue: { end: [52, 110, 188], mid: [42, 92, 158] },
-  darkRed: { mid: [142, 56, 64], end: [178, 62, 62] },
+  darkBlue: { end: [82, 175, 238], mid: [51, 99, 135] },
+  darkRed: { mid: [138, 78, 74], end: [238, 142, 112] },
 };
-
-const DARK_CELL_TEXT = "#e6edf3";
 
 function isDarkMode() {
   return document.body.classList.contains("quarto-dark") && !document.querySelector("#all-scores.is-copied");
@@ -98,19 +96,15 @@ function interpolateColor(startColor, endColor, ratio) {
 }
 
 function textColorForBackground(rgb) {
-  /*
-   * Every colour on the dark scale is dark enough for one text colour, which
-   * is the point of that scale: no cell flips to dark text and fights the
-   * light text around it.
-   */
-  if (isDarkMode()) return DARK_CELL_TEXT;
   const [red, green, blue] = rgb.map((channel) => {
     const part = channel / 255;
     return part <= 0.04045 ? part / 12.92 : ((part + 0.055) / 1.055) ** 2.4;
   });
   const luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue;
-  // Black and white have the same contrast (WCAG) at this luminance.
-  return luminance > 0.179 ? "black" : "white";
+  // The dark and the light text have the same contrast (WCAG) at this luminance, in both themes.
+  const isLightCell = luminance > 0.179;
+  if (isDarkMode()) return isLightCell ? "#131416" : "#eceef1";
+  return isLightCell ? "black" : "white";
 }
 
 function getBinIndex(percentDiff) {

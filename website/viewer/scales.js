@@ -24,18 +24,18 @@ const STOPS = {
     salt: ["#2a1a6b", "#1f5a8e", "#36907f", "#83bd6b", "#f3ee9a"],
   },
   dark: {
-    lowHigh: ["#9ccbff", "#4b86c4", "#45484c", "#c65f55", "#ffb1a6"],
-    closer: ["#7cb4fe", "#406aa2", "#343a40", "#965630", "#f5965e"],
+    lowHigh: ["#9ccbff", "#4b86c4", "#2b2e32", "#c65f55", "#ffb1a6"],
+    closer: ["#7cb4fe", "#406aa2", "#2b2e32", "#965630", "#f5965e"],
     size: ["#21003f", "#460d76", "#6b34a6", "#8f5ecd", "#b38ce9", "#d5bff9", "#f6f4fb"],
   },
 };
-export const LAND_COLORS = { light: "#b7bab7", dark: "#434a52" };
+export const LAND_COLORS = { light: "#b7bab7", dark: "#50555c" };
 /** The cells of a map without a forecast, most of them at the coast. */
-export const EMPTY_COLORS = { light: "#737b81", dark: "#7d8690" };
+export const EMPTY_COLORS = { light: "#737b81", dark: "#868b92" };
 /** The sea without anything on it, the --map of style.css. */
-export const SEA_COLORS = { light: "#f7f9fb", dark: "#101a2c" };
+export const SEA_COLORS = { light: "#f7f9fb", dark: "#131416" };
 /** The sea without measurements beside the sizes of the errors, where a size of 0 looks like the sea above. */
-export const UNMEASURED_COLORS = { light: "#dce1e5", dark: "#2a3037" };
+export const UNMEASURED_COLORS = { light: "#dce1e5", dark: "#26292d" };
 const FEW_DOTS = "#7b838a";
 // The distance of the dots in pixels of the page. The legend has the same ones in style.css.
 const DOT_STEP = 7;

@@ -27,7 +27,7 @@ body #ocean-viewer { margin: 0; padding: 0; }
   height: 100%;
   font-size: 0.94rem;
 }
-body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --series-other: #6d7884; --map: #101a2c; }
+body.quarto-dark #ocean-viewer { --series-a: #338ced; --series-b: #e76624; --series-other: #767c85; --map: #131416; }
 #ocean-viewer .a { --series: var(--series-a); }
 #ocean-viewer .b { --series: var(--series-b); }
 
@@ -187,7 +187,7 @@ label.choice:hover b { text-decoration: underline; }
 
 #stage .tip { position: absolute; z-index: 15; top: 0; left: 0; width: 0; height: 0; pointer-events: none; }
 #stage .tip > div { position: absolute; width: max-content; max-width: 19rem; padding: 6px 10px; border-radius: var(--ob-radius-md); background: #1f2529; color: #fff; font-size: 0.82rem; box-shadow: var(--float); }
-body.quarto-dark #stage .tip > div { border: 1px solid #55606c; }
+body.quarto-dark #stage .tip > div { background: var(--ob-surface-raised); border: 1px solid #5a5f66; }
 #stage .tip.marked > i, #stage .tip > .twin { position: absolute; left: -5px; top: -5px; width: 10px; height: 10px; border: 2px solid #fff; border-radius: 50%; background: #1f2529; }
 /* The observation that is read or open has a ring on both maps. */
 #stage .tip:is(.detail, .observed) > i { position: absolute; left: -12px; top: -12px; width: 24px; height: 24px; border: 2px solid #fff; border-radius: 50%; background: none; box-shadow: 0 0 0 1.5px #1f2529, inset 0 0 0 1.5px #1f2529; }

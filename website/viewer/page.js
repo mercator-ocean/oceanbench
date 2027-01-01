@@ -21,7 +21,7 @@ import { CELL_DEGREES, REFERENCE_MAPS, VARIABLES, areaOf, areasOf, boxAround, is
 
 const COLORS = {
   light: { land: LAND_COLORS.light, coast: "#4d5456", ink: "#1f2529", halo: "#ffffff", veil: "#f6f6f3b0" },
-  dark: { land: LAND_COLORS.dark, coast: "#aab4bd", ink: "#ffffff", halo: "#1c2128", veil: "#1c2128b0" },
+  dark: { land: LAND_COLORS.dark, coast: "#b0b5bc", ink: "#ffffff", halo: "#1d1f22", veil: "#1d1f22b0" },
 };
 const REST_MILLISECONDS = 200;
 const SHARP_MILLISECONDS = 150;
