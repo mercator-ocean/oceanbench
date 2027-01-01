@@ -651,6 +651,24 @@ body.first-page #quarto-content > main {
   margin-left: 24px;
 }
 
+#bar-against {
+  display: flex;
+  flex: none;
+  align-items: center;
+  margin: 0 -3px 0 auto;
+  padding-left: 14px;
+}
+
+#bar-against:empty {
+  display: none;
+}
+
+/* As wide as its longest choice, so that the label stays at its place. */
+.score-bar #bar-against select {
+  max-width: none;
+  field-sizing: fixed;
+}
+
 .bold-note {
   display: none;
 }
@@ -1549,7 +1567,7 @@ body:not(.first-page) #quarto-content {
     page: scores;
   }
 
-  :is(#quarto-header, .score-bar > :not(#bar-baseline), .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
+  :is(#quarto-header, .score-bar > :not(#bar-baseline), #bar-against, .band-buttons, .share-link, .skip-link, #quarto-sidebar, .nav-footer) {
     display: none !important;
   }
 
