@@ -77,8 +77,7 @@ export function validState(wanted, catalog) {
   const layers = layersOf(catalog, VARIABLES[variable]);
   const layer = allowed(state.layer, Object.keys(layers), mapLayer);
   const forecasts = catalog.models.map((model) => model.name);
-  const newest = forecasts.includes("glonet3") ? "glonet3" : OPENING.a;
-  const pairOf = (models) => [allowed(state.a, models, newest), allowed(state.b, models, OPENING.b)];
+  const pairOf = (models) => [allowed(state.a, models, OPENING.a), allowed(state.b, models, OPENING.b)];
   const withReferences = pairOf([...forecasts, ...Object.keys(REFERENCE_MAPS)]);
   const view = canShow({ view: asked, variable, layer, a: withReferences[0], b: withReferences[1] }) ? asked : "errors";
   const [a, b] = needsMaps(view) ? withReferences : pairOf(forecasts);
