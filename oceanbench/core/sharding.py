@@ -40,10 +40,11 @@ import xarray
 
 from oceanbench.core import evaluate, lagrangian_trajectory, rmsd
 from oceanbench.core.classIV import CLASS4_SUM_COLUMNS, class4_table_from_sums
+from oceanbench.core.classIV_support import swot_score_label
 from oceanbench.core.dataset_utils import Dimension
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
-from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums, _swot_score_label
+from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums
 from oceanbench.core.regions import RegionDoesNotOverlapError, RegionSpec, region_to_dict
 from oceanbench.core.rmsd import MISSING_FRACTION_COLUMN
 from oceanbench.core.schema_validation import validate_against_schema
@@ -487,12 +488,18 @@ def _class4_rows(
         if any(isinstance(row.get("value"), (int, float)) for rows in rows_by_shard for row in rows):
             raise ValueError("The shards hold Class IV scores but no Class IV sums: they cannot be merged")
         return rows_by_shard[0]
-    table = class4_table_from_sums(sums, lead_days_count)
-    rows = [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
-    if swot_sums is not None and not swot_sums.empty:
-        swot_table = class4_table_from_sums(swot_sums, lead_days_count).rename(index=_swot_score_label)
-        rows += [] if swot_table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, swot_table)
-    return rows
+    observation_rows = _class4_table_rows(class4_table_from_sums(sums, lead_days_count))
+    return observation_rows + _class4_swot_rows(swot_sums, lead_days_count)
+
+
+def _class4_table_rows(table: pandas.DataFrame) -> list[dict]:
+    return [] if table.empty else score_rows(CLASS4_METRIC_FUNCTION_NAME, table)
+
+
+def _class4_swot_rows(swot_sums: pandas.DataFrame | None, lead_days_count: int) -> list[dict]:
+    if swot_sums is None or swot_sums.empty:
+        return []
+    return _class4_table_rows(class4_table_from_sums(swot_sums, lead_days_count).rename(index=swot_score_label))
 
 
 def _merged_timings(shards: list[_Shard]) -> dict[str, float]:

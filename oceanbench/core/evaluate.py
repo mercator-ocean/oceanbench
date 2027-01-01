@@ -292,6 +292,14 @@ def _metric_results(
     }
 
 
+def _class4_sums(
+    class4_result: tuple | None,
+) -> tuple[core_metrics.Class4StartSums | None, core_metrics.Class4StartSums | None]:
+    if class4_result is None or len(class4_result) < 3:
+        return None, None
+    return class4_result[1], class4_result[2]
+
+
 def evaluate_metrics(
     challenger_dataset: xarray.Dataset,
     region: RegionSpec,
@@ -313,22 +321,20 @@ def evaluate_metrics(
             class4_last_start_date,
             metric_function_names or METRIC_FUNCTION_NAMES,
         )
-    class4_result = results.get(CLASS4_METRIC_FUNCTION_NAME, (None, None, None))
-    if len(class4_result) == 2:
-        class4_result = (*class4_result, None)
+    class4_sums, class4_swot_sums = _class4_sums(results.get(CLASS4_METRIC_FUNCTION_NAME))
     return MetricResults(
         tables={name: result[0] for name, result in results.items()},
         gridded_start_scores={
             name: result[1]
             for name, result in results.items()
-            if name in GRIDDED_METRIC_FUNCTION_NAMES and len(result) > 1 and result[1] is not None
+            if name in GRIDDED_METRIC_FUNCTION_NAMES and result[1] is not None
         },
-        class4_sums=class4_result[1],
-        class4_swot_sums=class4_result[2],
+        class4_sums=class4_sums,
+        class4_swot_sums=class4_swot_sums,
         lagrangian_start_deviations={
             name: result[1]
             for name, result in results.items()
-            if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and len(result) > 1 and result[1] is not None
+            if name in LAGRANGIAN_METRIC_FUNCTION_NAMES and result[1] is not None
         },
     )
 

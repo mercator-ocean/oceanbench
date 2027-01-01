@@ -301,6 +301,10 @@ function titleCase(text) {
   return text.replace(/(^|\s)\w/g, (character) => character.toUpperCase());
 }
 
+function variableDisplayName(variable) {
+  return titleCase(variable).replace("(swot)", "(SWOT)").replace("High Resolution ", "High Resolution<br>");
+}
+
 function sensorIconHtml(sensor) {
   return sensor ? `<span class="source-icon ${sensor}" role="img" aria-label="${SENSOR_LABELS[sensor]}" title="${SENSOR_LABELS[sensor]}"></span>` : "";
 }
@@ -321,7 +325,7 @@ function standardNameHtml(standardName) {
 }
 
 function formatVariableHeader(variable, unit, standardName, metricKey, sensor) {
-  const displayName = `${titleCase(variable).replace("High Resolution", "High Resolution<br>")}${sensorIconHtml(sensor)}`;
+  const displayName = `${variableDisplayName(variable)}${sensorIconHtml(sensor)}`;
   const metricLabel = metricKey.startsWith("rmsd") ? `RMSD (${unit})` : `(${unit})`;
   let header = `${displayName}<br><span class="metric-label">${metricLabel}</span>`;
   if (standardName && standardName !== "unknown") {

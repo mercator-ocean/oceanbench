@@ -43,8 +43,7 @@ def stage_challenger_assets(
     glo12_analysis_dataset(challenger_dataset)
     try:
         _stage_observations(challenger_dataset)
-        for _swot_observations_of_start in swot_observations_by_start(challenger_dataset):
-            pass
+        _stage_swot_observations(challenger_dataset)
     except ObservationDataUnavailableError:
         pass
     resolution = get_dataset_resolution(challenger_dataset)
@@ -52,6 +51,11 @@ def stage_challenger_assets(
     open_saved_levels("glo12_analysis", resolution)
     load_mean_dynamic_topography(resolution)
     ocean_mask()
+
+
+def _stage_swot_observations(challenger_dataset) -> None:
+    for _ in swot_observations_by_start(challenger_dataset):
+        pass
 
 
 def _stage_observations(challenger_dataset) -> None:

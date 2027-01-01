@@ -37,6 +37,8 @@ OBSERVATION_COUNT_COLUMN = "Observations"
 MISSING_COUNT_COLUMN = "Missing"
 _CLASS4_CHALLENGER_TIME_SLICES_READ_AHEAD = 2
 _FEWEST_MODEL_DEPTH_LEVELS_FOR_DEPTH_INTERPOLATION = 2
+SEA_LEVEL_ANOMALY_DISPLAY_NAME = "sea level anomaly"
+SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "High resolution sea level anomaly (SWOT)"
 _CLASS4_OBSERVATIONS_CACHE: dict[tuple[int, int], tuple[pandas.DataFrame, numpy.ndarray, str]] = {}
 
 
@@ -636,8 +638,14 @@ def _observation_variable_depth_label(standard_name: str, depth_bin: str) -> str
     display_name, unit = VARIABLE_METADATA[standard_name]
     if standard_name == Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID.key():
         # TODO: replace the reused SSH standard name with an agreed SLA-specific one for Class IV observations.
-        display_name = "sea level anomaly"
+        display_name = SEA_LEVEL_ANOMALY_DISPLAY_NAME
     return f"{display_name.capitalize()} ({unit}) [{standard_name}]{{{depth_bin}}}"
+
+
+def swot_score_label(class4_score_label: str) -> str:
+    return class4_score_label.replace(
+        SEA_LEVEL_ANOMALY_DISPLAY_NAME.capitalize(), SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME, 1
+    )
 
 
 def format_class4_results(results_dataframe: pandas.DataFrame, lead_days_count: int) -> pandas.DataFrame:

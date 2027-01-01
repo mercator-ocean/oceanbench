@@ -2,7 +2,6 @@
 #
 # SPDX-License-Identifier: EUPL-1.2
 
-import logging
 from collections.abc import Callable, Iterator
 from dataclasses import dataclass
 from datetime import date
@@ -11,6 +10,7 @@ import pandas
 import xarray
 
 from oceanbench.core.classIV import class4_rmsd_and_sums, class4_rmsd_and_sums_by_start
+from oceanbench.core.classIV_support import swot_score_label
 from oceanbench.core.dataset_utils import Dimension, Variable
 from oceanbench.core.derived_quantities import compute_geostrophic_currents, compute_mixed_layer_depth
 from oceanbench.core.lagrangian_trajectory import (
@@ -24,13 +24,13 @@ from oceanbench.core.ocean_mask import ocean_mask
 from oceanbench.core.reference_mixed_layer_depth import reference_mixed_layer_depth
 from oceanbench.core.references.glo12 import glo12_analysis_dataset
 from oceanbench.core.references.glorys import glorys_reanalysis_dataset
-from oceanbench.core.references.swot_observations import swot_observations_by_start
 from oceanbench.core.references.observations import (
     ObservationDataUnavailableError,
     has_increasing_start_dates,
     observations,
     observations_by_start,
 )
+from oceanbench.core.references.swot_observations import swot_observations_by_start
 from oceanbench.core.regions import (
     GLOBAL_REGION_NAME,
     RegionDoesNotOverlapError,
@@ -43,12 +43,6 @@ from oceanbench.core.rmsd import GriddedStartScores, rmsd, rmsd_with_start_score
 GLOBAL_LAGRANGIAN_PARTICLE_COUNT = 10000
 MINIMUM_LAGRANGIAN_PARTICLE_COUNT = 2000
 MESSAGE_COLUMN = "Message"
-CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "Sea level anomaly"
-SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME = "High resolution sea level anomaly (SWOT)"
-
-
-def _swot_score_label(class4_score_label: str) -> str:
-    return class4_score_label.replace(CLASS4_SEA_LEVEL_ANOMALY_DISPLAY_NAME, SWOT_SEA_LEVEL_ANOMALY_DISPLAY_NAME, 1)
 
 
 def _lagrangian_particle_count(
@@ -180,28 +174,36 @@ def _class4_compared_to_swot_observations(
     region: RegionLike,
     keep_sums: bool,
 ) -> tuple[pandas.DataFrame, Class4StartSums | None]:
-    challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
+    regional_challenger_dataset = subset_dataset_to_region(challenger_dataset, region)
     try:
-        start_observations = _StartObservationsInRegion(swot_observations_by_start(challenger_dataset), region)
+        start_observations = _StartObservationsInRegion(swot_observations_by_start(regional_challenger_dataset), region)
         score_table, sums = class4_rmsd_and_sums_by_start(
-            challenger_dataset=challenger_dataset,
+            challenger_dataset=regional_challenger_dataset,
             start_reference_datasets=start_observations,
             ocean_mask=ocean_mask(),
             variables=[Variable.SEA_SURFACE_HEIGHT_ABOVE_GEOID],
             keep_sums=keep_sums,
         )
     except ObservationDataUnavailableError as error:
-        logging.getLogger(__name__).warning("SWOT sea level anomaly score skipped: %s", error)
         return pandas.DataFrame({MESSAGE_COLUMN: [str(error)]}), None
-    score_table = score_table.rename(index=_swot_score_label)
+    swot_score_table = score_table.rename(index=swot_score_label)
     if not keep_sums:
-        return score_table, None
+        return swot_score_table, None
     overlap_error = None if start_observations.overlaps else start_observations.overlap_error
-    return score_table, Class4StartSums(
+    return swot_score_table, Class4StartSums(
         sums=sums,
         overlaps_region=start_observations.overlaps,
         region_overlap_error=None if overlap_error is None else str(overlap_error),
     )
+
+
+def _scores_with_swot_row(observation_scores: pandas.DataFrame, swot_scores: pandas.DataFrame) -> pandas.DataFrame:
+    scores = [
+        score_table
+        for score_table in (observation_scores, swot_scores)
+        if not score_table.empty and MESSAGE_COLUMN not in score_table.columns
+    ]
+    return pandas.concat(scores) if scores else observation_scores
 
 
 def class4_rmsd_and_sums_compared_to_observations_with_swot(
@@ -213,28 +215,17 @@ def class4_rmsd_and_sums_compared_to_observations_with_swot(
         challenger_dataset, region, keep_sums=True, last_start_date=last_start_date
     )
     swot_scores, swot_sums = _class4_compared_to_swot_observations(challenger_dataset, region, keep_sums=True)
-    scores = [
-        score_table
-        for score_table in (observation_scores, swot_scores)
-        if not score_table.empty and MESSAGE_COLUMN not in score_table.columns
-    ]
-    return (pandas.concat(scores) if scores else observation_scores), observation_sums, swot_sums
+    return _scores_with_swot_row(observation_scores, swot_scores), observation_sums, swot_sums
 
 
 def rmsd_of_variables_compared_to_observations(
     challenger_dataset: xarray.Dataset,
     region: RegionLike = GLOBAL_REGION_NAME,
 ) -> pandas.DataFrame:
-    observation_scores = _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0]
-    scores = [
-        score_table
-        for score_table in (
-            observation_scores,
-            _class4_compared_to_swot_observations(challenger_dataset, region, keep_sums=False)[0],
-        )
-        if not score_table.empty and MESSAGE_COLUMN not in score_table.columns
-    ]
-    return pandas.concat(scores) if scores else observation_scores
+    return _scores_with_swot_row(
+        _class4_compared_to_observations(challenger_dataset, region, keep_sums=False)[0],
+        _class4_compared_to_swot_observations(challenger_dataset, region, keep_sums=False)[0],
+    )
 
 
 def rmsd_of_variables_compared_to_glorys_reanalysis(
