@@ -13,6 +13,7 @@ import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 
 from edito_client import JOB_CPU, JOB_MEMORY, Edito, delete_service, own_events, read_service_state, without_secrets
+from planning import _current_package_version
 
 _NAME = "julien-test-members"
 _SHOWN_LOG_LINES = 25
@@ -23,13 +24,13 @@ PARTS = {
 }
 
 
-def _launch_body(name: str, start_dates: list[str], stop_at: str) -> dict:
+def _launch_body(edito: Edito, name: str, start_dates: list[str], stop_at: str) -> dict:
     size = {"cpu": JOB_CPU, "memory": JOB_MEMORY}
     inputs = {"START_DATES": ",".join(start_dates), "STOP_AT": stop_at}
     return {
         "catalogId": "core-processes",
         "packageName": "generic",
-        "packageVersion": "1.4.2",
+        "packageVersion": _current_package_version(edito),
         "name": name,
         "friendlyName": name,
         "share": True,
@@ -75,7 +76,7 @@ def _launch(edito: Edito, parts: list[str], run_number: str, stop_at: str) -> No
         sys.exit("Not enough room, nothing was launched")
     for part in parts:
         name = f"{_NAME}-{part}-{run_number}"
-        status, payload = edito.call("PUT", "/my-lab/app", _launch_body(name, PARTS[part], stop_at))
+        status, payload = edito.call("PUT", "/my-lab/app", _launch_body(edito, name, PARTS[part], stop_at))
         print(f"{name}: HTTP {status}, {len(PARTS[part])} start dates")
         if status != 200:
             detail = str(payload.get("detail") or payload.get("error") or "") if isinstance(payload, dict) else ""
