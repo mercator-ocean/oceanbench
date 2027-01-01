@@ -53,7 +53,19 @@ argo = end_to_end_inputs(
 | `weather` | Names and units of [`ifs_forcings()`](/documentation/input-data-conventions/index.qmd) | About 0.07 degree | `time`, `lat` from north to south, `lon` from 0 to 360 |
 | `static_fields` | `mean_sea_level`, `bathymetry` (m), `ocean_mask` | 0.25 degree, 20 depths | `latitude`, `longitude`, with `variable` and `depth` first for the mask |
 
-Every `latitude` goes from south to north and every `longitude` from -180 to 180. Add `mean_sea_level` to a sea level anomaly to get a sea surface height. The observations go back to 1 October 2023, the surface temperature maps to 10 December 2023 and the sea level maps to 20 December 2023.
+Every `latitude` goes from south to north and every `longitude` from -180 to 180. The observations go back to 1 October 2023, the surface temperature maps to 10 December 2023 and the sea level maps to 20 December 2023.
+
+### The sea level to submit {#sea-level-to-submit}
+
+The score removes a fixed mean sea level before it compares your model with the satellites. If your model predicts anomalies, add this mean before you submit:
+
+``` python
+from oceanbench.datasets.reference import score_mean_sea_level
+
+sea_level = anomaly + score_mean_sea_level("quarter_degree")
+```
+
+Do not use `mean_sea_level` of the static fields here, it is the mean of GLORYS12.
 
 ## The time rule
 

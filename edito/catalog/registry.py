@@ -267,7 +267,7 @@ CATALOG_ENTRIES = (
         collection=Collection.AUXILIARY,
         title="Mean dynamic topography",
         description="GLO12 mean dynamic topography at 1/12°, 1/4° and 1°, used to compare sea surface heights.",
-        library_functions=(),
+        library_functions=("oceanbench.datasets.reference.score_mean_sea_level",),
         source=BucketStores(
             "public/GLO12_MDT/GLO-MFC_001_024_mdt.zarr", "public/GLO12_MDT/GLO-MFC_001_024_mdt{resolution}.zarr"
         ),

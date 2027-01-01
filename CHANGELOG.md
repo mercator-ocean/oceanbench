@@ -25,6 +25,7 @@ and the affected reports are re-published (never silently overwritten).
 ### Added
 
 - [Inputs of 2024 for the end-to-end models](https://oceanbench.edito.eu/documentation/input-observations/), which start from observations, with `oceanbench.datasets.input.end_to_end_inputs` ([#416](https://github.com/mercator-ocean/oceanbench/pull/416)).
+- The mean sea level that the score removes, to turn a sea level anomaly into the sea level to submit, with `oceanbench.datasets.reference.score_mean_sea_level` ([#421](https://github.com/mercator-ocean/oceanbench/pull/421)).
 
 ### Changed
 

@@ -28,7 +28,7 @@ Dimensions:
 
 Variables:
 
--   Sea surface height above geoid (over all dimensions except depth)
+-   Sea surface height above geoid (over all dimensions except depth, see [how to make it from a sea level anomaly](/documentation/input-observations/index.qmd#sea-level-to-submit))
 -   Sea water potential temperature (over all dimensions)
 -   Sea water salinity (over all dimensions)
 -   Northward sea water velocity (over all dimensions, also named meridional current)
