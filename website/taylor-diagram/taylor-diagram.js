@@ -29,6 +29,7 @@ const largestRatio = Math.max(
 );
 const LARGEST_ZOOM = 16;
 const MARGIN = 46;
+const REACH = 22;
 const UNCERTAINTY_SCALE = Math.sqrt(-2 * Math.log(0.05));
 
 let size = 0;
@@ -36,6 +37,7 @@ let zoom = 1;
 let left = 0;
 let bottom = 0;
 let highlighted = null;
+let restTimer = 0;
 let shownPoints = [];
 let gridLabelPixels = [];
 const pointers = new Map();
@@ -123,11 +125,9 @@ function ellipse([x, y], [xx, xy, yy]) {
   ]));
 }
 
-function marker(category, x, y) {
-  if (category === "baseline") return `<path class="marker" d="M${x} ${y - 7.5}l7 12.5h-14Z"/>`;
-  if (category === "members") return `<circle class="ring-edge" cx="${x}" cy="${y}" r="6"/><circle class="ring" cx="${x}" cy="${y}" r="6"/>`;
-  return `<circle class="marker" cx="${x}" cy="${y}" r="6.5"/>`;
-}
+const marker = (category, x, y) => category === "baseline"
+  ? `<path class="marker" d="M${x} ${y - 7.5}l7 12.5h-14Z"/>`
+  : `<circle class="marker" cx="${x}" cy="${y}" r="6.5"/>`;
 
 const textMeasure = document.createElement("canvas").getContext("2d");
 function nameWidth(label) {
@@ -135,45 +135,59 @@ function nameWidth(label) {
   return Math.ceil(textMeasure.measureText(label).width) + 1;
 }
 
-// A name is written where it is whole and hides no other text and no marker.
-// Of the markers that overlap, only the one on top has a name. The last point is on top and takes its place first.
-function names(points) {
-  const taken = [...points.map(({ pixel }) => pixel), ...gridLabelPixels].map(([x, y]) => [x - 8, y - 8, x + 8, y + 8]);
-  return points.toReversed().map(({ challenger, label, pixel: [x, y] }, index, onTop) => {
-    if (onTop.slice(0, index).some(({ pixel }) => Math.hypot(pixel[0] - x, pixel[1] - y) < 10)) return "";
-    const width = nameWidth(label);
-    const free = [[x + 12, y], [x - 12 - width, y], [x - width / 2, y - 18], [x - width / 2, y + 18]].find(([start, middle]) =>
-      start >= 0 && start + width <= size && middle >= 8 && middle <= size - 8
-      && taken.every(([x1, y1, x2, y2]) => start > x2 || start + width < x1 || middle - 8 > y2 || middle + 8 < y1)
-    );
-    if (!free) return "";
-    taken.push([free[0], free[1] - 8, free[0] + width, free[1] + 8]);
-    return `<text class="name" data-challenger="${challenger}" x="${free[0]}" y="${free[1]}">${label}</text>`;
-  }).join("");
+const textBox = ([start, middle], width) => [start, middle - 8, start + width, middle + 8];
+const overlap = ([x1, y1, x2, y2], [otherX1, otherY1, otherX2, otherY2]) => x1 <= otherX2 && x2 >= otherX1 && y1 <= otherY2 && y2 >= otherY1;
+
+// The first place beside the box of the markers where a name is whole and hides nothing of what is taken.
+function freePlace([x1, y1, x2, y2], width, taken) {
+  const [x, y] = [(x1 + x2) / 2, (y1 + y2) / 2];
+  return [[x2 + 12, y], [x1 - 12 - width, y], [x - width / 2, y1 - 18], [x - width / 2, y2 + 18]].find(([start, middle]) =>
+    start >= 0 && start + width <= size && middle >= 8 && middle <= size - 8
+    && !taken.some((box) => overlap(textBox([start, middle], width), box)));
 }
 
-// The members share the observations of their mean, so their average is straight above it.
-function averageMember(members) {
-  const mean = (values) => values.reduce((sum, value) => sum + value, 0) / members.length;
-  const standard_deviation_ratio = Math.sqrt(mean(members.map(([, ratio]) => ratio ** 2)));
-  return { standard_deviation_ratio, correlation: mean(members.map(([correlation, ratio]) => correlation * ratio)) / standard_deviation_ratio, members };
+const nameText = (challenger, label, [x, y]) => `<text class="name" data-challenger="${challenger}" x="${x}" y="${y}">${label}</text>`;
+const markerBox = ([x, y]) => [x - 8, y - 8, x + 8, y + 8];
+
+// Of the markers that overlap, only the one on top has a name. The last point is on top and takes its place first.
+function placeNames(points) {
+  const taken = [...points.map(({ pixel }) => pixel), ...gridLabelPixels].map(markerBox);
+  return points.toReversed().flatMap(({ name, label, pixel: [x, y], memberPixels }, index, onTop) => {
+    if (onTop.slice(0, index).some(({ pixel }) => Math.hypot(pixel[0] - x, pixel[1] - y) < 10)) return [];
+    const width = nameWidth(label);
+    const place = freePlace([x, y, x, y], width, [...taken, ...memberPixels.map(markerBox)]);
+    if (!place) return [];
+    taken.push(textBox(place, width));
+    return [{ name, label, place, box: textBox(place, width) }];
+  });
 }
+
+// The members of an ensemble are drawn on top and show only while one points at it.
+function membersGroup({ name, pixel, memberPixels }, placedNames) {
+  const visible = memberPixels.filter(([x, y]) => x > 0 && x < size && y > 0 && y < size);
+  if (!visible.length) return "";
+  const [xs, ys] = [visible.map(([x]) => x), visible.map(([, y]) => y)];
+  const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+  const label = `${memberPixels.length} members`;
+  const own = [markerBox(pixel), ...placedNames.filter((placed) => placed.name === name).map((placed) => placed.box)];
+  const others = [...shownPoints.map((point) => markerBox(point.pixel)), ...gridLabelPixels.map(markerBox), ...placedNames.map((placed) => placed.box)];
+  const width = nameWidth(label);
+  // The other models are faded, so the name may cover them when there is no other place.
+  const place = freePlace(box, width, others) || freePlace(box, width, own);
+  return `<g class="members" data-challenger="${name}">${visible.map(([x, y]) => `<circle class="member" cx="${x}" cy="${y}" r="3.5"/>`).join("")}${place ? nameText(name, label, place) : ""}</g>`;
+}
+
+const average = (values) => values.reduce((sum, value) => sum + value, 0) / values.length;
+const positionOf = (correlation, ratio) => around(0, ratio, Math.acos(correlation));
 
 function currentPoints() {
-  const shown = challengers.flatMap(({ name, label, category, positions }) => {
-    const taylor = positions[`${variableSelect.value}|${leadDayInput.value}`];
-    if (!taylor) return [];
-    const { members = [], ...mean } = taylor;
-    const ensemble = members.length
-      ? [{ name: `${name} members`, challenger: name, label: `${label} members`, title: `${label}, average of ${members.length} members`, category: "members", taylor: averageMember(members) }]
-      : [];
-    return [{ name, challenger: name, label, title: label, category, taylor: mean, hasMembers: members.length > 0 }, ...ensemble];
-  }).filter(({ taylor }) => taylor.correlation >= 0).map((point) => {
-    const position = around(0, point.taylor.standard_deviation_ratio, Math.acos(point.taylor.correlation));
-    return { ...point, position, pixel: toPixel(position) };
+  return challengers.flatMap((challenger) => {
+    const taylor = challenger.positions[`${variableSelect.value}|${leadDayInput.value}`];
+    if (!taylor || taylor.correlation < 0) return [];
+    const position = positionOf(taylor.correlation, taylor.standard_deviation_ratio);
+    const memberPixels = (taylor.members || []).map((member) => toPixel(positionOf(...member)));
+    return [{ ...challenger, taylor, position, pixel: toPixel(position), memberPixels }];
   });
-  // The last one is on top.
-  return shown.sort((one, other) => (one.category === "members") - (other.category === "members"));
 }
 
 function render() {
@@ -183,17 +197,18 @@ function render() {
   const ellipses = shownPoints.map(({ name, position, taylor }) =>
     taylor.uncertainty ? `<path class="uncertainty" data-challenger="${name}" d="${ellipse(position, taylor.uncertainty)}Z"/>` : ""
   );
-  const markers = shownPoints.map(({ challenger, category, pixel }) => `<g data-challenger="${challenger}">${marker(category, ...pixel)}</g>`);
-  diagram.innerHTML = `<g class="grid">${grid()}</g>${ellipses.join("")}${markers.join("")}${names(shownPoints)}`;
+  const markers = shownPoints.map(({ name, category, pixel }) => `<g data-challenger="${name}">${marker(category, ...pixel)}</g>`);
+  const gridParts = grid();
+  const placedNames = placeNames(shownPoints);
+  const names = placedNames.map(({ name, label, place }) => nameText(name, label, place));
+  const members = shownPoints.map((point) => membersGroup(point, placedNames));
+  diagram.innerHTML = `<g class="grid">${gridParts}</g>${ellipses.join("")}${markers.join("")}${names.join("")}${members.join("")}`;
   diagram.classList.toggle("zoomed", zoom > 1);
   zoomOutButton.disabled = zoom === 1;
   zoomInButton.disabled = zoom === LARGEST_ZOOM;
   document.getElementById("lead-day-value").textContent = leadDayInput.value;
   legend.querySelectorAll("button").forEach((button) => {
     button.disabled = !shownPoints.some(({ name }) => name === button.dataset.challenger);
-  });
-  document.querySelectorAll(".for-ensembles").forEach((element) => {
-    element.hidden = !shownPoints.some(({ category }) => category === "members");
   });
   highlight(highlighted);
 }
@@ -202,28 +217,27 @@ function highlight(name) {
   const point = shownPoints.find((shown) => shown.name === name);
   highlighted = point ? name : null;
   document.querySelectorAll(".taylor-card [data-challenger]").forEach((element) => {
-    element.classList.toggle("faded", Boolean(point) && element.dataset.challenger !== point.challenger);
+    element.classList.toggle("faded", Boolean(point) && element.dataset.challenger !== name);
   });
+  diagram.querySelectorAll(".members").forEach((element) => element.classList.toggle("shown", element.dataset.challenger === highlighted));
   tooltip.hidden = !point;
   if (!point) return;
-  const { correlation, standard_deviation_ratio: ratio } = point.taylor;
+  const { correlation, standard_deviation_ratio: ratio, members = [] } = point.taylor;
   const centredRmsd = Math.sqrt(1 + ratio ** 2 - 2 * ratio * correlation);
-  const extent = (values) => `${Math.min(...values).toFixed(3)} to ${Math.max(...values).toFixed(3)}`;
-  const [rmsd, note] = point.taylor.members
-    ? ["", `Range: correlation ${extent(point.taylor.members.map(([value]) => value))}, amplitude ${extent(point.taylor.members.map(([, value]) => value))}`]
-    : [`<dt>RMSD without bias</dt><dd>${centredRmsd.toFixed(2)}</dd>`, "Amplitude and RMSD: observed amplitude = 1"];
-  tooltip.innerHTML = `<strong>${point.title}</strong><dl><dt>Correlation</dt><dd>${correlation.toFixed(2)}</dd>
-    <dt>Amplitude</dt><dd>${ratio.toFixed(2)}</dd>${rmsd}</dl>
-    <p>${note}</p>`;
+  const [memberCorrelation, memberRatio] = [0, 1].map((index) => average(members.map((member) => member[index])).toFixed(2));
+  tooltip.innerHTML = `<strong>${point.label}${members.length ? `, mean of ${members.length} members` : ""}</strong><dl><dt>Correlation</dt><dd>${correlation.toFixed(2)}</dd>
+    <dt>Amplitude</dt><dd>${ratio.toFixed(2)}</dd><dt>RMSD without bias</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>
+    ${members.length ? `<p>One member: correlation ${memberCorrelation}, amplitude ${memberRatio}</p>` : ""}<p>Amplitude and RMSD: observed amplitude = 1</p>`;
   const [x, y] = point.pixel;
   // The numbers never cover the zoom buttons.
   const zoomButtons = zoomInButton.parentElement;
   // The members are above their mean, so its numbers are below it.
-  const fitsAbove = !point.hasMembers && y > tooltip.offsetHeight + 34 && tooltip.offsetWidth < zoomButtons.offsetLeft - 8;
+  const fitsAbove = !members.length && y > tooltip.offsetHeight + 34 && tooltip.offsetWidth < zoomButtons.offsetLeft - 8;
   const top = fitsAbove ? y - tooltip.offsetHeight - 34 : y + 34;
   const right = top < zoomButtons.offsetTop + zoomButtons.offsetHeight + 8 ? zoomButtons.offsetLeft - 8 : size;
   tooltip.style.left = `${Math.max(Math.min(x - tooltip.offsetWidth / 2, right - tooltip.offsetWidth), 0)}px`;
-  tooltip.style.top = `${top}px`;
+  // When only the members are in view, the numbers stay at the bottom of the diagram.
+  tooltip.style.top = `${y > size ? size - tooltip.offsetHeight : top}px`;
 }
 
 function eventPixel(event) {
@@ -231,17 +245,41 @@ function eventPixel(event) {
   return [event.clientX - box.left, event.clientY - box.top];
 }
 
+// The members of the ensemble that is pointed at count as the ensemble.
 function nearestPoint([x, y], furthest) {
-  const distance = ({ pixel }) => Math.hypot(pixel[0] - x, pixel[1] - y);
+  const distance = ({ name, pixel, memberPixels }) =>
+    Math.min(...[pixel, ...(name === highlighted ? memberPixels : [])].map((target) => Math.hypot(target[0] - x, target[1] - y)));
   return shownPoints.filter((point) => distance(point) < furthest).sort((one, other) => distance(one) - distance(other))[0];
 }
 
-const highlightNearest = (event) => highlight(nearestPoint(eventPixel(event), 22)?.name);
+const membersCentre = ({ memberPixels }) => [0, 1].map((axis) => average(memberPixels.map((pixel) => pixel[axis])));
 
-// The model closest to the middle stays in its place, so that a button never leads to an empty diagram.
+function isBetweenMeanAndMembers([x, y], point) {
+  const [startX, startY] = point.pixel;
+  const [endX, endY] = membersCentre(point);
+  const [alongX, alongY] = [endX - startX, endY - startY];
+  const share = Math.min(Math.max(((x - startX) * alongX + (y - startY) * alongY) / (alongX ** 2 + alongY ** 2 || 1), 0), 1);
+  return Math.hypot(startX + share * alongX - x, startY + share * alongY - y) < REACH;
+}
+
+const highlightedEnsemble = () => shownPoints.find(({ name, memberPixels }) => name === highlighted && memberPixels.length);
+
+// On the way from the mean to its members, the mouse passes over other models: they only take over when it rests on them.
+function highlightNearest(event) {
+  clearTimeout(restTimer);
+  const pixel = eventPixel(event);
+  const nearest = nearestPoint(pixel, REACH)?.name;
+  const ensemble = highlightedEnsemble();
+  if (!ensemble || !isBetweenMeanAndMembers(pixel, ensemble)) highlight(nearest);
+  else if (nearest && event.type === "pointerdown") highlight(nearest);
+  else if (nearest && nearest !== highlighted) restTimer = setTimeout(() => highlight(nearest), 250);
+}
+
+// The members that are shown, or else the model closest to the middle, stay in their place, so that a button never leads to an empty diagram.
 function zoomWithButton(factor) {
   const middle = [size / 2, size / 2];
-  zoomAround(nearestPoint(middle, size / 2)?.pixel || middle, factor);
+  const ensemble = highlightedEnsemble();
+  zoomAround(ensemble ? membersCentre(ensemble) : nearestPoint(middle, size / 2)?.pixel || middle, factor);
 }
 
 function centreAndSpread() {
@@ -252,7 +290,7 @@ function centreAndSpread() {
 diagram.addEventListener("pointerdown", (event) => {
   diagram.setPointerCapture(event.pointerId);
   pointers.set(event.pointerId, eventPixel(event));
-  highlightNearest(event);
+  if (pointers.size === 1) highlightNearest(event);
 });
 diagram.addEventListener("pointermove", (event) => {
   if (!pointers.has(event.pointerId)) {
@@ -268,6 +306,7 @@ diagram.addEventListener("pointermove", (event) => {
 });
 for (const type of ["pointerup", "pointercancel"]) diagram.addEventListener(type, (event) => pointers.delete(event.pointerId));
 diagram.addEventListener("pointerleave", (event) => {
+  clearTimeout(restTimer);
   if (event.pointerType === "mouse") highlight(null);
 });
 // One finger moves the page while the whole diagram is shown, two fingers always zoom.
@@ -297,8 +336,7 @@ legend.innerHTML = challengers.map(({ name, label, category, positions }) =>
 ).join("") + `${challengers.length ? "" : "<p>No numbers for this version yet.</p>"}<hr><span>${swatch('<path class="cross" d="M-8 0h16M0 -8v16"/>')}Observations</span>
   <span>${swatch('<ellipse class="uncertainty" rx="9" ry="6"/>')}95 % uncertainty</span>
   <span>${swatch('<path class="rmsd" d="M-9 2A12 12 0 0 1 9 2"/>')}RMSD without bias</span>
-  <span>${swatch('<path class="matched-amplitude" d="M-8 4A8 8 0 0 1 8 4"/>')}Amplitude matches correlation</span>
-  <span class="for-ensembles" hidden>${swatch(marker("members", 0, 0))}Average member</span>`;
+  <span>${swatch('<path class="matched-amplitude" d="M-8 4A8 8 0 0 1 8 4"/>')}Amplitude matches correlation</span>`;
 legend.querySelectorAll("button").forEach((button) => {
   for (const type of ["pointerenter", "focus", "click"]) button.addEventListener(type, () => highlight(button.dataset.challenger));
   for (const type of ["pointerleave", "blur"]) button.addEventListener(type, () => highlight(null));

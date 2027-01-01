@@ -2486,28 +2486,15 @@ main details > summary {
   paint-order: stroke;
 }
 
-.taylor-card .ring-edge {
-  fill: var(--ob-surface-raised);
-  stroke: var(--ob-surface-raised);
-  stroke-width: 5;
-}
-
-.taylor-card .ring {
-  fill: none;
-  stroke: var(--challenger);
-  stroke-width: 3;
-}
-
-.taylor-card > p {
-  grid-column: 1 / -1;
-  margin: 0;
-  color: var(--ob-muted);
-  font-size: 0.88rem;
-  text-align: center;
-}
-
-.taylor-card .for-ensembles[hidden] {
+.taylor-card .members:not(.shown) {
   display: none;
+}
+
+.taylor-card .member {
+  fill: var(--challenger);
+  fill-opacity: 0.55;
+  stroke: var(--ob-surface-raised);
+  stroke-width: 0.75;
 }
 
 #taylor-diagram text {
