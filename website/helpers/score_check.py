@@ -30,15 +30,11 @@ def compared_scores(catalog: dict, scores: Path) -> list[dict]:
 
 
 def is_equal(score: dict) -> bool:
-    """Whether the error is the same up to the rounding of the files, and the number of observations on the first day.
-
-    The scores files repeat the number of the first forecast day on all days.
-    """
+    """Whether the number of observations is the same, and the error up to the rounding of the files."""
     if score["published"] is None:
         return False
     (count, error), (published_count, published_error) = score["built"], score["published"]
-    same_count = score["lead_day"] > 1 or count == published_count
-    return same_count and abs(error - published_error) <= LARGEST_ROUNDING
+    return count == published_count and abs(error - published_error) <= LARGEST_ROUNDING
 
 
 def with_published_errors(catalog: dict, scores: list[dict]) -> dict:
