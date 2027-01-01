@@ -500,11 +500,11 @@ body.first-page #quarto-content > main {
   height: 58px;
 }
 
-body.quarto-dark .waves path:first-child {
+body.quarto-dark .waves path:nth-child(1) {
   fill: #234a70;
 }
 
-body.quarto-dark .waves path:last-child {
+body.quarto-dark .waves path:nth-child(2) {
   fill: #0d7ea6;
 }
 
