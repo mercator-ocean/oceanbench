@@ -2411,7 +2411,6 @@ main details > summary {
 }
 
 .taylor-card {
-  --challenger: var(--ob-muted);
   display: grid;
   grid-template-columns: minmax(0, 1fr) 13rem;
   gap: 14px 26px;
@@ -2677,6 +2676,19 @@ main details > summary {
 .taylor-controls input {
   width: 12rem;
   accent-color: var(--ob-accent);
+}
+
+/* A model without a colour of its own below */
+[data-challenger] {
+  --challenger: #9333ea;
+}
+
+:where(.quarto-dark) [data-challenger] {
+  --challenger: #a95cff;
+}
+
+[data-challenger^="glo12_persistence"] {
+  --challenger: var(--ob-muted);
 }
 
 [data-challenger="glo12"] {
