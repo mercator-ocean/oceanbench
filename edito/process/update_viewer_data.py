@@ -16,7 +16,7 @@ from edito_job import download_shard  # noqa: E402
 from planning import BUCKET  # noqa: E402
 
 OBSERVATIONS = f"https://s3.waw3-1.cloudferro.com/{BUCKET}/public/observations2024-v5"
-SCORES = "dev/benchmark/julien-test-next-site/evaluation-reports-090/0.9.0"
+SCORES = "dev/benchmark/julien-test-y23-090/evaluation-reports-090/0.9.0"
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(prog="update_viewer_data")
