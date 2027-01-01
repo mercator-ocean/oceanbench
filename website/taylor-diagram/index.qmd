@@ -12,7 +12,7 @@ format:
     page-layout: full
 ---
 
-How the models follow the observed variations of the global ocean in 2024. The closer to the cross, the better. [How to read it](../evaluation-methods/index.qmd#taylor-diagram)
+How the models follow the observed variations of the global ocean in 2024. The closer to the cross, the smaller the error. [How to read it](../evaluation-methods/index.qmd#taylor-diagram)
 
 {{< include _taylor-diagram-data.html >}}
 

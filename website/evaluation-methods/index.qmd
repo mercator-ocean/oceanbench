@@ -55,7 +55,7 @@ Class IV scores the same observations for every challenger, whatever its grid. A
 
 ### Taylor diagram {#taylor-diagram}
 
-The [Taylor diagram](../taylor-diagram/index.qmd) ([Taylor, 2001](https://doi.org/10.1029/2000JD900719)) compares the variations of a model with the observed ones, on the same observations as the Class IV RMSD:
+The [Taylor diagram](../taylor-diagram/index.qmd) ([Taylor, 2001](https://doi.org/10.1029/2000JD900719)) compares the variations of each model with the observed ones. All points are calculated in the same way, with the same observations as the Class IV RMSD:
 
 - **Correlation** (the angle): whether the model puts the highs and lows at the right place and time
 - **Amplitude** (standard deviation ratio, the distance to the origin): the size of the variations of the model divided by the size of the observed ones. A model at an amplitude of 1 varies as much as the observations, below 1 it varies less and above 1 more
@@ -63,15 +63,15 @@ The [Taylor diagram](../taylor-diagram/index.qmd) ([Taylor, 2001](https://doi.or
 
 The cross is a model equal to the observations. No model can reach it, because the observations hold measurement noise and scales smaller than the model grid.
 
-**Half circle.** On the half circle, the amplitude equals the correlation. When such a model predicts an anomaly of 1 °C, the observed anomaly is 1 °C on average, apart from a constant bias. Outside the half circle the model exaggerates, inside it is too cautious. For a given correlation, this is also where the RMSD without bias is lowest. A model on it still varies less than the ocean.
+**One forecast** should be between the half circle, where the amplitude equals the correlation, and amplitude 1. At a given correlation, the RMSD without bias is smallest on the half circle, and the variations are most realistic at amplitude 1. Inside the half circle the variations are too weak, above 1 they are too strong.
+
+**An ensemble** is shown by the mean of its members. Point at it to see them. Ideally, the mean is on the half circle and the members are close to amplitude 1, a little below, because observations also contain measurement errors and details smaller than a model grid.
 
 **Anomalies.** The variations are the differences to the monthly [GLORYS climatology](https://data.marine.copernicus.eu/product/GLOBAL_MULTIYEAR_PHY_001_030), interpolated to the time, position and depth of each observation. Without this step, the contrast between warm and cold regions would give every model a correlation close to 1.
 
 **Pooling.** For each variable, depth bin and lead day, all observations of all start dates count equally in one sum, and one mean is removed. An observation counts when both the model and the climatology have a value there.
 
 **Uncertainty.** The ellipse holds the position of the model with a probability of 95 %, had other weeks of the year been scored. It comes from 2,000 redraws of the start dates, in blocks of 8 successive dates because neighbouring weeks are alike. It is not computed below 9 start dates. The models are scored on the same dates, so two ellipses that overlap do not prove that the two models are equal.
-
-**Ensembles.** The point is the mean of the ensemble. Point at the ensemble to see its members. The mean should be on the half circle, where the RMSD without bias is lowest for each correlation. The members should be at amplitude 1, or just below because the observations hold noise. The scores look at one variable at a time.
 
 **GLO12 persistence** repeats the GLO12 nowcast for all lead days. Any useful forecast should do better.
 

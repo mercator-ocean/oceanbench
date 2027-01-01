@@ -2435,6 +2435,10 @@ main details > summary {
   user-select: none;
 }
 
+#taylor-diagram:not(.zoomed) {
+  overflow: visible;
+}
+
 #taylor-diagram.zoomed {
   border-radius: var(--ob-radius-md);
   outline: 1px solid var(--ob-border);
@@ -2457,7 +2461,7 @@ main details > summary {
   stroke-width: 1.5;
 }
 
-.taylor-card .matched-amplitude {
+.taylor-card :is(.matched-amplitude, .observed-amplitude) {
   stroke: var(--ob-muted);
   stroke-width: 2;
 }
@@ -2486,7 +2490,12 @@ main details > summary {
   paint-order: stroke;
 }
 
-.taylor-card .members:not(.shown) {
+.taylor-card .goals path {
+  stroke: var(--challenger);
+  stroke-width: 3;
+}
+
+.taylor-card :is(.members, .goals):not(.shown) {
   display: none;
 }
 
@@ -2517,6 +2526,13 @@ main details > summary {
   font-weight: 600;
 }
 
+#taylor-diagram text.goal {
+  fill: var(--ob-heading);
+  font-size: 11px;
+  font-weight: 600;
+  text-anchor: end;
+}
+
 #taylor-diagram text.name {
   fill: var(--ob-heading);
   font-size: 13px;
@@ -2526,6 +2542,10 @@ main details > summary {
 
 .taylor-card .faded {
   opacity: 0.2;
+}
+
+.taylor-card:has(.goals.shown) .faded {
+  opacity: 0.35;
 }
 
 .taylor-zoom {

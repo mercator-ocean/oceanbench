@@ -77,6 +77,10 @@ function gridLabel(text, className, points) {
   return `<text class="${className}" x="${visible[0]}" y="${visible[1]}">${text}</text>`;
 }
 
+// The standard deviation ratio equals the correlation on this half circle.
+const matchedAmplitude = () => linePath(range(0, 180, 1).map((angle) => around(0.5, 0.5, degrees(angle))));
+const observedAmplitude = () => linePath(range(0, 90, 1).map((angle) => around(0, 1, degrees(angle))));
+
 function grid() {
   gridLabelPixels = [];
   const ratioStep = zoom < 2 ? 0.2 : zoom < 5 ? 0.1 : 0.05;
@@ -87,13 +91,13 @@ function grid() {
   const inside = ([x, y]) => x >= 0 && Math.hypot(x, y) <= largestRatio;
 
   const parts = [`<path class="edge" d="${linePath([[0, 0], ...quarter.map((angle) => around(0, largestRatio, angle))])}Z"/>`];
-  // The standard deviation ratio equals the correlation on this half circle.
-  parts.push(`<path class="matched-amplitude" d="${linePath(range(0, 180, 1).map((angle) => around(0.5, 0.5, degrees(angle))))}"/>`);
+  parts.push(`<path class="matched-amplitude" d="${matchedAmplitude()}"/>`);
   for (const ratio of ratios) {
     const arc = quarter.map((angle) => around(0, ratio, angle));
     parts.push(`<path class="ratio" d="${linePath(arc)}"/>`);
     parts.push(gridLabel(+ratio.toFixed(2), "", [[ratio, -15 * pixel], ...arc]));
   }
+  parts.push(`<path class="observed-amplitude" d="${observedAmplitude()}"/>`);
   for (const correlation of correlations) {
     const angle = Math.acos(correlation);
     parts.push(`<path class="correlation" d="${linePath([[0, 0], around(0, largestRatio, angle)])}"/>`);
@@ -109,6 +113,12 @@ function grid() {
     const [titleX, titleY] = toPixel(around(0, largestRatio + 36 * pixel, degrees(45)));
     parts.push(`<text class="title" x="${size / 2}" y="${size - 8}">Amplitude (standard deviation ratio)</text>`);
     parts.push(`<text class="title" transform="translate(${titleX} ${titleY}) rotate(45)">Correlation</text>`);
+    // Inside the half circle the variations are too weak, above an amplitude of 1 too strong. No model is at these places.
+    for (const [text, position] of [["too weak", [0.3, 0.27]], ["too strong", [0.165, 1.1]]]) {
+      const [x, y] = toPixel(position);
+      parts.push(`<text x="${x}" y="${y}">${text}</text>`);
+      gridLabelPixels.push([x - 20, y], [x, y], [x + 20, y]);
+    }
   }
   const [crossX, crossY] = toPixel([1, 0]);
   parts.push(`<path class="cross" d="M${crossX - 8} ${crossY}h16M${crossX} ${crossY - 8}v16"/>`);
@@ -162,6 +172,17 @@ function placeNames(points) {
   });
 }
 
+// Where the members of an ensemble and their mean should be: shown only while one points at the ensemble.
+// The labels stand at the left end of their lines, outside the diagram, where no model can be.
+function goalsGroup(name) {
+  const label = (ratio, text) => {
+    const [x, y] = toPixel([0, ratio]);
+    return `<text class="goal" x="${x - 6}" y="${y - 7}">Goal for<tspan x="${x - 6}" dy="13">${text}</tspan></text>`;
+  };
+  return `<g class="goals" data-challenger="${name}"><path d="${observedAmplitude()}"/><path d="${matchedAmplitude()}"/>${
+    zoom > 1 ? "" : label(1, "members") + label(0.1, "the mean")}</g>`;
+}
+
 // The members of an ensemble are drawn on top and show only while one points at it.
 function membersGroup({ name, pixel, memberPixels }, placedNames) {
   const visible = memberPixels.filter(([x, y]) => x > 0 && x < size && y > 0 && y < size);
@@ -169,7 +190,7 @@ function membersGroup({ name, pixel, memberPixels }, placedNames) {
   const [xs, ys] = [visible.map(([x]) => x), visible.map(([, y]) => y)];
   const box = [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   const label = `${memberPixels.length} members`;
-  const own = [markerBox(pixel), ...placedNames.filter((placed) => placed.name === name).map((placed) => placed.box)];
+  const own = [markerBox(pixel), ...gridLabelPixels.map(markerBox), ...placedNames.filter((placed) => placed.name === name).map((placed) => placed.box)];
   const others = [...shownPoints.map((point) => markerBox(point.pixel)), ...gridLabelPixels.map(markerBox), ...placedNames.map((placed) => placed.box)];
   const width = nameWidth(label);
   // The other models are faded, so the name may cover them when there is no other place.
@@ -202,7 +223,8 @@ function render() {
   const placedNames = placeNames(shownPoints);
   const names = placedNames.map(({ name, label, place }) => nameText(name, label, place));
   const members = shownPoints.map((point) => membersGroup(point, placedNames));
-  diagram.innerHTML = `<g class="grid">${gridParts}</g>${ellipses.join("")}${markers.join("")}${names.join("")}${members.join("")}`;
+  const goals = shownPoints.filter(({ memberPixels }) => memberPixels.length).map(({ name }) => goalsGroup(name));
+  diagram.innerHTML = `<g class="grid">${gridParts}</g>${goals.join("")}${ellipses.join("")}${markers.join("")}${names.join("")}${members.join("")}`;
   diagram.classList.toggle("zoomed", zoom > 1);
   zoomOutButton.disabled = zoom === 1;
   zoomInButton.disabled = zoom === LARGEST_ZOOM;
@@ -219,7 +241,7 @@ function highlight(name) {
   document.querySelectorAll(".taylor-card [data-challenger]").forEach((element) => {
     element.classList.toggle("faded", Boolean(point) && element.dataset.challenger !== name);
   });
-  diagram.querySelectorAll(".members").forEach((element) => element.classList.toggle("shown", element.dataset.challenger === highlighted));
+  diagram.querySelectorAll(".members, .goals").forEach((element) => element.classList.toggle("shown", element.dataset.challenger === highlighted));
   tooltip.hidden = !point;
   if (!point) return;
   const { correlation, standard_deviation_ratio: ratio, members = [] } = point.taylor;
@@ -238,6 +260,13 @@ function highlight(name) {
   tooltip.style.left = `${Math.max(Math.min(x - tooltip.offsetWidth / 2, right - tooltip.offsetWidth), 0)}px`;
   // When only the members are in view, the numbers stay at the bottom of the diagram.
   tooltip.style.top = `${y > size ? size - tooltip.offsetHeight : top}px`;
+  if (!members.length || zoom > 1) return;
+  // The numbers of an ensemble leave its goals in view: beside the diagram, or over the legend when it is below.
+  const [diagramBox, legendBox] = [diagram.getBoundingClientRect(), legend.getBoundingClientRect()];
+  const beside = diagramBox.right + tooltip.offsetWidth + 8 < legendBox.left;
+  const below = legendBox.top > diagramBox.bottom;
+  tooltip.style.left = `${beside ? size + 4 : below ? (size - tooltip.offsetWidth) / 2 : size - tooltip.offsetWidth}px`;
+  tooltip.style.top = `${below ? legendBox.top - diagramBox.top : size - tooltip.offsetHeight - (beside ? size / 4 : 0)}px`;
 }
 
 function eventPixel(event) {
@@ -335,8 +364,7 @@ legend.innerHTML = challengers.map(({ name, label, category, positions }) =>
   `<button type="button" data-challenger="${name}">${swatch(marker(category, 0, 0))}${label}${membersText(positions)}</button>`
 ).join("") + `${challengers.length ? "" : "<p>No numbers for this version yet.</p>"}<hr><span>${swatch('<path class="cross" d="M-8 0h16M0 -8v16"/>')}Observations</span>
   <span>${swatch('<ellipse class="uncertainty" rx="9" ry="6"/>')}95 % uncertainty</span>
-  <span>${swatch('<path class="rmsd" d="M-9 2A12 12 0 0 1 9 2"/>')}RMSD without bias</span>
-  <span>${swatch('<path class="matched-amplitude" d="M-8 4A8 8 0 0 1 8 4"/>')}Amplitude matches correlation</span>`;
+  <span>${swatch('<path class="rmsd" d="M-9 2A12 12 0 0 1 9 2"/>')}RMSD without bias</span>`;
 legend.querySelectorAll("button").forEach((button) => {
   for (const type of ["pointerenter", "focus", "click"]) button.addEventListener(type, () => highlight(button.dataset.challenger));
   for (const type of ["pointerleave", "blur"]) button.addEventListener(type, () => highlight(null));
