@@ -1842,11 +1842,13 @@ async function copyLink(link) {
 
 // The options open on the side of the bar with more room and scroll inside, so the page does not move.
 function placeOptions() {
-  const { top, bottom } = document.querySelector(".score-bar .page-width").getBoundingClientRect();
-  const roomBelow = window.innerHeight - bottom;
+  const bar = document.querySelector(".score-bar .page-width").getBoundingClientRect();
+  const siteMenu = document.getElementById("quarto-header").getBoundingClientRect();
+  const roomAbove = bar.top - Math.max(siteMenu.bottom, 0);
+  const roomBelow = window.innerHeight - bar.bottom;
   const options = document.getElementById("score-options");
-  options.classList.toggle("is-above", top > roomBelow);
-  options.style.maxHeight = `${Math.max(top, roomBelow) - 16}px`;
+  options.classList.toggle("is-above", roomAbove > roomBelow);
+  options.style.maxHeight = `${Math.max(roomAbove, roomBelow) - 16}px`;
 }
 
 function attachScoreListeners() {

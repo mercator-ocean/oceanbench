@@ -84,9 +84,11 @@ function grid() {
   const inside = ([x, y]) => x >= 0 && Math.hypot(x, y) <= largestRatio;
 
   const parts = [`<path class="edge" d="${linePath([[0, 0], ...quarter.map((angle) => around(0, largestRatio, angle))])}Z"/>`];
+  // The standard deviation ratio equals the correlation on this half circle.
+  parts.push(`<path class="matched-amplitude" d="${linePath(range(0, 180, 1).map((angle) => around(0.5, 0.5, degrees(angle))))}"/>`);
   for (const ratio of ratios) {
     const arc = quarter.map((angle) => around(0, ratio, angle));
-    parts.push(`<path class="${Math.abs(ratio - 1) < 1e-6 ? "observed" : "ratio"}" d="${linePath(arc)}"/>`);
+    parts.push(`<path class="ratio" d="${linePath(arc)}"/>`);
     parts.push(gridLabel(+ratio.toFixed(2), "", [[ratio, -15 * pixel], ...arc]));
   }
   for (const correlation of correlations) {
@@ -102,7 +104,7 @@ function grid() {
   }
   if (zoom === 1) {
     const [titleX, titleY] = toPixel(around(0, largestRatio + 36 * pixel, degrees(45)));
-    parts.push(`<text class="title" x="${size / 2}" y="${size - 8}">Standard deviation ratio</text>`);
+    parts.push(`<text class="title" x="${size / 2}" y="${size - 8}">Amplitude (standard deviation ratio)</text>`);
     parts.push(`<text class="title" transform="translate(${titleX} ${titleY}) rotate(45)">Correlation</text>`);
   }
   const [crossX, crossY] = toPixel([1, 0]);
@@ -179,7 +181,8 @@ function highlight(name) {
   const { correlation, standard_deviation_ratio: ratio } = point.taylor;
   const centredRmsd = Math.sqrt(1 + ratio ** 2 - 2 * ratio * correlation);
   tooltip.innerHTML = `<strong>${point.label}</strong><dl><dt>Correlation</dt><dd>${correlation.toFixed(2)}</dd>
-    <dt>Standard deviation ratio</dt><dd>${ratio.toFixed(2)}</dd><dt>Centred RMSD ratio</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>`;
+    <dt>Amplitude</dt><dd>${ratio.toFixed(2)}</dd><dt>RMSD without bias</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>
+    <p>Amplitude and RMSD: observed amplitude = 1</p>`;
   const [x, y] = point.pixel;
   const top = y > tooltip.offsetHeight + 34 ? y - tooltip.offsetHeight - 34 : y + 34;
   // The numbers never cover the zoom buttons.
@@ -255,7 +258,8 @@ legend.innerHTML = challengers.map(({ name, label, category }) =>
   `<button type="button" data-challenger="${name}">${swatch(marker(category, 0, 0))}${label}</button>`
 ).join("") + `${challengers.length ? "" : "<p>No numbers for this version yet.</p>"}<hr><span>${swatch('<path class="cross" d="M-8 0h16M0 -8v16"/>')}Observations</span>
   <span>${swatch('<ellipse class="uncertainty" rx="9" ry="6"/>')}95 % uncertainty</span>
-  <span>${swatch('<path class="rmsd" d="M-9 2A12 12 0 0 1 9 2"/>')}Centred RMSD ratio</span>`;
+  <span>${swatch('<path class="rmsd" d="M-9 2A12 12 0 0 1 9 2"/>')}RMSD without bias</span>
+  <span>${swatch('<path class="matched-amplitude" d="M-8 4A8 8 0 0 1 8 4"/>')}Amplitude matches correlation</span>`;
 legend.querySelectorAll("button").forEach((button) => {
   for (const type of ["pointerenter", "focus", "click"]) button.addEventListener(type, () => highlight(button.dataset.challenger));
   for (const type of ["pointerleave", "blur"]) button.addEventListener(type, () => highlight(null));

@@ -1264,8 +1264,8 @@ body.first-page #quarto-content > main {
     right: 10px;
     left: 10px;
     width: auto;
-    padding: 0.8rem;
-    column-gap: 0.6rem;
+    padding: 0.6rem 0.8rem;
+    gap: 0.25rem 0.6rem;
   }
 
   #score-sections {
@@ -2378,10 +2378,14 @@ main details > summary {
   stroke: var(--ob-border);
 }
 
-.taylor-card .edge,
-.taylor-card .observed {
+.taylor-card .edge {
   stroke: var(--ob-header-line);
   stroke-width: 1.5;
+}
+
+.taylor-card .matched-amplitude {
+  stroke: var(--ob-muted);
+  stroke-width: 2;
 }
 
 .taylor-card .rmsd {
@@ -2499,6 +2503,13 @@ main details > summary {
   color: var(--ob-heading);
   font-weight: 600;
   text-align: right;
+}
+
+#taylor-tooltip p {
+  margin: 4px 0 0;
+  color: var(--ob-muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
 }
 
 #taylor-legend {
