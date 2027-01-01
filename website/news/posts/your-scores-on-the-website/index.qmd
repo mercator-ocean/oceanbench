@@ -33,7 +33,7 @@ Your system appears in the tables with a blue circle marker, colored like the ot
 ## Show every lead day
 
 The tables show the key lead days (1, 3, 5, 7 and 10) by default.
-In **Options**, set **Lead days in tables** to **All** to show all 10 lead days, for the published scores and for yours.
+In **Options**, set **Days ahead** to **All** to show all 10 lead days, for the published scores and for yours.
 The choice is kept in the page URL as `?lead_days=all`.
 
 ![The Options, with all lead days selected.](lead-days.png)

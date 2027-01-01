@@ -102,7 +102,7 @@ Want to evaluate your model or get involved in OceanBench? Check out the [GitHub
 </div>
 <div class="page-width">
   <div id="changed-options"></div>
-  <p id="one-degree-note" hidden>The interpolation method and the reference datasets of the 1 degree track are <a href="documentation/one-degree-track/index.html">documented here</a>.</p>
+  <p id="one-degree-note" hidden>All models are compared on the same 1° grid. <a href="documentation/one-degree-track/index.html">How it is done</a></p>
   <p id="score-messages" role="status"></p>
   <p id="score-version">Loading the scores.</p>
   <div id="score-sections"></div>

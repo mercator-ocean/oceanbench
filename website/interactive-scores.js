@@ -76,8 +76,13 @@ let defaultBaselineValue = null;
 
 
 const TRACK_LABELS = {
-  high_resolution: "High resolution",
-  one_degree: "1 degree",
+  high_resolution: "Each model's own grid",
+  one_degree: "1° grid",
+};
+
+const TRACK_CHOICES = {
+  high_resolution: "Each model's own",
+  one_degree: "1° for all",
 };
 
 function textColorForBackground(rgb) {
@@ -505,12 +510,12 @@ function describeVersionComparison(fileVersion, comparedVersion) {
     : ` Compared with the scores of ${comparedVersion} although the file comes from OceanBench ${fileVersion}: the metrics may differ.`;
 }
 
-// The tables of the page can be those of another version, region or resolution than the file.
+// The tables of the page can be those of another version, region or grid than the file.
 function describeYourScores({ document, version, region, track }) {
   const missing =
     (version !== activeVersion && `version ${activeVersion}`) ||
     (region !== activeRegion && regionLabel(activeRegion)) ||
-    (track !== activeTrack && `the resolution ${TRACK_LABELS[activeTrack]}`);
+    (track !== activeTrack && (activeTrack === "one_degree" ? "the 1° grid" : "its own grid"));
   if (missing) return `${document.challenger} has no scores for ${missing}.`;
   return (
     `${document.challenger}: ${document.lead_days_count} lead days.` +
@@ -1542,10 +1547,10 @@ function renderOptions(displayed) {
   document.getElementById("score-options").innerHTML = [
     optionSelectHtml(
       "track",
-      'Resolution <a href="documentation/one-degree-track/index.html">1 degree track</a>',
+      "Grid",
       versionTracks.map((track) => ({
         value: track,
-        text: TRACK_LABELS[track],
+        text: TRACK_CHOICES[track],
         isDisabled: !displayed.availableTracks.includes(track),
       })),
       activeTrack,
@@ -1568,7 +1573,7 @@ function renderOptions(displayed) {
     ),
     optionSelectHtml(
       LEAD_DAYS_URL_PARAMETER,
-      "Lead days in tables",
+      "Days ahead",
       [{ value: "key", text: "1, 3, 5, 7, 10" }, { value: ALL_LEAD_DAYS_VALUE, text: "All" }],
       showAllLeadDays ? ALL_LEAD_DAYS_VALUE : "key",
     ),
@@ -1593,7 +1598,7 @@ function changedOptions(displayed) {
     { key: "against", isChanged: displayed.shownComparison, text: displayed.shownComparison && onlyText(displayed.shownComparison), resetValue: "" },
     { key: "scale", isChanged: maxScale !== DEFAULT_SCALE, text: `Strongest color at ${maxScale}%`, resetValue: DEFAULT_SCALE },
     { key: "display", isChanged: showPercentDiff, text: "Difference in %", resetValue: "value" },
-    { key: LEAD_DAYS_URL_PARAMETER, isChanged: showAllLeadDays, text: "All lead days", resetValue: "key" },
+    { key: LEAD_DAYS_URL_PARAMETER, isChanged: showAllLeadDays, text: "All days ahead", resetValue: "key" },
     { key: "depths", isChanged: selectedDepths.size > 0, text: escapeAttribute(`Depth ${[...selectedDepths].map(depthLabel).join(", ")}`), resetValue: "" },
   ];
   return [
@@ -1710,7 +1715,7 @@ function findLinkProblems(parameters) {
   ].filter(Boolean);
   const names = [...new Set(missing)];
   const region = activeRegion === getRegionIds(parsedData)[0] ? "" : ` for ${regionLabel(activeRegion)}`;
-  const track = activeTrack === "one_degree" ? " at 1 degree" : "";
+  const track = activeTrack === "one_degree" ? " on the 1° grid" : "";
   return names.length === 0 ? [] : [`${listText(names)} ${verbFor(names)} not in version ${activeVersion}${region}${track}.`];
 }
 
