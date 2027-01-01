@@ -31,6 +31,7 @@ _RESERVED_FOLDERS = (
     "rebuild-preview",
     "julien-test-next-090",
     "julien-test-y23-090",
+    "julien-test-glonet3-090",
 )
 _VERSION_PATTERN = re.compile(r"^[0-9][0-9A-Za-z.+-]*$")
 _INDEX_ATTEMPTS = 3

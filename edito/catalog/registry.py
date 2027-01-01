@@ -170,6 +170,7 @@ CATALOG_ENTRIES = (
     ),
     _challenger("hclimrep", "HClimRep forecasts", "public/ml-forecast-outputs/hclimrep/v2/{first_day}.zarr"),
     _challenger("njord", "Njord forecasts", "public/ml-forecast-outputs/njord/v1/{first_day}.zarr"),
+    _challenger("glonet3", "GLONET 3 forecasts", "public/ml-forecast-outputs/glonet3/v1/{first_day}.zarr"),
     _challenger(
         "nextgen_y23_r10",
         "Y23 forecasts, r10",

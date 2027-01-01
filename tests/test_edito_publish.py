@@ -149,6 +149,7 @@ def test_the_reports_prefix_follows_the_site_name_and_skips_main_and_reserved_fo
         "rebuild-preview",
         "julien-test-next-090",
         "julien-test-y23-090",
+        "julien-test-glonet3-090",
     )
     for branch in ("main", "edito-button", "Edito_Waiting", "rebuild_preview", "---"):
         assert publish.reports_prefix(branch) == ""
