@@ -45,6 +45,8 @@ CLASS4_SUM_COLUMNS = [
     "missing",
     *ANOMALY_SUM_COLUMNS,
 ]
+MEMBER_SUMS_COLUMN = "member_anomaly_sums"
+_MEMBER_VALUE_COLUMN_PREFIX = "model_value_of_member_"
 _CLASS4_OBSERVATION_TABLES_PREPARED_AHEAD = 1
 
 ModelVariable = Callable[[], xarray.DataArray]
@@ -108,13 +110,34 @@ def _observations_in_shared_population(
     return observations_dataframe
 
 
+def _with_member_values(observations_dataframe: pandas.DataFrame, model_data: xarray.DataArray) -> pandas.DataFrame:
+    member_key = Dimension.ENSEMBLE_MEMBER.key()
+    member_values = numpy.stack(
+        [
+            _interpolate_model_to_observations(model_data.isel({member_key: member}), observations_dataframe)
+            for member in range(model_data.sizes[member_key])
+        ],
+        axis=1,
+    )
+    mean_values = member_values.mean(axis=1)
+    return observations_dataframe.assign(model_value=mean_values).join(
+        pandas.DataFrame(
+            numpy.where(numpy.isnan(mean_values)[:, None], numpy.nan, member_values),
+            index=observations_dataframe.index,
+        ).add_prefix(_MEMBER_VALUE_COLUMN_PREFIX)
+    )
+
+
 def _with_model_values(
     observations_dataframe: pandas.DataFrame | None, model_variable: ModelVariable
 ) -> pandas.DataFrame | None:
     if observations_dataframe is None:
         return None
+    model_data = model_variable()
+    if Dimension.ENSEMBLE_MEMBER.key() in model_data.dims:
+        return _with_member_values(observations_dataframe, model_data)
     return observations_dataframe.assign(
-        model_value=_interpolate_model_to_observations(model_variable(), observations_dataframe)
+        model_value=_interpolate_model_to_observations(model_data, observations_dataframe)
     )
 
 
@@ -197,7 +220,7 @@ def _anomaly_terms(observations_dataframe: pandas.DataFrame) -> dict[str, pandas
     }
 
 
-def _class4_start_sums(observations_dataframe: pandas.DataFrame, variable_key: str) -> pandas.DataFrame:
+def _class4_forecast_sums(observations_dataframe: pandas.DataFrame, variable_key: str) -> pandas.DataFrame:
     eligible = observations_dataframe.dropna(subset=["observation_value"])
     anomaly_terms = _anomaly_terms(eligible)
     sums = (
@@ -218,6 +241,26 @@ def _class4_start_sums(observations_dataframe: pandas.DataFrame, variable_key: s
         .assign(variable=variable_key)
     )
     return sums.reindex(columns=CLASS4_SUM_COLUMNS)
+
+
+def _class4_start_sums(observations_dataframe: pandas.DataFrame, variable_key: str) -> pandas.DataFrame:
+    member_columns = [
+        column for column in observations_dataframe.columns if column.startswith(_MEMBER_VALUE_COLUMN_PREFIX)
+    ]
+    if not member_columns:
+        return _class4_forecast_sums(observations_dataframe, variable_key)
+    mean_dataframe = observations_dataframe.drop(columns=member_columns)
+    member_sums = [
+        _class4_forecast_sums(mean_dataframe.assign(model_value=observations_dataframe[column]), variable_key)
+        for column in member_columns
+    ]
+    return _class4_forecast_sums(mean_dataframe, variable_key).assign(
+        **{
+            MEMBER_SUMS_COLUMN: numpy.stack(
+                [sums[ANOMALY_SUM_COLUMNS].to_numpy(dtype=float) for sums in member_sums], axis=1
+            ).tolist()
+        }
+    )
 
 
 def class4_table_from_sums(sums: pandas.DataFrame, lead_days_count: int) -> pandas.DataFrame:

@@ -39,8 +39,13 @@ import pandas
 import xarray
 
 from oceanbench.core import evaluate, lagrangian_trajectory, rmsd
-from oceanbench.core.classIV import ANOMALY_SUM_COLUMNS, CLASS4_SUM_COLUMNS, class4_table_from_sums
-from oceanbench.core.dataset_utils import Dimension
+from oceanbench.core.classIV import (
+    ANOMALY_SUM_COLUMNS,
+    CLASS4_SUM_COLUMNS,
+    MEMBER_SUMS_COLUMN,
+    class4_table_from_sums,
+)
+from oceanbench.core.dataset_utils import Dimension, ensemble_mean
 from oceanbench.core.geostrophic_currents import START_DATES_PER_CHUNK
 from oceanbench.core.lagrangian_support import mean_weekly_lagrangian_deviations
 from oceanbench.core.metrics import MESSAGE_COLUMN, Class4StartSums
@@ -140,16 +145,22 @@ def _read_gridded_start_scores(directory: Path) -> rmsd.GriddedStartScores:
     )
 
 
+def _class4_sum_columns(sums: pandas.DataFrame) -> list[str]:
+    return [*CLASS4_SUM_COLUMNS, *([MEMBER_SUMS_COLUMN] if MEMBER_SUMS_COLUMN in sums else [])]
+
+
 def _write_class4_sums(class4_sums: Class4StartSums | None, path: Path) -> None:
     _write_json(
         (
             None
             if class4_sums is None
             else {
-                "columns": CLASS4_SUM_COLUMNS,
+                "columns": _class4_sum_columns(class4_sums.sums),
                 "rows": [
                     [*row[:1], pandas.Timestamp(row[1]).date().isoformat(), *row[2:]]
-                    for row in class4_sums.sums[CLASS4_SUM_COLUMNS].itertuples(index=False, name=None)
+                    for row in class4_sums.sums[_class4_sum_columns(class4_sums.sums)].itertuples(
+                        index=False, name=None
+                    )
                 ],
                 "overlaps_region": class4_sums.overlaps_region,
                 "region_overlap_error": class4_sums.region_overlap_error,
@@ -178,7 +189,7 @@ def _lagrangian_seeding_mask(challenger_python_code: str, seeding_start_date: da
     seeding_dataset = evaluate.open_challenger_dataset(
         challenger_python_code, StartDateSelection(dates=(seeding_start_date,))
     )
-    return lagrangian_trajectory.seeding_surface_ocean_mask(seeding_dataset)
+    return lagrangian_trajectory.seeding_surface_ocean_mask(ensemble_mean(seeding_dataset))
 
 
 def _lagrangian_record(

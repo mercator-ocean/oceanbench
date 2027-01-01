@@ -31,6 +31,7 @@ from tests import synthetic_sharding
 
 challenger_dataset = synthetic_sharding.challenger_dataset()
 """
+_ENSEMBLE_CODE = _CHALLENGER_CODE.replace("challenger_dataset()", "ensemble_dataset()")
 
 
 @pytest.fixture
@@ -52,9 +53,12 @@ def _rows_by_metric(rows: list[dict]) -> dict:
     }
 
 
-def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references, tmp_path) -> None:
+@pytest.mark.parametrize(("challenger_code", "has_members"), [(_CHALLENGER_CODE, False), (_ENSEMBLE_CODE, True)])
+def test_two_shards_merge_into_the_scores_of_one_evaluation(
+    synthetic_references, tmp_path, challenger_code, has_members
+) -> None:
     region = resolve_region("global")
-    challenger = evaluate.open_challenger_dataset(_CHALLENGER_CODE, start_date_selection())
+    challenger = evaluate.open_challenger_dataset(challenger_code, start_date_selection())
     unsplit = evaluate.evaluate_metrics(challenger, region, {})
     unsplit_rows = [row for name, table in unsplit.tables.items() for row in score_rows(name, table)]
 
@@ -62,7 +66,7 @@ def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references
     for shard_dates in (["2023-01-04", "2023-01-11"], ["2023-01-18", "2023-01-25"]):
         directory = tmp_path / shard_dates[0]
         shard_file = sharding.evaluate_shard(
-            _CHALLENGER_CODE,
+            challenger_code,
             "synthetic",
             region,
             directory,
@@ -73,7 +77,7 @@ def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references
         assert json.loads(shard_file.read_text())["selected_start_dates"] == shard_dates
         shard_directories.append(directory)
     merged_file = sharding.merge(
-        _CHALLENGER_CODE, "synthetic", region, shard_directories, tmp_path / "merged", start_date_selection()
+        challenger_code, "synthetic", region, shard_directories, tmp_path / "merged", start_date_selection()
     )
     merged_document = json.loads(merged_file.read_text())
     assert "selected_start_dates" not in merged_document
@@ -84,7 +88,9 @@ def test_two_shards_merge_into_the_scores_of_one_evaluation(synthetic_references
     for name in _METRIC_FUNCTION_NAMES:
         assert any(isinstance(row.get("value"), float) for row in unsplit_by_metric[name]), name
         assert merged_by_metric[name] == unsplit_by_metric[name], name
-    assert any("taylor" in row for row in merged_rows)
+    taylor_statistics = [row["taylor"] for row in merged_rows if "taylor" in row]
+    assert taylor_statistics
+    assert all(("members" in taylor) == has_members for taylor in taylor_statistics)
 
 
 def test_a_shard_seeding_on_its_own_first_start_date_is_refused(synthetic_references, tmp_path) -> None:

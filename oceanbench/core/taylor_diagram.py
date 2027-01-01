@@ -5,7 +5,7 @@
 import numpy
 import pandas
 
-from oceanbench.core.classIV import ANOMALY_SUM_COLUMNS
+from oceanbench.core.classIV import ANOMALY_SUM_COLUMNS, MEMBER_SUMS_COLUMN
 
 TAYLOR_FIELD = "taylor"
 _CONSECUTIVE_START_DATES = 8
@@ -42,21 +42,39 @@ def _uncertainty(sums_by_start: numpy.ndarray) -> list[float] | None:
     return covariance[numpy.triu_indices(2)].tolist() if numpy.isfinite(covariance).all() else None
 
 
-def _statistics(sums_by_start: numpy.ndarray) -> dict | None:
-    horizontal, vertical = _diagram_points(sums_by_start.sum(axis=0))
+def _correlation_and_ratio(sums: numpy.ndarray) -> list[float] | None:
+    horizontal, vertical = _diagram_points(sums)
     standard_deviation_ratio = float(numpy.hypot(horizontal, vertical))
     if not numpy.isfinite(standard_deviation_ratio) or standard_deviation_ratio == 0:
         return None
+    return [float(horizontal) / standard_deviation_ratio, standard_deviation_ratio]
+
+
+def _member_statistics(class4_sums: pandas.DataFrame) -> dict:
+    if MEMBER_SUMS_COLUMN not in class4_sums or class4_sums[MEMBER_SUMS_COLUMN].isna().any():
+        return {}
+    sums_by_member = numpy.array(class4_sums[MEMBER_SUMS_COLUMN].tolist(), dtype=float).sum(axis=0)
+    members = [_correlation_and_ratio(member_sums) for member_sums in sums_by_member]
+    return {} if None in members else {"members": members}
+
+
+def _statistics(class4_sums: pandas.DataFrame) -> dict | None:
+    sums_by_start = class4_sums[ANOMALY_SUM_COLUMNS].to_numpy(dtype=float)
+    correlation_and_ratio = _correlation_and_ratio(sums_by_start.sum(axis=0))
+    if correlation_and_ratio is None:
+        return None
+    correlation, standard_deviation_ratio = correlation_and_ratio
     return {
-        "correlation": float(horizontal) / standard_deviation_ratio,
+        "correlation": correlation,
         "standard_deviation_ratio": standard_deviation_ratio,
         "uncertainty": _uncertainty(sums_by_start),
+        **_member_statistics(class4_sums),
     }
 
 
 def with_taylor_statistics(rows: list[dict], class4_sums: pandas.DataFrame) -> list[dict]:
     statistics = {
-        (variable, depth_bin, lead_day + 1): _statistics(sums[ANOMALY_SUM_COLUMNS].to_numpy(dtype=float))
+        (variable, depth_bin, lead_day + 1): _statistics(sums)
         for (variable, depth_bin, lead_day), sums in class4_sums.sort_values("first_day", kind="stable").groupby(
             ["variable", "depth_bin", "lead_day"]
         )

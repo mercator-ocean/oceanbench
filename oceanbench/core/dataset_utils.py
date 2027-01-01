@@ -39,9 +39,15 @@ class Dimension(Enum):
     TIME = StandardDimension.TIME
     LEAD_DAY_INDEX = "lead_day_index"
     FIRST_DAY_DATETIME = "first_day_datetime"
+    ENSEMBLE_MEMBER = "ensemble_member"
 
     def key(self) -> str:
         return self.value.value if isinstance(self.value, StandardDimension) else self.value
+
+
+def ensemble_mean(dataset: xarray.Dataset) -> xarray.Dataset:
+    member_key = Dimension.ENSEMBLE_MEMBER.key()
+    return dataset.mean(member_key, skipna=False, keep_attrs=True) if member_key in dataset.dims else dataset
 
 
 def is_global_longitude_grid(longitudes: numpy.ndarray) -> bool:

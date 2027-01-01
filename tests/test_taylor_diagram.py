@@ -5,10 +5,12 @@
 import numpy
 import pandas
 import pytest
+import xarray
 
 from oceanbench.core import taylor_diagram
-from oceanbench.core.classIV import ANOMALY_SUM_COLUMNS, _class4_start_sums
+from oceanbench.core.classIV import ANOMALY_SUM_COLUMNS, _class4_start_sums, class4_rmsd_and_sums_by_start
 from oceanbench.core.taylor_diagram import with_taylor_statistics
+from tests import synthetic_sharding
 
 VARIABLE = "sea_water_potential_temperature"
 ROW = {"standard_name": VARIABLE, "depth": "0-5m", "lead_day": 1, "reference": "observations", "value": 1.0}
@@ -79,3 +81,59 @@ def test_a_row_without_climatology_or_of_another_reference_has_no_statistics() -
 
     gridded_row = ROW | {"reference": "glorys_reanalysis"}
     assert with_taylor_statistics([gridded_row], _class4_start_sums(match_ups, VARIABLE)) == [gridded_row]
+
+
+def _class4_sums(challenger: xarray.Dataset) -> pandas.DataFrame:
+    return class4_rmsd_and_sums_by_start(
+        challenger,
+        synthetic_sharding.observations_by_start(challenger),
+        synthetic_sharding.ocean_mask(),
+        synthetic_sharding.synthetic_class4.VARIABLES,
+        keep_sums=True,
+    )[1]
+
+
+def _taylor_by_depth_and_lead_day(sums: pandas.DataFrame) -> list[dict]:
+    rows = [
+        ROW | {"depth": depth_bin, "lead_day": lead_day + 1}
+        for depth_bin in sums["depth_bin"].unique()
+        for lead_day in range(synthetic_sharding.LEAD_DAYS_COUNT)
+    ]
+    return [row["taylor"] for row in with_taylor_statistics(rows, sums) if "taylor" in row]
+
+
+def test_each_member_has_the_statistics_it_has_alone_and_the_mean_keeps_its_own() -> None:
+    ensemble = synthetic_sharding.ensemble_dataset()
+    ensemble_taylor = _taylor_by_depth_and_lead_day(_class4_sums(ensemble))
+    mean_taylor = _taylor_by_depth_and_lead_day(_class4_sums(ensemble.mean("ensemble_member", skipna=False)))
+    taylor_by_member = [
+        _taylor_by_depth_and_lead_day(_class4_sums(ensemble.isel(ensemble_member=member))) for member in range(3)
+    ]
+
+    assert ensemble_taylor
+    for position, taylor in enumerate(ensemble_taylor):
+        assert taylor["members"] == [
+            [member[position]["correlation"], member[position]["standard_deviation_ratio"]]
+            for member in taylor_by_member
+        ]
+        for statistic, value in mean_taylor[position].items():
+            assert taylor[statistic] == (None if value is None else pytest.approx(value, rel=1e-9))
+        assert numpy.mean([correlation * ratio for correlation, ratio in taylor["members"]]) == pytest.approx(
+            taylor["correlation"] * taylor["standard_deviation_ratio"], rel=1e-9
+        )
+
+
+def test_the_members_use_only_the_observations_where_every_member_has_a_value() -> None:
+    ensemble = synthetic_sharding.ensemble_dataset().load()
+    is_missing = (ensemble["latitude"] < 11.5) & (ensemble["ensemble_member"] == 1)
+    sums = _class4_sums(ensemble.where(~is_missing))
+
+    member_counts = numpy.array(sums["member_anomaly_sums"].tolist())[:, :, 0]
+    assert sums["anomaly_count"].sum() < _class4_sums(ensemble)["anomaly_count"].sum()
+    assert (member_counts == sums["anomaly_count"].to_numpy(dtype=float)[:, None])[sums["anomaly_count"].notna()].all()
+
+
+def test_a_forecast_without_members_has_no_member_statistics() -> None:
+    sums = _class4_sums(synthetic_sharding.challenger_dataset())
+    assert "member_anomaly_sums" not in sums
+    assert all("members" not in taylor for taylor in _taylor_by_depth_and_lead_day(sums))

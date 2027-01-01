@@ -70,6 +70,12 @@ def challenger_dataset() -> xarray.Dataset:
     return _dataset(seed=1, scale=1.0).chunk({Dimension.FIRST_DAY_DATETIME.key(): 1})
 
 
+def ensemble_dataset() -> xarray.Dataset:
+    return xarray.concat(
+        [_dataset(seed=seed, scale=1.0) for seed in (1, 4, 5)], dim=Dimension.ENSEMBLE_MEMBER.key()
+    ).chunk({Dimension.FIRST_DAY_DATETIME.key(): 1})
+
+
 def reference_dataset(challenger: xarray.Dataset) -> xarray.Dataset:
     start_date_dimension = Dimension.FIRST_DAY_DATETIME.key()
     return (

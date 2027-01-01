@@ -210,6 +210,18 @@
               },
               "minItems": 3,
               "maxItems": 3
+            },
+            "members": {
+              "description": "Ensembles only: [correlation, standard_deviation_ratio] of each member, on the observations of the ensemble mean.",
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 2,
+                "maxItems": 2
+              }
             }
           }
         }

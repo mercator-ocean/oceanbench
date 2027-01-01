@@ -27,7 +27,7 @@ from oceanbench.core import metrics as core_metrics
 from oceanbench.core import mixed_layer_depth_cache
 from oceanbench.core.classIV_support import without_lead_day_counts
 from oceanbench.core.climate_forecast_standard_names import rename_dataset_with_standard_names
-from oceanbench.core.dataset_utils import Dimension
+from oceanbench.core.dataset_utils import Dimension, ensemble_mean
 from oceanbench.core.environment_variables import OceanbenchEnvironmentVariable
 from oceanbench.core.processes import number_of_processes, started_processes
 from oceanbench.core.s3_client import s3_client
@@ -285,7 +285,11 @@ def _metric_results(
                 metric_function_name,
                 lambda: _metric_result(
                     metric_function_name,
-                    challenger_dataset,
+                    (
+                        challenger_dataset
+                        if metric_function_name == CLASS4_METRIC_FUNCTION_NAME
+                        else ensemble_mean(challenger_dataset)
+                    ),
                     region,
                     keep_start_scores,
                     keep_lagrangian_start_deviations,
