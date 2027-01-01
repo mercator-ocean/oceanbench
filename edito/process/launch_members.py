@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import time
 import urllib.parse
 from datetime import date, datetime, timedelta, timezone
 
@@ -17,6 +18,7 @@ from planning import _current_package_version
 
 _NAME = "julien-test-members"
 _SHOWN_LOG_LINES = 25
+_WATCHED_SECONDS = 360
 _START_DATES = [(date(2024, 1, 3) + timedelta(weeks=week)).isoformat() for week in range(52)]
 PARTS = {
     "trial": _START_DATES[:1],
@@ -92,6 +94,23 @@ def _show_log(edito: Edito, pod: str) -> None:
     print("\n".join(f"  {line[:200]}" for line in without_secrets(lines.splitlines()[-_SHOWN_LOG_LINES:])))
 
 
+def _watch_first_pods(edito: Edito, name: str) -> None:
+    # The log of a pod is gone once the pod is dead, so the reason of a failed clone is only readable while it runs.
+    deadline = time.monotonic() + _WATCHED_SECONDS
+    shown = set()
+    while time.monotonic() < deadline:
+        pods = {(event.get("involvedObject") or {}).get("name", "") for event in own_events(edito.events(5), name)}
+        for pod in sorted(pods - {name}):
+            query = urllib.parse.urlencode({"serviceId": name, "taskId": pod})
+            status, log = edito._call_once("GET", f"/my-lab/app/logs?{query}")
+            text = log if isinstance(log, str) else json.dumps(log).replace("\\n", "\n")
+            if (pod, status, text) not in shown and status != 500:
+                shown.add((pod, status, text))
+                print(f"{datetime.now(timezone.utc):%H:%M:%S} {pod}: log HTTP {status}")
+                print("\n".join(f"  {line[:200]}" for line in without_secrets(text.splitlines()[-_SHOWN_LOG_LINES:])))
+        time.sleep(1)
+
+
 def _delete(edito: Edito, services: list[str]) -> None:
     if not all(re.fullmatch(rf"{_NAME}-(trial|part-[1-4])-\d+", name) for name in services):
         sys.exit("Only the test jobs of this branch can be deleted")
@@ -117,7 +136,7 @@ def _show_state(edito: Edito) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("action", choices=["state", "launch", "log", "delete"])
+    parser.add_argument("action", choices=["state", "launch", "watch", "log", "delete"])
     parser.add_argument("names", nargs="*")
     parser.add_argument("--run-number", default="0")
     parser.add_argument("--stop-at", default="")
@@ -125,6 +144,9 @@ def main() -> None:
     edito = Edito()
     if arguments.action == "launch":
         _launch(edito, arguments.names, arguments.run_number, arguments.stop_at)
+    elif arguments.action == "watch":
+        _launch(edito, arguments.names[:1], arguments.run_number, arguments.stop_at)
+        _watch_first_pods(edito, f"{_NAME}-{arguments.names[0]}-{arguments.run_number}")
     elif arguments.action == "log":
         for pod in arguments.names:
             _show_log(edito, pod)

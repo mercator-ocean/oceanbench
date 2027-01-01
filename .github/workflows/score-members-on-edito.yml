@@ -15,9 +15,9 @@ on:
         required: true
         default: state
         type: choice
-        options: [state, launch, log, delete]
+        options: [state, launch, watch, log, delete]
       names:
-        description: 'launch: trial, part-1 to part-4. log: pods. delete: jobs of this branch. Separated by spaces.'
+        description: 'launch or watch: trial, part-1 to part-4. log: pods. delete: jobs of this branch. Separated by spaces.'
         required: false
         default: ''
         type: string
