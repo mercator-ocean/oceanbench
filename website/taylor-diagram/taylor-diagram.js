@@ -170,7 +170,8 @@ function highlight(name) {
   const { correlation, standard_deviation_ratio: ratio } = point.taylor;
   const centredRmsd = Math.sqrt(1 + ratio ** 2 - 2 * ratio * correlation);
   tooltip.innerHTML = `<strong>${point.label}</strong><dl><dt>Correlation</dt><dd>${correlation.toFixed(2)}</dd>
-    <dt>Amplitude</dt><dd>${ratio.toFixed(2)}</dd><dt>RMSD without bias</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>`;
+    <dt>Amplitude</dt><dd>${ratio.toFixed(2)}</dd><dt>RMSD without bias</dt><dd>${centredRmsd.toFixed(2)}</dd></dl>
+    <p>Amplitude and RMSD: observed amplitude = 1</p>`;
   const [x, y] = point.pixel;
   tooltip.style.left = `${Math.min(Math.max(x - tooltip.offsetWidth / 2, 0), size - tooltip.offsetWidth)}px`;
   tooltip.style.top = `${y > tooltip.offsetHeight + 34 ? y - tooltip.offsetHeight - 34 : y + 34}px`;

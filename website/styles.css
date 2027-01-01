@@ -1967,6 +1967,13 @@ a.external-link[href*="marine.copernicus.eu"]::after {
   text-align: right;
 }
 
+#taylor-tooltip p {
+  margin: 4px 0 0;
+  color: var(--ob-muted);
+  font-size: 0.7rem;
+  white-space: nowrap;
+}
+
 #taylor-legend {
   align-self: center;
   font-size: 0.9rem;
