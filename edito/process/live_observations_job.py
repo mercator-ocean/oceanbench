@@ -33,10 +33,19 @@ def main() -> None:
     python = _python_with_s3fs(folder / "environment")
     days, target = os.environ["OBSERVATION_DAYS"].split(","), os.environ["OBSERVATIONS_TARGET"]
     with MemoryMonitor(folder / "memory.csv", print, alert_bytes(0)) as monitor:
-        build = subprocess.run([python, str(_BUILDER), "--dates", *days, "--target", target, *_OPTIONS])
-    print(summary_line(monitor.job_peak(), kernel_peak_bytes()), flush=True)
-    result = "some days could not be built, see the log" if build.returncode else f"built {' '.join(days)}"
-    put_marker(os.environ["OUTPUT_BUCKET"], os.environ["OUTPUT_PREFIX"], DONE_MARKER, f"observations: {result}")
+        build = subprocess.run(
+            [python, str(_BUILDER), "--dates", *days, "--target", target, *_OPTIONS],
+            stdout=subprocess.PIPE,
+            stderr=subprocess.STDOUT,
+            text=True,
+        )
+    print(build.stdout, flush=True)
+    memory = summary_line(monitor.job_peak(), kernel_peak_bytes())
+    message = f"observations of {len(days)} days, exit status {build.returncode}; {memory}"
+    # The log goes away with the service: the marker keeps what went wrong
+    lines = build.stdout.splitlines()
+    errors = [line for line in lines if "FAILED" in line] or lines[-5:] if build.returncode else []
+    put_marker(os.environ["OUTPUT_BUCKET"], os.environ["OUTPUT_PREFIX"], DONE_MARKER, "\n".join([message, *errors]))
 
 
 if __name__ == "__main__":

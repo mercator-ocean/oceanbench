@@ -357,7 +357,7 @@ def test_a_forecast_that_cannot_be_scored_does_not_stop_the_others(monkeypatch):
     assert markers == [("bucket", "dev/live/runs/7/final", "_SHARD_DONE", "glonet 2026-12-22: bad file")]
 
 
-@pytest.mark.parametrize(("status", "message"), [(0, "built 2027-02-10 2027-02-11"), (1, "could not be built")])
+@pytest.mark.parametrize(("status", "message"), [(0, "exit status 0"), (1, "FAILED 2027-02-10: no file")])
 def test_the_observations_job_ends_with_its_marker_even_when_a_day_fails(monkeypatch, status, message):
     commands, markers = [], []
     monkeypatch.setenv("OBSERVATION_DAYS", "2027-02-10,2027-02-11")
@@ -366,9 +366,9 @@ def test_the_observations_job_ends_with_its_marker_even_when_a_day_fails(monkeyp
     monkeypatch.setenv("OUTPUT_PREFIX", "dev/live/runs/7/observations")
     monkeypatch.setattr(live_observations_job, "put_marker", lambda *arguments: markers.append(arguments))
 
-    def run(command, check=False):
+    def run(command, **_):
         commands.append(command)
-        return SimpleNamespace(returncode=0 if check else status)
+        return SimpleNamespace(returncode=status, stdout="start\nFAILED 2027-02-10: no file\nend" if status else "end")
 
     monkeypatch.setattr(live_observations_job.subprocess, "run", run)
     live_observations_job.main()
