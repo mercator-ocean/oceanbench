@@ -93,10 +93,10 @@ sed -n '/^BEGIN SCORES JSON/,/^END SCORES JSON/p' job.log | sed '1d;$d' | base64
 
 ## Live forecasts
 
-The "Score live forecasts" workflow (`make score-live-forecasts`) brings the live scores up to date. It is made to run once a day. A second run on the same day changes nothing, and what failed is tried again in the next run. `live_plan.py` finds what there is to do, `live.py` does it on EDITO, `live_job.py` scores the forecasts one after the other in one job.
+The "Score live forecasts" workflow (`make score-live-forecasts`) brings the live scores up to date. It is made to run once a day. A second run on the same day changes nothing, and what failed is tried again in the next run. `live_plan.py` finds what there is to do, `live.py` starts the EDITO jobs and waits for them, and the bucket keeps the results.
 
-1. **Observations.** `live.py days` lists the days that can still change, and `helper_scripts/observations2024_v2` builds them again from the current Copernicus files.
-2. **Provisional scores.** As long as octo keeps the forecasts of a start, they are read there and scored on the days observed so far.
+1. **Observations.** One job without GPU (`live_observations_job.py`) takes the days that can still change and builds them again from the current Copernicus files, with `helper_scripts/observations2024_v2`. A day that fails keeps its earlier file, and the scoring goes on.
+2. **Provisional scores.** As long as octo keeps the forecasts of a start, they are read there and scored on the days observed so far, one after the other in one job (`live_job.py`).
 3. **Final scores.** When the observations of the 10 predicted days are final (about 7 weeks after the start, checked in the list of files each day was built from), octo's process makes the forecasts again from the inputs octo saves for 90 days, one at a time on one GPU. They are scored, then deleted, before the next start. A run makes at most `--maximum-final-starts` starts, the latest final one, then the oldest first, with a pause of 10 minutes between two of them. With the starts that are left, forecasts of a start without any score are made again before its observations are final, and get provisional scores.
 
 All the forecasts of a start are scored on the same observations. The scores are in `<output prefix>/scores/<start>.json`. A model that could not be scored is not in the file.

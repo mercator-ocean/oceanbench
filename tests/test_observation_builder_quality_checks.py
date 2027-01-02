@@ -6,7 +6,6 @@ import datetime
 import importlib.util
 from pathlib import Path
 
-import copernicusmarine
 import numpy
 import pandas
 import xarray
@@ -141,8 +140,13 @@ def _sea_ice_dataset(day: str) -> xarray.Dataset:
     )
 
 
+def _use_sea_ice_datasets(monkeypatch, dataset_of: dict) -> None:
+    monkeypatch.setattr(builder, "_copernicus_address", lambda dataset_id, service_name: dataset_id)
+    monkeypatch.setattr(builder.xr, "open_zarr", dataset_of.__getitem__)
+
+
 def test_sea_ice_lookup_takes_the_nearest_cell_of_the_day(monkeypatch):
-    monkeypatch.setattr(copernicusmarine, "open_dataset", lambda **kwargs: _sea_ice_dataset(f"{DAY}"))
+    _use_sea_ice_datasets(monkeypatch, {"north": _sea_ice_dataset(f"{DAY}")})
     concentration = builder._sea_ice_concentration(
         DAY, numpy.array([84.8, 70.0, 10.0]), numpy.array([179.95, -20.0, 0.0]), ("north",)
     )
@@ -152,8 +156,7 @@ def test_sea_ice_lookup_takes_the_nearest_cell_of_the_day(monkeypatch):
 
 def test_sea_ice_lookup_combines_the_northern_and_southern_products(monkeypatch):
     southern = _sea_ice_dataset(f"{DAY}").assign_coords(latitude=lambda dataset: -dataset["latitude"])
-    datasets = {"north": _sea_ice_dataset(f"{DAY}"), "south": southern}
-    monkeypatch.setattr(copernicusmarine, "open_dataset", lambda **kwargs: datasets[kwargs["dataset_id"]])
+    _use_sea_ice_datasets(monkeypatch, {"north": _sea_ice_dataset(f"{DAY}"), "south": southern})
     concentration = builder._sea_ice_concentration(
         DAY, numpy.array([84.8, -84.8, 10.0]), numpy.array([0.0, 0.0, 0.0]), ("north", "south")
     )
@@ -162,15 +165,13 @@ def test_sea_ice_lookup_combines_the_northern_and_southern_products(monkeypatch)
 
 
 def test_sea_ice_lookup_is_skipped_when_the_product_has_no_field_for_the_day(monkeypatch):
-    monkeypatch.setattr(copernicusmarine, "open_dataset", lambda **kwargs: _sea_ice_dataset("2024-09-05"))
+    _use_sea_ice_datasets(monkeypatch, {"north": _sea_ice_dataset("2024-09-05")})
     assert builder._sea_ice_concentration(DAY, numpy.array([84.8]), numpy.array([0.0]), ("north",)) is None
 
 
-def test_sea_ice_lookup_is_skipped_for_a_day_after_the_end_of_the_product(monkeypatch):
-    def open_dataset(**kwargs):
-        raise copernicusmarine.CoordinatesOutOfDatasetBounds("2026-12-16 exceeds the dataset coordinates")
-
-    monkeypatch.setattr(copernicusmarine, "open_dataset", open_dataset)
+def test_a_day_after_the_end_of_the_sea_ice_product_keeps_its_rows(monkeypatch):
+    ended = _sea_ice_dataset(f"{DAY}")
+    _use_sea_ice_datasets(monkeypatch, dict.fromkeys(builder.POLICY["sea_ice_datasets"], ended))
     rows = [{"obs_type": DRIFTER, "temperature": 4.2, "latitude": 84.8}]
     checked, counts = _check(rows, sea_ice=builder._sea_ice_concentration, date=datetime.date(2026, 12, 16))
     assert checked["qc_keep"].tolist() == [1]

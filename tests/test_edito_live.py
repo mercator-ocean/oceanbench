@@ -14,6 +14,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "edito" / "process"
 
 import live  # noqa: E402
 import live_job  # noqa: E402
+import live_observations_job  # noqa: E402
 import live_plan  # noqa: E402
 from edito_fakes import StubEdito, StubS3, event  # noqa: E402
 
@@ -50,12 +51,14 @@ class LiveEdito(StubEdito):
             self.s3.objects[f"{inputs['S3_OUTPUT_FOLDER'].removeprefix(live.BUCKET + '/')}/_SUCCESS"] = b""
             return
         folder = inputs["OUTPUT_PREFIX"]
+        self.s3.objects[f"{folder}/_SHARD_DONE"] = b"{}"
+        if "OBSERVATION_DAYS" in inputs:
+            return
         for forecast in json.loads(self.s3.objects[f"{folder}/forecasts.json"]):
             if forecast["model"] not in self.broken:
                 self.s3.objects[live_job.forecast_scores_key(folder, forecast)] = json.dumps(
                     {"rows": [forecast]}
                 ).encode()
-        self.s3.objects[f"{folder}/_SHARD_DONE"] = b"{}"
 
 
 def _inputs(body):
@@ -85,7 +88,8 @@ def _scores(start, status, models, scored_on="2027-02-11"):
 
 @pytest.fixture
 def world(monkeypatch):
-    """octo keeps the five forecasts of EARLY_START and the inputs of FINAL_START. Nothing is scored yet."""
+    """octo keeps the five forecasts of EARLY_START and the inputs of FINAL_START. Nothing is scored yet.
+    No observations have to be built."""
     for name in ("AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_S3_ENDPOINT"):
         monkeypatch.setenv(name, "x")
     monkeypatch.setenv("COPERNICUSMARINE_SERVICE_USERNAME", "copernicus-login")
@@ -100,6 +104,7 @@ def world(monkeypatch):
     monkeypatch.setattr(live_plan, "_folder_exists", lambda folder: str(FINAL_START) in folder)
     monkeypatch.setattr(live, "s3_client", lambda: s3)
     monkeypatch.setattr(live, "_now", lambda: datetime(2027, 2, 12, 18, tzinfo=timezone.utc))
+    monkeypatch.setattr(live, "observation_days", lambda *_: [])
     pauses = []
     monkeypatch.setattr(live.time, "sleep", pauses.append)
     return SimpleNamespace(s3=s3, octo=octo, pauses=pauses)
@@ -139,6 +144,20 @@ def test_forecasts_octo_keeps_are_scored_where_they_are_on_the_days_observed_so_
         "/moiai-octo-bucket/public/octo/v0/ai-gallery/octo-xihe-p1d/2027-02-08/2027-02-08.zarr"
     )
     assert forecast["last_observed_day"] == "2027-02-11"
+
+
+@pytest.mark.parametrize("broken", [[], ["observations"]])
+def test_the_observations_are_built_before_the_scoring_which_goes_on_without_them(world, monkeypatch, broken):
+    monkeypatch.setattr(live, "observation_days", lambda *_: [date(2027, 2, 10), date(2027, 2, 11)])
+    world.s3.objects.update(_observations(EARLY_START, age=1))
+    edito = _score(monkeypatch, world.s3, broken=broken)
+    assert list(edito.bodies) == ["ob-live-observations-7-0211", "ob-live-scores-7-provisional-0208"]
+    body = edito.bodies["ob-live-observations-7-0211"]
+    assert _inputs(body)["JOB_SCRIPT"] == "live_observations_job.py"
+    assert _inputs(body)["OBSERVATION_DAYS"] == "2027-02-10,2027-02-11"
+    assert _inputs(body)["OBSERVATIONS_TARGET"] == f"s3://{live.BUCKET}/{FOLDER}/observations"
+    assert "copernicus-login" not in json.dumps(body)
+    assert _published(world.s3, EARLY_START)["status"] == "provisional"
 
 
 def test_a_second_run_on_the_same_day_does_nothing(world, monkeypatch):
@@ -336,3 +355,24 @@ def test_a_forecast_that_cannot_be_scored_does_not_stop_the_others(monkeypatch):
     live_job.main()
     assert uploaded == ["dev/live/runs/7/final/2026-12-22/wenhai.json"]
     assert markers == [("bucket", "dev/live/runs/7/final", "_SHARD_DONE", "glonet 2026-12-22: bad file")]
+
+
+@pytest.mark.parametrize(("status", "message"), [(0, "built 2027-02-10 2027-02-11"), (1, "could not be built")])
+def test_the_observations_job_ends_with_its_marker_even_when_a_day_fails(monkeypatch, status, message):
+    commands, markers = [], []
+    monkeypatch.setenv("OBSERVATION_DAYS", "2027-02-10,2027-02-11")
+    monkeypatch.setenv("OBSERVATIONS_TARGET", "s3://bucket/dev/live/observations")
+    monkeypatch.setenv("OUTPUT_BUCKET", "bucket")
+    monkeypatch.setenv("OUTPUT_PREFIX", "dev/live/runs/7/observations")
+    monkeypatch.setattr(live_observations_job, "put_marker", lambda *arguments: markers.append(arguments))
+
+    def run(command, check=False):
+        commands.append(command)
+        return SimpleNamespace(returncode=0 if check else status)
+
+    monkeypatch.setattr(live_observations_job.subprocess, "run", run)
+    live_observations_job.main()
+    build = commands[-1]
+    assert Path(build[1]).is_file()
+    assert build[2:7] == ["--dates", "2027-02-10", "2027-02-11", "--target", "s3://bucket/dev/live/observations"]
+    assert markers[0][:3] == ("bucket", "dev/live/runs/7/observations", "_SHARD_DONE") and message in markers[0][3]

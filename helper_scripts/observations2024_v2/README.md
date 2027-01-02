@@ -87,11 +87,10 @@ the expected one. The default basis version is `2024-v4.0.0`.
 
 ## Running it
 
-Environment variables: `COPERNICUSMARINE_SERVICE_USERNAME` and
-`COPERNICUSMARINE_SERVICE_PASSWORD` for
-the sea level anomaly downloads, and `CF_KEY` and `CF_SECRET` (or the standard
-`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`) for the target bucket. The
-source bucket is read anonymously.
+Environment variables: `CF_KEY` and `CF_SECRET` (or the standard
+`AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`) for the target bucket. All the
+Copernicus Marine files are read without a login, at the addresses given by the
+public catalogue.
 
 ```sh
 python build_observations.py --start 2024-01-01 --end 2025-01-04 --workers 8
@@ -100,8 +99,7 @@ python build_observations.py --start 2024-01-01 --end 2025-01-04 --workers 8
 Each day writes to a temporary prefix and is renamed on success, alongside a
 `<YYYYMMDD>.manifest.json` recording the policy, the source files, the row
 counts before and after the policy, the quality check counts, and the package
-versions used. The sea ice check reads its fields through the Copernicus
-Marine login.
+versions used.
 
 Each day store also records `builder_script_sha256`, the hash of the script as
 it ran on the build machine.

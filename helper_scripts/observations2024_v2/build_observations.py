@@ -15,7 +15,6 @@ policy-failing row the scored columns are NaN.
 The default basis version is 2024-v4.0.0.
 
 Environment variables:
-  COPERNICUSMARINE_SERVICE_USERNAME, COPERNICUSMARINE_SERVICE_PASSWORD
   CF_KEY, CF_SECRET (or AWS_ACCESS_KEY_ID, AWS_SECRET_ACCESS_KEY)
 """
 
@@ -401,6 +400,16 @@ def get_source_fs():
     )
 
 
+@functools.cache
+def _copernicus_address(dataset_id: str, service_name: str) -> str:
+    """Address of a dataset in the Copernicus Marine catalogue. Its files are read there without a login."""
+    import copernicusmarine
+
+    catalogue = copernicusmarine.describe(dataset_id=dataset_id, disable_progress_bar=True)
+    part = catalogue.products[0].datasets[0].get_version(None).get_part(None)
+    return next(service.uri for service in part.services if service.service_name == service_name)
+
+
 def strip_scheme(path: str) -> str:
     return path[len("s3://") :] if path.startswith("s3://") else path
 
@@ -738,11 +747,14 @@ def extract_sla_nc(nc_path: Path, mission: str, source: str = "duacs_l3_my") -> 
 
 
 def extract_sla(
-    date: dt.date, tmp_dir: Path, archive_dir: Path | None, near_real_time: bool = False, retries: int = 3
+    source_fs,
+    date: dt.date,
+    tmp_dir: Path,
+    archive_dir: Path | None,
+    near_real_time: bool = False,
+    retries: int = 3,
 ) -> tuple[pd.DataFrame, list[dict], list[str]]:
     """Download and parse every DUACS L3 satellite for one day."""
-    import copernicusmarine
-
     frames: list[pd.DataFrame] = []
     files: list[dict] = []
     satellites_found: list[str] = []
@@ -750,18 +762,14 @@ def extract_sla(
     for mission, dataset_id in sla_satellites(near_real_time).items():
         for attempt in range(1, retries + 1):
             try:
-                before = set(tmp_dir.glob("*.nc"))
                 # File names are dt_global_{mission}_phy_l3_1hz_{measurement
                 # date}_{production date}.nc. The underscores match the
                 # measurement date only, not the production date.
-                copernicusmarine.get(
-                    dataset_id=dataset_id,
-                    filter=f"*_{date:%Y%m%d}_*",
-                    output_directory=str(tmp_dir),
-                    overwrite=True,
-                    no_directories=True,
-                )
-                new_files = sorted(set(tmp_dir.glob("*.nc")) - before)
+                dataset_folder = _copernicus_address(dataset_id, "original-files").removeprefix(f"{SOURCE_ENDPOINT}/")
+                remote_files = source_fs.glob(f"{dataset_folder}/{date:%Y}/{date:%m}/*_{date:%Y%m%d}_*.nc")
+                new_files = sorted(tmp_dir / Path(remote_file).name for remote_file in remote_files)
+                for remote_file in remote_files:
+                    source_fs.get(remote_file, str(tmp_dir / Path(remote_file).name))
                 if not new_files:
                     logger.warning("SLA %s: no file for %s", mission, date)
                     break
@@ -1023,18 +1031,7 @@ def _nearest_cell_values(field: xr.DataArray, latitude: np.ndarray, longitude: n
 def _dataset_sea_ice_concentration(
     dataset_id: str, date: dt.date, latitude: np.ndarray, longitude: np.ndarray
 ) -> np.ndarray | None:
-    import copernicusmarine
-
-    try:
-        dataset = copernicusmarine.open_dataset(
-            dataset_id=dataset_id,
-            variables=["ice_conc"],
-            start_datetime=f"{date:%Y-%m-%d}T00:00:00",
-            end_datetime=f"{date:%Y-%m-%d}T23:59:59",
-        )
-    except copernicusmarine.CoordinatesOutOfDatasetBounds:
-        return None
-    with dataset:
+    with xr.open_zarr(_copernicus_address(dataset_id, "arco-geo-series")) as dataset:
         same_day = pd.DatetimeIndex(dataset["time"].values).normalize() == pd.Timestamp(date)
         if not same_day.any():
             return None
@@ -1428,7 +1425,9 @@ def process_day(date: dt.date, args: argparse.Namespace, script_sha: str) -> dic
             if len(frame) > 0:
                 frames.append(frame)
 
-        sla_frame, sla_files, satellites_found = extract_sla(date, tmp_dir, archive_dir, args.near_real_time_sla)
+        sla_frame, sla_files, satellites_found = extract_sla(
+            source_fs, date, tmp_dir, archive_dir, args.near_real_time_sla
+        )
         stream_files["sla"] = sla_files
         counts_before["sla"] = int(len(sla_frame))
         if len(sla_frame) > 0:
